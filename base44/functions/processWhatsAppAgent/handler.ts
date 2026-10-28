@@ -79,6 +79,8 @@ const FINANCIAL_DOCUMENT_SCHEMA: Record<string, unknown> = {
   properties: {
     document_type: { type: "string", enum: ["invoice", "bill", "receipt", "payment_proof", "other"] },
     vendor_name: { type: "string" },
+    counterparty_name: { type: "string", description: "Nome da outra parte da transação: pagador em recebimentos ou favorecido em pagamentos." },
+    transaction_direction: { type: "string", enum: ["received", "paid", "unknown"], description: "received quando o comprovante indica dinheiro recebido; paid quando indica dinheiro enviado/pago; unknown quando não for possível concluir." },
     amount: { type: "number" },
     document_date: { type: "string", description: "Data do documento em AAAA-MM-DD, ou vazio." },
     due_date: { type: "string", description: "Vencimento em AAAA-MM-DD, ou vazio." },
@@ -91,7 +93,7 @@ const FINANCIAL_DOCUMENT_SCHEMA: Record<string, unknown> = {
     confidence: { type: "number" },
   },
   required: [
-    "document_type", "vendor_name", "amount", "document_date", "due_date", "payment_date",
+    "document_type", "vendor_name", "counterparty_name", "transaction_direction", "amount", "document_date", "due_date", "payment_date",
     "payment_method", "is_paid", "description", "category", "reference_number", "confidence",
   ],
 };
@@ -221,6 +223,93 @@ function explicitPaidInstruction(caption: string) {
   if (/\b(conta a pagar|pendente|a pagar|vencimento|boleto)\b/.test(normalized)) return false;
   if (/\b(ja pag|pago|paga|paguei|saida de caixa|lancar no caixa|lance no caixa)\b/.test(normalized)) return true;
   return null;
+}
+
+function explicitFinancialDirection(caption: string, extracted: Record<string, any>) {
+  const normalized = normalizeIntent(caption);
+  if (/\b(recebi|recebido|recebimento|entrada|conta a receber|cliente pagou|pagamento do cliente|pix recebido)\b/.test(normalized)) return "receber";
+  if (/\b(paguei|pagamento|saida|conta a pagar|fornecedor|pix enviado|pix pago)\b/.test(normalized)) return "pagar";
+  const extractedDirection = normalizeIntent(extracted?.transaction_direction);
+  if (extractedDirection === "received") return "receber";
+  if (extractedDirection === "paid") return "pagar";
+  return "";
+}
+
+function isSettlementDocument(snapshot: any, extracted: Record<string, any>) {
+  const caption = normalizeIntent(snapshot?.message_text);
+  const type = normalizeIntent(extracted?.document_type);
+  return /\b(dar baixa|baixa|recebi|recebimento|paguei|pagamento|pix)\b/.test(caption)
+    || ["receipt", "payment_proof"].includes(type);
+}
+
+function financialCounterparty(snapshot: any, extracted: Record<string, any>) {
+  return waText(extracted?.counterparty_name || extracted?.vendor_name, 180)
+    || waText(snapshot?.message_text, 180);
+}
+
+async function settlementActionFromDocument(
+  snapshot: any,
+  fileUri: string,
+  extracted: Record<string, any>,
+  profile: any,
+  entities: any,
+  deps: AgentDependencies,
+  now: Date,
+) {
+  if (!isSettlementDocument(snapshot, extracted)) return { status: "not_settlement" as const };
+  const direction = explicitFinancialDirection(waText(snapshot?.message_text, 1000), extracted);
+  if (!direction) return { status: "needs_direction" as const };
+
+  const amount = Number(extracted?.amount || 0);
+  if (!Number.isFinite(amount) || amount <= 0) return { status: "incomplete" as const };
+  const counterparty = financialCounterparty(snapshot, extracted);
+  const search = await invokeMCP({
+    operation: "find_open_financial",
+    direction,
+    client_query: counterparty,
+    amount,
+    limit: 20,
+  }, profile, entities, deps, now);
+  if (!search.ok) return { status: "lookup_failed" as const, error: waText(search.data?.error, 400) };
+  const candidates = Array.isArray(search.data?.candidates) ? search.data.candidates : [];
+  const eligible = candidates.filter((item: any) => Number(item?.saldo_aberto || 0) + 0.009 >= amount);
+  const exact = eligible.filter((item: any) => item?.amount_match === true);
+  const selected = eligible.length === 1 ? eligible[0] : exact.length === 1 ? exact[0] : null;
+
+  if (!selected) {
+    return {
+      status: eligible.length ? "ambiguous" as const : "not_found" as const,
+      direction,
+      counterparty,
+      candidates: eligible.slice(0, 5),
+    };
+  }
+
+  const paymentMethod = normalizePaymentMethod(extracted?.payment_method) || "pix";
+  const documentDate = validIsoDate(extracted?.document_date);
+  const paymentDate = validIsoDate(extracted?.payment_date) || documentDate || fortalezaDate(now);
+  const privateReference = `base44-private:${fileUri}`;
+  const balance = Number(selected?.saldo_aberto || 0);
+  const remaining = Math.max(0, Math.round((balance - amount + Number.EPSILON) * 100) / 100);
+  const clientLabel = waText(selected?.cliente_nome || counterparty || selected?.registro_financeiro, 180);
+  return {
+    status: "ready" as const,
+    action: {
+      operation: "settle",
+      entity: "Financeiro",
+      id: waText(selected?.id, 160),
+      data: {
+        valor: amount,
+        data_pagamento: paymentDate,
+        metodo_pagamento: paymentMethod,
+        comprovante_url: privateReference,
+        observacao: `Comprovante recebido pelo WhatsApp${waText(extracted?.reference_number, 100) ? ` · ref. ${waText(extracted.reference_number, 100)}` : ""}.`,
+      },
+      confirmMessage: direction === "receber"
+        ? `Confirma dar baixa de ${money(amount)} no recebimento de ${clientLabel}? Saldo atual ${money(balance)}; após a baixa, ${money(remaining)}.`
+        : `Confirma dar baixa de ${money(amount)} no pagamento de ${clientLabel}? Saldo atual ${money(balance)}; após a baixa, ${money(remaining)}.`,
+    },
+  };
 }
 
 function financialActionFromDocument(snapshot: any, fileUri: string, extracted: Record<string, any>, now: Date) {
@@ -413,6 +502,7 @@ function normalizeAction(input: any) {
   const operation = ["criar", "create", "adicionar"].includes(operationRaw) ? "create"
     : ["atualizar", "editar", "alterar", "update"].includes(operationRaw) ? "update"
     : ["arquivar", "archive", "delete", "excluir"].includes(operationRaw) ? "archive"
+    : ["settle", "baixar", "baixa", "dar_baixa"].includes(operationRaw) ? "settle"
     : operationRaw;
   let data: Record<string, unknown> = {};
   try {
@@ -473,7 +563,7 @@ async function executeConfirmedActions(
   const results: string[] = [];
   for (let index = 0; index < actions.length; index += 1) {
     const action = normalizeAction(actions[index]);
-    if (!["create", "update", "archive"].includes(action.operation) || !action.entity) {
+    if (!["create", "update", "archive", "settle"].includes(action.operation) || !action.entity) {
       results.push("• Uma ação inválida foi ignorada.");
       continue;
     }
@@ -500,7 +590,7 @@ async function executeConfirmedActions(
     }
     if (outcome.ok) {
       const replay = outcome.data?.idempotentReplay === true ? " (já estava processada)" : "";
-      results.push(`• ✅ ${action.entity} ${action.operation === "create" ? "criado" : action.operation === "archive" ? "arquivado" : "atualizado"}${replay}.`);
+      results.push(`• ✅ ${action.entity} ${action.operation === "create" ? "criado" : action.operation === "archive" ? "arquivado" : action.operation === "settle" ? "baixado" : "atualizado"}${replay}.`);
     } else {
       results.push(`• ❌ ${action.entity}: ${waText(outcome.data?.error, 300) || "não foi possível executar"}.`);
     }
