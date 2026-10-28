@@ -1,0 +1,339 @@
+import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
+import { normalizeRole, resolveAccessProfile } from "../../shared/nextos-access.ts";
+import {
+  WhatsAppUazapiError,
+  activeWhatsAppConnection,
+  buildInstanceName,
+  connectPayloadView,
+  connectionPublicView,
+  decryptConnectionToken,
+  encryptWhatsAppToken,
+  legacyUazapiInstanceToken,
+  normalizeWhatsAppPhone,
+  uazapiAdminToken,
+  uazapiBaseUrl,
+  uazapiJson,
+  waText,
+  whatsappEncryptionSecret,
+} from "../../shared/whatsapp-uazapi.ts";
+
+type Dependencies = {
+  createClient?: typeof createClientFromRequest;
+  fetchImpl?: typeof fetch;
+  envGet?: (name: string) => string | undefined;
+  now?: () => Date;
+};
+
+function requireAdmin(profile: any) {
+  if (normalizeRole(profile?.papel) !== "admin") {
+    throw new WhatsAppUazapiError(403, "Somente o administrador da empresa pode configurar o WhatsApp.", "WHATSAPP_ADMIN_REQUIRED");
+  }
+}
+
+function webhookUrlFromRequest(request: Request) {
+  const url = new URL(request.url);
+  const parts = url.pathname.split("/");
+  parts[parts.length - 1] = "sendNextOSWhatsApp";
+  url.pathname = parts.join("/");
+  url.search = "";
+  url.hash = "";
+  return url.toString();
+}
+
+function instanceTokenFromCreate(payload: Record<string, any>) {
+  return waText(payload?.token || payload?.instance?.token || payload?.data?.token, 5000);
+}
+
+function instanceIdFromCreate(payload: Record<string, any>) {
+  return waText(payload?.id || payload?.instance?.id || payload?.instanceId || payload?.data?.id, 240);
+}
+
+function instanceNameFromPayload(payload: Record<string, any>, fallback = "") {
+  return waText(payload?.name || payload?.instance?.name || payload?.instanceName || payload?.data?.name || fallback, 200);
+}
+
+function statusFromPayload(payload: Record<string, any>) {
+  return waText(payload?.status || payload?.instance?.status || payload?.connection?.status, 80).toLowerCase() || "disconnected";
+}
+
+function ownerFromPayload(payload: Record<string, any>) {
+  return normalizeWhatsAppPhone(payload?.owner || payload?.instance?.owner || payload?.phone || payload?.number);
+}
+
+function normalizeStoredStatus(value: string) {
+  return ["pending", "connecting", "connected", "hibernated", "disconnected", "error", "revoked"].includes(value)
+    ? value
+    : "disconnected";
+}
+
+async function configureGlobalWebhook(
+  fetchImpl: typeof fetch,
+  baseUrl: string,
+  adminToken: string,
+  webhookUrl: string,
+) {
+  if (!baseUrl || !adminToken) return false;
+  await uazapiJson(fetchImpl, `${baseUrl}/globalwebhook`, {
+    method: "POST",
+    adminToken,
+    body: JSON.stringify({
+      enabled: true,
+      url: webhookUrl,
+      events: ["messages", "messages_update", "connection"],
+      excludeMessages: ["wasSentByApi", "isGroupYes"],
+      addUrlEvents: false,
+      addUrlTypesMessages: false,
+    }),
+  });
+  return true;
+}
+
+async function migrateLegacyPlatformConnection(params: {
+  entities: any;
+  empresaId: string;
+  company: any;
+  userId: string;
+  baseUrl: string;
+  encryptionSecret: string;
+  legacyToken: string;
+  fetchImpl: typeof fetch;
+  now: Date;
+}) {
+  const { entities, empresaId, company, userId, baseUrl, encryptionSecret, legacyToken, fetchImpl, now } = params;
+  if (!company?.is_plataforma || !legacyToken || !baseUrl || !encryptionSecret) return null;
+  const existing = await activeWhatsAppConnection(entities, empresaId);
+  if (existing) return existing;
+
+  const statusPayload = await uazapiJson(fetchImpl, `${baseUrl}/instance/status`, {
+    method: "GET",
+    token: legacyToken,
+  }).catch(() => ({}));
+  const encrypted = await encryptWhatsAppToken(legacyToken, encryptionSecret);
+  const status = normalizeStoredStatus(statusFromPayload(statusPayload));
+  const phone = ownerFromPayload(statusPayload);
+  return entities.WhatsAppConnection.create({
+    empresa_id: empresaId,
+    provider: "uazapi",
+    server_url: baseUrl,
+    instance_name: instanceNameFromPayload(statusPayload, "nextos-next"),
+    instance_id: "",
+    token_ciphertext: encrypted.ciphertext,
+    token_iv: encrypted.iv,
+    token_key_version: "whatsapp_v1",
+    numero_conectado: phone,
+    status,
+    agente_habilitado: true,
+    notificacoes_habilitadas: true,
+    primary: true,
+    provisioned_by_nextos: false,
+    connected_by_user_id: userId,
+    connected_at: status === "connected" ? now.toISOString() : "",
+    last_checked_at: now.toISOString(),
+    last_error: "",
+    arquivado: false,
+  });
+}
+
+async function refreshConnection(
+  entities: any,
+  connection: any,
+  envGet: (name: string) => string | undefined,
+  fetchImpl: typeof fetch,
+  now: Date,
+) {
+  const token = await decryptConnectionToken(connection, envGet);
+  const baseUrl = waText(connection?.server_url, 1000).replace(/\/+$/, "");
+  const payload = await uazapiJson(fetchImpl, `${baseUrl}/instance/status`, {
+    method: "GET",
+    token,
+  });
+  const status = normalizeStoredStatus(statusFromPayload(payload));
+  const phone = ownerFromPayload(payload) || normalizeWhatsAppPhone(connection?.numero_conectado);
+  const patch: Record<string, unknown> = {
+    status,
+    numero_conectado: phone,
+    last_checked_at: now.toISOString(),
+    last_error: "",
+  };
+  if (status === "connected" && !connection?.connected_at) patch.connected_at = now.toISOString();
+  const updated = await entities.WhatsAppConnection.update(connection.id, patch);
+  return { connection: updated, provider: payload };
+}
+
+export async function handleRequest(request: Request, deps: Dependencies = {}) {
+  const base44 = (deps.createClient || createClientFromRequest)(request);
+  try {
+    const user = await base44.auth.me();
+    if (!user) throw new WhatsAppUazapiError(401, "Sua sessão expirou. Entre novamente.", "UNAUTHENTICATED");
+    const body = await request.json().catch(() => ({})) as Record<string, any>;
+    const operation = waText(body?.operation, 80);
+    const entities = base44.asServiceRole.entities;
+    const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: false });
+    if (!access.allowed || !access.rawProfile) throw new WhatsAppUazapiError(403, "Acesso negado.", "FORBIDDEN");
+    const profile = access.rawProfile;
+    const empresaId = waText(profile.empresa_id, 120);
+    if (!empresaId) throw new WhatsAppUazapiError(403, "Empresa não vinculada ao acesso.", "TENANT_REQUIRED");
+
+    const envGet = deps.envGet || Deno.env.get;
+    const fetchImpl = deps.fetchImpl || fetch;
+    const now = deps.now?.() || new Date();
+    const baseUrl = uazapiBaseUrl(envGet);
+    const adminToken = uazapiAdminToken(envGet);
+    const encryptionSecret = whatsappEncryptionSecret(envGet);
+    const legacyToken = legacyUazapiInstanceToken(envGet);
+
+    let connection = await activeWhatsAppConnection(entities, empresaId);
+    if (!connection) {
+      connection = await migrateLegacyPlatformConnection({
+        entities,
+        empresaId,
+        company: access.company,
+        userId: waText(user.id || user.email, 180),
+        baseUrl,
+        encryptionSecret,
+        legacyToken,
+        fetchImpl,
+        now,
+      });
+    }
+
+    if (operation === "status") {
+      if (connection?.id && connection.status !== "revoked") {
+        try {
+          const refreshed = await refreshConnection(entities, connection, envGet, fetchImpl, now);
+          connection = refreshed.connection;
+        } catch (error) {
+          if (error instanceof WhatsAppUazapiError) {
+            connection = await entities.WhatsAppConnection.update(connection.id, {
+              last_checked_at: now.toISOString(),
+              last_error: error.message,
+            }).catch(() => connection);
+          }
+        }
+      }
+      return Response.json({
+        provider: "uazapi",
+        serverConfigured: Boolean(baseUrl),
+        provisioningConfigured: Boolean(baseUrl && adminToken && encryptionSecret),
+        adminTokenConfigured: Boolean(adminToken),
+        tokenEncryptionConfigured: Boolean(encryptionSecret),
+        connection: connectionPublicView(connection),
+        canManage: normalizeRole(profile?.papel) === "admin",
+        canConfigureServer: normalizeRole(profile?.papel) === "admin" && access.company?.is_plataforma === true,
+      });
+    }
+
+    requireAdmin(profile);
+    if (!baseUrl) throw new WhatsAppUazapiError(503, "A URL do servidor Uazapi não está configurada.", "UAZAPI_BASE_URL_REQUIRED");
+    if (!encryptionSecret) throw new WhatsAppUazapiError(503, "A criptografia do WhatsApp não está configurada.", "WHATSAPP_ENCRYPTION_NOT_CONFIGURED");
+
+    if (operation === "configure_global_webhook") {
+      if (access.company?.is_plataforma !== true) {
+        throw new WhatsAppUazapiError(403, "Somente a empresa da plataforma pode configurar o webhook global.", "WHATSAPP_PLATFORM_ADMIN_REQUIRED");
+      }
+      if (!adminToken) throw new WhatsAppUazapiError(503, "Configure NEXTOS_UAZAPI_ADMIN_TOKEN no backend.", "UAZAPI_ADMIN_TOKEN_REQUIRED");
+      await configureGlobalWebhook(fetchImpl, baseUrl, adminToken, webhookUrlFromRequest(request));
+      return Response.json({ ok: true, globalWebhookConfigured: true });
+    }
+
+    if (operation === "provision") {
+      if (connection && connection.status !== "revoked") {
+        return Response.json({ ok: true, alreadyProvisioned: true, connection: connectionPublicView(connection) });
+      }
+      if (!adminToken) throw new WhatsAppUazapiError(503, "A conexão automática ainda não foi habilitada pela Next.", "UAZAPI_ADMIN_TOKEN_REQUIRED");
+
+      const instanceName = buildInstanceName(empresaId);
+      const createdPayload = await uazapiJson(fetchImpl, `${baseUrl}/instance/create`, {
+        method: "POST",
+        adminToken,
+        body: JSON.stringify({ name: instanceName }),
+      });
+      const instanceToken = instanceTokenFromCreate(createdPayload);
+      if (!instanceToken) {
+        throw new WhatsAppUazapiError(502, "A Uazapi criou a instância sem retornar a credencial esperada.", "UAZAPI_INSTANCE_TOKEN_MISSING");
+      }
+      const encrypted = await encryptWhatsAppToken(instanceToken, encryptionSecret);
+      connection = await entities.WhatsAppConnection.create({
+        empresa_id: empresaId,
+        provider: "uazapi",
+        server_url: baseUrl,
+        instance_name: instanceNameFromPayload(createdPayload, instanceName),
+        instance_id: instanceIdFromCreate(createdPayload),
+        token_ciphertext: encrypted.ciphertext,
+        token_iv: encrypted.iv,
+        token_key_version: "whatsapp_v1",
+        numero_conectado: "",
+        status: "pending",
+        agente_habilitado: true,
+        notificacoes_habilitadas: true,
+        primary: true,
+        provisioned_by_nextos: true,
+        connected_by_user_id: waText(user.id || user.email, 180),
+        connected_at: "",
+        last_checked_at: now.toISOString(),
+        last_error: "",
+        arquivado: false,
+      });
+
+      // O webhook global é idempotente e usa uma URL fixa da plataforma.
+      await configureGlobalWebhook(fetchImpl, baseUrl, adminToken, webhookUrlFromRequest(request)).catch(() => undefined);
+      return Response.json({ ok: true, connection: connectionPublicView(connection) });
+    }
+
+    if (operation === "start_connect") {
+      if (!connection || connection.status === "revoked") {
+        throw new WhatsAppUazapiError(409, "Crie a conexão do WhatsApp desta empresa primeiro.", "WHATSAPP_CONNECTION_REQUIRED");
+      }
+      const token = await decryptConnectionToken(connection, envGet);
+      const mode = waText(body?.mode, 40) === "pairing" ? "pairing" : "qr";
+      const phone = mode === "pairing" ? normalizeWhatsAppPhone(body?.phone) : "";
+      if (mode === "pairing" && !phone) {
+        throw new WhatsAppUazapiError(400, "Informe o número do WhatsApp para gerar o código de pareamento.", "WHATSAPP_PAIRING_PHONE_REQUIRED");
+      }
+      const provider = await uazapiJson(fetchImpl, `${baseUrl}/instance/connect`, {
+        method: "POST",
+        token,
+        body: JSON.stringify(phone ? { phone } : {}),
+      });
+      const connectionPatch = {
+        status: "connecting",
+        last_checked_at: now.toISOString(),
+        last_error: "",
+      };
+      connection = await entities.WhatsAppConnection.update(connection.id, connectionPatch);
+      return Response.json({
+        ok: true,
+        connection: connectionPublicView(connection),
+        pairing: connectPayloadView(provider),
+      });
+    }
+
+    if (operation === "refresh_status") {
+      if (!connection || connection.status === "revoked") {
+        throw new WhatsAppUazapiError(404, "Conexão WhatsApp não encontrada para esta empresa.", "WHATSAPP_CONNECTION_NOT_FOUND");
+      }
+      const refreshed = await refreshConnection(entities, connection, envGet, fetchImpl, now);
+      return Response.json({ ok: true, connection: connectionPublicView(refreshed.connection) });
+    }
+
+    if (operation === "update_settings") {
+      if (!connection || connection.status === "revoked") {
+        throw new WhatsAppUazapiError(404, "Conexão WhatsApp não encontrada para esta empresa.", "WHATSAPP_CONNECTION_NOT_FOUND");
+      }
+      const patch: Record<string, unknown> = {};
+      if (typeof body?.agentEnabled === "boolean") patch.agente_habilitado = body.agentEnabled;
+      if (typeof body?.notificationsEnabled === "boolean") patch.notificacoes_habilitadas = body.notificationsEnabled;
+      const updated = await entities.WhatsAppConnection.update(connection.id, patch);
+      return Response.json({ ok: true, connection: connectionPublicView(updated) });
+    }
+
+    return Response.json({ error: "Operação inválida.", code: "WHATSAPP_OPERATION_INVALID" }, { status: 400 });
+  } catch (caught) {
+    const error = caught instanceof WhatsAppUazapiError
+      ? caught
+      : new WhatsAppUazapiError(500, "Não foi possível processar a integração do WhatsApp.", "WHATSAPP_CONNECTION_FAILED");
+    return Response.json({ error: error.message, code: error.code }, { status: error.status });
+  } finally {
+    base44.cleanup?.();
+  }
+}
