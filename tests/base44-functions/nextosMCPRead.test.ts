@@ -259,15 +259,18 @@ Deno.test("MCP localiza conta a receber aberta por cliente e preserva saldo calc
 });
 
 Deno.test("MCP settle financeiro exige confirmação e delega baixa oficial", async () => {
-  const unconfirmed = await result(await handleRequest(request({
-    mode: "sensitive",
-    resource: "Financeiro",
-    action: "settle",
-    id: "f-topfit",
-    data: { valor: 195, data_pagamento: "2026-10-28", metodo_pagamento: "pix" },
-    command_id: "mcp-settle-001",
-    confirmed: false,
-  })));
+  const unconfirmed = await result(await handleRequest(
+    request({
+      mode: "sensitive",
+      resource: "Financeiro",
+      action: "settle",
+      id: "f-topfit",
+      data: { valor: 195, data_pagamento: "2026-10-28", metodo_pagamento: "pix" },
+      command_id: "mcp-settle-001",
+      confirmed: false,
+    }),
+    { delegate: async () => Response.json({ allowed: true }) },
+  ));
   assertEquals(unconfirmed.status, 409);
   assertEquals(unconfirmed.body.code, "MCP_CONFIRMATION_REQUIRED");
 
