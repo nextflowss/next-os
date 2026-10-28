@@ -7,7 +7,7 @@ function assertEquals(actual: unknown, expected: unknown, message?: string) {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(message || `Expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`);
 }
 
-function setup(message = "qual minha agenda amanhã?") {
+function setup(message = "Nex, qual minha agenda amanhã?") {
   const now = new Date("2026-10-28T18:00:00.000Z");
   const profile = {
     id: "access-1",
@@ -192,7 +192,7 @@ Deno.test("agente WhatsApp consulta agenda pelo MCP e responde sem chamar IA", a
 });
 
 Deno.test("agente WhatsApp nunca executa alteração antes de CONFIRMAR", async () => {
-  const state = setup("mude a gravação para 16h");
+  const state = setup("Nex, mude a gravação para 16h");
   let mcpWrites = 0;
   const common = {
     createClient: state.createClient,
@@ -296,7 +296,7 @@ Deno.test("audio do WhatsApp e transcrito e segue o mesmo MCP de texto", async (
     createClient: state.createClient,
     envGet: state.envGet,
     decryptToken: async () => "instance-token",
-    transcribeAudio: async () => "qual minha agenda amanhã?",
+    transcribeAudio: async () => "Nex, qual minha agenda amanhã?",
     now: () => state.now,
     runMCP: async (req) => {
       const body = await req.json();
@@ -332,7 +332,7 @@ Deno.test("audio do WhatsApp e transcrito e segue o mesmo MCP de texto", async (
 });
 
 Deno.test("foto de conta gera proposta Financeiro privada e nunca escreve antes de CONFIRMAR", async () => {
-  const state = setup("lança como conta a pagar");
+  const state = setup("Nex, lança como conta a pagar");
   const snapshot = JSON.parse(state.events[0].dados_posteriores);
   Object.assign(snapshot, {
     message_id: "wamid-image",
@@ -408,7 +408,7 @@ Deno.test("foto de conta gera proposta Financeiro privada e nunca escreve antes 
 });
 
 Deno.test("comprovante Pix recebido da Top Fit propõe baixa parcial em contas a receber", async () => {
-  const state = setup("dar baixa nesse recebimento da Top Fit Academia");
+  const state = setup("Nex, dar baixa nesse recebimento da Top Fit Academia");
   const snapshot = JSON.parse(state.events[0].dados_posteriores);
   Object.assign(snapshot, {
     message_id: "wamid-receipt-topfit",
@@ -499,7 +499,7 @@ Deno.test("comprovante Pix recebido da Top Fit propõe baixa parcial em contas a
 });
 
 Deno.test("comprovante Pix ambiguo lembra o arquivo e opcao 1 resolve a conta sem relançar mídia", async () => {
-  const state = setup("recebi esse Pix da Top Fit");
+  const state = setup("Nex, recebi esse Pix da Top Fit");
   const snapshot = JSON.parse(state.events[0].dados_posteriores);
   Object.assign(snapshot, {
     message_id: "wamid-receipt-ambiguous",
@@ -605,7 +605,7 @@ Deno.test("comprovante Pix ambiguo lembra o arquivo e opcao 1 resolve a conta se
 });
 
 Deno.test("comprovante sem direção pergunta e resposta identifica recebimento sem reenviar arquivo", async () => {
-  const state = setup("dá baixa nesse Pix");
+  const state = setup("Nex, dá baixa nesse Pix");
   const snapshot = JSON.parse(state.events[0].dados_posteriores);
   Object.assign(snapshot, {
     message_id: "wamid-direction",
@@ -791,7 +791,7 @@ Deno.test("audio pode propor baixa de recebimento em conta existente", async () 
     createClient: state.createClient,
     envGet: state.envGet,
     decryptToken: async () => "instance-token",
-    transcribeAudio: async () => "Recebi 195 reais da Top Fit Academia via Pix. Dá baixa na conta a receber.",
+    transcribeAudio: async () => "Nex, recebi 195 reais da Top Fit Academia via Pix. Dá baixa na conta a receber.",
     now: () => state.now,
     runMCP: async (req) => {
       const body = await req.json();
@@ -902,7 +902,7 @@ Deno.test("CONFIRMAR de baixa financeira usa MCP sensível settle", async () => 
 });
 
 Deno.test("resposta para WhatsApp converte Markdown em leitura mobile e envia digitando", async () => {
-  const state = setup("traz pra mim o relatorio de tarefas pendentes");
+  const state = setup("Nex, traz pra mim o relatorio de tarefas pendentes");
   const presences: any[] = [];
 
   const response = await handleRequest(request(), {
