@@ -952,12 +952,31 @@ async function processOne(
       );
 
       if (settlement.status === "needs_direction") {
+        const question = "Li este comprovante, mas não consegui determinar com segurança se ele representa dinheiro recebido de um cliente ou um pagamento feito a um fornecedor. Responda, por exemplo: “é recebimento da Top Fit” ou “é pagamento de fornecedor”.";
+        await createFinancialClarificationPending(entities, {
+          empresaId,
+          profileId,
+          userId: waText(profile.user_id, 180),
+          connectionId,
+          chatPhone,
+          sourceEventId: waText(sourceEvent.id, 120),
+          commandId: waText(sourceEvent?.correlation_id || sourceEvent?.id || crypto.randomUUID(), 100),
+          prompt: message || "Comprovante financeiro enviado pelo WhatsApp.",
+          question,
+          context: {
+            file_uri: analyzed.fileUri,
+            extracted: compactFinancialExtracted(analyzed.extracted),
+            direction: "",
+            counterparty: financialCounterparty(snapshot, analyzed.extracted),
+            candidates: [],
+          },
+        }, now);
         await sendReply(
           entities,
           empresaId,
           connectionId,
           chatPhone,
-          "Li este comprovante, mas não consegui determinar com segurança se ele representa dinheiro recebido de um cliente ou um pagamento feito a um fornecedor. Responda, por exemplo: “é recebimento da Top Fit” ou “é pagamento de fornecedor”.",
+          question,
           deps,
         );
         await entities.EventoSistema.update(sourceEvent.id, { status_processamento: "processado", processado_pelo_agente: true, erro_processamento: "" });
@@ -965,22 +984,37 @@ async function processOne(
       }
 
       if (settlement.status === "ambiguous") {
-        const options = (settlement.candidates || []).map((item: any, index: number) => {
-          const label = waText(item?.cliente_nome || item?.registro_financeiro, 160) || "Conta";
-          const due = item?.data_vencimento ? ` · venc. ${brDate(item.data_vencimento)}` : "";
-          return `${index + 1}. ${label}${due} · saldo ${money(item?.saldo_aberto)}`;
-        });
+        const options = clarificationOptions(settlement.candidates || []);
+        const question = [
+          `Encontrei mais de uma conta aberta que pode receber essa baixa de ${money(analyzed.extracted?.amount)}.`,
+          ...options,
+          "",
+          "Responda com o número da opção ou com o vencimento. Não lancei nada ainda.",
+        ].join("\n");
+        await createFinancialClarificationPending(entities, {
+          empresaId,
+          profileId,
+          userId: waText(profile.user_id, 180),
+          connectionId,
+          chatPhone,
+          sourceEventId: waText(sourceEvent.id, 120),
+          commandId: waText(sourceEvent?.correlation_id || sourceEvent?.id || crypto.randomUUID(), 100),
+          prompt: message || "Comprovante financeiro enviado pelo WhatsApp.",
+          question,
+          context: {
+            file_uri: analyzed.fileUri,
+            extracted: compactFinancialExtracted(analyzed.extracted),
+            direction: settlement.direction,
+            counterparty: waText(settlement.counterparty, 180),
+            candidates: compactFinancialCandidates(settlement.candidates || []),
+          },
+        }, now);
         await sendReply(
           entities,
           empresaId,
           connectionId,
           chatPhone,
-          [
-            `Encontrei mais de uma conta aberta que pode receber essa baixa de ${money(analyzed.extracted?.amount)}.`,
-            ...options,
-            "",
-            "Diga qual conta/vencimento devo usar. Não lancei nada ainda.",
-          ].join("\n"),
+          question,
           deps,
         );
         await entities.EventoSistema.update(sourceEvent.id, { status_processamento: "processado", processado_pelo_agente: true, erro_processamento: "" });
@@ -990,12 +1024,31 @@ async function processOne(
       if (settlement.status === "not_found") {
         const directionLabel = settlement.direction === "receber" ? "conta a receber" : "conta a pagar";
         const counterpart = waText(settlement.counterparty, 180);
+        const question = `Li o comprovante como ${settlement.direction === "receber" ? "recebimento" : "pagamento"} de ${money(analyzed.extracted?.amount)}, mas não encontrei uma ${directionLabel} aberta${counterpart ? ` para ${counterpart}` : ""}. Informe o nome do cliente/fornecedor ou o vencimento da conta. Não lancei nada ainda.`;
+        await createFinancialClarificationPending(entities, {
+          empresaId,
+          profileId,
+          userId: waText(profile.user_id, 180),
+          connectionId,
+          chatPhone,
+          sourceEventId: waText(sourceEvent.id, 120),
+          commandId: waText(sourceEvent?.correlation_id || sourceEvent?.id || crypto.randomUUID(), 100),
+          prompt: message || "Comprovante financeiro enviado pelo WhatsApp.",
+          question,
+          context: {
+            file_uri: analyzed.fileUri,
+            extracted: compactFinancialExtracted(analyzed.extracted),
+            direction: settlement.direction,
+            counterparty: "",
+            candidates: [],
+          },
+        }, now);
         await sendReply(
           entities,
           empresaId,
           connectionId,
           chatPhone,
-          `Li o comprovante como ${settlement.direction === "receber" ? "recebimento" : "pagamento"} de ${money(analyzed.extracted?.amount)}, mas não encontrei uma ${directionLabel} aberta${counterpart ? ` para ${counterpart}` : ""}. Informe o cliente/fornecedor ou diga que é um lançamento avulso. Não lancei nada ainda.`,
+          question,
           deps,
         );
         await entities.EventoSistema.update(sourceEvent.id, { status_processamento: "processado", processado_pelo_agente: true, erro_processamento: "" });
