@@ -1,5 +1,7 @@
 import { createBase44ServiceError } from "@/services/core/service-error";
 import { authorizedDataService } from "@/services/access/access.service";
+import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
+import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
 
 async function executeFinanceiroWrite(operation, write) {
   try {
@@ -35,6 +37,12 @@ function writableFinancialPayload(payload = {}) {
 
 export const financeiroService = {
   getById(id) { return executeFinanceiroWrite("get", () => authorizedDataService.getRecord("Financeiro", id)); },
+  resolveProofUrl(id) {
+    return executeFinanceiroWrite("proof", async () => {
+      const result = unwrapBase44FunctionResponse(await invokeNextOSBackendFunction("getFinanceProof", { financeId: id }));
+      return String(result?.url || "");
+    });
+  },
   listByOrigin(id) { return executeFinanceiroWrite("list", () => authorizedDataService.listFinancialSettlements(id)); },
   create(payload) {
     return executeFinanceiroWrite("create", () => authorizedDataService.command("Financeiro", "create", { data: payload }));
