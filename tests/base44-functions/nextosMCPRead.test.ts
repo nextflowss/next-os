@@ -181,3 +181,22 @@ Deno.test("MCP bloqueia operações desconhecidas", async () => {
   assertEquals(response.status, 400);
   assertEquals(response.body.code, "MCP_OPERATION_NOT_ALLOWED");
 });
+
+Deno.test("MCP consulta agenda por data e ignora cancelados", async () => {
+  const response = await result(await handleRequest(
+    request({ operation: "list_agenda", date: "2026-10-29" }),
+    {
+      delegate: delegate({
+        Agenda: [
+          { id: "a1", titulo: "Gravação", data: "2026-10-29", hora_inicio: "14:00", status: "agendado" },
+          { id: "a2", titulo: "Cancelada", data: "2026-10-29", hora_inicio: "15:00", status: "cancelado" },
+          { id: "a3", titulo: "Outro dia", data: "2026-10-30", hora_inicio: "10:00", status: "agendado" },
+        ],
+      }),
+    },
+  ));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.total, 1);
+  assertEquals(response.body.agenda[0].id, "a1");
+  assertEquals(response.body.date, "2026-10-29");
+});
