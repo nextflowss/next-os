@@ -394,6 +394,28 @@ export async function handleRequest(request: Request, deps: Dependencies = {}) {
       }
     }
 
+    if (operation === "disconnect") {
+      if (!connection || connection.status === "revoked") {
+        throw new WhatsAppUazapiError(404, "Conexão WhatsApp não encontrada para esta empresa.", "WHATSAPP_CONNECTION_NOT_FOUND");
+      }
+      const token = await decryptConnectionToken(connection, envGet);
+      await uazapiJson(fetchImpl, baseUrl + "/instance/disconnect", {
+        method: "POST",
+        token,
+        body: JSON.stringify({}),
+      });
+      const updated = await entities.WhatsAppConnection.update(connection.id, {
+        status: "disconnected",
+        last_checked_at: now.toISOString(),
+        last_error: "",
+      });
+      return Response.json({
+        ok: true,
+        disconnected: true,
+        connection: connectionPublicView(updated),
+      });
+    }
+
     if (operation === "update_settings") {
       if (!connection || connection.status === "revoked") {
         throw new WhatsAppUazapiError(404, "Conexão WhatsApp não encontrada para esta empresa.", "WHATSAPP_CONNECTION_NOT_FOUND");
