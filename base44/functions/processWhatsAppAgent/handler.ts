@@ -611,6 +611,15 @@ function isCancellation(value: string) {
   return ["cancelar", "cancela", "cancelar comando", "nao confirmar"].includes(normalizeIntent(value));
 }
 
+function nexWakeWord(value: string) {
+  const original = waText(value, 8000).trim();
+  if (!original) return { activated: false, command: "" };
+  const match = original.match(/^(?:ei\s+)?nex\b(?:\s*[:,;.!?\-]\s*|\s+|$)/i);
+  if (!match) return { activated: false, command: original };
+  const command = original.slice(match[0].length).replace(/^[\s,:;.!?\-]+/, "").trim();
+  return { activated: true, command };
+}
+
 async function pendingCommand(entities: any, empresaId: string, profileId: string, chatPhone: string, now: Date) {
   const rows = await entities.WhatsAppPendingCommand.filter({
     empresa_id: empresaId,
