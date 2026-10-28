@@ -557,6 +557,206 @@ async function pendingCommand(entities: any, empresaId: string, profileId: strin
   return null;
 }
 
+function compactFinancialExtracted(extracted: Record<string, any>) {
+  return {
+    document_type: waText(extracted?.document_type, 80),
+    vendor_name: waText(extracted?.vendor_name, 180),
+    counterparty_name: waText(extracted?.counterparty_name, 180),
+    transaction_direction: waText(extracted?.transaction_direction, 30),
+    amount: Number(extracted?.amount || 0),
+    document_date: validIsoDate(extracted?.document_date),
+    due_date: validIsoDate(extracted?.due_date),
+    payment_date: validIsoDate(extracted?.payment_date),
+    payment_method: waText(extracted?.payment_method, 80),
+    is_paid: extracted?.is_paid === true,
+    description: waText(extracted?.description, 320),
+    category: waText(extracted?.category, 120),
+    reference_number: waText(extracted?.reference_number, 100),
+    confidence: Number(extracted?.confidence || 0),
+  };
+}
+
+function compactFinancialCandidates(candidates: any[]) {
+  return (Array.isArray(candidates) ? candidates : []).slice(0, 5).map((item: any) => ({
+    id: waText(item?.id, 160),
+    cliente_id: waText(item?.cliente_id, 160),
+    cliente_nome: waText(item?.cliente_nome, 180),
+    registro_financeiro: waText(item?.registro_financeiro, 240),
+    natureza: waText(item?.natureza, 80),
+    status_pagamento: waText(item?.status_pagamento, 80),
+    data_vencimento: validIsoDate(item?.data_vencimento),
+    total_previsto: Number(item?.total_previsto || 0),
+    total_baixado: Number(item?.total_baixado || 0),
+    saldo_aberto: Number(item?.saldo_aberto || 0),
+    amount_match: item?.amount_match === true,
+  })).filter((item: any) => item.id);
+}
+
+function financialClarificationContext(pending: any) {
+  try {
+    const parsed = JSON.parse(String(pending?.actions_json || "[]"));
+    const context = Array.isArray(parsed) ? parsed[0] : null;
+    return context?.kind === "financial_clarification" ? context : null;
+  } catch {
+    return null;
+  }
+}
+
+async function createFinancialClarificationPending(
+  entities: any,
+  input: {
+    empresaId: string;
+    profileId: string;
+    userId: string;
+    connectionId: string;
+    chatPhone: string;
+    sourceEventId: string;
+    commandId: string;
+    prompt: string;
+    question: string;
+    context: Record<string, any>;
+  },
+  now: Date,
+) {
+  return entities.WhatsAppPendingCommand.create({
+    empresa_id: input.empresaId,
+    usuario_acesso_id: input.profileId,
+    user_id: input.userId,
+    connection_id: input.connectionId,
+    chat_phone: input.chatPhone,
+    source_event_id: input.sourceEventId,
+    command_id: input.commandId,
+    actions_json: JSON.stringify([{ kind: "financial_clarification", ...input.context }]),
+    prompt: input.prompt,
+    confirm_message: input.question,
+    status: "pending_confirmation",
+    created_at: now.toISOString(),
+    expires_at: new Date(now.getTime() + 10 * 60 * 1000).toISOString(),
+    executed_at: "",
+    last_error: "",
+  });
+}
+
+function clarificationOptions(candidates: any[]) {
+  return compactFinancialCandidates(candidates).map((item: any, index: number) => {
+    const label = waText(item?.cliente_nome || item?.registro_financeiro, 160) || "Conta";
+    const due = item?.data_vencimento ? ` · venc. ${brDate(item.data_vencimento)}` : "";
+    return `${index + 1}. ${label}${due} · saldo ${money(item?.saldo_aberto)}`;
+  });
+}
+
+function candidateFromClarification(message: string, candidates: any[]) {
+  const rows = compactFinancialCandidates(candidates);
+  const numeric = normalizeIntent(message).match(/^opcao\s*(\d+)$|^(\d+)$/);
+  const position = Number(numeric?.[1] || numeric?.[2] || 0);
+  if (position >= 1 && position <= rows.length) return rows[position - 1];
+
+  const normalizedMessage = normalizeIntent(message);
+  const byDate = rows.filter((item: any) => {
+    if (!item?.data_vencimento) return false;
+    const br = normalizeIntent(brDate(item.data_vencimento));
+    const dayMonth = br.slice(0, 5);
+    return normalizedMessage.includes(br) || normalizedMessage.includes(dayMonth);
+  });
+  return byDate.length === 1 ? byDate[0] : null;
+}
+
+async function resolveFinancialClarification(
+  message: string,
+  context: any,
+  profile: any,
+  entities: any,
+  deps: AgentDependencies,
+  now: Date,
+) {
+  const extracted = compactFinancialExtracted(context?.extracted || {});
+  const fileUri = waText(context?.file_uri, 5000);
+  const amount = Number(extracted.amount || 0);
+  if (!fileUri || !Number.isFinite(amount) || amount <= 0) {
+    return { status: "invalid" as const, question: "Perdi o contexto do comprovante. Envie o arquivo novamente; nenhum lançamento foi feito." };
+  }
+
+  let direction = context?.direction === "receber" || context?.direction === "pagar"
+    ? context.direction
+    : explicitFinancialDirection(message, { ...extracted, transaction_direction: "unknown" });
+  if (!direction) {
+    return {
+      status: "needs_direction" as const,
+      context: { ...context, extracted, file_uri: fileUri },
+      question: "Ainda preciso saber: esse comprovante é um recebimento de cliente ou um pagamento feito a fornecedor?",
+    };
+  }
+
+  const storedCandidates = compactFinancialCandidates(context?.candidates || []);
+  const selectedStored = storedCandidates.length ? candidateFromClarification(message, storedCandidates) : null;
+  if (selectedStored && Number(selectedStored.saldo_aberto || 0) + 0.009 >= amount) {
+    return {
+      status: "ready" as const,
+      action: buildSettlementAction(direction, selectedStored, fileUri, extracted, now, waText(context?.counterparty, 180)),
+    };
+  }
+
+  const query = waText(context?.counterparty, 180) || waText(message, 300);
+  const search = await invokeMCP({
+    operation: "find_open_financial",
+    direction,
+    client_query: query,
+    amount,
+    limit: 20,
+  }, profile, entities, deps, now);
+  if (!search.ok) {
+    return {
+      status: "lookup_failed" as const,
+      question: waText(search.data?.error, 400) || "Não consegui consultar as contas abertas agora. Nenhum lançamento foi feito.",
+    };
+  }
+
+  const candidates = compactFinancialCandidates(Array.isArray(search.data?.candidates) ? search.data.candidates : []);
+  const eligible = candidates.filter((item: any) => Number(item?.saldo_aberto || 0) + 0.009 >= amount);
+  const exact = eligible.filter((item: any) => item?.amount_match === true);
+  const selected = eligible.length === 1 ? eligible[0] : exact.length === 1 ? exact[0] : null;
+  if (selected) {
+    return {
+      status: "ready" as const,
+      action: buildSettlementAction(direction, selected, fileUri, extracted, now, waText(context?.counterparty, 180) || query),
+    };
+  }
+
+  if (eligible.length) {
+    const options = clarificationOptions(eligible);
+    return {
+      status: "ambiguous" as const,
+      context: {
+        ...context,
+        direction,
+        counterparty: waText(context?.counterparty, 180) || query,
+        extracted,
+        file_uri: fileUri,
+        candidates: eligible,
+      },
+      question: [
+        `Encontrei mais de uma conta aberta para a baixa de ${money(amount)}.`,
+        ...options,
+        "",
+        "Responda com o número da opção ou com o vencimento. Não lancei nada ainda.",
+      ].join("\n"),
+    };
+  }
+
+  return {
+    status: "not_found" as const,
+    context: {
+      ...context,
+      direction,
+      counterparty: "",
+      extracted,
+      file_uri: fileUri,
+      candidates: [],
+    },
+    question: `Não encontrei uma ${direction === "receber" ? "conta a receber" : "conta a pagar"} aberta que corresponda a ${money(amount)}. Informe o nome do cliente/fornecedor ou o vencimento da conta. Não lancei nada ainda.`,
+  };
+}
+
 async function executeConfirmedActions(
   pending: any,
   profile: any,
