@@ -416,14 +416,15 @@ function normalizeIntent(value: unknown) {
 
 function readIntent(message: string, now: Date) {
   const text = normalizeIntent(message);
-  const mutationIntent = /\b(crie|criar|agende|agendar|reagende|reagendar|mude|mudar|altere|alterar|atualize|atualizar|cancele|cancelar|arquive|arquivar|marque|remarque)\b/.test(text);
+  const mutationIntent = /\b(crie|criar|agende|agendar|reagende|reagendar|mude|mudar|altere|alterar|atualize|atualizar|cancele|cancelar|arquive|arquivar|marque|remarque|baixar|baixa|registre|registrar|lance|lancar|recebi|paguei)\b/.test(text)
+    || /\bdar\s+baixa\b/.test(text);
   if (!mutationIntent && (/\bagenda\b|compromiss|reunioes|reuniao|gravacoes|gravacao/.test(text))) {
     const date = /amanha/.test(text) ? fortalezaDate(now, 1) : /hoje/.test(text) ? fortalezaDate(now) : fortalezaDate(now);
     return { operation: "list_agenda", date, limit: 30 };
   }
   if (/tarefa/.test(text) && /atrasad|vencid/.test(text)) return { operation: "list_overdue_tasks", limit: 30 };
   if (/entregavel/.test(text) && /pendent|atrasad/.test(text)) return { operation: "list_pending_deliverables", overdue_only: /atrasad/.test(text), limit: 30 };
-  if (/\bfinanceir|contas? a receber|inadimpl|quanto.*receber|valores? em aberto/.test(text)) return { operation: "financial_summary" };
+  if (!mutationIntent && /\bfinanceir|contas? a receber|inadimpl|quanto.*receber|valores? em aberto/.test(text)) return { operation: "financial_summary" };
   if (/\bclientes?\b/.test(text) && /listar|lista|quais|mostrar|mostre|tenho/.test(text)) return { operation: "list_clients", limit: 30 };
   if (/\bciclos?\b/.test(text) && /listar|lista|quais|mostrar|mostre|ativos/.test(text)) return { operation: "list_cycles", limit: 30 };
   if (/resumo.*empresa|resumo.*operacao|como.*operacao|visao geral/.test(text)) return { operation: "company_summary" };
@@ -728,14 +729,91 @@ async function processOne(
         await entities.WhatsAppPendingCommand.update(existingPending.id, { status: "cancelled" }).catch(() => undefined);
       }
       const analyzed = await persistAndExtractFinancialDocument(downloaded.file, deps);
-      const action = financialActionFromDocument(snapshot, analyzed.fileUri, analyzed.extracted, now);
+      const settlement = await settlementActionFromDocument(
+        snapshot,
+        analyzed.fileUri,
+        analyzed.extracted,
+        profile,
+        entities,
+        deps,
+        now,
+      );
+
+      if (settlement.status === "needs_direction") {
+        await sendReply(
+          entities,
+          empresaId,
+          connectionId,
+          chatPhone,
+          "Li este comprovante, mas não consegui determinar com segurança se ele representa dinheiro recebido de um cliente ou um pagamento feito a um fornecedor. Responda, por exemplo: “é recebimento da Top Fit” ou “é pagamento de fornecedor”.",
+          deps,
+        );
+        await entities.EventoSistema.update(sourceEvent.id, { status_processamento: "processado", processado_pelo_agente: true, erro_processamento: "" });
+        return { id: sourceEvent.id, status: "document_needs_direction" };
+      }
+
+      if (settlement.status === "ambiguous") {
+        const options = (settlement.candidates || []).map((item: any, index: number) => {
+          const label = waText(item?.cliente_nome || item?.registro_financeiro, 160) || "Conta";
+          const due = item?.data_vencimento ? ` · venc. ${brDate(item.data_vencimento)}` : "";
+          return `${index + 1}. ${label}${due} · saldo ${money(item?.saldo_aberto)}`;
+        });
+        await sendReply(
+          entities,
+          empresaId,
+          connectionId,
+          chatPhone,
+          [
+            `Encontrei mais de uma conta aberta que pode receber essa baixa de ${money(analyzed.extracted?.amount)}.`,
+            ...options,
+            "",
+            "Diga qual conta/vencimento devo usar. Não lancei nada ainda.",
+          ].join("\n"),
+          deps,
+        );
+        await entities.EventoSistema.update(sourceEvent.id, { status_processamento: "processado", processado_pelo_agente: true, erro_processamento: "" });
+        return { id: sourceEvent.id, status: "document_ambiguous" };
+      }
+
+      if (settlement.status === "not_found") {
+        const directionLabel = settlement.direction === "receber" ? "conta a receber" : "conta a pagar";
+        const counterpart = waText(settlement.counterparty, 180);
+        await sendReply(
+          entities,
+          empresaId,
+          connectionId,
+          chatPhone,
+          `Li o comprovante como ${settlement.direction === "receber" ? "recebimento" : "pagamento"} de ${money(analyzed.extracted?.amount)}, mas não encontrei uma ${directionLabel} aberta${counterpart ? ` para ${counterpart}` : ""}. Informe o cliente/fornecedor ou diga que é um lançamento avulso. Não lancei nada ainda.`,
+          deps,
+        );
+        await entities.EventoSistema.update(sourceEvent.id, { status_processamento: "processado", processado_pelo_agente: true, erro_processamento: "" });
+        return { id: sourceEvent.id, status: "document_not_found" };
+      }
+
+      if (settlement.status === "lookup_failed") {
+        await sendReply(
+          entities,
+          empresaId,
+          connectionId,
+          chatPhone,
+          settlement.error || "Li o comprovante, mas não consegui consultar as contas abertas agora. Nenhum lançamento foi feito.",
+          deps,
+        );
+        await entities.EventoSistema.update(sourceEvent.id, { status_processamento: "processado", processado_pelo_agente: true, erro_processamento: "" });
+        return { id: sourceEvent.id, status: "document_lookup_failed" };
+      }
+
+      let action = settlement.status === "ready" ? settlement.action : null;
+      if (!action && settlement.status === "not_settlement") {
+        action = financialActionFromDocument(snapshot, analyzed.fileUri, analyzed.extracted, now);
+      }
       if (!action) {
         await sendReply(
           entities,
           empresaId,
           connectionId,
           chatPhone,
-          "Recebi e li o documento, mas não consegui identificar com segurança o valor e os dados necessários para um lançamento financeiro. Envie uma foto/PDF mais nítido ou informe o valor por texto/áudio.",
+          "Recebi e li o documento, mas não consegui identificar com segurança o valor e os dados necessários para um lançamento financeiro. Envie uma foto/PDF mais nítido ou complemente por texto/áudio. Nenhum lançamento foi feito.",
           deps,
         );
         await entities.EventoSistema.update(sourceEvent.id, { status_processamento: "processado", processado_pelo_agente: true, erro_processamento: "" });
@@ -832,7 +910,7 @@ async function processOne(
 
   const content = waText(agent.data?.content, 3000);
   const rawActions = Array.isArray(agent.data?.actions) ? agent.data.actions : [];
-  const actions = rawActions.map(normalizeAction).filter((action) => ["create", "update", "archive"].includes(action.operation) && action.entity);
+  const actions = rawActions.map(normalizeAction).filter((action) => ["create", "update", "archive", "settle"].includes(action.operation) && action.entity);
   if (actions.length) {
     const commandId = waText(sourceEvent?.correlation_id || sourceEvent?.id || crypto.randomUUID(), 100);
     const confirmMessage = rawActions.map((action: any) => waText(action?.confirm_message, 500)).filter(Boolean).join("\n")
