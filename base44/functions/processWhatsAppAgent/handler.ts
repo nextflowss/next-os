@@ -499,7 +499,9 @@ async function executeConfirmedActions(
       continue;
     }
     const commandId = `whatsapp-${waText(pending.command_id, 80)}-${index}`.slice(0, 120);
-    let mode = action.operation === "archive" ? "sensitive" : "operational";
+    let mode = action.operation === "archive" || action.entity === "Financeiro" || action.entity === "Contrato"
+      ? "sensitive"
+      : "operational";
     const payload: Record<string, unknown> = {
       mode,
       resource: action.entity,
