@@ -309,4 +309,3 @@ Deno.test("mesmo numero de WhatsApp nao pode identificar dois usuarios do mesmo 
   assertEquals(response.status, 409);
   assertEquals(response.body.code, "WHATSAPP_NUMBER_ALREADY_AUTHORIZED");
 });
-
