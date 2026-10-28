@@ -31,6 +31,7 @@ import NextLogo from "../NextLogo";
 import ThemeToggle from "../ThemeToggle";
 import NotificationBell from "./NotificationBell";
 import UploadStatusPanel from "./UploadStatusPanel";
+import { installNextOSWheelScrollFallback } from "@/lib/nextos-wheel-scroll";
 
 export const PRIMARY_FLOW_NAV_ITEMS = [
   { icon: Users, label: "CRM", to: "/os/clientes", module: "clientes" },
@@ -121,6 +122,12 @@ export default function OSLayout() {
   useEffect(() => {
     document.title = `${pageTitleForPath(pathname)} | Next`;
   }, [pathname]);
+
+  useEffect(() => {
+    const root = document.querySelector(".os-app-shell");
+    const mainScroller = root?.querySelector(".os-main-content");
+    return installNextOSWheelScrollFallback(root, mainScroller);
+  }, []);
 
   useEffect(() => {
     const refreshWhenVisible = () => {
