@@ -218,3 +218,191 @@ Deno.test("CONFIRMAR executa ação pendente pelo gateway MCP", async () => {
   assertEquals(state.commands[0].status, "executed");
   assert(String(state.sent[0].text).includes("Comando confirmado"));
 });
+
+Deno.test("audio do WhatsApp e transcrito e segue o mesmo MCP de texto", async () => {
+  const state = setup("");
+  const snapshot = JSON.parse(state.events[0].dados_posteriores);
+  Object.assign(snapshot, {
+    message_id: "wamid-audio",
+    message_type: "AudioMessage",
+    media_type: "audio",
+    media_mimetype: "audio/ogg",
+    has_media: true,
+    message_text: "",
+  });
+  state.events[0].dados_posteriores = JSON.stringify(snapshot);
+
+  const response = await handleRequest(request(), {
+    createClient: state.createClient,
+    envGet: state.envGet,
+    decryptToken: async () => "instance-token",
+    transcribeAudio: async () => "qual minha agenda amanhã?",
+    now: () => state.now,
+    runMCP: async (req) => {
+      const body = await req.json();
+      if (body.operation === "health") return Response.json({ status: "ready" });
+      assertEquals(body.operation, "list_agenda");
+      assertEquals(body.date, "2026-10-29");
+      return Response.json({
+        agenda: [{ id: "a1", titulo: "Reunião", data: "2026-10-29", hora_inicio: "09:00" }],
+        total: 1,
+        date: body.date,
+      });
+    },
+    fetchImpl: async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/message/download")) {
+        const body = JSON.parse(String(init?.body || "{}"));
+        assertEquals(body.id, "wamid-audio");
+        return Response.json({ fileURL: "https://cdn.test/audio.mp3", mimetype: "audio/mpeg" });
+      }
+      if (url === "https://cdn.test/audio.mp3") return new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { "content-type": "audio/mpeg" } });
+      if (url.endsWith("/send/text")) {
+        state.sent.push(JSON.parse(String(init?.body || "{}")));
+        return Response.json({ messageid: "reply-audio" });
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  });
+
+  assertEquals(response.status, 200);
+  assertEquals(state.events[0].status_processamento, "processado");
+  assertEquals(state.sent.length, 1);
+  assert(String(state.sent[0].text).includes("Reunião"));
+});
+
+Deno.test("foto de conta gera proposta Financeiro privada e nunca escreve antes de CONFIRMAR", async () => {
+  const state = setup("lança como conta a pagar");
+  const snapshot = JSON.parse(state.events[0].dados_posteriores);
+  Object.assign(snapshot, {
+    message_id: "wamid-image",
+    message_type: "ImageMessage",
+    media_type: "image",
+    media_mimetype: "image/jpeg",
+    media_filename: "energia.jpg",
+    has_media: true,
+  });
+  state.events[0].dados_posteriores = JSON.stringify(snapshot);
+  let mcpWrites = 0;
+
+  const response = await handleRequest(request(), {
+    createClient: state.createClient,
+    envGet: state.envGet,
+    decryptToken: async () => "instance-token",
+    uploadPrivateFile: async (file) => {
+      assertEquals(file.name, "energia.jpg");
+      return { file_uri: "private/empresa-1/energia.jpg" };
+    },
+    createSignedFileUrl: async (uri, expires) => {
+      assertEquals(uri, "private/empresa-1/energia.jpg");
+      assertEquals(expires, 900);
+      return { signed_url: "https://signed.test/energia" };
+    },
+    extractUploadedFile: async (url) => {
+      assertEquals(url, "https://signed.test/energia");
+      return {
+        document_type: "bill",
+        vendor_name: "Companhia de Energia",
+        amount: 350.5,
+        document_date: "2026-10-25",
+        due_date: "2026-11-05",
+        payment_date: "",
+        payment_method: "boleto",
+        is_paid: false,
+        description: "Conta de energia",
+        category: "Energia",
+        reference_number: "12345",
+        confidence: 0.97,
+      };
+    },
+    now: () => state.now,
+    runMCP: async (req) => {
+      const body = await req.json();
+      if (body.operation === "health") return Response.json({ status: "ready" });
+      mcpWrites += 1;
+      return Response.json({ record: { id: "should-not-happen" } });
+    },
+    fetchImpl: async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/message/download")) return Response.json({ fileURL: "https://cdn.test/energia.jpg", mimetype: "image/jpeg" });
+      if (url === "https://cdn.test/energia.jpg") return new Response(new Uint8Array([9, 8, 7]), { status: 200 });
+      if (url.endsWith("/send/text")) {
+        state.sent.push(JSON.parse(String(init?.body || "{}")));
+        return Response.json({ messageid: "reply-doc" });
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  });
+
+  assertEquals(response.status, 200);
+  assertEquals(mcpWrites, 0);
+  assertEquals(state.commands.length, 1);
+  const actions = JSON.parse(state.commands[0].actions_json);
+  assertEquals(actions[0].entity, "Financeiro");
+  assertEquals(actions[0].operation, "create");
+  assertEquals(actions[0].data.natureza, "conta_pagar");
+  assertEquals(actions[0].data.status_pagamento, "pendente");
+  assertEquals(actions[0].data.total_previsto, 350.5);
+  assertEquals(actions[0].data.comprovante_url, "base44-private:private/empresa-1/energia.jpg");
+  assert(String(state.sent[0].text).includes("CONFIRMAR"));
+});
+
+Deno.test("comprovante pago gera proposta de saida de caixa, ainda sujeita a CONFIRMAR", async () => {
+  const state = setup("já paguei, lança no caixa");
+  const snapshot = JSON.parse(state.events[0].dados_posteriores);
+  Object.assign(snapshot, {
+    message_id: "wamid-receipt",
+    message_type: "DocumentMessage",
+    media_type: "document",
+    media_mimetype: "application/pdf",
+    media_filename: "recibo.pdf",
+    has_media: true,
+  });
+  state.events[0].dados_posteriores = JSON.stringify(snapshot);
+
+  const response = await handleRequest(request(), {
+    createClient: state.createClient,
+    envGet: state.envGet,
+    decryptToken: async () => "instance-token",
+    uploadPrivateFile: async () => ({ file_uri: "private/empresa-1/recibo.pdf" }),
+    createSignedFileUrl: async () => ({ signed_url: "https://signed.test/recibo" }),
+    extractUploadedFile: async () => ({
+      document_type: "payment_proof",
+      vendor_name: "Fornecedor XPTO",
+      amount: 120,
+      document_date: "2026-10-28",
+      due_date: "",
+      payment_date: "2026-10-28",
+      payment_method: "pix",
+      is_paid: true,
+      description: "Material de escritório",
+      category: "Material",
+      reference_number: "PIX-001",
+      confidence: 0.99,
+    }),
+    now: () => state.now,
+    runMCP: async (req) => {
+      const body = await req.json();
+      if (body.operation === "health") return Response.json({ status: "ready" });
+      throw new Error("não deve escrever antes de confirmar");
+    },
+    fetchImpl: async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/message/download")) return Response.json({ fileURL: "https://cdn.test/recibo.pdf", mimetype: "application/pdf" });
+      if (url === "https://cdn.test/recibo.pdf") return new Response(new Uint8Array([1, 1, 2, 3]), { status: 200 });
+      if (url.endsWith("/send/text")) {
+        state.sent.push(JSON.parse(String(init?.body || "{}")));
+        return Response.json({ messageid: "reply-receipt" });
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  });
+
+  assertEquals(response.status, 200);
+  const actions = JSON.parse(state.commands[0].actions_json);
+  assertEquals(actions[0].data.natureza, "saida_avulsa");
+  assertEquals(actions[0].data.status_pagamento, "pago");
+  assertEquals(actions[0].data.metodo_pagamento, "pix");
+  assertEquals(actions[0].data.saldo_aberto, 0);
+  assert(String(state.sent[0].text).includes("saída de caixa"));
+});
