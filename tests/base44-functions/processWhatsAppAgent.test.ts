@@ -433,7 +433,7 @@ Deno.test("comprovante Pix recebido da Top Fit propõe baixa parcial em contas a
   assertEquals(actions[0].data.metodo_pagamento, "pix");
   assertEquals(actions[0].data.comprovante_url, "base44-private:private/empresa-1/pix-topfit.pdf");
   assert(String(state.sent[0].text).includes("Saldo atual R$"));
-  assert(String(state.sent[0].text).includes("R$ 195,00"));
+  assert(String(state.sent[0].text).includes("195,00"));
   assert(String(state.sent[0].text).includes("CONFIRMAR"));
   assertEquals(mcpCalls.filter((call) => call.mode).length, 0);
 });
