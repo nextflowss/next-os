@@ -1,5 +1,6 @@
 import { handleRequest, type WhatsAppRelayDependencies } from "../../base44/functions/sendNextOSWhatsApp/handler.ts";
 import { withAccessEntities } from "./access-fixtures.ts";
+import { encryptWhatsAppToken } from "../../base44/shared/whatsapp-uazapi.ts";
 
 function assert(condition: unknown, message = "Assertion failed"): asserts condition {
   if (!condition) throw new Error(message);
@@ -117,6 +118,91 @@ Deno.test("configura webhook com eventos mínimos e filtro anti-loop", async () 
   assertEquals(providerBody.excludeMessages, ["wasSentByApi", "isGroupYes"]);
   assertEquals(providerBody.addUrlEvents, false);
   assertEquals(providerBody.addUrlTypesMessages, false);
+});
+
+Deno.test("messages_update vivo corrige webhook global antigo e libera self-chat", async () => {
+  const encrypted = await encryptWhatsAppToken("secret-instance-token", "encryption-secret-for-tests");
+  const connection = {
+    id: "wa-self-heal",
+    empresa_id: company.id,
+    instance_name: "nextos-next",
+    server_url: "https://next-os.uazapi.com",
+    token_ciphertext: encrypted.ciphertext,
+    token_iv: encrypted.iv,
+    numero_conectado: "559891733625",
+    status: "connected",
+    agente_habilitado: true,
+    arquivado: false,
+  };
+  const { entities, events } = testEntities({
+    WhatsAppConnection: {
+      filter: async (query: Record<string, unknown>) => (
+        query.instance_name === "nextos-next" && query.arquivado === false ? [connection] : []
+      ),
+      update: async (_id: string, patch: Record<string, unknown>) => ({ ...connection, ...patch }),
+    },
+  });
+  const calls: Array<{ url: string; headers: Headers; body: any }> = [];
+  const customEnv = (name: string) => {
+    if (name === "NEXTOS_UAZAPI_BASE_URL") return "https://next-os.uazapi.com";
+    if (name === "NEXTOS_UAZAPI_INSTANCE_TOKEN") return "secret-instance-token";
+    if (name === "NEXTOS_UAZAPI_ADMIN_TOKEN") return "admin-secret";
+    if (name === "NEXTOS_WHATSAPP_TOKEN_KEY") return "encryption-secret-for-tests";
+    return undefined;
+  };
+  const response = await json(await handleRequest(
+    new Request("https://next.test/functions/sendNextOSWhatsApp", {
+      method: "POST",
+      body: JSON.stringify({
+        EventType: "messages_update",
+        owner: "559891733625",
+        token: "secret-instance-token",
+        BaseUrl: "https://next-os.uazapi.com",
+        instanceName: "nextos-next",
+        state: "Read",
+        event: {
+          Type: "Read",
+          Sender: "559891733625@s.whatsapp.net",
+          MessageIDs: ["self-chat-message-id"],
+          Timestamp: 1793217600,
+        },
+      }),
+    }),
+    {
+      createClient: () => client(entities) as any,
+      envGet: customEnv,
+      now: () => new Date("2026-10-28T20:40:00.000Z"),
+      fetchImpl: async (input, init) => {
+        const url = String(input);
+        calls.push({
+          url,
+          headers: new Headers(init?.headers),
+          body: JSON.parse(String(init?.body || "{}")),
+        });
+        return Response.json({ ok: true });
+      },
+    },
+  ));
+
+  assertEquals(response.status, 200);
+  assertEquals(response.body.accepted, true);
+  const globalCall = calls.find((call) => call.url.endsWith("/globalwebhook"));
+  assert(globalCall);
+  assertEquals(globalCall.headers.get("admintoken"), "admin-secret");
+  assertEquals(globalCall.body.excludeMessages, ["wasSentByApi", "isGroupYes"]);
+  assert(!globalCall.body.excludeMessages.includes("fromMeYes"));
+  assertEquals(globalCall.body.url, "https://next.test/functions/sendNextOSWhatsApp");
+
+  const instanceCall = calls.find((call) => call.url.endsWith("/webhook"));
+  assert(instanceCall);
+  assertEquals(instanceCall.headers.get("token"), "secret-instance-token");
+  assertEquals(instanceCall.body.enabled, false);
+
+  const syncEvent = events.find((event) => event.entidade === "WhatsAppWebhookSync");
+  assert(syncEvent);
+  assert(syncEvent.dados_posteriores.includes('"allows_self_chat":true'));
+  assert(!JSON.stringify(syncEvent).includes("secret-instance-token"));
+  assert(events.some((event) => event.entidade === "WhatsAppWebhook"));
 });
 
 Deno.test("ignora webhook com token desconhecido sem registrar evento", async () => {
