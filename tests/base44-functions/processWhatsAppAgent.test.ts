@@ -91,13 +91,69 @@ function setup(message = "qual minha agenda amanhã?") {
   return { now, profile, connection, events, commands, sent, entities, createClient, envGet };
 }
 
-function request() {
+function request(mode = "manual_whatsapp_agent") {
   return new Request("https://next.test/processWhatsAppAgent", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ mode: "manual_whatsapp_agent" }),
+    body: JSON.stringify({ mode }),
   });
 }
+
+Deno.test("worker agendado processa fila sem sessao de usuario", async () => {
+  const state = setup();
+  const createClientWithoutSession = () => ({
+    auth: { me: async () => null },
+    asServiceRole: { entities: state.entities },
+    cleanup: () => undefined,
+  }) as any;
+
+  const response = await handleRequest(request("scheduled_whatsapp_agent"), {
+    createClient: createClientWithoutSession,
+    envGet: state.envGet,
+    decryptToken: async () => "instance-token",
+    now: () => state.now,
+    runMCP: async (req) => {
+      const body = await req.json();
+      if (body.operation === "health") return Response.json({ status: "ready" });
+      assertEquals(body.operation, "list_agenda");
+      return Response.json({
+        agenda: [{ id: "a1", titulo: "Gravação Zéphones", data: "2026-10-29", hora_inicio: "14:00", hora_fim: "15:00", local: "Loja" }],
+        total: 1,
+        date: body.date,
+      });
+    },
+    runAI: async () => Response.json({ content: "não deveria chamar", actions: [] }),
+    fetchImpl: async (input, init) => {
+      if (String(input).endsWith("/send/text")) {
+        state.sent.push(JSON.parse(String(init?.body || "{}")));
+        return Response.json({ messageid: "reply-scheduled" });
+      }
+      throw new Error("unexpected fetch");
+    },
+  });
+
+  assertEquals(response.status, 200);
+  assertEquals(state.events[0].status_processamento, "processado");
+  assertEquals(state.sent.length, 1);
+});
+
+Deno.test("modo manual sem admin continua bloqueado", async () => {
+  const state = setup();
+  const createClientWithoutSession = () => ({
+    auth: { me: async () => null },
+    asServiceRole: { entities: state.entities },
+    cleanup: () => undefined,
+  }) as any;
+
+  const response = await handleRequest(request("manual_whatsapp_agent"), {
+    createClient: createClientWithoutSession,
+    envGet: state.envGet,
+    now: () => state.now,
+  });
+
+  assertEquals(response.status, 403);
+  assertEquals(state.events[0].status_processamento, "pendente");
+});
 
 Deno.test("agente WhatsApp consulta agenda pelo MCP e responde sem chamar IA", async () => {
   const state = setup();
