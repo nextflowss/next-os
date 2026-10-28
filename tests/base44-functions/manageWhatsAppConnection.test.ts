@@ -167,6 +167,35 @@ Deno.test("recupera QR Code gerado depois pelo status da instância", async () =
   assertEquals(refreshed.body.pairing.qrCode, "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB");
 });
 
+Deno.test("desconecta a instância e exige novo pareamento para voltar", async () => {
+  const state = setup({ platform: false });
+  let disconnectToken = "";
+  const fetchImpl = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const headers = new Headers(init?.headers);
+    if (url.endsWith("/instance/create")) {
+      return Response.json({ token: "tenant-instance-token", id: "instance-b", name: "nextos-tenantb" });
+    }
+    if (url.endsWith("/globalwebhook")) return Response.json({ ok: true });
+    if (url.endsWith("/instance/disconnect")) {
+      disconnectToken = headers.get("token") || "";
+      return Response.json({ response: "Disconnected", instance: { status: "disconnected" } });
+    }
+    throw new Error(`unexpected URL ${url}`);
+  };
+
+  const provisioned = await json(await handleRequest(request("provision"), { ...state.deps, fetchImpl }));
+  assertEquals(provisioned.status, 200);
+  state.rows[0].status = "connected";
+
+  const disconnected = await json(await handleRequest(request("disconnect"), { ...state.deps, fetchImpl }));
+  assertEquals(disconnected.status, 200);
+  assertEquals(disconnected.body.disconnected, true);
+  assertEquals(disconnected.body.connection.status, "disconnected");
+  assertEquals(disconnectToken, "tenant-instance-token");
+  assertEquals(state.rows[0].status, "disconnected");
+});
+
 Deno.test("gera código de pareamento usando o token criptografado da instância do tenant", async () => {
   const state = setup({ platform: false });
   let connectToken = "";
