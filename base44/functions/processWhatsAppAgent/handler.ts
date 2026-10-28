@@ -247,6 +247,39 @@ function financialCounterparty(snapshot: any, extracted: Record<string, any>) {
     || waText(snapshot?.message_text, 180);
 }
 
+function buildSettlementAction(
+  direction: "receber" | "pagar",
+  selected: any,
+  fileUri: string,
+  extracted: Record<string, any>,
+  now: Date,
+  counterparty = "",
+) {
+  const amount = Number(extracted?.amount || 0);
+  const paymentMethod = normalizePaymentMethod(extracted?.payment_method) || "pix";
+  const documentDate = validIsoDate(extracted?.document_date);
+  const paymentDate = validIsoDate(extracted?.payment_date) || documentDate || fortalezaDate(now);
+  const privateReference = `base44-private:${fileUri}`;
+  const balance = Number(selected?.saldo_aberto || 0);
+  const remaining = Math.max(0, Math.round((balance - amount + Number.EPSILON) * 100) / 100);
+  const clientLabel = waText(selected?.cliente_nome || counterparty || selected?.registro_financeiro, 180);
+  return {
+    operation: "settle",
+    entity: "Financeiro",
+    id: waText(selected?.id, 160),
+    data: {
+      valor: amount,
+      data_pagamento: paymentDate,
+      metodo_pagamento: paymentMethod,
+      comprovante_url: privateReference,
+      observacao: `Comprovante recebido pelo WhatsApp${waText(extracted?.reference_number, 100) ? ` · ref. ${waText(extracted.reference_number, 100)}` : ""}.`,
+    },
+    confirmMessage: direction === "receber"
+      ? `Confirma dar baixa de ${money(amount)} no recebimento de ${clientLabel}? Saldo atual ${money(balance)}; após a baixa, ${money(remaining)}.`
+      : `Confirma dar baixa de ${money(amount)} no pagamento de ${clientLabel}? Saldo atual ${money(balance)}; após a baixa, ${money(remaining)}.`,
+  };
+}
+
 async function settlementActionFromDocument(
   snapshot: any,
   fileUri: string,
@@ -285,30 +318,9 @@ async function settlementActionFromDocument(
     };
   }
 
-  const paymentMethod = normalizePaymentMethod(extracted?.payment_method) || "pix";
-  const documentDate = validIsoDate(extracted?.document_date);
-  const paymentDate = validIsoDate(extracted?.payment_date) || documentDate || fortalezaDate(now);
-  const privateReference = `base44-private:${fileUri}`;
-  const balance = Number(selected?.saldo_aberto || 0);
-  const remaining = Math.max(0, Math.round((balance - amount + Number.EPSILON) * 100) / 100);
-  const clientLabel = waText(selected?.cliente_nome || counterparty || selected?.registro_financeiro, 180);
   return {
     status: "ready" as const,
-    action: {
-      operation: "settle",
-      entity: "Financeiro",
-      id: waText(selected?.id, 160),
-      data: {
-        valor: amount,
-        data_pagamento: paymentDate,
-        metodo_pagamento: paymentMethod,
-        comprovante_url: privateReference,
-        observacao: `Comprovante recebido pelo WhatsApp${waText(extracted?.reference_number, 100) ? ` · ref. ${waText(extracted.reference_number, 100)}` : ""}.`,
-      },
-      confirmMessage: direction === "receber"
-        ? `Confirma dar baixa de ${money(amount)} no recebimento de ${clientLabel}? Saldo atual ${money(balance)}; após a baixa, ${money(remaining)}.`
-        : `Confirma dar baixa de ${money(amount)} no pagamento de ${clientLabel}? Saldo atual ${money(balance)}; após a baixa, ${money(remaining)}.`,
-    },
+    action: buildSettlementAction(direction, selected, fileUri, extracted, now, counterparty),
   };
 }
 
