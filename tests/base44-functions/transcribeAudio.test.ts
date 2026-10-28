@@ -275,3 +275,61 @@ Deno.test("não persiste áudio nem cria EventoSistema", async () => {
   assertEquals(entityAccesses, 0);
   assertEquals(cleanupCalls, 1);
 });
+
+Deno.test("permite transcrição interna apenas para perfil ativo do tenant informado", async () => {
+  const delegatedUser = { id: "automation-admin", email: "system@next.test", role: "admin" };
+  const entities = withAccessEntities({}, delegatedUser, "admin", {
+    id: "access-delegated",
+    empresa_id: "empresa-teste",
+    user_id: "user-target",
+    email_normalizado: "target@next.test",
+    status: "ativo",
+    papel: "admin",
+  });
+  const form = new FormData();
+  form.append("audio", new File(["audio"], "comando.ogg", { type: "audio/ogg" }));
+  form.append("internal_profile_id", "access-delegated");
+  form.append("internal_empresa_id", "empresa-teste");
+  const response = await result(await handleRequest(
+    new Request("http://nextos.test/transcribeAudio", { method: "POST", body: form }),
+    dependencies({
+      createClient: () => ({
+        auth: { me: async () => delegatedUser },
+        asServiceRole: { entities },
+        cleanup: () => undefined,
+      }),
+    }),
+  ));
+
+  assertEquals(response.status, 200);
+  assertEquals(response.body.text, "transcrição mockada");
+});
+
+Deno.test("bloqueia delegação interna quando empresa não corresponde ao perfil", async () => {
+  const delegatedUser = { id: "automation-admin", email: "system@next.test", role: "admin" };
+  const entities = withAccessEntities({}, delegatedUser, "admin", {
+    id: "access-delegated",
+    empresa_id: "empresa-teste",
+    user_id: "user-target",
+    email_normalizado: "target@next.test",
+    status: "ativo",
+    papel: "admin",
+  });
+  const form = new FormData();
+  form.append("audio", new File(["audio"], "comando.ogg", { type: "audio/ogg" }));
+  form.append("internal_profile_id", "access-delegated");
+  form.append("internal_empresa_id", "empresa-outra");
+  const response = await result(await handleRequest(
+    new Request("http://nextos.test/transcribeAudio", { method: "POST", body: form }),
+    dependencies({
+      createClient: () => ({
+        auth: { me: async () => delegatedUser },
+        asServiceRole: { entities },
+        cleanup: () => undefined,
+      }),
+    }),
+  ));
+
+  assertEquals(response.status, 403);
+  assertEquals(response.body.code, "FORBIDDEN");
+});
