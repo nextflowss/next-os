@@ -27,7 +27,11 @@ export function WhatsAppIntegrationPanel() {
     try {
       const status = await whatsappIntegrationService.status();
       setData(status);
-      if (status?.connection?.connected) setPairing(null);
+      if (status?.connection?.connected) {
+        setPairing(null);
+      } else if (status?.pairing?.qrCode || status?.pairing?.pairingCode) {
+        setPairing(status.pairing);
+      }
       return status;
     } catch (error) {
       if (!quiet) toast.error(error?.message || "Não foi possível consultar o WhatsApp.");
@@ -48,6 +52,8 @@ export function WhatsAppIntegrationPanel() {
         if (refreshed?.connection?.connected) {
           setPairing(null);
           toast.success("WhatsApp conectado à empresa.");
+        } else if (refreshed?.pairing?.qrCode || refreshed?.pairing?.pairingCode) {
+          setPairing(refreshed.pairing);
         }
       } catch {
         // O botão Atualizar status continua disponível para recuperação manual.
@@ -117,7 +123,11 @@ export function WhatsAppIntegrationPanel() {
       const result = connection ? await whatsappIntegrationService.refreshStatus() : await whatsappIntegrationService.status();
       if (result?.connection) setData((current) => current ? { ...current, connection: result.connection } : current);
       else setData(result);
-      if (result?.connection?.connected) setPairing(null);
+      if (result?.connection?.connected) {
+        setPairing(null);
+      } else if (result?.pairing?.qrCode || result?.pairing?.pairingCode) {
+        setPairing(result.pairing);
+      }
     } catch (error) {
       toast.error(error?.message || "Não foi possível atualizar o status.");
     } finally {
