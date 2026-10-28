@@ -11,6 +11,7 @@ import { CompanyLegalSettingsPanel } from "@/features/os/contratos/CompanyLegalS
 import { SocialIntegrationsPanel } from "@/features/os/config/SocialIntegrationsPanel";
 import { GoogleWorkspacePanel } from "@/features/os/config/GoogleWorkspacePanel";
 import { DiagnosticEventsPanel } from "@/features/os/config/DiagnosticEventsPanel";
+import { WhatsAppIntegrationPanel } from "@/features/os/config/WhatsAppIntegrationPanel";
 import { ChevronRight } from "lucide-react";
 
 export default function OSConfig({ initialSection = "diagnostico" }) {
@@ -132,6 +133,8 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
       <GoogleWorkspacePanel />
 
       <SocialIntegrationsPanel />
+
+      <WhatsAppIntegrationPanel />
 
       {/* Status sanitizado da configuração OpenAI no backend. */}
       <div className="os-config-card bg-card border border-border rounded-2xl p-6 mt-6">
