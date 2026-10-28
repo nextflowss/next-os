@@ -16,7 +16,7 @@ import {
 
 const OPERATIONS = new Set([
   "list_resources", "list_related_records", "list_financial_settlements", "get_proposal_company_identity", "get_company_branding",
-  "get_mcp_access_context", "get_record", "command", "commit_financial_split",
+  "get_mcp_access_context", "get_record", "command", "settle_financial", "commit_financial_split",
 ]);
 const RESOURCE_NAMES = [
   "Cliente", "Contrato", "Catalogo", "Trabalho", "MidiaPortfolio", "Patrimonio", "Projeto", "CicloMensal", "Tarefa", "Agenda",
@@ -363,6 +363,46 @@ async function requireGeneratedCashMovement(entities: any, profile: any, data: R
   if (!isLegacyBackfill && amount - openBalance > 0.009) {
     throw new SafeDataError(403, "O valor da baixa ultrapassa o saldo em aberto.", "INVALID_AUTOMATIC_CASH_MOVEMENT");
   }
+}
+
+function roundFinancialAmount(value: unknown) {
+  return Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
+}
+
+function financialSettlementStateServer(original: any, settledValue: number, referenceDate: string) {
+  const total = Math.max(0, roundFinancialAmount(original?.total_previsto));
+  const settled = Math.min(total, Math.max(0, roundFinancialAmount(settledValue)));
+  const balance = Math.max(0, roundFinancialAmount(total - settled));
+  const due = String(original?.data_vencimento || "").slice(0, 10);
+  let days: number | null = null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(due) && /^\d{4}-\d{2}-\d{2}$/.test(referenceDate)) {
+    const dueDate = new Date(`${due}T12:00:00Z`);
+    const refDate = new Date(`${referenceDate}T12:00:00Z`);
+    if (!Number.isNaN(dueDate.getTime()) && !Number.isNaN(refDate.getTime())) {
+      days = Math.ceil((dueDate.getTime() - refDate.getTime()) / 86400000);
+    }
+  }
+  const status = balance <= 0.009 ? "pago" : settled > 0.009 ? "parcial" : days !== null && days < 0 ? "atrasado" : "pendente";
+  const health = status === "pago" ? "em_dia"
+    : days === null ? "atencao"
+      : days < -15 ? "inadimplente"
+        : days < 0 ? "atrasado"
+          : days <= 5 ? "atencao"
+            : "em_dia";
+  return { total, settled, balance, days: status === "pago" ? 0 : days, status, health };
+}
+
+function activeFinancialSettlements(rows: any[]) {
+  const list = Array.isArray(rows) ? rows.filter((item: any) => item?.arquivado !== true) : [];
+  const reversed = new Set(
+    list
+      .filter((item: any) => String(item?.baixa_tipo || "") === "estorno" && item?.baixa_estorno_de_id)
+      .map((item: any) => String(item.baixa_estorno_de_id)),
+  );
+  return list.filter((item: any) => (
+    ["parcial", "total"].includes(String(item?.baixa_tipo || ""))
+    && !reversed.has(String(item?.id || ""))
+  ));
 }
 
 function requireFinancialRecordVisible(profile: any, record: any) {
@@ -1231,6 +1271,162 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         );
       }
       return Response.json({ records: records.map((record: any) => projectRecord(resource, record, profile)) });
+    }
+
+    if (operation === "settle_financial") {
+      requestedResource = "Financeiro";
+      if (!canPerform(profile, "update", "Financeiro")) throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
+
+      const sourceId = String(body?.id || "").trim();
+      if (!sourceId) throw new SafeDataError(400, "Conta financeira não informada.", "RECORD_ID_REQUIRED");
+      const source = await entities.Financeiro.get(sourceId).catch(() => null);
+      requireTenantRecord(profile, source);
+      requireFinancialRecordVisible(profile, source);
+      if (!["conta_receber", "conta_pagar"].includes(String(source?.natureza || ""))) {
+        throw new SafeDataError(409, "A baixa só pode ser aplicada em contas a receber ou a pagar.", "FINANCIAL_SETTLEMENT_SOURCE_INVALID");
+      }
+      if (["pago", "cancelado"].includes(String(source?.status_pagamento || ""))) {
+        throw new SafeDataError(409, source.status_pagamento === "pago" ? "Esta conta já está totalmente baixada." : "Esta conta está cancelada.", "FINANCIAL_SETTLEMENT_SOURCE_CLOSED");
+      }
+
+      const settlementData = body?.data && typeof body.data === "object" && !Array.isArray(body.data)
+        ? body.data as Record<string, any>
+        : {};
+      const settlementAmount = roundFinancialAmount(settlementData.valor ?? settlementData.amount);
+      if (!Number.isFinite(settlementAmount) || settlementAmount <= 0) {
+        throw new SafeDataError(400, "Informe um valor de baixa maior que zero.", "FINANCIAL_SETTLEMENT_AMOUNT_INVALID");
+      }
+      const referenceDate = String(settlementData.data_pagamento || settlementData.payment_date || now().toISOString().slice(0, 10)).slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(referenceDate)) {
+        throw new SafeDataError(400, "Data de pagamento inválida.", "FINANCIAL_SETTLEMENT_DATE_INVALID");
+      }
+      const commandId = normalizeCommandId(body?.commandId);
+      const movementId = commandId;
+      const existingRows = await entities.Financeiro.filter(
+        { financeiro_origem_id: sourceId, empresa_id: empresaId },
+        "created_date",
+        500,
+      ).catch(() => []);
+      const activeBefore = activeFinancialSettlements(Array.isArray(existingRows) ? existingRows : []);
+      const historicalSettled = activeBefore.reduce(
+        (sum: number, item: any) => sum + Math.max(0, Number(item?.total_previsto || 0)),
+        0,
+      );
+      const fallbackSettled = Math.max(
+        0,
+        Number(source?.total_baixado || (String(source?.status_pagamento || "") === "pago" ? source?.total_previsto : 0)),
+      );
+      const settledBefore = activeBefore.length ? historicalSettled : fallbackSettled;
+      const beforeState = financialSettlementStateServer(source, settledBefore, referenceDate);
+
+      const idempotencyKey = `financeiro:baixa:${sourceId}:${movementId}:movimento`;
+      const duplicateRows = await entities.Financeiro.filter(
+        { chave_idempotencia: idempotencyKey, empresa_id: empresaId },
+        "-created_date",
+        10,
+      ).catch(() => []);
+      let movement = (Array.isArray(duplicateRows) ? duplicateRows : []).find((item: any) => item?.arquivado !== true) || null;
+
+      if (!movement && settlementAmount - beforeState.balance > 0.009) {
+        throw new SafeDataError(
+          409,
+          `O valor informado ultrapassa o saldo em aberto de ${beforeState.balance.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}.`,
+          "FINANCIAL_SETTLEMENT_EXCEEDS_BALANCE",
+        );
+      }
+
+      if (!movement) {
+        const sourceMovement = String(source?.tipo_movimento || "") === "saida" ? "saida" : "entrada";
+        const settlementType = Math.abs(settlementAmount - beforeState.balance) <= 0.009 ? "total" : "parcial";
+        const movementPayload: Record<string, any> = {
+          empresa_id: empresaId,
+          registro_financeiro: `${sourceMovement === "entrada" ? "RECEBIMENTO" : "PAGAMENTO"} | ${sourceId} | ${movementId}`,
+          tipo_movimento: sourceMovement,
+          natureza: sourceMovement === "entrada" ? "entrada_avulsa" : "saida_avulsa",
+          origem_lancamento: source.origem_lancamento || "manual",
+          projeto_id: source.projeto_id || "",
+          ciclo_mensal_id: source.ciclo_mensal_id || "",
+          cliente_id: source.cliente_id || "",
+          contrato_id: source.contrato_id || "",
+          categoria: source.categoria || (sourceMovement === "entrada" ? "Recebimento" : "Pagamento"),
+          favorecido: source.favorecido || "",
+          descricao: `${sourceMovement === "entrada" ? "RECEBIMENTO" : "PAGAMENTO"} de ${source.registro_financeiro || source.id}`,
+          data_pagamento: referenceDate,
+          data_vencimento: referenceDate,
+          dias_para_vencer: 0,
+          observacoes: `Baixa de ${settlementAmount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })} vinculada ao lançamento ${sourceId}.${String(settlementData.observacao || settlementData.observacoes || "").trim() ? ` ${String(settlementData.observacao || settlementData.observacoes).trim().slice(0, 500)}` : ""}`,
+          plano: source.plano || "",
+          renovacao: false,
+          dre_classificacao: source.dre_classificacao || "automatico",
+          saude_financeira: "em_dia",
+          status_pagamento: "pago",
+          financeiro_origem_id: sourceId,
+          baixa_id: movementId,
+          baixa_tipo: settlementType,
+          baixa_estorno_de_id: "",
+          total_previsto: settlementAmount,
+          valor_mensal: 0,
+          verba_anuncio: 0,
+          metodo_pagamento: String(settlementData.metodo_pagamento || settlementData.payment_method || "").trim().slice(0, 80),
+          comprovante_url: String(settlementData.comprovante_url || settlementData.proof_url || "").trim().slice(0, 5000),
+          chave_idempotencia: idempotencyKey,
+          lancado_por_id: String(profile?.id || actorIdentifier(user)),
+          lancado_por_nome: String(profile?.nome || user?.full_name || user?.email || "Usuário"),
+        };
+        await requireTenantReferences(entities, profile, movementPayload);
+        await requireGeneratedCashMovement(entities, profile, movementPayload);
+        movement = await entities.Financeiro.create(movementPayload);
+        await appendEvent(entities, {
+          empresaId,
+          resource: "Financeiro",
+          id: String(movement.id),
+          action: "create",
+          actor: actorIdentifier(user),
+          commandId: `${commandId}:cash`.slice(0, 120),
+          origin: normalizeCommandOrigin(body?.origin),
+        }, now).catch(() => undefined);
+      }
+
+      const finalRows = await entities.Financeiro.filter(
+        { financeiro_origem_id: sourceId, empresa_id: empresaId },
+        "created_date",
+        500,
+      ).catch(() => []);
+      const activeAfter = activeFinancialSettlements(Array.isArray(finalRows) ? finalRows : []);
+      const settledAfter = activeAfter.reduce(
+        (sum: number, item: any) => sum + Math.max(0, Number(item?.total_previsto || 0)),
+        0,
+      );
+      const finalState = financialSettlementStateServer(source, settledAfter, referenceDate);
+      const currentNotes = String(source?.observacoes || "");
+      const marker = "[CAIXA_BAIXA_SEPARADA]";
+      const updated = await entities.Financeiro.update(sourceId, {
+        status_pagamento: finalState.status,
+        saude_financeira: finalState.health,
+        total_baixado: finalState.settled,
+        saldo_aberto: finalState.balance,
+        ultima_baixa_em: now().toISOString(),
+        data_pagamento: finalState.status === "pago" ? referenceDate : "",
+        dias_para_vencer: finalState.days,
+        observacoes: currentNotes.includes(marker) ? currentNotes : `${currentNotes}${currentNotes ? "\n" : ""}${marker}`,
+      });
+      await appendEvent(entities, {
+        empresaId,
+        resource: "Financeiro",
+        id: sourceId,
+        action: "update",
+        actor: actorIdentifier(user),
+        commandId,
+        origin: normalizeCommandOrigin(body?.origin),
+      }, now).catch(() => undefined);
+
+      return Response.json({
+        record: projectRecord("Financeiro", updated, profile),
+        settlement: projectRecord("Financeiro", movement, profile),
+        auditRecorded: true,
+        commandId,
+        idempotentReplay: Boolean((Array.isArray(duplicateRows) ? duplicateRows : []).length),
+      });
     }
 
     const resource = requireResource(body?.resource);
