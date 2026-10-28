@@ -787,7 +787,12 @@ async function listOwned(entity: any, user: any, sort: string, read: ReturnType<
     read(() => entity.filter({ nextos_owner_email: email }, sort, 500)),
     read(() => entity.filter({ created_by: email }, sort, 500)),
   ]);
-  return [...new Map([...byUser, ...byEmail, ...legacy].map((item: any) => [item.id, item])).values()];
+  const ownedRows = [
+    ...(Array.isArray(byUser) ? byUser : []),
+    ...(Array.isArray(byEmail) ? byEmail : []),
+    ...(Array.isArray(legacy) ? legacy : []),
+  ];
+  return [...new Map(ownedRows.map((item: any) => [item.id, item])).values()];
 }
 
 function isSharedClientRoteiroConversation(record: any) {
