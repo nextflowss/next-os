@@ -900,7 +900,18 @@ async function runCentralAgent(
     jobId,
     messages: [{
       role: "user",
-      content: `Data e hora de referência (America/Fortaleza): ${reference}.\nSolicitação recebida pelo WhatsApp: ${message}`,
+      content: [
+        `Data e hora de referência (America/Fortaleza): ${reference}.`,
+        `Solicitação recebida pelo WhatsApp: ${message}`,
+        "",
+        "FORMATO OBRIGATÓRIO PARA WHATSAPP:",
+        "- Não use tabelas Markdown, colunas com |, cabeçalhos com # nem negrito com **duplo asterisco**.",
+        "- Use negrito do WhatsApp com *asterisco único* apenas em títulos, totais e pontos importantes.",
+        "- Use blocos curtos, listas com • e uma linha em branco entre seções.",
+        "- Pode usar emojis pontuais para facilitar leitura, no máximo 1 emoji por título/seção.",
+        "- Em relatórios, comece com um resumo curto e depois detalhe cada item de forma vertical.",
+        "- Evite parágrafos longos. Priorize leitura rápida no celular.",
+      ].join("\n"),
     }],
   }), {
     createClient: () => fakeClient,
