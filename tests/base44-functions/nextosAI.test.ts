@@ -196,6 +196,74 @@ Deno.test("Central IA usa o Gateway OpenAI", async () => {
   assertEquals((received?.response_format as { type?: string })?.type, "json_schema");
 });
 
+Deno.test("Central IA ADMIN recebe saldo financeiro e aceita ação settle com confirmação", async () => {
+  let received: Record<string, unknown> | undefined;
+  const scoped = (rows: unknown[]) => ({ filter: async () => rows });
+  const response = await result(await handleRequest(
+    request({
+      operation: "central_operacional",
+      messages: [{ role: "user", content: "Recebi 195 reais da Top Fit via Pix. Dá baixa na conta a receber." }],
+    }),
+    dependencies({
+      createClient: () => client({
+        accessRole: "admin",
+        entities: {
+          Cliente: scoped([{ id: "client-topfit", empresa_id: "empresa-teste", nome: "Top Fit Academia" }]),
+          Financeiro: scoped([{
+            id: "fin-topfit",
+            empresa_id: "empresa-teste",
+            registro_financeiro: "Mensalidade Top Fit",
+            cliente_id: "client-topfit",
+            natureza: "conta_receber",
+            tipo_movimento: "entrada",
+            data_vencimento: "2026-10-30",
+            status_pagamento: "pendente",
+            total_previsto: 390,
+            total_baixado: 0,
+            saldo_aberto: 390,
+          }]),
+        },
+      }),
+      fetch: async (_input, init) => {
+        received = JSON.parse(String(init?.body));
+        return new Response(JSON.stringify({
+          choices: [{
+            message: {
+              content: JSON.stringify({
+                content: "Encontrei a conta da Top Fit.",
+                actions: [{
+                  operation: "settle",
+                  entity: "Financeiro",
+                  id: "fin-topfit",
+                  data_json: JSON.stringify({
+                    valor: 195,
+                    data_pagamento: "2026-10-28",
+                    metodo_pagamento: "pix",
+                    comprovante_url: "",
+                  }),
+                  requires_confirmation: true,
+                  confirm_message: "Confirma dar baixa de R$ 195,00 da Top Fit?",
+                }],
+              }),
+            },
+          }],
+        }), { status: 200, headers: { "content-type": "application/json" } });
+      },
+    }),
+  ));
+
+  assertEquals(response.status, 200);
+  const actions = response.body.actions as Array<Record<string, unknown>>;
+  assertEquals(actions[0].operation, "settle");
+  assertEquals(actions[0].entity, "Financeiro");
+  assertEquals(actions[0].id, "fin-topfit");
+  assertEquals(actions[0].requires_confirmation, true);
+  const systemPrompt = String((received?.messages as Array<Record<string, unknown>>)?.[0]?.content || "");
+  assert(systemPrompt.includes('operation="settle"'));
+  assert(systemPrompt.includes('"natureza":"conta_receber"'));
+  assert(systemPrompt.includes('"saldo_aberto":390'));
+});
+
 Deno.test("Central IA PRODUCAO nunca carrega Financeiro ou Contrato no contexto enviado ao modelo", async () => {
   let receivedPrompt = "";
   let sensitiveReads = 0;
