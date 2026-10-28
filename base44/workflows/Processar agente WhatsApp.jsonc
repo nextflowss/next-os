@@ -1,0 +1,32 @@
+{
+  "name": "Processar agente WhatsApp",
+  "description": "Aciona o processador assim que uma mensagem autorizada entra na fila do WhatsApp.",
+  "trigger": {
+    "condition": "${ ((.trigger.data.entidade == \"WhatsAppWebhook\") and (.trigger.data.status_processamento == \"pendente\")) }",
+    "config": {
+      "trigger_type": "entity",
+      "events": ["create"],
+      "entity_name": "EventoSistema"
+    }
+  },
+  "definition": {
+    "document": {
+      "dsl": "1.0.0",
+      "name": "processar_agente_whatsapp",
+      "version": "1.0",
+      "namespace": "base44"
+    },
+    "do": [
+      {
+        "run_function": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "processWhatsAppAgent",
+            "args": { "mode": "event_whatsapp_agent" }
+          },
+          "then": "end"
+        }
+      }
+    ]
+  }
+}

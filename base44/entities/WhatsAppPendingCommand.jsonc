@@ -1,0 +1,33 @@
+{
+  "name": "WhatsAppPendingCommand",
+  "type": "object",
+  "properties": {
+    "empresa_id": { "type": "string", "title": "Empresa / Workspace ID" },
+    "usuario_acesso_id": { "type": "string", "title": "Perfil autorizado" },
+    "user_id": { "type": "string", "title": "User ID Base44" },
+    "connection_id": { "type": "string", "title": "Conexão WhatsApp" },
+    "chat_phone": { "type": "string", "title": "Chat de resposta" },
+    "source_event_id": { "type": "string", "title": "Evento de origem" },
+    "command_id": { "type": "string", "title": "Identificador do comando" },
+    "actions_json": { "type": "string", "title": "Ações propostas" },
+    "prompt": { "type": "string", "title": "Solicitação original", "maxLength": 8000 },
+    "confirm_message": { "type": "string", "title": "Mensagem de confirmação", "maxLength": 2000 },
+    "status": {
+      "type": "string",
+      "title": "Status",
+      "enum": ["pending_confirmation", "executing", "executed", "cancelled", "expired", "error"],
+      "default": "pending_confirmation"
+    },
+    "created_at": { "type": "string", "format": "date-time", "title": "Criado em" },
+    "expires_at": { "type": "string", "format": "date-time", "title": "Expira em" },
+    "executed_at": { "type": "string", "format": "date-time", "title": "Executado em" },
+    "last_error": { "type": "string", "title": "Erro sanitizado", "maxLength": 1000 }
+  },
+  "required": ["empresa_id", "usuario_acesso_id", "connection_id", "chat_phone", "command_id", "actions_json", "status", "created_at", "expires_at"],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}
