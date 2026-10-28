@@ -118,7 +118,9 @@ function webhookSnapshot(payload: Record<string, any>, authorizedProfile: any = 
     message_type: text(message?.messageType, 80),
     message_text: text(message?.text || message?.content || message?.body, 8000),
     text_preview: text(message?.text || message?.content || message?.body, 160),
-    chat_phone: normalizePhone(message?.chatid) || sender,
+    chat_phone: message?.fromMe === true
+      ? (normalizePhone(message?.chatid) || sender)
+      : (sender || normalizePhone(message?.chatid)),
     sender_last4: sender.slice(-4),
     from_me: message?.fromMe === true,
     self_chat: message?.fromMe === true && owner && normalizePhone(message?.chatid) === owner,

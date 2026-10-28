@@ -66,6 +66,29 @@ function normalizeStoredStatus(value: string) {
     : "disconnected";
 }
 
+async function configureInstanceWebhook(
+  fetchImpl: typeof fetch,
+  baseUrl: string,
+  token: string,
+  webhookUrl: string,
+  enabled = true,
+) {
+  if (!baseUrl || !token) return false;
+  await uazapiJson(fetchImpl, `${baseUrl}/webhook`, {
+    method: "POST",
+    token,
+    body: JSON.stringify({
+      enabled,
+      url: webhookUrl,
+      events: ["messages", "messages_update", "connection"],
+      excludeMessages: ["wasSentByApi", "isGroupYes"],
+      addUrlEvents: false,
+      addUrlTypesMessages: false,
+    }),
+  });
+  return true;
+}
+
 async function configureGlobalWebhook(
   fetchImpl: typeof fetch,
   baseUrl: string,
@@ -202,6 +225,10 @@ export async function handleRequest(request: Request, deps: Dependencies = {}) {
         try {
           const refreshed = await refreshConnection(entities, connection, envGet, fetchImpl, now);
           connection = refreshed.connection;
+          if (access.company?.is_plataforma === true && !adminToken) {
+            const token = await decryptConnectionToken(connection, envGet);
+            await configureInstanceWebhook(fetchImpl, baseUrl, token, webhookUrlFromRequest(request), true).catch(() => undefined);
+          }
         } catch (error) {
           if (error instanceof WhatsAppUazapiError) {
             connection = await entities.WhatsAppConnection.update(connection.id, {
@@ -232,7 +259,12 @@ export async function handleRequest(request: Request, deps: Dependencies = {}) {
         throw new WhatsAppUazapiError(403, "Somente a empresa da plataforma pode configurar o webhook global.", "WHATSAPP_PLATFORM_ADMIN_REQUIRED");
       }
       if (!adminToken) throw new WhatsAppUazapiError(503, "Configure NEXTOS_UAZAPI_ADMIN_TOKEN no backend.", "UAZAPI_ADMIN_TOKEN_REQUIRED");
-      await configureGlobalWebhook(fetchImpl, baseUrl, adminToken, webhookUrlFromRequest(request));
+      const targetWebhookUrl = webhookUrlFromRequest(request);
+      await configureGlobalWebhook(fetchImpl, baseUrl, adminToken, targetWebhookUrl);
+      if (connection?.id) {
+        const token = await decryptConnectionToken(connection, envGet);
+        await configureInstanceWebhook(fetchImpl, baseUrl, token, targetWebhookUrl, false).catch(() => undefined);
+      }
       return Response.json({ ok: true, globalWebhookConfigured: true });
     }
 
