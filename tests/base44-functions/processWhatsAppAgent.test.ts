@@ -347,15 +347,106 @@ Deno.test("foto de conta gera proposta Financeiro privada e nunca escreve antes 
   assert(String(state.sent[0].text).includes("CONFIRMAR"));
 });
 
-Deno.test("comprovante pago gera proposta de saida de caixa, ainda sujeita a CONFIRMAR", async () => {
-  const state = setup("já paguei, lança no caixa");
+Deno.test("comprovante Pix recebido da Top Fit propõe baixa parcial em contas a receber", async () => {
+  const state = setup("dar baixa nesse recebimento da Top Fit Academia");
   const snapshot = JSON.parse(state.events[0].dados_posteriores);
   Object.assign(snapshot, {
-    message_id: "wamid-receipt",
+    message_id: "wamid-receipt-topfit",
     message_type: "DocumentMessage",
     media_type: "document",
     media_mimetype: "application/pdf",
-    media_filename: "recibo.pdf",
+    media_filename: "pix-topfit.pdf",
+    has_media: true,
+  });
+  state.events[0].dados_posteriores = JSON.stringify(snapshot);
+  const mcpCalls: any[] = [];
+
+  const response = await handleRequest(request(), {
+    createClient: state.createClient,
+    envGet: state.envGet,
+    decryptToken: async () => "instance-token",
+    uploadPrivateFile: async () => ({ file_uri: "private/empresa-1/pix-topfit.pdf" }),
+    createSignedFileUrl: async () => ({ signed_url: "https://signed.test/topfit" }),
+    extractUploadedFile: async () => ({
+      document_type: "payment_proof",
+      vendor_name: "",
+      counterparty_name: "Top Fit Academia",
+      transaction_direction: "received",
+      amount: 195,
+      document_date: "2026-10-28",
+      due_date: "",
+      payment_date: "2026-10-28",
+      payment_method: "pix",
+      is_paid: true,
+      description: "Pix recebido",
+      category: "Recebimento",
+      reference_number: "PIX-TOPFIT-001",
+      confidence: 0.99,
+    }),
+    now: () => state.now,
+    runMCP: async (req) => {
+      const body = await req.json();
+      mcpCalls.push(body);
+      if (body.operation === "health") return Response.json({ status: "ready" });
+      if (body.operation === "find_open_financial") {
+        assertEquals(body.direction, "receber");
+        assertEquals(body.client_query, "Top Fit Academia");
+        assertEquals(body.amount, 195);
+        return Response.json({
+          candidates: [{
+            id: "fin-topfit-390",
+            cliente_id: "cliente-topfit",
+            cliente_nome: "Top Fit Academia",
+            registro_financeiro: "Mensalidade Top Fit",
+            natureza: "conta_receber",
+            status_pagamento: "pendente",
+            data_vencimento: "2026-10-30",
+            total_previsto: 390,
+            total_baixado: 0,
+            saldo_aberto: 390,
+            amount_match: false,
+          }],
+          total: 1,
+        });
+      }
+      throw new Error("nenhuma baixa pode ocorrer antes de CONFIRMAR");
+    },
+    fetchImpl: async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/message/download")) return Response.json({ fileURL: "https://cdn.test/pix-topfit.pdf", mimetype: "application/pdf" });
+      if (url === "https://cdn.test/pix-topfit.pdf") return new Response(new Uint8Array([1, 1, 2, 3]), { status: 200 });
+      if (url.endsWith("/send/text")) {
+        state.sent.push(JSON.parse(String(init?.body || "{}")));
+        return Response.json({ messageid: "reply-topfit" });
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  });
+
+  assertEquals(response.status, 200);
+  assertEquals(state.commands.length, 1);
+  const actions = JSON.parse(state.commands[0].actions_json);
+  assertEquals(actions[0].operation, "settle");
+  assertEquals(actions[0].entity, "Financeiro");
+  assertEquals(actions[0].id, "fin-topfit-390");
+  assertEquals(actions[0].data.valor, 195);
+  assertEquals(actions[0].data.metodo_pagamento, "pix");
+  assertEquals(actions[0].data.comprovante_url, "base44-private:private/empresa-1/pix-topfit.pdf");
+  assert(String(state.sent[0].text).includes("Saldo atual R$"));
+  assert(String(state.sent[0].text).includes("R$ 195,00"));
+  assert(String(state.sent[0].text).includes("CONFIRMAR"));
+  assertEquals(mcpCalls.filter((call) => call.mode).length, 0);
+});
+
+Deno.test("comprovante Pix ambiguo pergunta qual conta receber sem lançar nada", async () => {
+  const state = setup("recebi esse Pix da Top Fit");
+  const snapshot = JSON.parse(state.events[0].dados_posteriores);
+  Object.assign(snapshot, {
+    message_id: "wamid-receipt-ambiguous",
+    message_type: "ImageMessage",
+    media_type: "image",
+    media_mimetype: "image/jpeg",
+    media_filename: "pix.jpg",
     has_media: true,
   });
   state.events[0].dados_posteriores = JSON.stringify(snapshot);
@@ -364,47 +455,57 @@ Deno.test("comprovante pago gera proposta de saida de caixa, ainda sujeita a CON
     createClient: state.createClient,
     envGet: state.envGet,
     decryptToken: async () => "instance-token",
-    uploadPrivateFile: async () => ({ file_uri: "private/empresa-1/recibo.pdf" }),
-    createSignedFileUrl: async () => ({ signed_url: "https://signed.test/recibo" }),
+    uploadPrivateFile: async () => ({ file_uri: "private/empresa-1/pix.jpg" }),
+    createSignedFileUrl: async () => ({ signed_url: "https://signed.test/pix" }),
     extractUploadedFile: async () => ({
       document_type: "payment_proof",
-      vendor_name: "Fornecedor XPTO",
-      amount: 120,
+      vendor_name: "",
+      counterparty_name: "Top Fit Academia",
+      transaction_direction: "received",
+      amount: 195,
       document_date: "2026-10-28",
       due_date: "",
       payment_date: "2026-10-28",
       payment_method: "pix",
       is_paid: true,
-      description: "Material de escritório",
-      category: "Material",
-      reference_number: "PIX-001",
+      description: "Pix recebido",
+      category: "Recebimento",
+      reference_number: "PIX-AMB",
       confidence: 0.99,
     }),
     now: () => state.now,
     runMCP: async (req) => {
       const body = await req.json();
       if (body.operation === "health") return Response.json({ status: "ready" });
-      throw new Error("não deve escrever antes de confirmar");
+      if (body.operation === "find_open_financial") {
+        return Response.json({
+          candidates: [
+            { id: "fin-a", cliente_nome: "Top Fit Academia", data_vencimento: "2026-10-30", saldo_aberto: 390, total_previsto: 390, amount_match: false },
+            { id: "fin-b", cliente_nome: "Top Fit Academia", data_vencimento: "2026-11-15", saldo_aberto: 390, total_previsto: 390, amount_match: false },
+          ],
+          total: 2,
+        });
+      }
+      throw new Error("não deve escrever");
     },
     fetchImpl: async (input, init) => {
       const url = String(input);
-      if (url.endsWith("/message/download")) return Response.json({ fileURL: "https://cdn.test/recibo.pdf", mimetype: "application/pdf" });
-      if (url === "https://cdn.test/recibo.pdf") return new Response(new Uint8Array([1, 1, 2, 3]), { status: 200 });
+      if (url.endsWith("/message/download")) return Response.json({ fileURL: "https://cdn.test/pix.jpg", mimetype: "image/jpeg" });
+      if (url === "https://cdn.test/pix.jpg") return new Response(new Uint8Array([1, 2]), { status: 200 });
       if (url.endsWith("/send/text")) {
         state.sent.push(JSON.parse(String(init?.body || "{}")));
-        return Response.json({ messageid: "reply-receipt" });
+        return Response.json({ messageid: "reply-amb" });
       }
       throw new Error(`unexpected fetch ${url}`);
     },
   });
 
   assertEquals(response.status, 200);
-  const actions = JSON.parse(state.commands[0].actions_json);
-  assertEquals(actions[0].data.natureza, "saida_avulsa");
-  assertEquals(actions[0].data.status_pagamento, "pago");
-  assertEquals(actions[0].data.metodo_pagamento, "pix");
-  assertEquals(actions[0].data.saldo_aberto, 0);
-  assert(String(state.sent[0].text).includes("saída de caixa"));
+  assertEquals(state.commands.length, 0);
+  assert(String(state.sent[0].text).includes("mais de uma conta aberta"));
+  assert(String(state.sent[0].text).includes("30/10/2026"));
+  assert(String(state.sent[0].text).includes("15/11/2026"));
+  assert(String(state.sent[0].text).includes("Não lancei nada"));
 });
 
 Deno.test("CONFIRMAR de lançamento financeiro usa MCP sensível com confirmação explícita", async () => {
