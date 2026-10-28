@@ -15,6 +15,15 @@
       "type": "string",
       "title": "Nome"
     },
+    "whatsapp_numero_autorizado": {
+      "type": "string",
+      "title": "WhatsApp autorizado"
+    },
+    "whatsapp_agente_habilitado": {
+      "type": "boolean",
+      "title": "Autorizar agente no WhatsApp",
+      "default": false
+    },
     "status": {
       "type": "string",
       "title": "Status",

@@ -94,7 +94,24 @@ function webhookCorrelation(payload: Record<string, any>) {
   return text(`${eventType}:${payload?.event_id || payload?.instanceName || ""}:${payload?.owner || ""}`, 500);
 }
 
-function webhookSnapshot(payload: Record<string, any>) {
+function inboundMessageSender(payload: Record<string, any>) {
+  const message = payload?.message && typeof payload.message === "object" ? payload.message : {};
+  return normalizePhone(message?.sender_pn || message?.sender || message?.chatid);
+}
+
+async function authorizedWhatsAppUser(entities: any, empresaId: string, sender: string) {
+  if (!sender) return null;
+  const rows = await entities.UsuarioAcesso.filter({ empresa_id: empresaId }, "-updated_date", 500).catch(() => []);
+  return (Array.isArray(rows) ? rows : []).find((profile: any) =>
+    profile?.arquivado !== true
+    && profile?.status === "ativo"
+    && profile?.whatsapp_agente_habilitado === true
+    && Boolean(String(profile?.user_id || "").trim())
+    && normalizePhone(profile?.whatsapp_numero_autorizado) === sender
+  ) || null;
+}
+
+function webhookSnapshot(payload: Record<string, any>, authorizedProfile: any = null) {
   const eventType = text(payload?.EventType, 80).toLowerCase();
   const owner = normalizePhone(payload?.owner);
   const message = payload?.message && typeof payload.message === "object" ? payload.message : {};
@@ -110,6 +127,9 @@ function webhookSnapshot(payload: Record<string, any>) {
     message_type: text(message?.messageType, 80),
     text_preview: text(message?.text, 160),
     sender_last4: sender.slice(-4),
+    authorized_profile_id: text(authorizedProfile?.id, 120),
+    authorized_user_id: text(authorizedProfile?.user_id, 120),
+    authorized_role: text(authorizedProfile?.papel, 80),
     connection_status: text(payload?.instance?.status, 80),
     disconnect_reason: text(payload?.instance?.lastDisconnectReason, 160),
     delivery_state: text(payload?.state || payload?.event?.Type, 80),
@@ -151,11 +171,23 @@ async function handleUazapiWebhook(
     const entities = base44.asServiceRole.entities;
     const company = await platformCompany(entities);
     const empresaId = text(company.id, 120);
+    let authorizedProfile: any = null;
+    if (eventType === "messages") {
+      const message = body?.message && typeof body.message === "object" ? body.message : {};
+      if (message?.fromMe === true || message?.isGroup === true) {
+        return Response.json({ ok: true, ignored: true });
+      }
+      const sender = inboundMessageSender(body);
+      authorizedProfile = await authorizedWhatsAppUser(entities, empresaId, sender);
+      if (!authorizedProfile) {
+        return Response.json({ ok: true, ignored: true });
+      }
+    }
     const correlationId = webhookCorrelation(body) || (deps.uuid || (() => crypto.randomUUID()))();
     const duplicate = await entities.EventoSistema.filter({ empresa_id: empresaId, correlation_id: correlationId }, "-created_date", 5).catch(() => []);
     if (Array.isArray(duplicate) && duplicate.length) return Response.json({ ok: true, duplicate: true });
 
-    const snapshot = webhookSnapshot(body);
+    const snapshot = webhookSnapshot(body, authorizedProfile);
     const timestamp = (deps.now || (() => new Date()))().toISOString();
     await entities.EventoSistema.create({
       empresa_id: empresaId,
@@ -164,7 +196,7 @@ async function handleUazapiWebhook(
       acao: "create",
       dados_anteriores: "{}",
       dados_posteriores: JSON.stringify(snapshot),
-      usuario_id: "uazapi",
+      usuario_id: eventType === "messages" ? text(authorizedProfile?.user_id || authorizedProfile?.id, 180) : "uazapi",
       origem: "automacao",
       comando: `whatsapp_webhook_${eventType}`,
       correlation_id: correlationId,
@@ -258,7 +290,7 @@ export async function handleRequest(request: Request, deps: WhatsAppRelayDepende
               enabled: true,
               url: callbackUrl.toString(),
               events: ["messages", "messages_update", "connection"],
-              excludeMessages: ["wasSentByApi"],
+              excludeMessages: ["wasSentByApi", "fromMeYes", "isGroupYes"],
               addUrlEvents: false,
               addUrlTypesMessages: false,
             }),

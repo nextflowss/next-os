@@ -23,6 +23,7 @@ const CATEGORY_LABELS = {
 function emptyDraft(role = "producao", policy) {
   return {
     nome: "", email: "", papel: role,
+    whatsapp_numero_autorizado: "", whatsapp_agente_habilitado: false,
     modulos_habilitados: [...(policy?.roleMaxModules?.[role] || [])],
     categorias_responsabilidade: [], observacoes: "",
   };
@@ -49,13 +50,18 @@ function ProfileForm({ initial, policy, onCancel, onSave, saving, includeEmail =
   const setRole = (papel) => setDraft((current) => ({ ...current, papel, modulos_habilitados: [...(policy?.roleMaxModules?.[papel] || [])] }));
   return (
     <div className="os-config-card space-y-4 rounded-2xl border border-next-pink/20 bg-next-pink/5 p-4">
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="grid gap-3 lg:grid-cols-4">
         <input value={draft.nome} onChange={(event) => setDraft({ ...draft, nome: event.target.value })} placeholder="Nome" className="rounded-xl border border-border bg-background px-3 py-2 text-sm" />
         {includeEmail ? <input type="email" value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} placeholder="E-mail" className="rounded-xl border border-border bg-background px-3 py-2 text-sm" /> : null}
+        <input type="tel" value={draft.whatsapp_numero_autorizado || ""} onChange={(event) => setDraft({ ...draft, whatsapp_numero_autorizado: event.target.value })} placeholder="WhatsApp autorizado" className="rounded-xl border border-border bg-background px-3 py-2 text-sm" />
         <select value={draft.papel} onChange={(event) => setRole(event.target.value)} className="rounded-xl border border-border bg-background px-3 py-2 text-sm">
           {Object.entries(ROLE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </div>
+      <label className="flex items-start gap-3 rounded-xl border border-border bg-background/40 p-3 text-sm">
+        <input type="checkbox" className="mt-0.5" checked={draft.whatsapp_agente_habilitado === true} onChange={(event) => setDraft({ ...draft, whatsapp_agente_habilitado: event.target.checked })} />
+        <span><strong className="block text-foreground">Autorizar agente no WhatsApp</strong><span className="mt-0.5 block text-xs text-muted-foreground">Somente este número poderá falar com o agente usando as permissões deste usuário nesta empresa.</span></span>
+      </label>
       <div>
         <p className="mb-2 text-xs font-semibold text-muted-foreground">Módulos habilitados (nunca ampliam o limite do papel)</p>
         <CheckList values={draft.modulos_habilitados} options={maximum} labels={MODULE_LABELS}
@@ -102,7 +108,7 @@ export default function UsuariosAcessosPanel() {
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
-    return profiles.filter((profile) => profile.arquivado !== true && (!term || `${profile.nome} ${profile.email_normalizado}`.toLowerCase().includes(term)));
+    return profiles.filter((profile) => profile.arquivado !== true && (!term || `${profile.nome} ${profile.email_normalizado} ${profile.whatsapp_numero_autorizado || ""}`.toLowerCase().includes(term)));
   }, [profiles, search]);
   const validProfiles = profiles.filter((item) => item.arquivado !== true);
   const activeCount = validProfiles.filter((item) => item.status === "ativo").length;
@@ -255,7 +261,7 @@ export default function UsuariosAcessosPanel() {
           ) : (
             <div key={profile.id} className="os-user-card rounded-2xl border border-border bg-card p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div><p className="font-bold">{profile.nome}</p><p className="text-xs text-muted-foreground">{profile.email_normalizado}</p><p className="mt-2 text-xs"><span className="rounded-full bg-secondary px-2 py-1">{ROLE_LABELS[profile.papel]}</span> <span className="rounded-full bg-secondary px-2 py-1">{profile.status}</span></p></div>
+                <div><p className="font-bold">{profile.nome}</p><p className="text-xs text-muted-foreground">{profile.email_normalizado}</p>{profile.whatsapp_numero_autorizado ? <p className="mt-1 text-xs text-muted-foreground">WhatsApp: {profile.whatsapp_numero_autorizado} · {profile.whatsapp_agente_habilitado ? "agente autorizado" : "agente bloqueado"}</p> : null}<p className="mt-2 text-xs"><span className="rounded-full bg-secondary px-2 py-1">{ROLE_LABELS[profile.papel]}</span> <span className="rounded-full bg-secondary px-2 py-1">{profile.status}</span></p></div>
                 <div className="flex flex-wrap justify-end gap-2">
                   <button type="button" onClick={() => navigator.clipboard.writeText(profile.email_normalizado).then(() => toast.success("E-mail copiado."))} className="rounded-lg border border-border p-2" title="Copiar e-mail"><Clipboard className="h-4 w-4" /></button>
                   <button type="button" onClick={() => setEditing(profile)} className="rounded-lg border border-border p-2" title="Editar"><Pencil className="h-4 w-4" /></button>
