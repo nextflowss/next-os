@@ -10,6 +10,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { contratoFormSchema, getContratoDefaultValues, } from "@/features/os/contratos/contrato.schema";
 import { ContractDocumentPanel } from "@/features/os/contratos/ContractDocumentPanel";
 import { CONTRACT_TITLE_SUGGESTIONS, suggestedContractTitle } from "@/features/os/contratos/contract-titles";
+import { buildContractClientOption } from "@/features/os/contratos/client-option";
 import { useDeleteContratoMutation, useEnsureDriveStructureMutation, useSaveContratoMutation } from "@/hooks/next-os/useNextOS";
 import { getContractDeleteEligibility } from "@/services/contratos/contract-delete-eligibility";
 import { calculateContractEndDate } from "@/services/contratos/contract-term";
@@ -266,13 +267,12 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
     const clienteBloqueado = Boolean(contrato?.id) || !canSave;
     const clienteOptions = clientes
         .slice()
-        .sort((a, b) => a.nome.localeCompare(b.nome))
-        .map((clienteItem) => ({
-        value: clienteItem.id,
-        label: clienteItem.nome,
-        description: [clienteItem.cidade, clienteItem.estado].filter(Boolean).join(" • ") || clienteItem.email || "Sem complemento",
-        keywords: [clienteItem.nome_fantasia || "", clienteItem.razao_social || "", clienteItem.telefone_whatsapp || ""],
-    }));
+        .sort((a, b) => {
+            const byName = String(a.nome || "").localeCompare(String(b.nome || ""));
+            if (byName !== 0) return byName;
+            return String(a.nome_fantasia || a.razao_social || "").localeCompare(String(b.nome_fantasia || b.razao_social || ""));
+        })
+        .map(buildContractClientOption);
     const produtoOptions = catalogo
         .slice()
         .sort((a, b) => a.nome_produto.localeCompare(b.nome_produto))
