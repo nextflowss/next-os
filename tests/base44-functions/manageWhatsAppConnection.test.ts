@@ -144,11 +144,11 @@ Deno.test("recupera QR Code gerado depois pelo status da instância", async () =
     if (url.endsWith("/instance/status")) {
       assertEquals(new Headers(init?.headers).get("token"), "tenant-instance-token");
       return Response.json({
-        owner: "",
+        status: { connected: false, loggedIn: false, jid: null },
         instance: {
           name: "nextos-tenantb",
           status: "connecting",
-          qrcode: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB",
+          qrcode: { base64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB" },
         },
       });
     }
@@ -181,7 +181,11 @@ Deno.test("gera código de pareamento usando o token criptografado da instância
       connectToken = headers.get("token") || "";
       const body = JSON.parse(String(init?.body || "{}"));
       assertEquals(body.phone, "5598988887777");
-      return Response.json({ pairingCode: "ABCD-1234", request_id: "req-1" });
+      return Response.json({
+        status: { connected: false, loggedIn: false, jid: null },
+        instance: { status: "connecting", paircode: "ABCD-1234" },
+        request_id: "req-1",
+      });
     }
     throw new Error(`unexpected URL ${url}`);
   };
