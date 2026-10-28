@@ -756,3 +756,114 @@ Deno.test("lançamento parcial recupera contas anteriores e cria só funções f
   assertEquals(state.stores.Financeiro.length, 4);
   assertEquals(state.stores.Financeiro.filter((row: any) => row.chave_idempotencia === previous.chave_idempotencia).length, 1);
 });
+
+Deno.test("baixa oficial de conta a receber cria entrada de caixa parcial, completa depois e é idempotente", async () => {
+  const state = setup({ role: "admin" });
+  state.stores.Cliente[0].nome = "Top Fit Academia";
+  state.stores.Financeiro.push({
+    id: "fin-topfit",
+    empresa_id: "empresa-a",
+    registro_financeiro: "Mensalidade Top Fit",
+    tipo_movimento: "entrada",
+    natureza: "conta_receber",
+    origem_lancamento: "manual",
+    cliente_id: "client-1",
+    contrato_id: "contract-1",
+    categoria: "Mensalidade",
+    favorecido: "Top Fit Academia",
+    descricao: "Plano mensal",
+    data_vencimento: "2027-01-15",
+    status_pagamento: "pendente",
+    saude_financeira: "em_dia",
+    total_previsto: 390,
+    total_baixado: 0,
+    saldo_aberto: 390,
+    arquivado: false,
+  });
+
+  const partialPayload = {
+    operation: "settle_financial",
+    id: "fin-topfit",
+    data: {
+      valor: 195,
+      data_pagamento: "2027-01-10",
+      metodo_pagamento: "pix",
+      comprovante_url: "base44-private:private/empresa-a/topfit-1.pdf",
+      observacao: "Primeiro Pix",
+    },
+    commandId: "settle-topfit-001",
+    origin: "whatsapp",
+  };
+
+  const partial = await result(await handleRequest(request(partialPayload), state.deps));
+  assertEquals(partial.status, 200);
+  assertEquals(partial.body.record.status_pagamento, "parcial");
+  assertEquals(partial.body.record.total_baixado, 195);
+  assertEquals(partial.body.record.saldo_aberto, 195);
+  assertEquals(partial.body.settlement.tipo_movimento, "entrada");
+  assertEquals(partial.body.settlement.natureza, "entrada_avulsa");
+  assertEquals(partial.body.settlement.baixa_tipo, "parcial");
+  assertEquals(partial.body.settlement.total_previsto, 195);
+  assertEquals(partial.body.settlement.metodo_pagamento, "pix");
+  assertEquals(partial.body.settlement.comprovante_url, "base44-private:private/empresa-a/topfit-1.pdf");
+  assertEquals(partial.body.settlement.financeiro_origem_id, "fin-topfit");
+
+  const replay = await result(await handleRequest(request(partialPayload), state.deps));
+  assertEquals(replay.status, 200);
+  assertEquals(replay.body.idempotentReplay, true);
+  assertEquals(state.stores.Financeiro.filter((row: any) => row.financeiro_origem_id === "fin-topfit").length, 1);
+  assertEquals(state.stores.Financeiro.find((row: any) => row.id === "fin-topfit").saldo_aberto, 195);
+
+  const final = await result(await handleRequest(request({
+    operation: "settle_financial",
+    id: "fin-topfit",
+    data: {
+      valor: 195,
+      data_pagamento: "2027-01-15",
+      metodo_pagamento: "pix",
+      comprovante_url: "base44-private:private/empresa-a/topfit-2.pdf",
+      observacao: "Segundo Pix",
+    },
+    commandId: "settle-topfit-002",
+    origin: "whatsapp",
+  }), state.deps));
+
+  assertEquals(final.status, 200);
+  assertEquals(final.body.record.status_pagamento, "pago");
+  assertEquals(final.body.record.total_baixado, 390);
+  assertEquals(final.body.record.saldo_aberto, 0);
+  assertEquals(final.body.record.data_pagamento, "2027-01-15");
+  assertEquals(final.body.settlement.baixa_tipo, "total");
+  assertEquals(state.stores.Financeiro.filter((row: any) => row.financeiro_origem_id === "fin-topfit").length, 2);
+});
+
+Deno.test("baixa financeira rejeita valor maior que saldo em aberto", async () => {
+  const state = setup({ role: "admin" });
+  state.stores.Financeiro.push({
+    id: "fin-limit",
+    empresa_id: "empresa-a",
+    registro_financeiro: "Receber cliente",
+    tipo_movimento: "entrada",
+    natureza: "conta_receber",
+    cliente_id: "client-1",
+    status_pagamento: "parcial",
+    total_previsto: 390,
+    total_baixado: 195,
+    saldo_aberto: 195,
+    data_vencimento: "2027-01-15",
+    arquivado: false,
+  });
+
+  const response = await result(await handleRequest(request({
+    operation: "settle_financial",
+    id: "fin-limit",
+    data: { valor: 200, data_pagamento: "2027-01-10", metodo_pagamento: "pix" },
+    commandId: "settle-overpay-001",
+    origin: "whatsapp",
+  }), state.deps));
+
+  assertEquals(response.status, 409);
+  assertEquals(response.body.code, "FINANCIAL_SETTLEMENT_EXCEEDS_BALANCE");
+  assertEquals(state.stores.Financeiro.length, 1);
+  assertEquals(state.stores.Financeiro[0].saldo_aberto, 195);
+});
