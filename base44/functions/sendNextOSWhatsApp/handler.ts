@@ -116,12 +116,15 @@ function webhookSnapshot(payload: Record<string, any>, authorizedProfile: any = 
     owner_last4: owner.slice(-4),
     message_id: text(message?.messageid || message?.id, 240),
     message_type: text(message?.messageType, 80),
-    text_preview: text(message?.text, 160),
+    message_text: text(message?.text || message?.content || message?.body, 8000),
+    text_preview: text(message?.text || message?.content || message?.body, 160),
+    chat_phone: normalizePhone(message?.chatid) || sender,
     sender_last4: sender.slice(-4),
     from_me: message?.fromMe === true,
     self_chat: message?.fromMe === true && owner && normalizePhone(message?.chatid) === owner,
     authorized_profile_id: text(authorizedProfile?.id, 120),
     authorized_user_id: text(authorizedProfile?.user_id, 120),
+    connection_id: text(payload?.__nextos_connection_id, 120),
     authorized_role: text(authorizedProfile?.papel, 80),
     connection_status: text(payload?.instance?.status, 80),
     disconnect_reason: text(payload?.instance?.lastDisconnectReason, 160),
@@ -232,6 +235,7 @@ async function handleUazapiWebhook(
     const duplicate = await entities.EventoSistema.filter({ empresa_id: empresaId, correlation_id: correlationId }, "-created_date", 5).catch(() => []);
     if (Array.isArray(duplicate) && duplicate.length) return Response.json({ ok: true, duplicate: true });
 
+    if (context.connection?.id) body.__nextos_connection_id = context.connection.id;
     const snapshot = webhookSnapshot(body, authorizedProfile);
     const timestamp = now.toISOString();
     await entities.EventoSistema.create({
