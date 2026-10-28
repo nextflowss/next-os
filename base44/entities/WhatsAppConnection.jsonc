@@ -1,0 +1,37 @@
+{
+  "name": "WhatsAppConnection",
+  "type": "object",
+  "properties": {
+    "empresa_id": { "type": "string", "title": "Empresa / Workspace ID" },
+    "provider": { "type": "string", "title": "Provedor", "enum": ["uazapi"], "default": "uazapi" },
+    "server_url": { "type": "string", "title": "Servidor da API" },
+    "instance_name": { "type": "string", "title": "Nome da instância" },
+    "instance_id": { "type": "string", "title": "ID da instância" },
+    "token_ciphertext": { "type": "string", "title": "Token criptografado" },
+    "token_iv": { "type": "string", "title": "IV do token" },
+    "token_key_version": { "type": "string", "title": "Versão da chave" },
+    "numero_conectado": { "type": "string", "title": "Número conectado" },
+    "status": {
+      "type": "string",
+      "title": "Status",
+      "enum": ["pending", "connecting", "connected", "hibernated", "disconnected", "error", "revoked"],
+      "default": "pending"
+    },
+    "agente_habilitado": { "type": "boolean", "title": "Agente habilitado", "default": true },
+    "notificacoes_habilitadas": { "type": "boolean", "title": "Notificações habilitadas", "default": true },
+    "primary": { "type": "boolean", "title": "Conexão principal", "default": true },
+    "provisioned_by_nextos": { "type": "boolean", "title": "Provisionada pelo Next OS", "default": true },
+    "connected_by_user_id": { "type": "string", "title": "Conectado por" },
+    "connected_at": { "type": "string", "format": "date-time", "title": "Conectado em" },
+    "last_checked_at": { "type": "string", "format": "date-time", "title": "Última verificação" },
+    "last_error": { "type": "string", "title": "Último erro sanitizado", "maxLength": 1000 },
+    "arquivado": { "type": "boolean", "title": "Arquivado", "default": false }
+  },
+  "required": ["empresa_id", "provider", "server_url", "instance_name", "status", "primary", "arquivado"],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}
