@@ -112,12 +112,36 @@ export async function handleRequest(
   try {
     const user = await base44.auth.me();
     if (!user) return error(401, "Sua sessão expirou. Entre novamente.");
-    const access = await resolveAccessProfile(user, base44.asServiceRole.entities, { allowBootstrap: true, touchLastAccess: false });
-    if (!access.allowed || !access.rawProfile || (!canPerform(access.rawProfile, "use_ai", "CentralIA") && !canPerform(access.rawProfile, "use_ai", "PecaConteudo"))) {
+
+    const form = await request.formData();
+    const internalProfileId = String(form.get("internal_profile_id") || "").trim();
+    const internalEmpresaId = String(form.get("internal_empresa_id") || "").trim();
+    let profile: any = null;
+
+    if (internalProfileId || internalEmpresaId) {
+      if (String(user.role || "").toLowerCase() !== "admin" || !internalProfileId || !internalEmpresaId) {
+        return error(403, "Acesso negado.", "FORBIDDEN");
+      }
+      const delegated = await base44.asServiceRole.entities.UsuarioAcesso.get(internalProfileId).catch(() => null);
+      if (
+        !delegated
+        || delegated.arquivado === true
+        || delegated.status !== "ativo"
+        || String(delegated.empresa_id || "") !== internalEmpresaId
+      ) {
+        return error(403, "Acesso negado.", "FORBIDDEN");
+      }
+      profile = delegated;
+    } else {
+      const access = await resolveAccessProfile(user, base44.asServiceRole.entities, { allowBootstrap: true, touchLastAccess: false });
+      if (!access.allowed || !access.rawProfile) return error(403, "Acesso negado.", "FORBIDDEN");
+      profile = access.rawProfile;
+    }
+
+    if (!canPerform(profile, "use_ai", "CentralIA") && !canPerform(profile, "use_ai", "PecaConteudo")) {
       return error(403, "Acesso negado.", "FORBIDDEN");
     }
 
-    const form = await request.formData();
     const audio = form.get("audio");
     if (
       !(audio instanceof File) ||
