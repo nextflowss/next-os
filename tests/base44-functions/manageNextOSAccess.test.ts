@@ -272,3 +272,41 @@ Deno.test("reativar registro duplicado ou arquivado nao recupera acesso", async 
   assertEquals(archived.status, 404);
   assertEquals(state.profiles.filter((row) => row.email_normalizado === "staff@next.test" && row.status === "ativo").length, 1);
 });
+Deno.test("WhatsApp do agente e normalizado e salvo somente com autorizacao explicita", async () => {
+  const state = setup({ profiles: [profile("access-1", "admin@next.test", { user_id: "user-1" })] });
+  const response = await result(await handleRequest(request("create_access_profile", {
+    email: "whatsapp@next.test", nome: "WhatsApp User", papel: "producao",
+    modulos_habilitados: [...ROLE_MAX_MODULES.producao], categorias_responsabilidade: [],
+    whatsapp_numero_autorizado: "(98) 98888-7777", whatsapp_agente_habilitado: true,
+  }), state.deps));
+  assertEquals(response.status, 200);
+  const created = state.profiles.find((item) => item.email_normalizado === "whatsapp@next.test");
+  assertEquals(created.whatsapp_numero_autorizado, "5598988887777");
+  assertEquals(created.whatsapp_agente_habilitado, true);
+});
+
+Deno.test("nao habilita agente sem numero de WhatsApp", async () => {
+  const state = setup({ profiles: [profile("access-1", "admin@next.test", { user_id: "user-1" })] });
+  const response = await result(await handleRequest(request("create_access_profile", {
+    email: "semnumero@next.test", nome: "Sem Numero", papel: "producao",
+    modulos_habilitados: [...ROLE_MAX_MODULES.producao], categorias_responsabilidade: [],
+    whatsapp_numero_autorizado: "", whatsapp_agente_habilitado: true,
+  }), state.deps));
+  assertEquals(response.status, 400);
+  assertEquals(response.body.code, "WHATSAPP_NUMBER_REQUIRED");
+});
+
+Deno.test("mesmo numero de WhatsApp nao pode identificar dois usuarios do mesmo tenant", async () => {
+  const state = setup({ profiles: [
+    profile("access-1", "admin@next.test", { user_id: "user-1" }),
+    profile("access-2", "first@next.test", { user_id: "user-2", papel: "producao", modulos_habilitados: ROLE_MAX_MODULES.producao, whatsapp_numero_autorizado: "5598988887777", whatsapp_agente_habilitado: true }),
+  ] });
+  const response = await result(await handleRequest(request("create_access_profile", {
+    email: "second@next.test", nome: "Segundo", papel: "producao",
+    modulos_habilitados: [...ROLE_MAX_MODULES.producao], categorias_responsabilidade: [],
+    whatsapp_numero_autorizado: "98 98888-7777", whatsapp_agente_habilitado: true,
+  }), state.deps));
+  assertEquals(response.status, 409);
+  assertEquals(response.body.code, "WHATSAPP_NUMBER_ALREADY_AUTHORIZED");
+});
+

@@ -34,7 +34,19 @@ function testEntities(overrides: Record<string, any> = {}) {
       },
     },
     ...overrides,
-  }, user, "admin", { empresa_id: company.id });
+  }, user, "admin", {
+    empresa_id: company.id,
+    whatsapp_numero_autorizado: "5598888877777",
+    whatsapp_agente_habilitado: true,
+  });
+  const originalAccess = entities.UsuarioAcesso;
+  entities.UsuarioAcesso = {
+    ...originalAccess,
+    filter: async (query: Record<string, unknown>) => {
+      if (Object.keys(query).length === 1 && query.empresa_id === company.id) return originalAccess.list();
+      return originalAccess.filter(query);
+    },
+  };
   return { entities, events };
 }
 
@@ -98,7 +110,7 @@ Deno.test("configura webhook com eventos mínimos e filtro anti-loop", async () 
   assertEquals(response.status, 200);
   assertEquals(providerBody.url, functionUrl);
   assertEquals(providerBody.events, ["messages", "messages_update", "connection"]);
-  assertEquals(providerBody.excludeMessages, ["wasSentByApi"]);
+  assertEquals(providerBody.excludeMessages, ["wasSentByApi", "fromMeYes", "isGroupYes"]);
   assertEquals(providerBody.addUrlEvents, false);
   assertEquals(providerBody.addUrlTypesMessages, false);
 });
@@ -120,6 +132,60 @@ Deno.test("rejeita webhook com token diferente antes de tocar nos dados", async 
   assertEquals(clientCalls, 0);
 });
 
+Deno.test("ignora silenciosamente remetente nao autorizado", async () => {
+  const { entities, events } = testEntities();
+  const response = await json(await handleRequest(
+    new Request("https://next.test/functions/sendNextOSWhatsApp", {
+      method: "POST",
+      body: JSON.stringify({
+        EventType: "messages",
+        owner: "5598999990000",
+        token: "secret-instance-token",
+        BaseUrl: "https://next-os.uazapi.com",
+        instanceName: "nextos-next",
+        message: {
+          messageid: "wamid-outsider",
+          sender: "5598111122222@s.whatsapp.net",
+          fromMe: false,
+          isGroup: false,
+          messageType: "text",
+          text: "oi",
+        },
+      }),
+    }),
+    { createClient: () => client(entities) as any, envGet: env },
+  ));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.ignored, true);
+  assertEquals(events.length, 0);
+});
+
+Deno.test("ignora usuario cadastrado quando agente nao esta autorizado", async () => {
+  const { entities, events } = testEntities();
+  const originalAccess = entities.UsuarioAcesso;
+  entities.UsuarioAcesso = {
+    ...originalAccess,
+    filter: async (query: Record<string, unknown>) => {
+      const rows = await originalAccess.filter(query);
+      return rows.map((row: any) => ({ ...row, whatsapp_agente_habilitado: false }));
+    },
+  };
+  const response = await json(await handleRequest(
+    new Request("https://next.test/functions/sendNextOSWhatsApp", {
+      method: "POST",
+      body: JSON.stringify({
+        EventType: "messages", owner: "5598999990000", token: "secret-instance-token",
+        BaseUrl: "https://next-os.uazapi.com", instanceName: "nextos-next",
+        message: { messageid: "wamid-blocked", sender: "5598888877777@s.whatsapp.net", fromMe: false, isGroup: false, messageType: "text", text: "agenda" },
+      }),
+    }),
+    { createClient: () => client(entities) as any, envGet: env },
+  ));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.ignored, true);
+  assertEquals(events.length, 0);
+});
+
 Deno.test("registra webhook sanitizado e ignora repetição", async () => {
   const { entities, events } = testEntities();
   const deps: WhatsAppRelayDependencies = {
@@ -137,6 +203,8 @@ Deno.test("registra webhook sanitizado e ignora repetição", async () => {
       id: "local-1",
       messageid: "wamid-1",
       sender: "5598888877777@s.whatsapp.net",
+      fromMe: false,
+      isGroup: false,
       messageType: "text",
       text: "qual minha agenda amanhã?",
       messageTimestamp: 1793200000000,

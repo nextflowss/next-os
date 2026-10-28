@@ -126,6 +126,21 @@ describe("UsuariosAcessosPanel isolado da Base44", () => {
     });
   });
 
+  it("permite cadastrar numero autorizado e habilitar agente do WhatsApp", async () => {
+    await renderLoaded();
+    fireEvent.click(screen.getByRole("button", { name: /nova autoriza/i }));
+    fireEvent.change(screen.getByPlaceholderText("Nome"), { target: { value: "WhatsApp User" } });
+    fireEvent.change(screen.getByPlaceholderText("E-mail"), { target: { value: "whatsapp@next.test" } });
+    fireEvent.change(screen.getByPlaceholderText("WhatsApp autorizado"), { target: { value: "(98) 98888-7777" } });
+    fireEvent.click(screen.getByText("Autorizar agente no WhatsApp"));
+    fireEvent.click(screen.getByRole("button", { name: /salvar/i }));
+    await waitFor(() => expect(mocks.createProfile).toHaveBeenCalledTimes(1));
+    expect(mocks.createProfile.mock.calls[0][0]).toMatchObject({
+      whatsapp_numero_autorizado: "(98) 98888-7777",
+      whatsapp_agente_habilitado: true,
+    });
+  });
+
   it("impede criar e-mail ja cadastrado, incluindo caixa e espacos diferentes", async () => {
     await renderLoaded();
     fireEvent.click(screen.getByRole("button", { name: /nova autoriza/i }));
