@@ -24,7 +24,7 @@ type AgentDependencies = {
   uploadPrivateFile?: (file: File) => Promise<{ file_uri?: string }>;
   createSignedFileUrl?: (fileUri: string, expiresIn: number) => Promise<{ signed_url?: string }>;
   extractUploadedFile?: (fileUrl: string, schema: Record<string, unknown>) => Promise<Record<string, any>>;
-  transcribeAudio?: (file: File) => Promise<string>;
+  transcribeAudio?: (file: File, profile?: any) => Promise<string>;
 };
 
 class WhatsAppAgentError extends Error {
@@ -200,27 +200,6 @@ async function downloadWhatsAppMedia(
   }
   const file = new File([buffer], safeMediaFilename(snapshot, mimetype), { type: mimetype });
   return { file, mimetype, fileUrl };
-}
-
-async function defaultAudioTranscription(file: File, deps: AgentDependencies) {
-  const envGet = deps.envGet || Deno.env.get;
-  const key = waText(envGet("OPENAI_API_KEY"), 5000);
-  if (!key) throw new WhatsAppAgentError(503, "A transcrição de áudio não está configurada.", "OPENAI_AUDIO_NOT_CONFIGURED");
-  const form = new FormData();
-  form.append("file", file);
-  form.append("model", "gpt-transcribe");
-  form.append("prompt", "Comando em português do Brasil sobre o Next OS, agenda, tarefas, clientes ou financeiro.");
-  const response = await (deps.fetchImpl || fetch)("https://api.openai.com/v1/audio/transcriptions", {
-    method: "POST",
-    headers: { authorization: `Bearer ${key}` },
-    body: form,
-    signal: AbortSignal.timeout(45_000),
-  });
-  const payload = await response.json().catch(() => ({})) as Record<string, any>;
-  if (!response.ok) throw new WhatsAppAgentError(502, "Não consegui transcrever o áudio recebido.", "OPENAI_AUDIO_TRANSCRIPTION_FAILED");
-  const transcript = waText(payload?.text, 8000);
-  if (!transcript) throw new WhatsAppAgentError(422, "O áudio não possui fala compreensível.", "WHATSAPP_AUDIO_EMPTY");
-  return transcript;
 }
 
 async function persistAndExtractFinancialDocument(file: File, deps: AgentDependencies) {
@@ -642,7 +621,10 @@ async function processOne(
   if (kind) {
     const downloaded = await downloadWhatsAppMedia(entities, empresaId, connectionId, snapshot, deps);
     if (kind === "audio") {
-      const transcript = await (deps.transcribeAudio || ((file: File) => defaultAudioTranscription(file, deps)))(downloaded.file);
+      if (!deps.transcribeAudio) {
+        throw new WhatsAppAgentError(503, "A transcrição de áudio não está disponível.", "WHATSAPP_AUDIO_TRANSCRIPTION_UNAVAILABLE");
+      }
+      const transcript = await deps.transcribeAudio(downloaded.file, profile);
       message = [message, transcript].filter(Boolean).join("\n").trim();
     } else {
       if (kind === "document" && downloaded.mimetype !== "application/pdf") {
@@ -811,6 +793,18 @@ export async function handleRequest(request: Request, deps: AgentDependencies = 
       uploadPrivateFile: deps.uploadPrivateFile || ((file: File) => base44.integrations.Core.UploadPrivateFile({ file })),
       createSignedFileUrl: deps.createSignedFileUrl || ((fileUri: string, expiresIn: number) => base44.integrations.Core.CreateFileSignedUrl({ file_uri: fileUri, expires_in: expiresIn })),
       extractUploadedFile: deps.extractUploadedFile || ((fileUrl: string, schema: Record<string, unknown>) => base44.integrations.Core.ExtractDataFromUploadedFile({ file_url: fileUrl, json_schema: schema })),
+      transcribeAudio: deps.transcribeAudio || (async (file: File, profile: any) => {
+        const invoked = await base44.asServiceRole.functions.invoke("transcribeAudio", {
+          audio: file,
+          internal_profile_id: waText(profile?.id, 160),
+          internal_empresa_id: waText(profile?.empresa_id, 160),
+        });
+        const payload = invoked?.data && typeof invoked.data === "object" ? invoked.data : invoked;
+        if (payload?.error) throw new WhatsAppAgentError(Number(payload?.status || 502), waText(payload.error, 500), waText(payload?.code, 120) || "WHATSAPP_AUDIO_TRANSCRIPTION_FAILED");
+        const transcript = waText(payload?.text, 8000);
+        if (!transcript) throw new WhatsAppAgentError(422, "O áudio não possui fala compreensível.", "WHATSAPP_AUDIO_EMPTY");
+        return transcript;
+      }),
     };
     const pending = await entities.EventoSistema.filter({
       entidade: "WhatsAppWebhook",
