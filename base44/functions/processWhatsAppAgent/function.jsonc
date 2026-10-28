@@ -9,7 +9,7 @@
       "function_args": { "mode": "event_whatsapp_agent" },
       "is_active": true,
       "entity_name": "EventoSistema",
-      "event_types": ["create"]
+      "event_types": ["create", "update"]
     },
     {
       "type": "scheduled",
