@@ -900,3 +900,70 @@ Deno.test("CONFIRMAR de baixa financeira usa MCP sensível settle", async () => 
   assertEquals(state.commands[0].status, "executed");
   assert(String(state.sent[0].text).includes("baixado"));
 });
+
+Deno.test("resposta para WhatsApp converte Markdown em leitura mobile e envia digitando", async () => {
+  const state = setup("traz pra mim o relatorio de tarefas pendentes");
+  const presences: any[] = [];
+
+  const response = await handleRequest(request(), {
+    createClient: state.createClient,
+    envGet: state.envGet,
+    decryptToken: async () => "instance-token",
+    now: () => state.now,
+    runMCP: async (req) => {
+      const body = await req.json();
+      if (body.operation === "health") return Response.json({ status: "ready" });
+      throw new Error("consulta específica deve ser feita pelo agente central neste teste");
+    },
+    runAI: async () => Response.json({
+      content: [
+        "## Relatório de tarefas",
+        "",
+        "Todas vencem em **31/10/2026**.",
+        "",
+        "| Cliente | Tarefa | Status | Prioridade | Responsável | Prazo |",
+        "|---|---|---|---|---|---|",
+        "| Gilielton Sousa Silva | Ajustar Câmera do iPhone | Pendente | Alta | João Franco | 31/10/2026 |",
+        "| Dágilla Lopes | Agendar publicações | Em andamento | Alta | Jacob Moraes | 31/10/2026 |",
+        "",
+        "## Resumo rápido",
+        "",
+        "| Indicador | Total |",
+        "|---|---:|",
+        "| Tarefas pendentes/em andamento | 2 |",
+        "| Prioridade alta | 2 |",
+      ].join("\n"),
+      actions: [],
+    }),
+    fetchImpl: async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/message/presence")) {
+        presences.push(JSON.parse(String(init?.body || "{}")));
+        return Response.json({ ok: true });
+      }
+      if (url.endsWith("/send/text")) {
+        state.sent.push(JSON.parse(String(init?.body || "{}")));
+        return Response.json({ messageid: "reply-formatted" });
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    },
+  });
+
+  assertEquals(response.status, 200);
+  await Promise.resolve();
+  assert(presences.length >= 1);
+  assertEquals(presences[0].presence, "composing");
+  assertEquals(presences[0].delay, 6500);
+  assertEquals(state.sent.length, 1);
+  const sent = state.sent[0];
+  assert(Number(sent.delay) >= 700);
+  assert(Number(sent.delay) <= 1600);
+  assert(!String(sent.text).includes("##"));
+  assert(!String(sent.text).includes("**"));
+  assert(!String(sent.text).includes("|---"));
+  assert(!String(sent.text).includes("| Cliente |"));
+  assert(String(sent.text).includes("*Relatório de tarefas*"));
+  assert(String(sent.text).includes("*1. Gilielton Sousa Silva — Ajustar Câmera do iPhone*"));
+  assert(String(sent.text).includes("• Status: Pendente"));
+  assert(String(sent.text).includes("• *Tarefas pendentes/em andamento:* 2"));
+});
