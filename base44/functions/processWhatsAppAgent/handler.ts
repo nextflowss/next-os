@@ -921,6 +921,28 @@ async function runCentralAgent(
   return responseData(response);
 }
 
+async function sendTyping(
+  entities: any,
+  empresaId: string,
+  connectionId: string,
+  chatPhone: string,
+  deps: AgentDependencies,
+  delay = 6500,
+) {
+  try {
+    const fetchImpl = deps.fetchImpl || fetch;
+    const credentials = await connectionCredentials(entities, empresaId, connectionId, deps);
+    if (!credentials.baseUrl || !credentials.token) return;
+    await uazapiJson(fetchImpl, `${credentials.baseUrl}/message/presence`, {
+      method: "POST",
+      token: credentials.token,
+      body: JSON.stringify({ number: chatPhone, presence: "composing", delay }),
+    });
+  } catch (error) {
+    console.warn("whatsapp_typing_presence_failed", error instanceof Error ? error.message : String(error));
+  }
+}
+
 async function sendReply(
   entities: any,
   empresaId: string,
@@ -943,10 +965,12 @@ async function sendReply(
     token = legacyUazapiInstanceToken(envGet);
   }
   if (!baseUrl || !token) throw new WhatsAppAgentError(503, "A conexão do WhatsApp não está disponível.", "WHATSAPP_REPLY_CONNECTION_UNAVAILABLE");
+  const formatted = formatWhatsAppMessage(message);
+  const delay = Math.min(1600, Math.max(700, Math.round(formatted.length * 1.5)));
   await uazapiJson(fetchImpl, `${baseUrl}/send/text`, {
     method: "POST",
     token,
-    body: JSON.stringify({ number: chatPhone, text: waText(message, 4000) }),
+    body: JSON.stringify({ number: chatPhone, text: waText(formatted, 4000), delay }),
   });
 }
 
