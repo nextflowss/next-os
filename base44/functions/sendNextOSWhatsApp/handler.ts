@@ -300,6 +300,20 @@ async function ensureCurrentWebhookConfig(
   return true;
 }
 
+async function kickWhatsAppAgent(base44: any, eventId = "", drainPending = false) {
+  const invoke = base44?.asServiceRole?.functions?.invoke;
+  if (typeof invoke !== "function") return null;
+  try {
+    const invoked = await invoke("processWhatsAppAgent", eventId
+      ? { mode: "event_whatsapp_agent", event_id: eventId }
+      : { mode: drainPending ? "scheduled_whatsapp_agent" : "event_whatsapp_agent" });
+    return invoked?.data && typeof invoked.data === "object" ? invoked.data : invoked;
+  } catch (error) {
+    console.warn("whatsapp_agent_kick_failed", error instanceof Error ? error.message : String(error));
+    return null;
+  }
+}
+
 async function handleUazapiWebhook(
   request: Request,
   body: Record<string, any>,
@@ -375,7 +389,7 @@ async function handleUazapiWebhook(
     if (context.connection?.id) body.__nextos_connection_id = context.connection.id;
     const snapshot = webhookSnapshot(body, authorizedProfile);
     const timestamp = now.toISOString();
-    await entities.EventoSistema.create({
+    const sourceEvent = await entities.EventoSistema.create({
       empresa_id: empresaId,
       entidade: "WhatsAppWebhook",
       registro_id: snapshot.message_id || correlationId,
@@ -392,6 +406,18 @@ async function handleUazapiWebhook(
       erro_processamento: "",
       data_evento: timestamp,
     });
+
+    // Caminho critico: nao depender de CRON/automation para responder.
+    // A mensagem ja foi autenticada e autorizada acima; o service role apenas
+    // acorda o worker, que volta a validar perfil/tenant antes de usar o MCP.
+    if (eventType === "messages" && sourceEvent?.id) {
+      await kickWhatsAppAgent(base44, text(sourceEvent.id, 120), false);
+    } else if (eventType === "messages_update") {
+      // Recibos de entrega/leitura funcionam como recuperacao para qualquer
+      // mensagem autorizada que tenha ficado pendente por falha transitoria.
+      await kickWhatsAppAgent(base44, "", true);
+    }
+
     return Response.json({ ok: true, accepted: true });
   } finally {
     base44.cleanup?.();
