@@ -138,18 +138,38 @@ export function buildInstanceName(empresaId: string) {
 }
 
 export function connectPayloadView(payload: Record<string, any>) {
+  const instance = payload?.instance && typeof payload.instance === "object" ? payload.instance : {};
+  const data = payload?.data && typeof payload.data === "object" ? payload.data : {};
   const qr = waText(
-    payload?.qrcode || payload?.qrCode || payload?.qr || payload?.base64 || payload?.image || payload?.data?.qrcode || payload?.data?.qrCode,
+    payload?.qrcode
+      || payload?.qrCode
+      || payload?.qr
+      || payload?.base64
+      || payload?.image
+      || instance?.qrcode
+      || instance?.qrCode
+      || instance?.base64
+      || data?.qrcode
+      || data?.qrCode
+      || data?.base64,
     200000,
   );
   const pairingCode = waText(
-    payload?.pairingCode || payload?.pairing_code || payload?.code || payload?.data?.pairingCode || payload?.data?.code,
+    payload?.paircode
+      || payload?.pairingCode
+      || payload?.pairing_code
+      || instance?.paircode
+      || instance?.pairingCode
+      || instance?.pairing_code
+      || data?.paircode
+      || data?.pairingCode
+      || data?.pairing_code,
     200,
   );
   return {
     qrCode: qr,
     pairingCode,
-    requestId: waText(payload?.request_id || payload?.requestId, 200),
-    status: waText(payload?.status || payload?.instance?.status, 80),
+    requestId: waText(payload?.request_id || payload?.requestId || instance?.request_id || data?.request_id, 200),
+    status: waText(payload?.status || instance?.status || data?.status, 80),
   };
 }
