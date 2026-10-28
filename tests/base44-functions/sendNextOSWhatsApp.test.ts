@@ -33,6 +33,10 @@ function testEntities(overrides: Record<string, any> = {}) {
         return record;
       },
     },
+    WhatsAppConnection: {
+      filter: async () => [],
+      update: async (_id: string, patch: Record<string, unknown>) => ({ id: _id, ...patch }),
+    },
     ...overrides,
   }, user, "admin", {
     empresa_id: company.id,
@@ -110,26 +114,26 @@ Deno.test("configura webhook com eventos mínimos e filtro anti-loop", async () 
   assertEquals(response.status, 200);
   assertEquals(providerBody.url, functionUrl);
   assertEquals(providerBody.events, ["messages", "messages_update", "connection"]);
-  assertEquals(providerBody.excludeMessages, ["wasSentByApi", "fromMeYes", "isGroupYes"]);
+  assertEquals(providerBody.excludeMessages, ["wasSentByApi", "isGroupYes"]);
   assertEquals(providerBody.addUrlEvents, false);
   assertEquals(providerBody.addUrlTypesMessages, false);
 });
 
-Deno.test("rejeita webhook com token diferente antes de tocar nos dados", async () => {
-  let clientCalls = 0;
+Deno.test("ignora webhook com token desconhecido sem registrar evento", async () => {
+  const { entities, events } = testEntities();
   const response = await json(await handleRequest(
     new Request("https://next.test/functions/sendNextOSWhatsApp", {
       method: "POST",
-      body: JSON.stringify({ EventType: "messages", token: "wrong-token", BaseUrl: "https://next-os.uazapi.com" }),
+      body: JSON.stringify({ EventType: "messages", token: "wrong-token", BaseUrl: "https://next-os.uazapi.com", instanceName: "unknown-instance" }),
     }),
     {
-      createClient: (() => { clientCalls += 1; throw new Error("should not run"); }) as any,
+      createClient: () => client(entities) as any,
       envGet: env,
     },
   ));
-  assertEquals(response.status, 401);
-  assertEquals(response.body.code, "WHATSAPP_WEBHOOK_UNAUTHORIZED");
-  assertEquals(clientCalls, 0);
+  assertEquals(response.status, 200);
+  assertEquals(response.body.ignored, true);
+  assertEquals(events.length, 0);
 });
 
 Deno.test("ignora silenciosamente remetente nao autorizado", async () => {
@@ -177,6 +181,65 @@ Deno.test("ignora usuario cadastrado quando agente nao esta autorizado", async (
         EventType: "messages", owner: "5598999990000", token: "secret-instance-token",
         BaseUrl: "https://next-os.uazapi.com", instanceName: "nextos-next",
         message: { messageid: "wamid-blocked", sender: "5598888877777@s.whatsapp.net", fromMe: false, isGroup: false, messageType: "text", text: "agenda" },
+      }),
+    }),
+    { createClient: () => client(entities) as any, envGet: env },
+  ));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.ignored, true);
+  assertEquals(events.length, 0);
+});
+
+Deno.test("aceita comando manual no chat do proprio numero conectado", async () => {
+  const { entities, events } = testEntities();
+  const response = await json(await handleRequest(
+    new Request("https://next.test/functions/sendNextOSWhatsApp", {
+      method: "POST",
+      body: JSON.stringify({
+        EventType: "messages",
+        owner: "5598888877777",
+        token: "secret-instance-token",
+        BaseUrl: "https://next-os.uazapi.com",
+        instanceName: "nextos-next",
+        message: {
+          messageid: "wamid-self",
+          chatid: "5598888877777@s.whatsapp.net",
+          sender: "5598888877777@s.whatsapp.net",
+          fromMe: true,
+          isGroup: false,
+          messageType: "text",
+          text: "qual minha agenda?",
+        },
+      }),
+    }),
+    { createClient: () => client(entities) as any, envGet: env },
+  ));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.accepted, true);
+  assertEquals(events.length, 1);
+  assert(events[0].dados_posteriores.includes('"self_chat":true'));
+});
+
+Deno.test("ignora mensagem manual do numero conectado enviada a terceiro", async () => {
+  const { entities, events } = testEntities();
+  const response = await json(await handleRequest(
+    new Request("https://next.test/functions/sendNextOSWhatsApp", {
+      method: "POST",
+      body: JSON.stringify({
+        EventType: "messages",
+        owner: "5598888877777",
+        token: "secret-instance-token",
+        BaseUrl: "https://next-os.uazapi.com",
+        instanceName: "nextos-next",
+        message: {
+          messageid: "wamid-outbound-manual",
+          chatid: "5598111122222@s.whatsapp.net",
+          sender: "5598888877777@s.whatsapp.net",
+          fromMe: true,
+          isGroup: false,
+          messageType: "text",
+          text: "bom dia cliente",
+        },
       }),
     }),
     { createClient: () => client(entities) as any, envGet: env },
