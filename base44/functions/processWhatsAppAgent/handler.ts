@@ -1300,8 +1300,6 @@ async function processOne(
     return { id: sourceEvent.id, status: "ignored" };
   }
 
-  const pending = await pendingCommand(entities, empresaId, profileId, chatPhone, now);
-  const clarification = pending ? financialClarificationContext(pending) : null;
   if (pending && clarification) {
     if (isCancellation(message)) {
       await entities.WhatsAppPendingCommand.update(pending.id, { status: "cancelled" });
