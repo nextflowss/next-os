@@ -529,7 +529,8 @@ function formatMCPRead(operation: string, data: Record<string, any>) {
     const rows = Array.isArray(data.agenda) ? data.agenda : [];
     if (!rows.length) return `Nenhum compromisso encontrado para ${brDate(data.date)}.`;
     return [
-      `Agenda de ${brDate(data.date)}:`,
+      `📅 *Agenda — ${brDate(data.date)}*`,
+      "",
       ...rows.slice(0, 20).map((item: any) => {
         const time = waText(item?.hora_inicio, 20) || "--:--";
         const end = waText(item?.hora_fim, 20);
@@ -541,16 +542,17 @@ function formatMCPRead(operation: string, data: Record<string, any>) {
   if (operation === "list_overdue_tasks") {
     const rows = Array.isArray(data.overdue_tasks) ? data.overdue_tasks : [];
     if (!rows.length) return "Você não tem tarefas atrasadas visíveis no seu perfil.";
-    return ["Tarefas atrasadas:", ...rows.slice(0, 20).map((item: any) => `• ${waText(item?.titulo, 180)} · prazo ${brDate(item?.prazo)}`)].join("\n");
+    return ["⏰ *Tarefas atrasadas*", "", ...rows.slice(0, 20).map((item: any) => `• ${waText(item?.titulo, 180)}\n  Prazo: *${brDate(item?.prazo)}*`)].join("\n");
   }
   if (operation === "list_pending_deliverables") {
     const rows = Array.isArray(data.pending_deliverables) ? data.pending_deliverables : [];
     if (!rows.length) return "Não encontrei entregáveis pendentes nesse filtro.";
-    return ["Entregáveis pendentes:", ...rows.slice(0, 20).map((item: any) => `• ${waText(item?.nome_peca || item?.tema_titulo, 180)} · ${waText(item?.status_da_peca, 80) || "pendente"}`)].join("\n");
+    return ["📦 *Entregáveis pendentes*", "", ...rows.slice(0, 20).map((item: any) => `• ${waText(item?.nome_peca || item?.tema_titulo, 180)}\n  Status: *${waText(item?.status_da_peca, 80) || "pendente"}*`)].join("\n");
   }
   if (operation === "financial_summary") {
     return [
-      "Resumo financeiro:",
+      "💰 *Resumo financeiro*",
+      "",
       `• Em aberto: ${money(data.open_total)} (${Number(data.open_count || 0)} lançamento(s))`,
       `• Em atraso: ${money(data.overdue_total)} (${Number(data.overdue_count || 0)} lançamento(s))`,
     ].join("\n");
@@ -558,16 +560,17 @@ function formatMCPRead(operation: string, data: Record<string, any>) {
   if (operation === "list_clients") {
     const rows = Array.isArray(data.clients) ? data.clients : [];
     if (!rows.length) return "Não encontrei clientes visíveis no seu perfil.";
-    return ["Clientes:", ...rows.slice(0, 20).map((item: any) => `• ${waText(item?.nome, 180)} · ${waText(item?.status, 80)}`)].join("\n");
+    return ["👥 *Clientes*", "", ...rows.slice(0, 20).map((item: any) => `• ${waText(item?.nome, 180)} — *${waText(item?.status, 80)}*`)].join("\n");
   }
   if (operation === "list_cycles") {
     const rows = Array.isArray(data.cycles) ? data.cycles : [];
     if (!rows.length) return "Não encontrei ciclos visíveis no seu perfil.";
-    return ["Ciclos:", ...rows.slice(0, 20).map((item: any) => `• ${waText(item?.nome_ciclo, 180)} · ${waText(item?.status_do_ciclo, 80)}`)].join("\n");
+    return ["🔄 *Ciclos*", "", ...rows.slice(0, 20).map((item: any) => `• ${waText(item?.nome_ciclo, 180)} — *${waText(item?.status_do_ciclo, 80)}*`)].join("\n");
   }
   if (operation === "company_summary") {
     return [
-      "Resumo da operação:",
+      "📊 *Resumo da operação*",
+      "",
       `• Clientes ativos: ${Number(data?.clients?.active || 0)}`,
       `• Ciclos ativos: ${Number(data?.cycles?.active || 0)}`,
       `• Tarefas em aberto: ${Number(data?.tasks?.open || 0)} · atrasadas: ${Number(data?.tasks?.overdue || 0)}`,
