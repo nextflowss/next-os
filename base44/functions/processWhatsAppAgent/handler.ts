@@ -1008,6 +1008,10 @@ async function processOne(
     return { id: sourceEvent.id, status: "ignored" };
   }
 
+  // Mostra atividade imediatamente para o usuário não ficar sem feedback enquanto o MCP/IA trabalha.
+  // É best-effort: falha de presença nunca pode impedir a resposta.
+  void sendTyping(entities, empresaId, connectionId, chatPhone, deps, 6500);
+
   // Valida plano MCP antes de interpretar, transcrever ou analisar qualquer mídia.
   const health = await invokeMCP({ operation: "health" }, profile, entities, deps, now);
   if (!health.ok) {
@@ -1024,6 +1028,7 @@ async function processOne(
   }
 
   if (kind) {
+    void sendTyping(entities, empresaId, connectionId, chatPhone, deps, 6500);
     const downloaded = await downloadWhatsAppMedia(entities, empresaId, connectionId, snapshot, deps);
     if (kind === "audio") {
       if (!deps.transcribeAudio) {
@@ -1338,6 +1343,8 @@ async function processOne(
     return { id: sourceEvent.id, status: result.ok ? "read" : "read_error" };
   }
 
+  // Reforça a presença antes do trecho potencialmente mais demorado da IA.
+  void sendTyping(entities, empresaId, connectionId, chatPhone, deps, 6500);
   const agent = await runCentralAgent(message, sourceEvent, profile, entities, deps, now);
   if (!agent.ok) {
     const fallback = waText(agent.data?.error, 1200) || "Não consegui interpretar esse comando agora.";
