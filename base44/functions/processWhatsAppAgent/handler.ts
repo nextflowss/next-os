@@ -1282,14 +1282,21 @@ async function processOne(
 export async function handleRequest(request: Request, deps: AgentDependencies = {}) {
   const base44 = (deps.createClient || createClientFromRequest)(request);
   try {
-    const user = await base44.auth.me();
-    if (!user || String(user.role || "").toLowerCase() !== "admin") {
-      return Response.json({ error: "Administrator access required.", code: "ADMIN_REQUIRED" }, { status: 403 });
-    }
     const body = await request.json().catch(() => ({})) as Record<string, any>;
-    if (!["scheduled_whatsapp_agent", "event_whatsapp_agent", "manual_whatsapp_agent"].includes(waText(body?.mode, 80))) {
+    const mode = waText(body?.mode, 80);
+    if (!["scheduled_whatsapp_agent", "event_whatsapp_agent", "manual_whatsapp_agent"].includes(mode)) {
       return Response.json({ error: "Invalid processing mode.", code: "INVALID_MODE" }, { status: 400 });
     }
+
+    // Automacoes backend nao possuem sessao de usuario. Elas so podem consumir
+    // eventos que ja passaram pela autenticacao/autorizacao do webhook e ficaram
+    // com status "pendente". O modo manual continua restrito a admin autenticado.
+    const internalMode = mode === "scheduled_whatsapp_agent" || mode === "event_whatsapp_agent";
+    const user = await base44.auth.me().catch(() => null);
+    if (!internalMode && (!user || String(user.role || "").toLowerCase() !== "admin")) {
+      return Response.json({ error: "Administrator access required.", code: "ADMIN_REQUIRED" }, { status: 403 });
+    }
+
     const entities = base44.asServiceRole.entities;
     const now = deps.now?.() || new Date();
     const runtimeDeps: AgentDependencies = {
