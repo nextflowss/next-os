@@ -6,6 +6,7 @@ import {
   decryptConnectionToken,
   legacyUazapiInstanceToken,
   normalizeWhatsAppPhone,
+  uazapiAdminToken,
   uazapiBaseUrl,
   uazapiJson,
   waText,
@@ -204,6 +205,101 @@ async function webhookConnectionContext(
   return null;
 }
 
+const WEBHOOK_CONFIG_VERSION = "selfchat-v1";
+
+function webhookCallbackUrl(request: Request) {
+  const url = new URL(request.url);
+  url.search = "";
+  url.hash = "";
+  return url.toString();
+}
+
+async function ensureCurrentWebhookConfig(
+  request: Request,
+  body: Record<string, any>,
+  context: any,
+  entities: any,
+  empresaId: string,
+  envGet: (name: string) => string | undefined,
+  fetchImpl: typeof fetch,
+  now: Date,
+) {
+  const connectionId = text(context?.connection?.id, 120);
+  if (!connectionId || !context?.baseUrl) return false;
+
+  const correlationId = `whatsapp-webhook-sync:${WEBHOOK_CONFIG_VERSION}:${connectionId}`;
+  const existing = await entities.EventoSistema.filter(
+    { empresa_id: empresaId, correlation_id: correlationId },
+    "-created_date",
+    1,
+  ).catch(() => []);
+  if (Array.isArray(existing) && existing.length) return false;
+
+  const callbackUrl = webhookCallbackUrl(request);
+  const instanceToken = text(body?.token, 5000);
+  const adminToken = uazapiAdminToken(envGet);
+  const config = {
+    enabled: true,
+    url: callbackUrl,
+    events: ["messages", "messages_update", "connection"],
+    excludeMessages: ["wasSentByApi", "isGroupYes"],
+    addUrlEvents: false,
+    addUrlTypesMessages: false,
+  };
+
+  let scope = "instance";
+  if (adminToken) {
+    await uazapiJson(fetchImpl, `${context.baseUrl}/globalwebhook`, {
+      method: "POST",
+      adminToken,
+      body: JSON.stringify(config),
+    });
+    scope = "global";
+    if (instanceToken) {
+      await uazapiJson(fetchImpl, `${context.baseUrl}/webhook`, {
+        method: "POST",
+        token: instanceToken,
+        body: JSON.stringify({ ...config, enabled: false }),
+      }).catch(() => undefined);
+    }
+  } else if (instanceToken) {
+    await uazapiJson(fetchImpl, `${context.baseUrl}/webhook`, {
+      method: "POST",
+      token: instanceToken,
+      body: JSON.stringify(config),
+    });
+  } else {
+    return false;
+  }
+
+  await entities.EventoSistema.create({
+    empresa_id: empresaId,
+    entidade: "WhatsAppWebhookSync",
+    registro_id: connectionId,
+    acao: "update",
+    dados_anteriores: "{}",
+    dados_posteriores: JSON.stringify({
+      version: WEBHOOK_CONFIG_VERSION,
+      scope,
+      instance_name: text(context?.connection?.instance_name, 160),
+      connected_number_last4: normalizePhone(context?.connection?.numero_conectado).slice(-4),
+      allows_self_chat: true,
+      excludes_api_messages: true,
+      excludes_groups: true,
+    }),
+    usuario_id: "uazapi",
+    origem: "funcao_backend",
+    comando: "whatsapp_webhook_self_heal",
+    correlation_id: correlationId,
+    causation_id: webhookCorrelation(body),
+    status_processamento: "processado",
+    processado_pelo_agente: false,
+    erro_processamento: "",
+    data_evento: now.toISOString(),
+  }).catch(() => undefined);
+  return true;
+}
+
 async function handleUazapiWebhook(
   request: Request,
   body: Record<string, any>,
@@ -228,6 +324,23 @@ async function handleUazapiWebhook(
 
     const empresaId = context.empresaId;
     const now = deps.now?.() || new Date();
+    const fetchImpl = deps.fetchImpl || fetch;
+
+    if (eventType === "messages_update" && context.connection?.id) {
+      await ensureCurrentWebhookConfig(
+        request,
+        body,
+        context,
+        entities,
+        empresaId,
+        envGet,
+        fetchImpl,
+        now,
+      ).catch((error) => {
+        console.warn("whatsapp_webhook_self_heal_failed", error instanceof Error ? error.message : String(error));
+      });
+    }
+
     if (eventType === "connection" && context.connection?.id) {
       const providerStatus = text(body?.instance?.status, 80).toLowerCase();
       const allowedStatus = ["pending", "connecting", "connected", "hibernated", "disconnected", "error", "revoked"].includes(providerStatus)
