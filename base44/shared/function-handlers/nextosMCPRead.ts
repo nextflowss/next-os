@@ -117,6 +117,23 @@ function queryText(value: unknown) {
   return String(value || "").trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
+const FINANCIAL_QUERY_STOPWORDS = new Set([
+  "recebimento", "recebi", "recebido", "pagamento", "paguei", "pago", "cliente", "fornecedor",
+  "conta", "receber", "pagar", "pix", "deposito", "dinheiro", "baixa", "dar", "esse", "essa",
+  "este", "esta", "uma", "um", "do", "da", "de", "para", "via", "foi", "e", "eh",
+]);
+
+function financialQueryMatches(value: unknown, query: string) {
+  if (!query) return true;
+  if (contains(value, query)) return true;
+  const haystack = queryText(value);
+  const tokens = query
+    .split(/[^a-z0-9]+/i)
+    .map((token) => token.trim())
+    .filter((token) => token.length >= 2 && !FINANCIAL_QUERY_STOPWORDS.has(token));
+  return tokens.length > 0 && tokens.every((token) => haystack.includes(token));
+}
+
 function normalized(value: unknown) {
   return queryText(value).replace(/\s+/g, "_");
 }
@@ -325,10 +342,10 @@ export async function handleRequest(request: Request, dependencies: MCPGatewayDe
     if (query) {
       rows = rows.filter((item: any) => {
         const clientName = clientNames.get(String(item?.cliente_id || "")) || "";
-        return contains(clientName, query)
-          || contains(item?.registro_financeiro, query)
-          || contains(item?.favorecido, query)
-          || contains(item?.descricao, query);
+        return financialQueryMatches(clientName, query)
+          || financialQueryMatches(item?.registro_financeiro, query)
+          || financialQueryMatches(item?.favorecido, query)
+          || financialQueryMatches(item?.descricao, query);
       });
     }
 
