@@ -598,9 +598,9 @@ async function processOne(
   const empresaId = waText(sourceEvent?.empresa_id, 120);
   const profileId = waText(snapshot?.authorized_profile_id, 120);
   const chatPhone = normalizeWhatsAppPhone(snapshot?.chat_phone);
-  const message = waText(snapshot?.message_text || snapshot?.text_preview, 8000);
+  let message = waText(snapshot?.message_text || snapshot?.text_preview, 8000);
   const connectionId = waText(snapshot?.connection_id, 120);
-  if (!empresaId || !profileId || !chatPhone || !message) {
+  if (!empresaId || !profileId || !chatPhone) {
     await entities.EventoSistema.update(sourceEvent.id, {
       status_processamento: "ignorado",
       processado_pelo_agente: false,
@@ -622,12 +622,96 @@ async function processOne(
     return { id: sourceEvent.id, status: "ignored" };
   }
 
-  // Valida plano MCP antes de interpretar ou executar qualquer solicitação.
+  // Valida plano MCP antes de interpretar, transcrever ou analisar qualquer mídia.
   const health = await invokeMCP({ operation: "health" }, profile, entities, deps, now);
   if (!health.ok) {
     await sendReply(entities, empresaId, connectionId, chatPhone, waText(health.data?.error, 1000) || "Seu perfil não possui acesso ao MCP do Next OS.", deps);
     await entities.EventoSistema.update(sourceEvent.id, { status_processamento: "processado", processado_pelo_agente: true, erro_processamento: "" });
     return { id: sourceEvent.id, status: "denied" };
+  }
+
+  const kind = snapshot?.has_media === true ? mediaKind(snapshot) : "";
+  if (snapshot?.has_media === true && !kind) {
+    await sendReply(entities, empresaId, connectionId, chatPhone, "Recebi o arquivo, mas por enquanto consigo operar pelo agente apenas com áudio, imagem e PDF.", deps);
+    await entities.EventoSistema.update(sourceEvent.id, { status_processamento: "processado", processado_pelo_agente: true, erro_processamento: "" });
+    return { id: sourceEvent.id, status: "unsupported_media" };
+  }
+
+  if (kind) {
+    const downloaded = await downloadWhatsAppMedia(entities, empresaId, connectionId, snapshot, deps);
+    if (kind === "audio") {
+      const transcript = await (deps.transcribeAudio || ((file: File) => defaultAudioTranscription(file, deps)))(downloaded.file);
+      message = [message, transcript].filter(Boolean).join("\n").trim();
+    } else {
+      if (kind === "document" && downloaded.mimetype !== "application/pdf") {
+        await sendReply(entities, empresaId, connectionId, chatPhone, "Por enquanto, documentos financeiros precisam ser enviados em PDF. Imagens de comprovantes também são aceitas.", deps);
+        await entities.EventoSistema.update(sourceEvent.id, { status_processamento: "processado", processado_pelo_agente: true, erro_processamento: "" });
+        return { id: sourceEvent.id, status: "unsupported_document" };
+      }
+
+      const existingPending = await pendingCommand(entities, empresaId, profileId, chatPhone, now);
+      if (existingPending?.id) {
+        await entities.WhatsAppPendingCommand.update(existingPending.id, { status: "cancelled" }).catch(() => undefined);
+      }
+      const analyzed = await persistAndExtractFinancialDocument(downloaded.file, deps);
+      const action = financialActionFromDocument(snapshot, analyzed.fileUri, analyzed.extracted, now);
+      if (!action) {
+        await sendReply(
+          entities,
+          empresaId,
+          connectionId,
+          chatPhone,
+          "Recebi e li o documento, mas não consegui identificar com segurança o valor e os dados necessários para um lançamento financeiro. Envie uma foto/PDF mais nítido ou informe o valor por texto/áudio.",
+          deps,
+        );
+        await entities.EventoSistema.update(sourceEvent.id, { status_processamento: "processado", processado_pelo_agente: true, erro_processamento: "" });
+        return { id: sourceEvent.id, status: "document_incomplete" };
+      }
+
+      const commandId = waText(sourceEvent?.correlation_id || sourceEvent?.id || crypto.randomUUID(), 100);
+      await entities.WhatsAppPendingCommand.create({
+        empresa_id: empresaId,
+        usuario_acesso_id: profileId,
+        user_id: waText(profile.user_id, 180),
+        connection_id: connectionId,
+        chat_phone: chatPhone,
+        source_event_id: waText(sourceEvent.id, 120),
+        command_id: commandId,
+        actions_json: JSON.stringify([action]),
+        prompt: message || "Documento financeiro enviado pelo WhatsApp.",
+        confirm_message: action.confirmMessage,
+        status: "pending_confirmation",
+        created_at: now.toISOString(),
+        expires_at: new Date(now.getTime() + 10 * 60 * 1000).toISOString(),
+        executed_at: "",
+        last_error: "",
+      });
+      await sendReply(
+        entities,
+        empresaId,
+        connectionId,
+        chatPhone,
+        [
+          "Documento financeiro analisado.",
+          action.confirmMessage,
+          "",
+          "Para executar, responda exatamente: CONFIRMAR",
+          "Para desistir: CANCELAR",
+        ].join("\n"),
+        deps,
+      );
+      await entities.EventoSistema.update(sourceEvent.id, { status_processamento: "processado", processado_pelo_agente: true, erro_processamento: "" });
+      return { id: sourceEvent.id, status: "document_awaiting_confirmation" };
+    }
+  }
+
+  if (!message) {
+    await entities.EventoSistema.update(sourceEvent.id, {
+      status_processamento: "ignorado",
+      processado_pelo_agente: false,
+      erro_processamento: "Mensagem sem texto ou mídia compatível.",
+    });
+    return { id: sourceEvent.id, status: "ignored" };
   }
 
   const pending = await pendingCommand(entities, empresaId, profileId, chatPhone, now);
@@ -720,6 +804,12 @@ export async function handleRequest(request: Request, deps: AgentDependencies = 
     }
     const entities = base44.asServiceRole.entities;
     const now = deps.now?.() || new Date();
+    const runtimeDeps: AgentDependencies = {
+      ...deps,
+      uploadPrivateFile: deps.uploadPrivateFile || ((file: File) => base44.integrations.Core.UploadPrivateFile({ file })),
+      createSignedFileUrl: deps.createSignedFileUrl || ((fileUri: string, expiresIn: number) => base44.integrations.Core.CreateFileSignedUrl({ file_uri: fileUri, expires_in: expiresIn })),
+      extractUploadedFile: deps.extractUploadedFile || ((fileUrl: string, schema: Record<string, unknown>) => base44.integrations.Core.ExtractDataFromUploadedFile({ file_url: fileUrl, json_schema: schema })),
+    };
     const pending = await entities.EventoSistema.filter({
       entidade: "WhatsAppWebhook",
       status_processamento: "pendente",
@@ -731,7 +821,7 @@ export async function handleRequest(request: Request, deps: AgentDependencies = 
       if (!current || current.status_processamento !== "pendente") continue;
       await entities.EventoSistema.update(current.id, { status_processamento: "processando", erro_processamento: "" });
       try {
-        results.push(await processOne(entities, { ...current, status_processamento: "processando" }, deps, now));
+        results.push(await processOne(entities, { ...current, status_processamento: "processando" }, runtimeDeps, now));
       } catch (error) {
         const message = waText((error as Error)?.message, 700) || "Falha no agente WhatsApp.";
         await entities.EventoSistema.update(current.id, {
