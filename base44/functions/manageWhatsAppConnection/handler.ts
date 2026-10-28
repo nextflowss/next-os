@@ -178,6 +178,53 @@ async function migrateLegacyPlatformConnection(params: {
   });
 }
 
+function isWhatsAppConnectionAutomation(body: Record<string, any>) {
+  const event = body?.event && typeof body.event === "object" ? body.event : {};
+  return event?.entity_name === "WhatsAppConnection"
+    && ["create", "update"].includes(waText(event?.type, 30));
+}
+
+async function syncWebhookForConnection(
+  request: Request,
+  connection: any,
+  envGet: (name: string) => string | undefined,
+  fetchImpl: typeof fetch,
+) {
+  if (!connection || connection?.arquivado === true || connection?.status === "revoked") {
+    return { ok: true, ignored: true, reason: "connection_inactive" };
+  }
+  if (waText(connection?.status, 80).toLowerCase() !== "connected") {
+    return { ok: true, ignored: true, reason: "connection_not_connected" };
+  }
+
+  const baseUrl = waText(connection?.server_url, 1000).replace(/\/+$/, "") || uazapiBaseUrl(envGet);
+  if (!baseUrl) {
+    throw new WhatsAppUazapiError(503, "A URL do servidor Uazapi não está configurada.", "UAZAPI_BASE_URL_REQUIRED");
+  }
+  const token = await decryptConnectionToken(connection, envGet);
+  const targetWebhookUrl = webhookUrlFromRequest(request);
+  const adminToken = uazapiAdminToken(envGet);
+
+  if (adminToken) {
+    await configureGlobalWebhook(fetchImpl, baseUrl, adminToken, targetWebhookUrl);
+    await configureInstanceWebhook(fetchImpl, baseUrl, token, targetWebhookUrl, false).catch(() => undefined);
+    console.info("whatsapp_webhook_sync", JSON.stringify({
+      scope: "global",
+      connectionId: waText(connection?.id, 120),
+      instanceName: waText(connection?.instance_name, 200),
+    }));
+    return { ok: true, synced: true, scope: "global" };
+  }
+
+  await configureInstanceWebhook(fetchImpl, baseUrl, token, targetWebhookUrl, true);
+  console.info("whatsapp_webhook_sync", JSON.stringify({
+    scope: "instance",
+    connectionId: waText(connection?.id, 120),
+    instanceName: waText(connection?.instance_name, 200),
+  }));
+  return { ok: true, synced: true, scope: "instance" };
+}
+
 async function refreshConnection(
   entities: any,
   connection: any,
@@ -207,19 +254,30 @@ async function refreshConnection(
 export async function handleRequest(request: Request, deps: Dependencies = {}) {
   const base44 = (deps.createClient || createClientFromRequest)(request);
   try {
+    const body = await request.json().catch(() => ({})) as Record<string, any>;
+    const entities = base44.asServiceRole.entities;
+    const envGet = deps.envGet || Deno.env.get;
+    const fetchImpl = deps.fetchImpl || fetch;
+
+    if (isWhatsAppConnectionAutomation(body)) {
+      const event = body.event || {};
+      let connection = body?.data && typeof body.data === "object" ? body.data : null;
+      if ((!connection || body?.payload_too_large === true) && event?.entity_id) {
+        connection = await entities.WhatsAppConnection.get(waText(event.entity_id, 120)).catch(() => null);
+      }
+      const result = await syncWebhookForConnection(request, connection, envGet, fetchImpl);
+      return Response.json(result);
+    }
+
     const user = await base44.auth.me();
     if (!user) throw new WhatsAppUazapiError(401, "Sua sessão expirou. Entre novamente.", "UNAUTHENTICATED");
-    const body = await request.json().catch(() => ({})) as Record<string, any>;
     const operation = waText(body?.operation, 80);
-    const entities = base44.asServiceRole.entities;
     const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: false });
     if (!access.allowed || !access.rawProfile) throw new WhatsAppUazapiError(403, "Acesso negado.", "FORBIDDEN");
     const profile = access.rawProfile;
     const empresaId = waText(profile.empresa_id, 120);
     if (!empresaId) throw new WhatsAppUazapiError(403, "Empresa não vinculada ao acesso.", "TENANT_REQUIRED");
 
-    const envGet = deps.envGet || Deno.env.get;
-    const fetchImpl = deps.fetchImpl || fetch;
     const now = deps.now?.() || new Date();
     const baseUrl = uazapiBaseUrl(envGet);
     const adminToken = uazapiAdminToken(envGet);
