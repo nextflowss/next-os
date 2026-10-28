@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { authorizedDataService } from "@/services/access/access.service";
+import { financeiroService } from "@/services/financeiro/financeiro.service";
 import {
   arquivarRegistroFinanceiro,
   atualizarDetalhesRegistroFinanceiro,
@@ -1415,7 +1416,15 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
                         {formatDateBR(entry.data_pagamento)}{entry.metodo_pagamento ? ` · ${entry.metodo_pagamento.replaceAll("_", " ")}` : ""}
                       </p>
                       {entry.observacoes ? <p className="mt-1 break-words text-[11px] leading-relaxed text-muted-foreground">{entry.observacoes}</p> : null}
-                      {entry.comprovante_url ? <a href={entry.comprovante_url} target="_blank" rel="noreferrer" className="mt-2 inline-block text-[11px] font-bold text-next-cyan">Abrir comprovante</a> : null}
+                      {entry.comprovante_url ? <button type="button" onClick={async () => {
+                        try {
+                          const url = await financeiroService.resolveProofUrl(entry.id);
+                          if (!url) throw new Error("Comprovante indisponível.");
+                          window.open(url, "_blank", "noopener,noreferrer");
+                        } catch (error) {
+                          toast.error(error?.message || "Não foi possível abrir o comprovante.");
+                        }
+                      }} className="mt-2 inline-block text-[11px] font-bold text-next-cyan">Abrir comprovante</button> : null}
                     </div>
                     {!isReversal && !reversed ? (
                       <div className="grid w-full grid-cols-2 gap-1.5 sm:flex sm:w-auto sm:shrink-0 sm:flex-wrap sm:justify-end">
