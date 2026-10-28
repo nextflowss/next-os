@@ -53,7 +53,28 @@ function instanceNameFromPayload(payload: Record<string, any>, fallback = "") {
 }
 
 function statusFromPayload(payload: Record<string, any>) {
-  return waText(payload?.status || payload?.instance?.status || payload?.connection?.status, 80).toLowerCase() || "disconnected";
+  if (typeof payload?.instance?.status === "string") return waText(payload.instance.status, 80).toLowerCase();
+  if (typeof payload?.status === "string") return waText(payload.status, 80).toLowerCase();
+  if (typeof payload?.connection?.status === "string") return waText(payload.connection.status, 80).toLowerCase();
+  if (typeof payload?.response === "string") return waText(payload.response, 80).toLowerCase();
+  return "disconnected";
+}
+
+function providerShape(payload: Record<string, any>) {
+  const instance = payload?.instance && typeof payload.instance === "object" ? payload.instance : {};
+  const data = payload?.data && typeof payload.data === "object" ? payload.data : {};
+  const pairing = connectPayloadView(payload);
+  return {
+    topLevelKeys: Object.keys(payload || {}).filter((key) => !/token|secret|admin/i.test(key)).slice(0, 30),
+    instanceKeys: Object.keys(instance).filter((key) => !/token|secret|admin/i.test(key)).slice(0, 30),
+    dataKeys: Object.keys(data).filter((key) => !/token|secret|admin/i.test(key)).slice(0, 30),
+    status: statusFromPayload(payload),
+    hasQr: Boolean(pairing.qrCode),
+    qrLength: pairing.qrCode.length,
+    hasPaircode: Boolean(pairing.pairingCode),
+    paircodeLength: pairing.pairingCode.length,
+    requestIdPresent: Boolean(pairing.requestId),
+  };
 }
 
 function ownerFromPayload(payload: Record<string, any>) {
@@ -330,6 +351,10 @@ export async function handleRequest(request: Request, deps: Dependencies = {}) {
         token,
         body: JSON.stringify(phone ? { phone } : {}),
       });
+      console.info("whatsapp_uazapi_connect_shape", JSON.stringify({
+        mode,
+        ...providerShape(provider),
+      }));
       const connectionPatch = {
         status: "connecting",
         last_checked_at: now.toISOString(),
@@ -347,12 +372,26 @@ export async function handleRequest(request: Request, deps: Dependencies = {}) {
       if (!connection || connection.status === "revoked") {
         throw new WhatsAppUazapiError(404, "Conexão WhatsApp não encontrada para esta empresa.", "WHATSAPP_CONNECTION_NOT_FOUND");
       }
-      const refreshed = await refreshConnection(entities, connection, envGet, fetchImpl, now);
-      return Response.json({
-        ok: true,
-        connection: connectionPublicView(refreshed.connection),
-        pairing: connectPayloadView(refreshed.provider),
-      });
+      try {
+        const refreshed = await refreshConnection(entities, connection, envGet, fetchImpl, now);
+        console.info("whatsapp_uazapi_status_shape", JSON.stringify(providerShape(refreshed.provider)));
+        return Response.json({
+          ok: true,
+          connection: connectionPublicView(refreshed.connection),
+          pairing: connectPayloadView(refreshed.provider),
+        });
+      } catch (error) {
+        const message = error instanceof Error ? waText(error.message, 500) : "Falha ao consultar o status da Uazapi.";
+        console.warn("whatsapp_uazapi_status_error", JSON.stringify({
+          code: error instanceof WhatsAppUazapiError ? error.code : "UNEXPECTED",
+          message,
+        }));
+        await entities.WhatsAppConnection.update(connection.id, {
+          last_checked_at: now.toISOString(),
+          last_error: message,
+        }).catch(() => undefined);
+        throw error;
+      }
     }
 
     if (operation === "update_settings") {
@@ -368,6 +407,9 @@ export async function handleRequest(request: Request, deps: Dependencies = {}) {
 
     return Response.json({ error: "Operação inválida.", code: "WHATSAPP_OPERATION_INVALID" }, { status: 400 });
   } catch (caught) {
+    if (!(caught instanceof WhatsAppUazapiError)) {
+      console.error("whatsapp_connection_unexpected_error", caught instanceof Error ? caught.message : String(caught));
+    }
     const error = caught instanceof WhatsAppUazapiError
       ? caught
       : new WhatsAppUazapiError(500, "Não foi possível processar a integração do WhatsApp.", "WHATSAPP_CONNECTION_FAILED");
