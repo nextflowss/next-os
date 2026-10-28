@@ -21,6 +21,10 @@ type AgentDependencies = {
   runMCP?: typeof handleMCP;
   runAuthorized?: typeof handleAuthorizedData;
   decryptToken?: typeof decryptConnectionToken;
+  uploadPrivateFile?: (file: File) => Promise<{ file_uri?: string }>;
+  createSignedFileUrl?: (fileUri: string, expiresIn: number) => Promise<{ signed_url?: string }>;
+  extractUploadedFile?: (fileUrl: string, schema: Record<string, unknown>) => Promise<Record<string, any>>;
+  transcribeAudio?: (file: File) => Promise<string>;
 };
 
 class WhatsAppAgentError extends Error {
@@ -68,6 +72,243 @@ function internalRequest(payload: Record<string, unknown>) {
 async function responseData(response: Response) {
   const data = await response.json().catch(() => ({})) as Record<string, any>;
   return { ok: response.ok, status: response.status, data };
+}
+
+const FINANCIAL_DOCUMENT_SCHEMA: Record<string, unknown> = {
+  type: "object",
+  properties: {
+    document_type: { type: "string", enum: ["invoice", "bill", "receipt", "payment_proof", "other"] },
+    vendor_name: { type: "string" },
+    amount: { type: "number" },
+    document_date: { type: "string", description: "Data do documento em AAAA-MM-DD, ou vazio." },
+    due_date: { type: "string", description: "Vencimento em AAAA-MM-DD, ou vazio." },
+    payment_date: { type: "string", description: "Data de pagamento em AAAA-MM-DD, ou vazio." },
+    payment_method: { type: "string" },
+    is_paid: { type: "boolean" },
+    description: { type: "string" },
+    category: { type: "string" },
+    reference_number: { type: "string" },
+    confidence: { type: "number" },
+  },
+  required: [
+    "document_type", "vendor_name", "amount", "document_date", "due_date", "payment_date",
+    "payment_method", "is_paid", "description", "category", "reference_number", "confidence",
+  ],
+};
+
+function mediaKind(snapshot: any) {
+  const type = normalizeIntent(snapshot?.message_type);
+  const media = normalizeIntent(snapshot?.media_type);
+  const mime = normalizeIntent(snapshot?.media_mimetype);
+  if (/audio|ptt|voice/.test(type) || /audio|ptt|voice/.test(media) || mime.startsWith("audio/")) return "audio";
+  if (/image/.test(type) || /image/.test(media) || mime.startsWith("image/")) return "image";
+  if (/document|pdf/.test(type) || /document/.test(media) || mime === "application/pdf") return "document";
+  return "";
+}
+
+function normalizePaymentMethod(value: unknown) {
+  const text = normalizeIntent(value);
+  if (text.includes("pix")) return "pix";
+  if (text.includes("boleto")) return "boleto";
+  if (text.includes("cart")) return "cartao";
+  if (text.includes("dinheiro") || text.includes("cash")) return "dinheiro";
+  if (text.includes("transfer")) return "transferencia";
+  return text ? "outro" : "";
+}
+
+function validIsoDate(value: unknown) {
+  const text = waText(value, 20);
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : "";
+}
+
+function safeMediaFilename(snapshot: any, mimetype: string) {
+  const supplied = waText(snapshot?.media_filename, 200).replace(/[^a-zA-Z0-9._ -]/g, "_");
+  if (supplied) return supplied;
+  const extension = mimetype === "application/pdf" ? ".pdf"
+    : mimetype.includes("png") ? ".png"
+      : mimetype.includes("webp") ? ".webp"
+        : mimetype.startsWith("image/") ? ".jpg"
+          : mimetype.includes("mpeg") ? ".mp3"
+            : mimetype.includes("mp4") ? ".mp4"
+              : mimetype.includes("wav") ? ".wav"
+                : mimetype.includes("webm") ? ".webm"
+                  : ".bin";
+  return `whatsapp-${waText(snapshot?.message_id, 80) || crypto.randomUUID()}${extension}`;
+}
+
+async function connectionCredentials(
+  entities: any,
+  empresaId: string,
+  connectionId: string,
+  deps: AgentDependencies,
+) {
+  const envGet = deps.envGet || Deno.env.get;
+  let connection = connectionId ? await entities.WhatsAppConnection.get(connectionId).catch(() => null) : null;
+  if (!connection) connection = await activeWhatsAppConnection(entities, empresaId);
+  if (connection?.id) {
+    return {
+      connection,
+      baseUrl: waText(connection.server_url, 1000).replace(/\/+$/, ""),
+      token: await (deps.decryptToken || decryptConnectionToken)(connection, envGet),
+    };
+  }
+  return {
+    connection: null,
+    baseUrl: uazapiBaseUrl(envGet),
+    token: legacyUazapiInstanceToken(envGet),
+  };
+}
+
+async function downloadWhatsAppMedia(
+  entities: any,
+  empresaId: string,
+  connectionId: string,
+  snapshot: any,
+  deps: AgentDependencies,
+) {
+  const messageId = waText(snapshot?.message_id, 240);
+  if (!messageId) throw new WhatsAppAgentError(400, "A mídia recebida não possui identificador.", "WHATSAPP_MEDIA_ID_REQUIRED");
+  const fetchImpl = deps.fetchImpl || fetch;
+  const credentials = await connectionCredentials(entities, empresaId, connectionId, deps);
+  if (!credentials.baseUrl || !credentials.token) {
+    throw new WhatsAppAgentError(503, "A conexão do WhatsApp não está disponível para baixar a mídia.", "WHATSAPP_MEDIA_CONNECTION_UNAVAILABLE");
+  }
+  const metadata = await uazapiJson(fetchImpl, `${credentials.baseUrl}/message/download`, {
+    method: "POST",
+    token: credentials.token,
+    body: JSON.stringify({
+      id: messageId,
+      return_base64: false,
+      return_link: true,
+      generate_mp3: true,
+      transcribe: false,
+    }),
+  });
+  const fileUrl = waText(metadata?.fileURL, 5000);
+  const mimetype = waText(metadata?.mimetype || snapshot?.media_mimetype, 160) || "application/octet-stream";
+  if (!fileUrl) throw new WhatsAppAgentError(502, "A Uazapi não retornou o arquivo recebido.", "WHATSAPP_MEDIA_URL_MISSING");
+
+  const response = await fetchImpl(fileUrl, { signal: AbortSignal.timeout(20_000) });
+  if (!response.ok) throw new WhatsAppAgentError(502, "Não foi possível baixar a mídia recebida.", "WHATSAPP_MEDIA_DOWNLOAD_FAILED");
+  const declaredSize = Number(response.headers.get("content-length") || 0);
+  if (declaredSize > 25 * 1024 * 1024) {
+    throw new WhatsAppAgentError(413, "O arquivo recebido ultrapassa 25 MB.", "WHATSAPP_MEDIA_TOO_LARGE");
+  }
+  const buffer = await response.arrayBuffer();
+  if (buffer.byteLength > 25 * 1024 * 1024) {
+    throw new WhatsAppAgentError(413, "O arquivo recebido ultrapassa 25 MB.", "WHATSAPP_MEDIA_TOO_LARGE");
+  }
+  const file = new File([buffer], safeMediaFilename(snapshot, mimetype), { type: mimetype });
+  return { file, mimetype, fileUrl };
+}
+
+async function defaultAudioTranscription(file: File, deps: AgentDependencies) {
+  const envGet = deps.envGet || Deno.env.get;
+  const key = waText(envGet("OPENAI_API_KEY"), 5000);
+  if (!key) throw new WhatsAppAgentError(503, "A transcrição de áudio não está configurada.", "OPENAI_AUDIO_NOT_CONFIGURED");
+  const form = new FormData();
+  form.append("file", file);
+  form.append("model", "gpt-transcribe");
+  form.append("prompt", "Comando em português do Brasil sobre o Next OS, agenda, tarefas, clientes ou financeiro.");
+  const response = await (deps.fetchImpl || fetch)("https://api.openai.com/v1/audio/transcriptions", {
+    method: "POST",
+    headers: { authorization: `Bearer ${key}` },
+    body: form,
+    signal: AbortSignal.timeout(45_000),
+  });
+  const payload = await response.json().catch(() => ({})) as Record<string, any>;
+  if (!response.ok) throw new WhatsAppAgentError(502, "Não consegui transcrever o áudio recebido.", "OPENAI_AUDIO_TRANSCRIPTION_FAILED");
+  const transcript = waText(payload?.text, 8000);
+  if (!transcript) throw new WhatsAppAgentError(422, "O áudio não possui fala compreensível.", "WHATSAPP_AUDIO_EMPTY");
+  return transcript;
+}
+
+async function persistAndExtractFinancialDocument(file: File, deps: AgentDependencies) {
+  if (!deps.uploadPrivateFile || !deps.createSignedFileUrl || !deps.extractUploadedFile) {
+    throw new WhatsAppAgentError(503, "A análise privada de documentos não está disponível.", "WHATSAPP_DOCUMENT_PIPELINE_UNAVAILABLE");
+  }
+  const uploaded = await deps.uploadPrivateFile(file);
+  const fileUri = waText(uploaded?.file_uri, 5000);
+  if (!fileUri) throw new WhatsAppAgentError(502, "Não foi possível armazenar o comprovante com segurança.", "WHATSAPP_DOCUMENT_UPLOAD_FAILED");
+  const signed = await deps.createSignedFileUrl(fileUri, 900);
+  const signedUrl = waText(signed?.signed_url, 5000);
+  if (!signedUrl) throw new WhatsAppAgentError(502, "Não foi possível preparar o comprovante para análise.", "WHATSAPP_DOCUMENT_SIGN_FAILED");
+  const extracted = await deps.extractUploadedFile(signedUrl, FINANCIAL_DOCUMENT_SCHEMA);
+  return { fileUri, extracted: extracted || {} };
+}
+
+function explicitPaidInstruction(caption: string) {
+  const normalized = normalizeIntent(caption);
+  if (/\b(conta a pagar|pendente|a pagar|vencimento|boleto)\b/.test(normalized)) return false;
+  if (/\b(ja pag|pago|paga|paguei|saida de caixa|lancar no caixa|lance no caixa)\b/.test(normalized)) return true;
+  return null;
+}
+
+function financialActionFromDocument(snapshot: any, fileUri: string, extracted: Record<string, any>, now: Date) {
+  const amount = Number(extracted?.amount || 0);
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  const confidence = Number(extracted?.confidence || 0);
+  if (Number.isFinite(confidence) && confidence > 0 && confidence < 0.55) return null;
+
+  const caption = waText(snapshot?.message_text, 1000);
+  const instructedPaid = explicitPaidInstruction(caption);
+  const paid = instructedPaid === null ? extracted?.is_paid === true : instructedPaid;
+  const vendor = waText(extracted?.vendor_name, 180) || "Fornecedor não identificado";
+  const description = waText(extracted?.description, 320) || waText(extracted?.document_type, 80) || "Documento recebido pelo WhatsApp";
+  const category = waText(extracted?.category, 120) || "Despesa";
+  const paymentMethod = normalizePaymentMethod(extracted?.payment_method);
+  const documentDate = validIsoDate(extracted?.document_date);
+  const paymentDate = validIsoDate(extracted?.payment_date) || documentDate || fortalezaDate(now);
+  const dueDate = validIsoDate(extracted?.due_date) || documentDate;
+  const messageId = waText(snapshot?.message_id, 120);
+  const privateReference = `base44-private:${fileUri}`;
+  const common = {
+    registro_financeiro: `${paid ? "Despesa paga" : "Conta a pagar"} | ${vendor}`.slice(0, 240),
+    tipo_movimento: "saida",
+    origem_lancamento: "manual",
+    categoria,
+    favorecido: vendor,
+    descricao,
+    observacoes: `Documento recebido pelo WhatsApp${waText(extracted?.reference_number, 100) ? ` · ref. ${waText(extracted.reference_number, 100)}` : ""}.`,
+    dre_classificacao: "automatico",
+    total_previsto: amount,
+    valor_mensal: 0,
+    verba_anuncio: 0,
+    metodo_pagamento: paymentMethod,
+    comprovante_url: privateReference,
+    chave_idempotencia: `whatsapp:document:${messageId}`,
+  };
+  const data = paid
+    ? {
+        ...common,
+        natureza: "saida_avulsa",
+        status_pagamento: "pago",
+        saude_financeira: "em_dia",
+        data_pagamento: paymentDate,
+        data_vencimento: paymentDate,
+        dias_para_vencer: 0,
+        total_baixado: amount,
+        saldo_aberto: 0,
+      }
+    : {
+        ...common,
+        natureza: "conta_pagar",
+        status_pagamento: "pendente",
+        saude_financeira: "em_dia",
+        data_pagamento: "",
+        data_vencimento: dueDate,
+        total_baixado: 0,
+        saldo_aberto: amount,
+      };
+  return {
+    operation: "create",
+    entity: "Financeiro",
+    id: "",
+    data,
+    confirmMessage: paid
+      ? `Confirma registrar saída de caixa de ${money(amount)} para ${vendor}, como paga em ${brDate(paymentDate)}?`
+      : `Confirma criar conta a pagar de ${money(amount)} para ${vendor}${dueDate ? `, vencendo em ${brDate(dueDate)}` : ""}?`,
+  };
 }
 
 async function invokeMCP(
