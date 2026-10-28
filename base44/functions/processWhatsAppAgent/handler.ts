@@ -457,6 +457,73 @@ function money(value: unknown) {
     : "R$ 0,00";
 }
 
+function isMarkdownTableRow(line: string) {
+  const trimmed = line.trim();
+  return trimmed.startsWith("|") && trimmed.endsWith("|") && trimmed.includes("|");
+}
+
+function markdownTableCells(line: string) {
+  return line.trim().replace(/^\||\|$/g, "").split("|").map((cell) => cell.trim());
+}
+
+function isMarkdownTableSeparator(line: string) {
+  const cells = markdownTableCells(line);
+  return cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/.test(cell));
+}
+
+function formatWhatsAppMessage(value: unknown) {
+  const source = waText(value, 12000).replace(/\r\n/g, "\n").trim();
+  if (!source) return "";
+
+  const lines = source.split("\n");
+  const output: string[] = [];
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+
+    if (isMarkdownTableRow(line) && index + 1 < lines.length && isMarkdownTableSeparator(lines[index + 1])) {
+      const headers = markdownTableCells(line);
+      index += 2;
+      let rowNumber = 1;
+      while (index < lines.length && isMarkdownTableRow(lines[index])) {
+        const cells = markdownTableCells(lines[index]);
+        if (headers.length <= 2) {
+          const label = cells[0] || headers[0] || "Item";
+          const valueCell = cells[1] || "";
+          output.push(("• *" + label + ":* " + valueCell).trim());
+        } else {
+          const primary = [cells[0], cells[1]].filter(Boolean).join(" — ");
+          output.push("*" + rowNumber + ". " + (primary || "Item") + "*");
+          for (let cellIndex = 2; cellIndex < headers.length; cellIndex += 1) {
+            const cellValue = cells[cellIndex];
+            if (!cellValue) continue;
+            output.push("• " + headers[cellIndex] + ": " + cellValue);
+          }
+          output.push("");
+          rowNumber += 1;
+        }
+        index += 1;
+      }
+      index -= 1;
+      continue;
+    }
+
+    const normalized = line
+      .replace(/^#{1,6}\s*(.+)$/g, "*$1*")
+      .replace(/\*\*(.+?)\*\*/g, "*$1*")
+      .replace(/^\s*[-*]\s+/g, "• ")
+      .replace(/^\s*\|\s*/g, "")
+      .replace(/\s*\|\s*$/g, "");
+
+    output.push(normalized);
+  }
+
+  return output
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 function formatMCPRead(operation: string, data: Record<string, any>) {
   if (operation === "list_agenda") {
     const rows = Array.isArray(data.agenda) ? data.agenda : [];
