@@ -438,7 +438,7 @@ Deno.test("comprovante Pix recebido da Top Fit propõe baixa parcial em contas a
   assertEquals(mcpCalls.filter((call) => call.mode).length, 0);
 });
 
-Deno.test("comprovante Pix ambiguo pergunta qual conta receber sem lançar nada", async () => {
+Deno.test("comprovante Pix ambiguo lembra o arquivo e opcao 1 resolve a conta sem relançar mídia", async () => {
   const state = setup("recebi esse Pix da Top Fit");
   const snapshot = JSON.parse(state.events[0].dados_posteriores);
   Object.assign(snapshot, {
@@ -450,8 +450,9 @@ Deno.test("comprovante Pix ambiguo pergunta qual conta receber sem lançar nada"
     has_media: true,
   });
   state.events[0].dados_posteriores = JSON.stringify(snapshot);
+  let writes = 0;
 
-  const response = await handleRequest(request(), {
+  const deps = {
     createClient: state.createClient,
     envGet: state.envGet,
     decryptToken: async () => "instance-token",
@@ -474,7 +475,7 @@ Deno.test("comprovante Pix ambiguo pergunta qual conta receber sem lançar nada"
       confidence: 0.99,
     }),
     now: () => state.now,
-    runMCP: async (req) => {
+    runMCP: async (req: Request) => {
       const body = await req.json();
       if (body.operation === "health") return Response.json({ status: "ready" });
       if (body.operation === "find_open_financial") {
@@ -486,9 +487,10 @@ Deno.test("comprovante Pix ambiguo pergunta qual conta receber sem lançar nada"
           total: 2,
         });
       }
-      throw new Error("não deve escrever");
+      writes += 1;
+      throw new Error("não deve escrever antes de CONFIRMAR");
     },
-    fetchImpl: async (input, init) => {
+    fetchImpl: async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith("/message/download")) return Response.json({ fileURL: "https://cdn.test/pix.jpg", mimetype: "image/jpeg" });
       if (url === "https://cdn.test/pix.jpg") return new Response(new Uint8Array([1, 2]), { status: 200 });
@@ -498,14 +500,48 @@ Deno.test("comprovante Pix ambiguo pergunta qual conta receber sem lançar nada"
       }
       throw new Error(`unexpected fetch ${url}`);
     },
-  });
+  };
 
-  assertEquals(response.status, 200);
-  assertEquals(state.commands.length, 0);
+  const first = await handleRequest(request(), deps);
+  assertEquals(first.status, 200);
+  assertEquals(state.commands.length, 1);
+  const clarification = JSON.parse(state.commands[0].actions_json)[0];
+  assertEquals(clarification.kind, "financial_clarification");
+  assertEquals(clarification.file_uri, "private/empresa-1/pix.jpg");
+  assertEquals(clarification.candidates.length, 2);
   assert(String(state.sent[0].text).includes("mais de uma conta aberta"));
   assert(String(state.sent[0].text).includes("30/10/2026"));
   assert(String(state.sent[0].text).includes("15/11/2026"));
-  assert(String(state.sent[0].text).includes("Não lancei nada"));
+
+  state.events.push({
+    id: "event-2",
+    empresa_id: "empresa-1",
+    entidade: "WhatsAppWebhook",
+    status_processamento: "pendente",
+    correlation_id: "wamid-choice-1",
+    data_evento: state.now.toISOString(),
+    dados_posteriores: JSON.stringify({
+      authorized_profile_id: state.profile.id,
+      authorized_user_id: state.profile.user_id,
+      connection_id: state.connection.id,
+      chat_phone: "5598988887777",
+      sender_last4: "7777",
+      self_chat: true,
+      message_type: "text",
+      message_text: "1",
+      has_media: false,
+    }),
+  });
+
+  const second = await handleRequest(request(), deps);
+  assertEquals(second.status, 200);
+  const actions = JSON.parse(state.commands[0].actions_json);
+  assertEquals(actions[0].operation, "settle");
+  assertEquals(actions[0].id, "fin-a");
+  assertEquals(actions[0].data.valor, 195);
+  assertEquals(actions[0].data.comprovante_url, "base44-private:private/empresa-1/pix.jpg");
+  assert(String(state.sent[1].text).includes("CONFIRMAR"));
+  assertEquals(writes, 0);
 });
 
 Deno.test("CONFIRMAR de lançamento financeiro usa MCP sensível com confirmação explícita", async () => {
