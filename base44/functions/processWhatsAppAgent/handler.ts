@@ -1283,18 +1283,26 @@ export async function handleRequest(request: Request, deps: AgentDependencies = 
   const base44 = (deps.createClient || createClientFromRequest)(request);
   try {
     const body = await request.json().catch(() => ({})) as Record<string, any>;
-    const mode = waText(body?.mode, 80);
+    const entityHook = body?.event?.entity_name === "EventoSistema" && body?.event?.type === "create";
+    const mode = waText(body?.mode, 80) || (entityHook ? "event_whatsapp_agent" : "");
     if (!["scheduled_whatsapp_agent", "event_whatsapp_agent", "manual_whatsapp_agent"].includes(mode)) {
       return Response.json({ error: "Invalid processing mode.", code: "INVALID_MODE" }, { status: 400 });
     }
 
-    // Automacoes backend nao possuem sessao de usuario. Elas so podem consumir
-    // eventos que ja passaram pela autenticacao/autorizacao do webhook e ficaram
-    // com status "pendente". O modo manual continua restrito a admin autenticado.
-    const internalMode = mode === "scheduled_whatsapp_agent" || mode === "event_whatsapp_agent";
+    // Automacoes Base44 rodam autenticadas como o usuario que criou a automacao.
+    // Mantemos a exigencia de admin inclusive nos gatilhos internos.
     const user = await base44.auth.me().catch(() => null);
-    if (!internalMode && (!user || String(user.role || "").toLowerCase() !== "admin")) {
+    if (!user || String(user.role || "").toLowerCase() !== "admin") {
       return Response.json({ error: "Administrator access required.", code: "ADMIN_REQUIRED" }, { status: 403 });
+    }
+
+    // O hook observa EventoSistema inteiro; so acorda o worker quando o registro
+    // criado e uma mensagem WhatsApp realmente pendente. Outros eventos saem cedo.
+    if (entityHook && body?.payload_too_large !== true) {
+      const hookData = body?.data && typeof body.data === "object" ? body.data : null;
+      if (!hookData || hookData?.entidade !== "WhatsAppWebhook" || hookData?.status_processamento !== "pendente") {
+        return Response.json({ ok: true, ignored: true, reason: "not_pending_whatsapp_event" });
+      }
     }
 
     const entities = base44.asServiceRole.entities;
