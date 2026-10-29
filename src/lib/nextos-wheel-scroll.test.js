@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   canScrollVertically,
+  forceWheelScrollElement,
   installNextOSWheelScrollFallback,
   verticalScrollCandidates,
 } from "@/lib/nextos-wheel-scroll";
@@ -25,6 +26,19 @@ afterEach(() => {
 });
 
 describe("Next OS wheel scroll fallback", () => {
+  it("move diretamente uma lista interna mesmo quando o scroll nativo está bloqueado", () => {
+    const list = document.createElement("div");
+    list.style.overflowY = "auto";
+    setScrollMetrics(list, { scrollHeight: 900, clientHeight: 300, scrollTop: 120 });
+
+    expect(forceWheelScrollElement(list, 100)).toBe(true);
+    expect(list.scrollTop).toBe(220);
+
+    list.scrollTop = 600;
+    expect(forceWheelScrollElement(list, 100)).toBe(false);
+    expect(list.scrollTop).toBe(600);
+  });
+
   it("identifica o scroll interno mais próximo e o scroll principal", () => {
     const root = document.createElement("div");
     const main = document.createElement("main");
