@@ -531,23 +531,24 @@ function formatMCPRead(operation: string, data: Record<string, any>) {
     return [
       `📅 *Agenda — ${brDate(data.date)}*`,
       "",
-      ...rows.slice(0, 20).map((item: any) => {
+      ...rows.slice(0, 8).map((item: any) => {
         const time = waText(item?.hora_inicio, 20) || "--:--";
         const end = waText(item?.hora_fim, 20);
-        const place = waText(item?.local, 160);
-        return `• ${time}${end ? `–${end}` : ""} · ${waText(item?.titulo, 180)}${place ? ` · ${place}` : ""}`;
+        const place = waText(item?.local, 100);
+        return `• ${time}${end ? `–${end}` : ""} · ${waText(item?.titulo, 120)}${place ? ` · ${place}` : ""}`;
       }),
+      ...(rows.length > 8 ? [`+${rows.length - 8} outro(s).`] : []),
     ].join("\n");
   }
   if (operation === "list_overdue_tasks") {
     const rows = Array.isArray(data.overdue_tasks) ? data.overdue_tasks : [];
     if (!rows.length) return "Você não tem tarefas atrasadas visíveis no seu perfil.";
-    return ["⏰ *Tarefas atrasadas*", "", ...rows.slice(0, 20).map((item: any) => `• ${waText(item?.titulo, 180)}\n  Prazo: *${brDate(item?.prazo)}*`)].join("\n");
+    return ["⏰ *Tarefas atrasadas*", ...rows.slice(0, 8).map((item: any) => `• ${waText(item?.titulo, 120)} · ${brDate(item?.prazo)}`), ...(rows.length > 8 ? [`+${rows.length - 8} outra(s).`] : [])].join("\n");
   }
   if (operation === "list_pending_deliverables") {
     const rows = Array.isArray(data.pending_deliverables) ? data.pending_deliverables : [];
     if (!rows.length) return "Não encontrei entregáveis pendentes nesse filtro.";
-    return ["📦 *Entregáveis pendentes*", "", ...rows.slice(0, 20).map((item: any) => `• ${waText(item?.nome_peca || item?.tema_titulo, 180)}\n  Status: *${waText(item?.status_da_peca, 80) || "pendente"}*`)].join("\n");
+    return ["📦 *Entregáveis pendentes*", ...rows.slice(0, 8).map((item: any) => `• ${waText(item?.nome_peca || item?.tema_titulo, 120)} · ${waText(item?.status_da_peca, 50) || "pendente"}`), ...(rows.length > 8 ? [`+${rows.length - 8} outro(s).`] : [])].join("\n");
   }
   if (operation === "financial_summary") {
     return [
@@ -560,12 +561,12 @@ function formatMCPRead(operation: string, data: Record<string, any>) {
   if (operation === "list_clients") {
     const rows = Array.isArray(data.clients) ? data.clients : [];
     if (!rows.length) return "Não encontrei clientes visíveis no seu perfil.";
-    return ["👥 *Clientes*", "", ...rows.slice(0, 20).map((item: any) => `• ${waText(item?.nome, 180)} — *${waText(item?.status, 80)}*`)].join("\n");
+    return ["👥 *Clientes*", ...rows.slice(0, 8).map((item: any) => `• ${waText(item?.nome, 120)} · ${waText(item?.status, 40)}`), ...(rows.length > 8 ? [`+${rows.length - 8} outro(s).`] : [])].join("\n");
   }
   if (operation === "list_cycles") {
     const rows = Array.isArray(data.cycles) ? data.cycles : [];
     if (!rows.length) return "Não encontrei ciclos visíveis no seu perfil.";
-    return ["🔄 *Ciclos*", "", ...rows.slice(0, 20).map((item: any) => `• ${waText(item?.nome_ciclo, 180)} — *${waText(item?.status_do_ciclo, 80)}*`)].join("\n");
+    return ["🔄 *Ciclos*", ...rows.slice(0, 8).map((item: any) => `• ${waText(item?.nome_ciclo, 120)} · ${waText(item?.status_do_ciclo, 50)}`), ...(rows.length > 8 ? [`+${rows.length - 8} outro(s).`] : [])].join("\n");
   }
   if (operation === "company_summary") {
     return [
