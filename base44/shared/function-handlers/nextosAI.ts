@@ -681,12 +681,15 @@ export async function handleRequest(
         return error(400, "Conversa inválida.", "INVALID_CENTRAL_MESSAGES");
       }
       if (forbiddenCentralIntent(profile, messages)) return error(403, "Acesso negado para esta informação.", "CENTRAL_INTENT_FORBIDDEN");
-      const context = await buildCentralContext(base44.asServiceRole.entities, profile);
-      const prompt = centralInstructions(profile, context);
+      const compactMessages = compactCentralMessages(messages);
+      const responseMode = resolveCentralResponseMode(body?.responseMode, compactMessages);
+      const context = await buildCentralContext(base44.asServiceRole.entities, profile, compactMessages);
+      const prompt = centralInstructions(profile, context, responseMode);
       const result = await runAIGateway({
         operation,
-        messages: [{ role: "system", content: prompt }, ...messages],
+        messages: [{ role: "system", content: prompt }, ...compactMessages],
         schema: CENTRAL_RESPONSE_SCHEMA,
+        maxCompletionTokens: centralCompletionLimit(responseMode),
       }, gatewayDeps);
       return completeJob(result);
     }
