@@ -439,9 +439,9 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     if (!operationalContext && !briefing && !pautas) return null;
     return [
       operationalContext,
-      briefing ? `BRIEFING MENSAL DO CICLO:\n${briefing}` : "",
-      pautas ? `PAUTAS / PLANO DO MÊS:\n${pautas}` : "",
-      "Use este briefing como fonte de verdade. Não invente informações ausentes e respeite as restrições registradas.",
+      briefing ? `BRIEFING MENSAL DO CICLO (REFERÊNCIA INICIAL):\n${briefing}` : "",
+      pautas ? `PAUTAS / PLANO DO MÊS (REFERÊNCIA INICIAL):\n${pautas}` : "",
+      "O briefing e as pautas são contexto inicial, não uma obrigação imutável. Instruções mais recentes e explícitas do usuário têm prioridade quando alterarem campanha, tema, objetivo ou abordagem. Preserve fatos e restrições não alterados e não invente informações ausentes.",
     ].filter(Boolean).join("\n\n");
   };
 
@@ -471,7 +471,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     const packageInstruction = packageMode && currentPackageText
       ? `\n\nPACOTE ATUAL EM REVISÃO:\n${currentPackageText}\n\nREGRAS DE REVISÃO DO PACOTE:\n- PRESERVE SEM ALTERAÇÃO: ${preserved}.\n- REESCREVA SOMENTE: ${targets}.\n- Mesmo que apenas alguns vídeos mudem, devolva O PACOTE COMPLETO, com todos os vídeos, na numeração original.\n- Nunca obrigue o usuário a pedir para juntar um roteiro aprovado com os revisados.`
       : "";
-    const content = `${contextPrefix ? `${contextPrefix}\n\n` : ""}BRIEFING E CORREÇÕES VÁLIDAS DO USUÁRIO:\n${userBrief}${packageInstruction}\n\nINSTRUÇÃO TÉCNICA DO SISTEMA:\nAs versões rejeitadas não devem ser recicladas. Preserve apenas fatos, correções explícitas e os vídeos marcados como preservados. Para os alvos de revisão, crie uma solução nova, mais curta, natural e direta. Respeite rigorosamente orçamento de palavras, quantidade de takes e CTA opcional.`;
+    const content = `${contextPrefix ? `${contextPrefix}\n\n` : ""}CONTEXTO E CORREÇÕES VÁLIDAS DO USUÁRIO:\n${userBrief}${packageInstruction}\n\nINSTRUÇÃO TÉCNICA DO SISTEMA:\nAs versões rejeitadas não devem ser recicladas. A instrução mais recente do usuário prevalece sobre orientação estratégica anterior quando houver conflito explícito. Preserve apenas fatos, restrições não alteradas, correções explícitas e os vídeos marcados como preservados. Para os alvos de revisão, crie uma solução nova, mais curta, natural e direta. Respeite rigorosamente orçamento de palavras, quantidade de takes e CTA opcional.`;
     return [{ role: "user", content }];
   };
 
