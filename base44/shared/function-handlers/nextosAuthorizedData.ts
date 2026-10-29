@@ -1700,7 +1700,6 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       } } : {}),
       ...(googleSync ? { googleSync } : {}) });
   } catch (caught) {
-    console.error("AUTHORIZED_DATA_DEBUG_CAUGHT", caught);
     const readFailure = ["list_resources", "list_related_records", "get_record", "list_financial_settlements", "get_proposal_company_identity", "get_company_branding"].includes(operation)
       ? authorizedReadFailure(caught) : null;
     const error = caught instanceof SafeDataError
