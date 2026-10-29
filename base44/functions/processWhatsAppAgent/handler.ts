@@ -543,12 +543,24 @@ function formatMCPRead(operation: string, data: Record<string, any>) {
   if (operation === "list_overdue_tasks") {
     const rows = Array.isArray(data.overdue_tasks) ? data.overdue_tasks : [];
     if (!rows.length) return "Você não tem tarefas atrasadas visíveis no seu perfil.";
-    return ["⏰ *Tarefas atrasadas*", ...rows.slice(0, 8).map((item: any) => `• ${waText(item?.titulo, 120)} · ${brDate(item?.prazo)}`), ...(rows.length > 8 ? [`+${rows.length - 8} outra(s).`] : [])].join("\n");
+    return [
+      "⏰ *Tarefas atrasadas*",
+      `*Total:* ${rows.length}`,
+      "",
+      ...rows.slice(0, 8).map((item: any) => `• ${waText(item?.titulo, 120)} · ${brDate(item?.prazo)}`),
+      ...(rows.length > 8 ? ["", `↳ +${rows.length - 8} outra(s). Peça detalhes se quiser ver todas.`] : []),
+    ].join("\n");
   }
   if (operation === "list_pending_deliverables") {
     const rows = Array.isArray(data.pending_deliverables) ? data.pending_deliverables : [];
     if (!rows.length) return "Não encontrei entregáveis pendentes nesse filtro.";
-    return ["📦 *Entregáveis pendentes*", ...rows.slice(0, 8).map((item: any) => `• ${waText(item?.nome_peca || item?.tema_titulo, 120)} · ${waText(item?.status_da_peca, 50) || "pendente"}`), ...(rows.length > 8 ? [`+${rows.length - 8} outro(s).`] : [])].join("\n");
+    return [
+      "📦 *Entregáveis pendentes*",
+      `*Total:* ${rows.length}`,
+      "",
+      ...rows.slice(0, 8).map((item: any) => `• ${waText(item?.nome_peca || item?.tema_titulo, 120)} · ${waText(item?.status_da_peca, 50) || "pendente"}`),
+      ...(rows.length > 8 ? ["", `↳ +${rows.length - 8} outro(s). Peça detalhes se quiser ver todos.`] : []),
+    ].join("\n");
   }
   if (operation === "financial_summary") {
     return [
@@ -561,12 +573,24 @@ function formatMCPRead(operation: string, data: Record<string, any>) {
   if (operation === "list_clients") {
     const rows = Array.isArray(data.clients) ? data.clients : [];
     if (!rows.length) return "Não encontrei clientes visíveis no seu perfil.";
-    return ["👥 *Clientes*", ...rows.slice(0, 8).map((item: any) => `• ${waText(item?.nome, 120)} · ${waText(item?.status, 40)}`), ...(rows.length > 8 ? [`+${rows.length - 8} outro(s).`] : [])].join("\n");
+    return [
+      "👥 *Clientes*",
+      `*Total:* ${rows.length}`,
+      "",
+      ...rows.slice(0, 8).map((item: any) => `• ${waText(item?.nome, 120)} · ${waText(item?.status, 40)}`),
+      ...(rows.length > 8 ? ["", `↳ +${rows.length - 8} outro(s).`] : []),
+    ].join("\n");
   }
   if (operation === "list_cycles") {
     const rows = Array.isArray(data.cycles) ? data.cycles : [];
     if (!rows.length) return "Não encontrei ciclos visíveis no seu perfil.";
-    return ["🔄 *Ciclos*", ...rows.slice(0, 8).map((item: any) => `• ${waText(item?.nome_ciclo, 120)} · ${waText(item?.status_do_ciclo, 50)}`), ...(rows.length > 8 ? [`+${rows.length - 8} outro(s).`] : [])].join("\n");
+    return [
+      "🔄 *Ciclos*",
+      `*Total:* ${rows.length}`,
+      "",
+      ...rows.slice(0, 8).map((item: any) => `• ${waText(item?.nome_ciclo, 120)} · ${waText(item?.status_do_ciclo, 50)}`),
+      ...(rows.length > 8 ? ["", `↳ +${rows.length - 8} outro(s).`] : []),
+    ].join("\n");
   }
   if (operation === "company_summary") {
     return [
@@ -911,10 +935,21 @@ async function runCentralAgent(
     operation: "central_operacional",
     empresaId: waText(profile?.empresa_id, 120),
     jobId,
-    responseMode: "compact",
+    responseMode: "concise",
     messages: [{
       role: "user",
-      content: `Ref. ${reference}. WhatsApp: ${message}\nResponda curto, sem tabela, com no máximo 4 bullets.`,
+      content: [
+        `Ref. ${reference}. WhatsApp: ${message}`,
+        "",
+        "FORMATO WHATSAPP:",
+        "- Responda em tamanho médio: objetivo, mas não telegráfico.",
+        "- Use um título curto, seguido de uma frase de resumo.",
+        "- Separe assuntos em blocos com linha em branco e títulos em *negrito*.",
+        "- Em relatórios/listas, mostre até 6 itens mais relevantes com os dados que ajudam a decidir (status, responsável, prazo ou prioridade quando úteis).",
+        "- Se houver mais registros, informe quantos ficaram fora e ofereça detalhar.",
+        "- Não use tabela Markdown nem parágrafo longo.",
+        "- Em consulta sem alteração, não escreva 'sem ação executada' nem mensagens técnicas equivalentes.",
+      ].join("\n"),
     }],
   }), {
     createClient: () => fakeClient,
@@ -1404,7 +1439,7 @@ async function processOne(
     return { id: sourceEvent.id, status: "ai_denied" };
   }
 
-  const content = waText(agent.data?.content, 1600);
+  const content = waText(agent.data?.content, 2400);
   const rawActions = Array.isArray(agent.data?.actions) ? agent.data.actions : [];
   const actions = rawActions.map(normalizeAction).filter((action) => ["create", "update", "archive", "settle"].includes(action.operation) && action.entity);
   if (actions.length) {
