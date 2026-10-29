@@ -2,21 +2,23 @@ import { ListToolbar, CompactFilterSelect } from "@/components/os/ListToolbar";
 import { ContractLegalNotice } from "@/features/os/contratos/ContractLegalNotice";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, DollarSign, ExternalLink, FileStack, Plus, RefreshCw } from "lucide-react";
+import { CheckCircle2, DollarSign, ExternalLink, FileStack, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ErrorBlock, LoadingBlock, EmptyBlock } from "@/components/shared/PageState";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { ContratoModal } from "@/features/os/contratos/ContratoModal";
 import { GerarCicloDialog } from "@/features/os/contratos/GerarCicloDialog";
 import { GerarCobrancasDialog } from "@/features/os/contratos/GerarCobrancasDialog";
 import { ConsolidarContratosDialog } from "@/features/os/contratos/ConsolidarContratosDialog";
 import { ContractTerminationDialog } from "@/features/os/contratos/ContractTerminationDialog";
 import { AtivarContratoDialog } from "@/features/os/contratos/AtivarContratoDialog";
-import { useContratosPageData } from "@/hooks/next-os/useNextOS";
+import { useContratosPageData, useDeleteContratoMutation } from "@/hooks/next-os/useNextOS";
 import { formatCurrencyBRL, humanMonthRef } from "@/lib/nextos";
 import { MetricGrid } from "@/components/os/MetricGrid";
 import { useAuth } from "@/lib/AuthContext";
 import { undoContractTermination } from "@/services/contratos/undo-contract-termination";
 import { buildContractFinancialSchedule, isSameContractScheduleInstallment } from "@/services/contratos/contract-financial-schedule";
+import { getContractDeleteEligibility } from "@/services/contratos/contract-delete-eligibility";
 
 const STATUS_CLASSES = {
   ativo: "border-green-500/20 bg-green-500/10 text-green-400",
@@ -68,6 +70,7 @@ export default function OSContratos() {
   const contractDeepLink = searchParams.get("contrato") || "";
   const canCreateContract = canPerform("create", "Contrato");
   const canUpdateContract = canPerform("update", "Contrato");
+  const canDeleteContract = canPerform("delete", "Contrato");
   const canReadDocuments = canPerform("read", "ContratoDocumento");
   const canCreateFinance = canPerform("create", "Financeiro");
   const canCreateCycle = canPerform("create", "CicloMensal");
@@ -80,6 +83,9 @@ export default function OSContratos() {
   const [consolidateOpen, setConsolidateOpen] = useState(false);
   const [terminationDialog, setTerminationDialog] = useState(null);
   const [undoingContractId, setUndoingContractId] = useState("");
+  const [checkingDeleteContractId, setCheckingDeleteContractId] = useState("");
+  const [deleteCandidate, setDeleteCandidate] = useState(null);
+  const deleteContrato = useDeleteContratoMutation();
   const [search, setSearch] = useState("");
   const [view, setView] = useState("ativo");
 
