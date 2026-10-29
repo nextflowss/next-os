@@ -353,6 +353,12 @@ export default function OSContratos() {
                       disabled={undoingContractId === contrato.id}
                       className="col-span-2 inline-flex min-h-10 items-center justify-center gap-1 rounded-xl border border-next-cyan/30 px-3 py-2 text-xs font-semibold text-next-cyan disabled:opacity-50"
                     ><RefreshCw className={`h-3.5 w-3.5 ${undoingContractId === contrato.id ? "animate-spin" : ""}`} />{undoingContractId === contrato.id ? "Restaurando..." : "Desfazer encerramento"}</button> : null}
+                    {canDeleteContract && contrato.status_contrato === "encerrado" ? <button
+                      type="button"
+                      onClick={(event) => void handleRequestPermanentDelete(event, contrato)}
+                      disabled={checkingDeleteContractId === contrato.id || deleteContrato.isPending}
+                      className="col-span-2 inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/5 px-3 py-2 text-xs font-semibold text-red-400 disabled:opacity-50"
+                    ><Trash2 className="h-3.5 w-3.5" />{checkingDeleteContractId === contrato.id ? "Verificando..." : "Excluir permanentemente"}</button> : null}
                   </div>
                 </article>
               );
@@ -482,6 +488,13 @@ export default function OSContratos() {
                             className="inline-flex items-center gap-1 rounded-xl border border-next-cyan/30 px-3 py-2 text-xs font-semibold text-next-cyan hover:bg-next-cyan/10 disabled:opacity-50"
                             title="Desfaz a rescisão e restaura os mesmos registros operacionais e financeiros"
                           ><RefreshCw className={`h-3.5 w-3.5 ${undoingContractId === contrato.id ? "animate-spin" : ""}`} />{undoingContractId === contrato.id ? "Restaurando..." : "Desfazer encerramento"}</button> : null}
+                          {canDeleteContract && contrato.status_contrato === "encerrado" ? <button
+                            type="button"
+                            onClick={(event) => void handleRequestPermanentDelete(event, contrato)}
+                            disabled={checkingDeleteContractId === contrato.id || deleteContrato.isPending}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/5 px-3 py-2 text-xs font-semibold text-red-400 hover:bg-red-500/10 disabled:opacity-50"
+                            title="Exclui permanentemente apenas se não houver histórico financeiro, operacional ou documental"
+                          ><Trash2 className="h-3.5 w-3.5" />{checkingDeleteContractId === contrato.id ? "Verificando..." : "Excluir permanentemente"}</button> : null}
                         </div>
                       </td>
                     </tr>
