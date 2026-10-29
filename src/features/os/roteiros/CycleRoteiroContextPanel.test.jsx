@@ -22,10 +22,27 @@ describe("Planejamento mensal acima do chat", () => {
     expect(screen.getByText("outubro de 2026")).toBeTruthy();
     expect(screen.getByText("7 pautas; 0 gerados · 8 pendentes")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Gerar 8 roteiros do mês" }).disabled).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: "Ver briefing e pautas" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ver contexto do ciclo" }));
     expect(screen.getByText(/Objetivo:/)).toBeTruthy();
     expect(screen.getByText(/Demonstração/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Gerar 8 roteiros do mês" }));
+    expect(onGenerate).toHaveBeenCalledTimes(1);
+  });
+
+  it("permite gerar roteiros sem briefing ou pautas quando a meta do ciclo está definida", () => {
+    const onGenerate = vi.fn();
+    render(<CycleRoteiroContextPanel
+      ciclo={{ id: "cycle-flex", mes_referencia: "2026-10", briefing_mensal: "", pautas_mes: "" }}
+      clienteNome="Cliente Flexível"
+      plan={{ mode: "task", total: 4, generated: 1, pendingCount: 3, canGenerate: true }}
+      onGenerate={onGenerate}
+    />);
+
+    expect(screen.getByText("Sem briefing · opcional")).toBeTruthy();
+    expect(screen.getByText(/Você pode gerar normalmente/)).toBeTruthy();
+    const button = screen.getByRole("button", { name: "Gerar 3 roteiros do mês" });
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
     expect(onGenerate).toHaveBeenCalledTimes(1);
   });
 
