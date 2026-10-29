@@ -226,7 +226,7 @@ function portalItemsForClient(data: any, client: any, now: Date): MirrorNotifica
         createdAt: safeText(piece.status_recalculado_em || piece.status_override_em || piece.updated_date || piece.created_date, 80),
         priority: "alta",
       });
-    } else if (status === "publicado" && piece.data_publicacao_real && String(piece.data_publicacao_real) >= new Date(now.getTime() - 30 * 86400000).toISOString().slice(0, 10)) {
+    } else if (status === "publicado" && piece.data_publicacao_real && String(piece.data_publicacao_real) >= new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10)) {
       items.push({
         key: `portal:piece:published:${piece.id}:${piece.data_publicacao_real}`,
         type: "publicacao",
@@ -298,7 +298,9 @@ function portalItemsForClient(data: any, client: any, now: Date): MirrorNotifica
 }
 
 function internalItemsForProfile(data: any, profile: any, now: Date): MirrorNotificationItem[] {
-  const since = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  // Não retrodispara um mês inteiro na primeira ativação do espelho.
+  // Pendências vivas (tarefas/financeiro/agenda) continuam entrando abaixo.
+  const since = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
   const role = normalizeRole(profile.papel);
   const eventItems = data.events
     .filter((row: any) => safeText(row.data_evento || row.created_date, 100) >= since)
