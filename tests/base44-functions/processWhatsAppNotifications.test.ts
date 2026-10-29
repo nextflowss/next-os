@@ -325,3 +325,131 @@ Deno.test("primeira notificação do Portal cria acesso e envia link + PIN autom
   assert(text.includes("*Novo vídeo disponível*"));
 });
 
+
+
+Deno.test("não envia notificações nem Portal para o próprio número conectado", async () => {
+  const empresaId = "tenant-self-block";
+  const tokenSecret = "test-whatsapp-self-block";
+  const connectedPhone = "559891733625";
+  const encrypted = await encryptWhatsAppToken("instance-token-self", tokenSecret);
+  const now = new Date("2026-10-29T18:00:00.000Z");
+  let fetchCalls = 0;
+
+  const entities: Record<string, any> = {
+    WhatsAppConnection: memoryEntity([{
+      id: "wa-self",
+      empresa_id: empresaId,
+      status: "connected",
+      arquivado: false,
+      primary: true,
+      notificacoes_habilitadas: true,
+      numero_conectado: connectedPhone,
+      server_url: "https://uazapi.test",
+      token_ciphertext: encrypted.ciphertext,
+      token_iv: encrypted.iv,
+    }]),
+    WhatsAppNotificationDelivery: memoryEntity([]),
+    UsuarioAcesso: memoryEntity([{
+      id: "admin-self",
+      user_id: "user-self",
+      empresa_id: empresaId,
+      status: "ativo",
+      arquivado: false,
+      papel: "admin",
+      whatsapp_numero_autorizado: connectedPhone,
+      modulos_habilitados: ["financeiro", "pecas", "tarefas"],
+    }]),
+    Cliente: memoryEntity([{
+      id: "client-self",
+      empresa_id: empresaId,
+      status: "ativo",
+      arquivado: false,
+      nome: "Cliente Self",
+      telefone_whatsapp: connectedPhone,
+    }]),
+    CicloMensal: memoryEntity([{
+      id: "cycle-self",
+      empresa_id: empresaId,
+      cliente_id: "client-self",
+      contrato_id: "contract-self",
+      mes_referencia: "2026-10",
+      status_do_ciclo: "em_andamento",
+      arquivado: false,
+    }]),
+    PecaConteudo: memoryEntity([{
+      id: "piece-self",
+      empresa_id: empresaId,
+      cliente_id: "client-self",
+      ciclo_mensal_id: "cycle-self",
+      nome_peca: "Vídeo self",
+      tipo_de_peca: "reels",
+      status_da_peca: "aguardando_aprovacao",
+      status_recalculado_em: "2026-10-29T17:55:00.000Z",
+      arquivado: false,
+    }]),
+    RoteiroGeracao: memoryEntity([]),
+    Agenda: memoryEntity([]),
+    Tarefa: memoryEntity([]),
+    Financeiro: memoryEntity([{
+      id: "fin-self",
+      empresa_id: empresaId,
+      cliente_id: "client-self",
+      contrato_id: "contract-self",
+      natureza: "conta_receber",
+      registro_financeiro: "Mensalidade self",
+      data_vencimento: "2026-10-28",
+      status_pagamento: "atrasado",
+      saude_financeira: "inadimplente",
+      arquivado: false,
+      updated_date: "2026-10-29T12:00:00.000Z",
+    }]),
+    EventoSistema: memoryEntity([]),
+    ContratoDocumento: memoryEntity([]),
+    ContratoAceiteEletronico: memoryEntity([]),
+    CycleShare: memoryEntity([{
+      id: "share-self",
+      empresa_id: empresaId,
+      client_id: "client-self",
+      cycle_id: "cycle-self",
+      token: "portal-self",
+      enabled: true,
+      created_at: "2026-10-01T10:00:00.000Z",
+    }]),
+    ClientPortalCredential: memoryEntity([{
+      id: "credential-self",
+      empresa_id: empresaId,
+      cliente_id: "client-self",
+      pin_hash: "configured",
+      pin_updated_at: "2026-10-01T10:00:00.000Z",
+    }]),
+  };
+
+  const response = await handleRequest(new Request("https://next.test/api/functions/processWhatsAppNotifications", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ mode: "scheduled_notification_mirror" }),
+  }), {
+    createClient: () => ({
+      auth: { me: async () => ({ id: "automation-admin", role: "admin" }) },
+      asServiceRole: { entities },
+      cleanup() {},
+    }),
+    envGet: (name: string) => name === "NEXTOS_WHATSAPP_TOKEN_KEY"
+      ? tokenSecret
+      : name === "NEXTOS_PUBLIC_ORIGIN"
+        ? "https://nextflowss.com"
+        : undefined,
+    fetchImpl: (async () => {
+      fetchCalls += 1;
+      throw new Error("não deve enviar para o próprio número conectado");
+    }) as typeof fetch,
+    now: () => now,
+  });
+  const body = await response.json();
+
+  eq(response.status, 200);
+  eq(body.internalSent, 0);
+  eq(body.portalSent, 0);
+  eq(fetchCalls, 0);
+});
+
