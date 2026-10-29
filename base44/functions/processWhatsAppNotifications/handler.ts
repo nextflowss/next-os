@@ -396,7 +396,7 @@ async function processTenant(
       recipientId: safeText(profile.id, 120),
       phone,
       items,
-      internalOrigin: firstRoute ? `${origin}${firstRoute}` : `${origin}/os`,
+      internalOrigin: items.length === 1 && firstRoute ? `${origin}${firstRoute}` : `${origin}/os`,
       envGet,
       fetchImpl,
       now,
