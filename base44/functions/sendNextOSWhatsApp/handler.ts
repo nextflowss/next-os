@@ -82,12 +82,7 @@ function webhookCorrelation(payload: Record<string, any>) {
 
 function inboundMessageSender(payload: Record<string, any>) {
   const message = payload?.message && typeof payload.message === "object" ? payload.message : {};
-  const owner = normalizePhone(payload?.owner);
-  const chatPhone = normalizePhone(message?.chatid);
-  if (message?.fromMe === true) {
-    // fromMe manual só é comando quando a pessoa fala no chat "você mesmo".
-    return owner && chatPhone === owner ? owner : "";
-  }
+  if (message?.fromMe === true) return "";
   return normalizePhone(message?.sender_pn || message?.sender || message?.chatid);
 }
 
@@ -144,12 +139,8 @@ function webhookSnapshot(payload: Record<string, any>, authorizedProfile: any = 
     message_text: messageText,
     text_preview: text(messageText, 160),
     interactive_response_id: interactiveResponseId,
-    chat_phone: message?.fromMe === true
-      ? (normalizePhone(message?.chatid) || sender)
-      : (sender || normalizePhone(message?.chatid)),
+    chat_phone: sender || normalizePhone(message?.chatid),
     sender_last4: sender.slice(-4),
-    from_me: message?.fromMe === true,
-    self_chat: message?.fromMe === true && owner && normalizePhone(message?.chatid) === owner,
     authorized_profile_id: text(authorizedProfile?.id, 120),
     authorized_user_id: text(authorizedProfile?.user_id, 120),
     connection_id: text(payload?.__nextos_connection_id, 120),
@@ -208,7 +199,7 @@ async function webhookConnectionContext(
   return null;
 }
 
-const WEBHOOK_CONFIG_VERSION = "selfchat-v1";
+const WEBHOOK_CONFIG_VERSION = "inbound-users-v1";
 
 function webhookCallbackUrl(request: Request) {
   const url = new URL(request.url);
@@ -245,7 +236,7 @@ async function ensureCurrentWebhookConfig(
     enabled: true,
     url: callbackUrl,
     events: ["messages", "messages_update", "connection"],
-    excludeMessages: ["wasSentByApi", "isGroupYes"],
+    excludeMessages: ["wasSentByApi", "fromMeYes", "isGroupYes"],
     addUrlEvents: false,
     addUrlTypesMessages: false,
   };
@@ -286,13 +277,13 @@ async function ensureCurrentWebhookConfig(
       scope,
       instance_name: text(context?.connection?.instance_name, 160),
       connected_number_last4: normalizePhone(context?.connection?.numero_conectado).slice(-4),
-      allows_self_chat: true,
+      excludes_from_me: true,
       excludes_api_messages: true,
       excludes_groups: true,
     }),
     usuario_id: "uazapi",
     origem: "funcao_backend",
-    comando: "whatsapp_webhook_self_heal",
+    comando: "whatsapp_webhook_sync",
     correlation_id: correlationId,
     causation_id: webhookCorrelation(body),
     status_processamento: "processado",
@@ -354,7 +345,7 @@ async function handleUazapiWebhook(
         fetchImpl,
         now,
       ).catch((error) => {
-        console.warn("whatsapp_webhook_self_heal_failed", error instanceof Error ? error.message : String(error));
+        console.warn("whatsapp_webhook_sync_failed", error instanceof Error ? error.message : String(error));
       });
     }
 
@@ -376,7 +367,7 @@ async function handleUazapiWebhook(
     let authorizedProfile: any = null;
     if (eventType === "messages") {
       const message = body?.message && typeof body.message === "object" ? body.message : {};
-      if (message?.isGroup === true || context.connection?.agente_habilitado === false) {
+      if (message?.fromMe === true || message?.isGroup === true || context.connection?.agente_habilitado === false) {
         return Response.json({ ok: true, ignored: true });
       }
       const sender = inboundMessageSender(body);
@@ -519,7 +510,7 @@ export async function handleRequest(request: Request, deps: WhatsAppRelayDepende
               enabled: true,
               url: callbackUrl.toString(),
               events: ["messages", "messages_update", "connection"],
-              excludeMessages: ["wasSentByApi", "isGroupYes"],
+              excludeMessages: ["wasSentByApi", "fromMeYes", "isGroupYes"],
               addUrlEvents: false,
               addUrlTypesMessages: false,
             }),
