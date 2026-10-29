@@ -248,6 +248,7 @@ export async function sendNotificationBatch(
     empresaId,
     audience,
     recipientId,
+    items,
     portalUrl = "",
     internalOrigin = "",
     initialPin = "",
