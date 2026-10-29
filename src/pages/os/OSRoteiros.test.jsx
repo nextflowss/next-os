@@ -119,7 +119,7 @@ describe("OSRoteiros", () => {
     });
     render(<OSRoteiros />);
     await waitFor(() => expect(mocks.getRecord).toHaveBeenCalledWith("CicloMensal", "ciclo-1"));
-    fireEvent.click(await screen.findByRole("button", { name: "Ver briefing e pautas" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ver contexto do ciclo" }));
     expect(await screen.findByText(/Campanha de aniversário da loja preservada/)).toBeTruthy();
     expect(screen.queryByText("Sem briefing")).toBeNull();
     expect(/** @type {HTMLButtonElement} */ (screen.getByRole("button", { name: "Gerar 8 roteiros do mês" })).disabled).toBe(false);
@@ -246,7 +246,7 @@ describe("OSRoteiros", () => {
     expect(/** @type {HTMLButtonElement} */ (button).disabled).toBe(false);
     expect(screen.getByText(/2 gerados · 2 pendentes/)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Ver briefing e pautas" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ver contexto do ciclo" }));
     expect(screen.getByText("Briefing registrado para o mês")).toBeTruthy();
     expect(screen.getByText(/Pauta A/)).toBeTruthy();
     expect(screen.getByText("Entregáveis ainda sem roteiro (2)")).toBeTruthy();
