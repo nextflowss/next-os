@@ -3,6 +3,7 @@ import { Command as CommandPrimitive } from "cmdk"
 import { Search } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import { forceWheelScrollElement } from "@/lib/nextos-wheel-scroll"
 import { Dialog, DialogContent } from "@/components/ui/dialog"
 
 const Command = React.forwardRef(
@@ -62,10 +63,25 @@ const CommandList = React.forwardRef(
    * @param {React.ComponentPropsWithoutRef<typeof CommandPrimitive.List>} props
    * @param {React.ForwardedRef<React.ElementRef<typeof CommandPrimitive.List>>} ref
    */
-  ({ className, ...props }, ref) => (
+  ({ className, onWheelCapture, ...props }, ref) => (
   <CommandPrimitive.List
     ref={ref}
     className={cn("max-h-[300px] overflow-y-auto overflow-x-hidden", className)}
+    onWheelCapture={(event) => {
+      onWheelCapture?.(event);
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey) return;
+
+      const list = event.currentTarget;
+      const hasVerticalOverflow = list.scrollHeight > list.clientHeight + 1;
+      if (!hasVerticalOverflow) return;
+
+      forceWheelScrollElement(list, event.deltaY);
+      // Popovers dentro de Dialogs são portalizados para o body. O scroll-lock
+      // do modal pode cancelar o wheel nativo; por isso a lista é movida
+      // explicitamente e o evento não escapa para o modal/página atrás.
+      event.preventDefault();
+      event.stopPropagation();
+    }}
     {...props} />
 ))
 
