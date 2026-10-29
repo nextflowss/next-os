@@ -455,6 +455,11 @@ async function sendUazapiText(fetchImpl: typeof fetch, baseUrl: string, token: s
   });
 }
 
+function isConnectedNumberRecipient(tenantConnection: any, phone: string) {
+  const connected = normalizePhone(tenantConnection?.connection?.numero_conectado);
+  return Boolean(connected && phone && connected === normalizePhone(phone));
+}
+
 export async function handleRequest(request: Request, deps: WhatsAppRelayDependencies = {}) {
   const body = await request.json().catch(() => ({})) as Record<string, any>;
   try {
@@ -520,6 +525,9 @@ export async function handleRequest(request: Request, deps: WhatsAppRelayDepende
 
         const phone = normalizePhone(body?.phone);
         if (!phone) throw new WhatsAppRelayError(400, "Informe um número válido para o teste.", "WHATSAPP_TEST_PHONE_REQUIRED");
+        if (isConnectedNumberRecipient(tenantConnection, phone)) {
+          throw new WhatsAppRelayError(400, "Use outro número para testar o WhatsApp. O número conectado não pode enviar mensagem para si mesmo.", "WHATSAPP_SELF_RECIPIENT_BLOCKED");
+        }
         const sent = await sendUazapiText(fetchImpl, tenantConnection.baseUrl, tenantConnection.token, phone, "Teste Next OS: integração com WhatsApp conectada com sucesso.");
         return Response.json({ ok: true, provider: "uazapi", sent: true, providerMessageId: providerMessageId(sent) });
       }
@@ -546,6 +554,9 @@ export async function handleRequest(request: Request, deps: WhatsAppRelayDepende
 
       const phone = normalizePhone(client.telefone_whatsapp);
       if (!phone) throw new WhatsAppRelayError(400, "Este cliente não possui WhatsApp cadastrado.", "CLIENT_WHATSAPP_REQUIRED");
+      if (tenantConnection && isConnectedNumberRecipient(tenantConnection, phone)) {
+        throw new WhatsAppRelayError(400, "O WhatsApp do cliente não pode ser o mesmo número conectado à instância.", "WHATSAPP_SELF_RECIPIENT_BLOCKED");
+      }
       const suppliedPortalUrl = text(body?.portalUrl, 1500);
       let portalUrl = "";
       try {
