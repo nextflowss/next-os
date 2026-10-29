@@ -4,6 +4,7 @@ import { getCompanyGoogleAccess, googleText } from "../../shared/google-workspac
 import { generatePortalPin, hashPortalPin, issuePortalSession, portalPinSecret, validPortalPin, verifyPortalPin, verifyPortalSession } from "../../shared/client-portal-security.ts";
 import { ensureCycleDeliverablesOnServer, isRecordingHandoffTask } from "../../shared/recording-deliverables.ts";
 import { syncSelectiveApprovedRoteiros } from "../../shared/selective-script-sync.ts";
+import { nextOSPublicOrigin, sendPortalAccessOnce } from "../../shared/whatsapp-notification-delivery.ts";
 
 function safeText(value: unknown, max = 500) {
   return String(value ?? "").trim().slice(0, max);
@@ -1606,6 +1607,7 @@ export async function handleRequest(
       const clientShares = await entities.CycleShare.filter({ client_id: clientId, empresa_id: empresaId, enabled: true }, "created_at", 20).catch(() => []);
       const cycleShares = await entities.CycleShare.filter({ cycle_id: cycleId, empresa_id: empresaId, enabled: true }, "created_at", 20).catch(() => []);
       let share = (Array.isArray(clientShares) ? clientShares[0] : null) || (Array.isArray(cycleShares) ? cycleShares[0] : null);
+      let shareCreated = false;
       if (!share) {
         share = await entities.CycleShare.create({
           empresa_id: empresaId,
@@ -1616,10 +1618,25 @@ export async function handleRequest(
           created_at: new Date().toISOString(),
           created_by_user_id: safeText(user.id, 160),
         });
+        shareCreated = true;
       } else if (!share.client_id) {
         share = await entities.CycleShare.update(share.id, { client_id: clientId });
       }
-      return Response.json({ token: share.token, enabled: true, initialPin, pinConfigured: true, permanent: true });
+
+      let automaticWhatsApp = false;
+      if ((initialPin || shareCreated) && client?.telefone_whatsapp) {
+        const portalUrl = `${nextOSPublicOrigin()}/acompanhar/${share.token}`;
+        const delivery = await sendPortalAccessOnce({
+          entities,
+          empresaId,
+          client,
+          portalUrl,
+          initialPin,
+          notificationKey: `portal:access:${clientId}:${safeText(credential?.pin_updated_at || share.created_at, 120)}`,
+        }).catch(() => null);
+        automaticWhatsApp = Boolean(delivery?.sent || delivery?.duplicate);
+      }
+      return Response.json({ token: share.token, enabled: true, initialPin, pinConfigured: true, permanent: true, automaticWhatsApp });
     }
 
     if (operation === "revoke") {
