@@ -1550,14 +1550,34 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       if (action === "delete") {
         if (resource !== "Contrato") throw new SafeDataError(400, "Exclusão permanente não permitida para este recurso.", "DELETE_NOT_ALLOWED");
         if (current.status_contrato !== "encerrado") throw new SafeDataError(409, "Somente contratos encerrados podem ser excluídos permanentemente.", "CONTRACT_NOT_CLOSED");
-        const [financeRows, cycleRows, projectRows, documentRows] = await Promise.all([
-          entities.Financeiro.filter({ contrato_id: id, empresa_id: empresaId }, "-created_date", 1),
+        const [financeRowsRaw, cycleRows, projectRows, documentRows] = await Promise.all([
+          entities.Financeiro.filter({ contrato_id: id, empresa_id: empresaId }, "-created_date", 500),
           entities.CicloMensal.filter({ contrato_id: id, empresa_id: empresaId }, "-created_date", 1),
           entities.Projeto.filter({ contrato_id: id, empresa_id: empresaId }, "-created_date", 1),
           entities.ContratoDocumento.filter({ contrato_id: id, empresa_id: empresaId }, "-generated_at", 1),
         ]);
+        const financeRows = Array.isArray(financeRowsRaw) ? financeRowsRaw : [];
+        const isDisposableTerminationPenalty = (item: any) => {
+          const registro = String(item?.registro_financeiro || "").trim();
+          const status = String(item?.status_pagamento || "").trim();
+          return registro.startsWith(`RESCISAO | ${id} |`)
+            && String(item?.contrato_id || "") === id
+            && item?.origem_lancamento === "contrato"
+            && item?.natureza === "conta_receber"
+            && item?.categoria === "Multa rescisória"
+            && ["pendente", "cancelado"].includes(status)
+            && Number(item?.total_baixado || 0) <= 0
+            && !hasText(item?.data_pagamento)
+            && !hasText(item?.baixa_id)
+            && !hasText(item?.comprovante_url)
+            && !hasText(item?.financeiro_origem_id)
+            && !hasText(item?.projeto_id)
+            && !hasText(item?.ciclo_mensal_id);
+        };
+        const disposableTerminationPenalties = financeRows.filter(isDisposableTerminationPenalty);
+        const protectedFinanceRows = financeRows.filter((item: any) => !isDisposableTerminationPenalty(item));
         const blockers = [
-          Array.isArray(financeRows) && financeRows.length ? "financeiro" : "",
+          protectedFinanceRows.length ? "financeiro" : "",
           Array.isArray(cycleRows) && cycleRows.length ? "ciclos" : "",
           Array.isArray(projectRows) && projectRows.length ? "projetos" : "",
           Array.isArray(documentRows) && documentRows.length ? "documentos emitidos" : "",
@@ -1565,8 +1585,16 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         if (blockers.length) {
           throw new SafeDataError(409, `Este contrato possui histórico em ${blockers.join(", ")} e deve ser preservado. Mantenha-o encerrado/arquivado.`, "CONTRACT_DELETE_BLOCKED_BY_HISTORY");
         }
+        for (const penalty of disposableTerminationPenalties) {
+          await entities.Financeiro.delete(penalty.id);
+        }
         await entity.delete(id);
-        record = { ...current, id, deleted: true };
+        record = {
+          ...current,
+          id,
+          deleted: true,
+          cleanup: { termination_penalties_deleted: disposableTerminationPenalties.length },
+        };
       } else if (action === "archive") {
         record = await entity.update(id, { arquivado: true, arquivado_em: now().toISOString(), arquivado_por: actorIdentifier(user), motivo_arquivamento: String(body?.reason || "").trim().slice(0, 500) });
       } else if (action === "restore") {
