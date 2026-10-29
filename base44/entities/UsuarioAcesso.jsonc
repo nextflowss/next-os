@@ -2,7 +2,10 @@
   "name": "UsuarioAcesso",
   "type": "object",
   "properties": {
-    "empresa_id": { "type": "string", "title": "Empresa / Workspace ID" },
+    "empresa_id": {
+      "type": "string",
+      "title": "Empresa / Workspace ID"
+    },
     "user_id": {
       "type": "string",
       "title": "User ID Base44"
@@ -23,6 +26,29 @@
       "type": "boolean",
       "title": "Autorizar agente no WhatsApp",
       "default": false
+    },
+    "whatsapp_notificacoes_habilitadas": {
+      "type": "boolean",
+      "title": "Receber notifica\u00e7\u00f5es no WhatsApp",
+      "default": false
+    },
+    "whatsapp_notificacoes_tipos": {
+      "type": "array",
+      "title": "Tipos de notifica\u00e7\u00f5es do WhatsApp",
+      "items": {
+        "type": "string",
+        "enum": [
+          "tarefas",
+          "agenda",
+          "aprovacoes",
+          "entregaveis",
+          "financeiro",
+          "contratos",
+          "ciclos"
+        ]
+      },
+      "uniqueItems": true,
+      "default": []
     },
     "status": {
       "type": "string",
@@ -47,7 +73,7 @@
     },
     "modulos_habilitados": {
       "type": "array",
-      "title": "Módulos habilitados",
+      "title": "M\u00f3dulos habilitados",
       "items": {
         "type": "string",
         "enum": [
@@ -118,7 +144,7 @@
     "ultimo_acesso_em": {
       "type": "string",
       "format": "date-time",
-      "title": "Último acesso em"
+      "title": "\u00daltimo acesso em"
     },
     "convite_nativo_enviado_em": {
       "type": "string",
@@ -127,7 +153,7 @@
     },
     "observacoes": {
       "type": "string",
-      "title": "Observações",
+      "title": "Observa\u00e7\u00f5es",
       "maxLength": 2000
     },
     "arquivado": {
