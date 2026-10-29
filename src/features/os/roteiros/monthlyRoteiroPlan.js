@@ -109,8 +109,9 @@ export function buildMonthlyRoteiroRequest(plan, { clientName = "", monthName = 
       " vídeo(s), sendo " + plan.generated + " roteiro(s) já gerados e " + count + " ainda faltando.";
 
   return "Gere exatamente " + count + " " + noun + " de vídeo " + adjective + " para os entregáveis ainda pendentes do mês. " +
-    context + targetPieces + "\n\nUse o BRIEFING MENSAL e o PLANO DE PAUTAS já cadastrados neste ciclo, " +
-    "priorizando as pautas relevantes para cada vídeo. Respeite a estratégia, datas e restrições do briefing. " +
+    context + targetPieces + "\n\nSe houver BRIEFING MENSAL e/ou PLANO DE PAUTAS neste ciclo, use-os como referência inicial de planejamento, não como obrigação imutável. " +
+    "Instruções mais recentes e explícitas do usuário têm prioridade quando houver mudança de campanha, tema, objetivo ou abordagem. " +
+    "Preserve apenas fatos e restrições que não tenham sido explicitamente alterados e não invente informações ausentes. " +
     "Não reescreva, duplique ou substitua roteiros já gerados. " +
     "Use linguagem natural, ganchos fortes, cenas viáveis e CTA somente quando coerente. " +
     "Não invente promoções, depoimentos, local de eventos ou fatos que o cliente não informou. " +
