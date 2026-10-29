@@ -335,7 +335,9 @@ function centralContextNeeds(messages: any[], role: string) {
   const contracts = role === "admin" && (broadBusiness || /\b(contrat\w*|rescis\w*|vigenc\w*|sla|mensalidade\w*|assinatura\w*)\b/.test(text));
   const catalog = /\b(catalog\w*|produto\w*|plano\w*|servic\w*|preco\w*|oferta\w*|proposta\w*)\b/.test(text);
   const agenda = /\b(agenda\w*|reuniao\w*|compromiss\w*|horario\w*|calendario\w*|agende\w*|agendar\w*|reagend\w*|remarqu\w*|amanha|hoje)\b/.test(text);
-  const production = broadOperational || broadBusiness || /\b(tarefa\w*|prazo\w*|atrasad\w*|produc\w*|briefing\w*|roteiro\w*|gravac\w*|edica\w*|publicac\w*|responsavel\w*)\b/.test(text);
+  const explicitProduction = /\b(tarefa\w*|prazo\w*|produc\w*|briefing\w*|roteiro\w*|gravac\w*|edica\w*|publicac\w*|responsavel\w*)\b/.test(text);
+  const genericOperationalOverdue = /\batrasad\w*\b/.test(text) && !finance && !contracts;
+  const production = broadOperational || broadBusiness || explicitProduction || genericOperationalOverdue;
   const deliverables = broadOperational || broadBusiness || /\b(entregavel\w*|video\w*|reel\w*|peca\w*|conteudo\w*|material\w*|capa\w*|edica\w*|publicac\w*)\b/.test(text);
   const cycles = broadOperational || broadBusiness || /\b(ciclo\w*|competencia\w*|mes atual|campanha\w*|renovac\w*)\b/.test(text);
   const explicitClients = /\b(cliente\w*|crm|lead\w*|contato\w*|cadastre\w*|cadastrar\w*)\b/.test(text);
