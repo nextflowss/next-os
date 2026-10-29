@@ -109,3 +109,84 @@ Deno.test("aceite real no Portal encerra Roteiros e sincroniza somente o Reel al
   eq(pieces[1].legenda_pronta, latest[1].legenda);
   eq(pieces[1].status_da_peca, "producao");
 });
+
+Deno.test("primeira leva aprovada mantém tarefa de roteiros em andamento enquanto meta do ciclo não foi atingida", async () => {
+  const empresaId = "tenant", clientId = "cliente", cycleId = "ciclo", conversationId = "conversa", token = "link-lotes";
+  const secret = "integration-selective-secret";
+  Deno.env.set("NEXTOS_PORTAL_PIN_KEY", secret);
+  const pinUpdatedAt = "2026-10-01T12:00:00.000Z";
+  const cycle = {
+    id: cycleId, empresa_id: empresaId, cliente_id: clientId,
+    mes_referencia: "2026-10", status_do_ciclo: "em_andamento", arquivado: false,
+  };
+  const scriptTask = {
+    id: "task-script", empresa_id: empresaId, ciclo_mensal_id: cycleId, tipo: "roteiro",
+    titulo: "Criar roteiros dos 4 vídeos no Roteiros IA",
+    status: "em_andamento", concluida: false, arquivado: false, peca_conteudo_id: "",
+  };
+  const generation = {
+    id: "generation-1", empresa_id: empresaId, cliente_id: clientId,
+    ciclo_mensal_id: cycleId, conversa_id: conversationId, gerado_em: "2026-10-22T10:00:00.000Z",
+    mensagem_assistente_id: "message-1", quantidade_roteiros: 2,
+    aprovacao_cliente_status: "aguardando_cliente",
+    drive_cliente_pdf_url: "https://drive.google.com/file/d/lote-1/view",
+  };
+  const credential = { pin_hash: await hashPortalPin("2468", clientId, secret), pin_updated_at: pinUpdatedAt };
+  const entities = withAccessEntities({
+    CycleShare: { filter: async () => [{
+      id: "share", empresa_id: empresaId, client_id: clientId, cycle_id: cycleId, token, enabled: true,
+    }] },
+    CicloMensal: { get: async () => cycle },
+    ClientPortalCredential: { filter: async () => [credential] },
+    Tarefa: {
+      filter: async () => [scriptTask],
+      update: async (_id: string, patch: Record<string, unknown>) => {
+        Object.assign(scriptTask, patch);
+        return scriptTask;
+      },
+    },
+    RoteiroGeracao: {
+      get: async () => generation,
+      filter: async () => [generation],
+      update: async (_id: string, patch: Record<string, unknown>) => {
+        Object.assign(generation, patch);
+        return generation;
+      },
+    },
+    PecaConteudo: { filter: async () => [], update: async () => ({}) },
+    ConversaIA: { get: async () => ({
+      id: conversationId, tipo: "roteiro", empresa_id: empresaId, cliente_id: clientId, ciclo_mensal_id: cycleId,
+    }) },
+    MensagemIA: { filter: async () => [
+      { id: "message-1", role: "assistant", ordem: 1 },
+      { id: "marker-1", role: "system", ordem: 2,
+        conteudo: "__NEXTOS_ROTEIRO_PACKAGE_APPROVED__:" + JSON.stringify({
+          sourceMessageId: "message-1",
+          videos: [
+            { num: 1, titulo: "Roteiro 1", formato: "Reels" },
+            { num: 2, titulo: "Roteiro 2", formato: "Reels" },
+          ],
+        }) },
+    ] },
+    EventoSistema: { create: async () => ({}) },
+  }, null, "admin");
+
+  const session = await issuePortalSession({ token, clientId, cycleId, pinUpdatedAt, secret });
+  const response = await handleRequest(new Request("https://nextos.test/api/functions/cycleShare", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      operation: "client_approve_script", token, session, cycleId, scriptId: generation.id,
+    }),
+  }), () => ({ auth: { me: async () => null }, asServiceRole: { entities } }));
+
+  const body = await response.json();
+  eq(response.status, 200);
+  eq(body.allApproved, true);
+  eq(body.approvedQuantity, 2);
+  eq(body.expectedQuantity, 4);
+  eq(body.targetReached, false);
+  eq(body.taskSynced, false);
+  eq(scriptTask.status, "em_andamento");
+  eq(scriptTask.concluida, false);
+});
