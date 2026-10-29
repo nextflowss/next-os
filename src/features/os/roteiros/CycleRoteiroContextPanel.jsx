@@ -38,7 +38,7 @@ export function CycleRoteiroContextPanel({
   const pautas = String(ciclo?.pautas_mes || "").trim();
   const unavailable = !ciclo && !loading;
   const pautasCount = unavailable ? null : countMonthlyPautas(pautas);
-  const ready = !loading && !error && !unavailable && Boolean(plan?.canGenerate) && Boolean(briefing || pautas);
+  const ready = !loading && !error && !unavailable && Boolean(plan?.canGenerate);
   const pending = plan?.pendingCount || 0;
   const generated = plan?.generated || 0;
 
@@ -71,9 +71,14 @@ export function CycleRoteiroContextPanel({
             (briefing || pautas ? "border-green-500/25 bg-green-500/10 text-green-300" : "border-amber-500/20 text-amber-300")}>
             {briefing || pautas ? <CheckCircle2 className="h-3.5 w-3.5" /> : null}
             {loading ? "Carregando ciclo" : unavailable || error && !briefing && !pautas
-              ? "Dados indisponíveis" : briefing || pautas ? "Briefing carregado" : "Sem briefing"}
+              ? "Dados indisponíveis" : briefing || pautas ? "Contexto carregado" : "Sem briefing · opcional"}
           </span>
         </div>}
+        {!completed && !loading && !error && !unavailable && !briefing && !pautas ? (
+          <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+            Você pode gerar normalmente. O briefing e as pautas são referências opcionais e podem ser adicionados depois.
+          </p>
+        ) : null}
         {completed ? (
           <p role="status" className="mt-1.5 text-[11px] font-semibold text-green-300">
             {generated} roteiros gerados · Continue na conversa para revisar o pacote.
@@ -105,7 +110,7 @@ export function CycleRoteiroContextPanel({
             onClick={() => setExpanded(current => !current)}
             className="inline-flex min-h-9 min-w-0 items-center justify-center gap-1.5 rounded-lg border border-border bg-secondary px-2 text-[11px] font-semibold text-foreground hover:bg-secondary/70"
           >
-            <span className="min-w-0">{expanded ? "Ocultar contexto" : "Ver briefing e pautas"}</span>
+            <span className="min-w-0">{expanded ? "Ocultar contexto" : "Ver contexto do ciclo"}</span>
             <ChevronDown className={"h-3.5 w-3.5 shrink-0 transition-transform " + (expanded ? "rotate-180" : "")} />
           </button>
           {completed ? (
