@@ -628,22 +628,12 @@ function normalizeAction(input: any) {
   };
 }
 
-function isConfirmation(value: string, allowNumeric = true) {
-  const intent = normalizeIntent(value);
-  if (allowNumeric && intent === "1") return true;
-  return [
-    "sim", "ok", "confirmar", "confirmo", "confirma", "pode confirmar",
-    "confirmar comando", "sim confirmar", "sim, confirmar",
-  ].includes(intent);
+function isConfirmation(value: string) {
+  return ["confirmar", "confirmo", "confirmar comando", "sim confirmar", "sim, confirmar"].includes(normalizeIntent(value));
 }
 
-function isCancellation(value: string, allowNumeric = true) {
-  const intent = normalizeIntent(value);
-  if (allowNumeric && intent === "2") return true;
-  return [
-    "nao", "cancelar", "cancela", "cancelar comando", "nao confirmar",
-    "nao, cancelar", "pode cancelar",
-  ].includes(intent);
+function isCancellation(value: string) {
+  return ["cancelar", "cancela", "cancelar comando", "nao confirmar"].includes(normalizeIntent(value));
 }
 
 function nexWakeWord(value: string) {
@@ -1031,7 +1021,6 @@ async function sendConfirmationPrompt(
   chatPhone: string,
   message: string,
   deps: AgentDependencies,
-  selfChat = false,
 ) {
   const fetchImpl = deps.fetchImpl || fetch;
   const credentials = await connectionCredentials(entities, empresaId, connectionId, deps);
@@ -1041,23 +1030,6 @@ async function sendConfirmationPrompt(
 
   const formatted = formatWhatsAppMessage(message);
   const delay = Math.min(1600, Math.max(700, Math.round(formatted.length * 1.5)));
-
-  // Em "Mensagens para mim", o mesmo WhatsApp é remetente e destinatário.
-  // O cliente do WhatsApp renderiza quick-reply buttons do lado do remetente
-  // como desabilitados. Evitamos mostrar um controle que parece clicável mas
-  // não funciona e usamos uma confirmação curta por texto nesse caso.
-  if (selfChat) {
-    await sendReply(
-      entities,
-      empresaId,
-      connectionId,
-      chatPhone,
-      `${formatted}\n\n✅ *Confirmar:* responda *1*, *Sim* ou *CONFIRMAR*.\n❌ *Cancelar:* responda *2*, *Não* ou *CANCELAR*.`,
-      deps,
-    );
-    return;
-  }
-
   try {
     await uazapiJson(fetchImpl, `${credentials.baseUrl}/send/menu`, {
       method: "POST",
@@ -1078,7 +1050,7 @@ async function sendConfirmationPrompt(
       empresaId,
       connectionId,
       chatPhone,
-      `${formatted}\n\n✅ *Confirmar:* responda *1*, *Sim* ou *CONFIRMAR*.\n❌ *Cancelar:* responda *2*, *Não* ou *CANCELAR*.`,
+      `${formatted}\n\nResponda: CONFIRMAR ou CANCELAR`,
       deps,
     );
   }
@@ -1109,7 +1081,7 @@ async function processOne(
   if (!profile || profile.arquivado === true || profile.status !== "ativo"
     || profile.whatsapp_agente_habilitado !== true
     || String(profile.empresa_id || "") !== empresaId
-    || normalizeWhatsAppPhone(profile.whatsapp_numero_autorizado) !== normalizeWhatsAppPhone(snapshot?.sender_last4 && snapshot?.self_chat ? snapshot?.chat_phone : snapshot?.chat_phone)) {
+    || normalizeWhatsAppPhone(profile.whatsapp_numero_autorizado) !== normalizeWhatsAppPhone(snapshot?.chat_phone)) {
     await entities.EventoSistema.update(sourceEvent.id, {
       status_processamento: "ignorado",
       processado_pelo_agente: false,
@@ -1379,8 +1351,8 @@ async function processOne(
           "Documento financeiro analisado.",
           action.confirmMessage,
           "",
-          "✅ Para executar: responda 1, Sim ou CONFIRMAR.",
-          "❌ Para desistir: responda 2, Não ou CANCELAR.",
+          "Para executar, responda exatamente: CONFIRMAR",
+          "Para desistir: CANCELAR",
         ].join("\n"),
         deps,
       );
@@ -1399,15 +1371,13 @@ async function processOne(
   }
 
   if (pending && clarification) {
-    // Enquanto ainda estamos escolhendo a conta correta, 1/2 pertencem às
-    // opções de esclarecimento e não podem virar confirmar/cancelar do comando.
-    if (isCancellation(message, false)) {
+    if (isCancellation(message)) {
       await entities.WhatsAppPendingCommand.update(pending.id, { status: "cancelled" });
       await sendReply(entities, empresaId, connectionId || waText(pending.connection_id, 120), chatPhone, "Comprovante cancelado. Nenhuma baixa ou lançamento foi executado.", deps);
       await entities.EventoSistema.update(sourceEvent.id, { status_processamento: "processado", processado_pelo_agente: true, erro_processamento: "" });
       return { id: sourceEvent.id, status: "clarification_cancelled" };
     }
-    if (isConfirmation(message, false)) {
+    if (isConfirmation(message)) {
       await sendReply(
         entities,
         empresaId,
@@ -1438,8 +1408,8 @@ async function processOne(
           "Entendi a qual conta o comprovante pertence.",
           resolved.action.confirmMessage,
           "",
-          "✅ Para executar: responda 1, Sim ou CONFIRMAR.",
-          "❌ Para desistir: responda 2, Não ou CANCELAR.",
+          "Para executar, responda exatamente: CONFIRMAR",
+          "Para desistir: CANCELAR",
         ].join("\n"),
         deps,
       );
@@ -1539,7 +1509,7 @@ async function processOne(
       last_error: "",
     });
     const reply = [content, confirmMessage].filter(Boolean).join("\n\n");
-    await sendConfirmationPrompt(entities, empresaId, connectionId, chatPhone, reply, deps, snapshot?.self_chat === true);
+    await sendConfirmationPrompt(entities, empresaId, connectionId, chatPhone, reply, deps);
   } else {
     await sendReply(entities, empresaId, connectionId, chatPhone, content || "Consulta concluída.", deps);
   }
