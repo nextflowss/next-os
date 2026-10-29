@@ -911,20 +911,10 @@ async function runCentralAgent(
     operation: "central_operacional",
     empresaId: waText(profile?.empresa_id, 120),
     jobId,
+    responseMode: "compact",
     messages: [{
       role: "user",
-      content: [
-        `Data e hora de referência (America/Fortaleza): ${reference}.`,
-        `Solicitação recebida pelo WhatsApp: ${message}`,
-        "",
-        "FORMATO OBRIGATÓRIO PARA WHATSAPP:",
-        "- Não use tabelas Markdown, colunas com |, cabeçalhos com # nem negrito com **duplo asterisco**.",
-        "- Use negrito do WhatsApp com *asterisco único* apenas em títulos, totais e pontos importantes.",
-        "- Use blocos curtos, listas com • e uma linha em branco entre seções.",
-        "- Pode usar emojis pontuais para facilitar leitura, no máximo 1 emoji por título/seção.",
-        "- Em relatórios, comece com um resumo curto e depois detalhe cada item de forma vertical.",
-        "- Evite parágrafos longos. Priorize leitura rápida no celular.",
-      ].join("\n"),
+      content: `Ref. ${reference}. WhatsApp: ${message}\nResponda curto, sem tabela, com no máximo 4 bullets.`,
     }],
   }), {
     createClient: () => fakeClient,
@@ -1414,7 +1404,7 @@ async function processOne(
     return { id: sourceEvent.id, status: "ai_denied" };
   }
 
-  const content = waText(agent.data?.content, 3000);
+  const content = waText(agent.data?.content, 1600);
   const rawActions = Array.isArray(agent.data?.actions) ? agent.data.actions : [];
   const actions = rawActions.map(normalizeAction).filter((action) => ["create", "update", "archive", "settle"].includes(action.operation) && action.entity);
   if (actions.length) {
@@ -1439,7 +1429,7 @@ async function processOne(
       executed_at: "",
       last_error: "",
     });
-    const reply = [content, confirmMessage, "", "Para executar, responda exatamente: CONFIRMAR", "Para desistir: CANCELAR"].filter(Boolean).join("\n");
+    const reply = [content, confirmMessage, "Responda: CONFIRMAR ou CANCELAR"].filter(Boolean).join("\n");
     await sendReply(entities, empresaId, connectionId, chatPhone, reply, deps);
   } else {
     await sendReply(entities, empresaId, connectionId, chatPhone, content || "Consulta concluída.", deps);
