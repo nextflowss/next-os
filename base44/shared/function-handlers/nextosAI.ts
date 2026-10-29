@@ -318,51 +318,93 @@ function pick(record: any, fields: string[]) {
 }
 
 async function safeList(entity: any, sort: string, limit: number, empresaId: string) {
+  if (!entity?.filter) return [];
   const rows = await entity.filter({ empresa_id: empresaId }, sort, limit).catch(() => []);
   return Array.isArray(rows) ? rows.filter((item) => item?.arquivado !== true) : [];
 }
 
-async function buildCentralContext(entities: any, profile: any) {
+function centralRecentText(messages: any[]) {
+  return normalizeIntent((Array.isArray(messages) ? messages : []).slice(-6).map((message) => message?.content || "").join(" "));
+}
+
+function centralContextNeeds(messages: any[], role: string) {
+  const text = centralRecentText(messages);
+  const broadOperational = /\b(estado operacional|resumo operacional|operacao|operacional|prioridades|gargalo|prazos? gerais?|dashboard)\b/.test(text);
+  const broadBusiness = /\b(visao geral|resumo geral|como esta a empresa|como esta o negocio|situacao da empresa|dashboard executivo)\b/.test(text);
+  const finance = role === "admin" && (broadBusiness || /\b(financeir|fatur|receber|pagar|caixa|pagamento|cobranca|parcela|saldo|inadimpl|pix|despesa|receita|boleto|recibo|baixa)\b/.test(text));
+  const contracts = role === "admin" && (broadBusiness || /\b(contrato|rescis|vigencia|sla|mensalidade|assinatura)\b/.test(text));
+  const catalog = /\b(catalog|produto|plano|servico|preco|oferta|proposta)\b/.test(text);
+  const agenda = /\b(agenda|reuniao|compromiss|horario|calendario|agende|agendar|reagende|remarque|amanha|hoje)\b/.test(text);
+  const production = broadOperational || broadBusiness || /\b(tarefa|prazo|atrasad|producao|briefing|roteiro|gravacao|edicao|publicacao|responsavel)\b/.test(text);
+  const deliverables = broadOperational || broadBusiness || /\b(entregavel|video|reel|peca|conteudo|material|capa|edicao|publicacao)\b/.test(text);
+  const cycles = broadOperational || broadBusiness || /\b(ciclo|competencia|mes atual|campanha|renovacao)\b/.test(text);
+  const explicitClients = /\b(cliente|clientes|crm|lead|contato|cadastre|cadastrar)\b/.test(text);
+  const users = /\b(responsavel|atribua|atribuir|delegue|delegar|equipe|usuario)\b/.test(text);
+  const anyDomain = finance || contracts || catalog || agenda || production || deliverables || cycles || explicitClients;
+
+  if (role === "comercial") {
+    return {
+      clientes: explicitClients || catalog || !anyDomain,
+      catalogo: catalog || broadBusiness || !anyDomain,
+      usuarios: users,
+      tarefas: false,
+      pecas: false,
+      ciclos: false,
+      agenda: false,
+      contratos: false,
+      financeiro: false,
+    };
+  }
+
+  return {
+    clientes: explicitClients || finance || contracts || catalog || agenda || production || deliverables || cycles || !anyDomain,
+    catalogo: catalog,
+    usuarios: users || broadOperational || broadBusiness,
+    tarefas: production || !anyDomain,
+    pecas: deliverables || broadOperational || !anyDomain,
+    ciclos: cycles || broadOperational || !anyDomain,
+    agenda,
+    contratos: contracts,
+    financeiro: finance,
+  };
+}
+
+async function buildCentralContext(entities: any, profile: any, messages: any[]) {
   const empresaId = String(profile?.empresa_id || "").trim();
   if (!empresaId) throw new Error("TENANT_REQUIRED");
   const role = normalizeRole(profile?.papel);
-  if (role === "comercial") {
-    const [clientes, catalogo, usuarios] = await Promise.all([
-      safeList(entities.Cliente, "-created_date", 200, empresaId), safeList(entities.Catalogo, "-created_date", 200, empresaId),
-      safeList(entities.UsuarioAcesso, "nome", 200, empresaId),
-    ]);
-    return {
-      usuario_atual_id: String(profile?.id || ""),
-      clientes: clientes.map((item) => pick(item, ["id", "nome", "status", "email", "telefone_whatsapp", "instagram", "cidade", "responsavel_interno", "responsavel_interno_id", "responsavel_interno_nome_snapshot", "observacoes"])),
-      catalogo: catalogo.map((item) => pick(item, ["id", "nome_produto", "linha", "tipo_contrato", "resumo_comercial", "beneficios_comerciais", "faixa_preco_publica", "preco_publico_resumo", "status"])),
-      usuarios_responsaveis: usuarios.filter((item) => item.status === "ativo" && item.user_id).map((item) => pick(item, ["id", "nome", "papel", "categorias_responsabilidade"])),
-    };
-  }
-  const [tarefas, pecas, ciclos, agenda, clientes, usuarios] = await Promise.all([
-    safeList(entities.Tarefa, "-prazo", 300, empresaId), safeList(entities.PecaConteudo, "-updated_date", 200, empresaId),
-    safeList(entities.CicloMensal, "-created_date", 200, empresaId),
-    canPerform(profile, "read", "Agenda") && entities.Agenda ? safeList(entities.Agenda, "data", 250, empresaId) : Promise.resolve([]),
-    safeList(entities.Cliente, "-created_date", 200, empresaId),
-    safeList(entities.UsuarioAcesso, "nome", 200, empresaId),
+  const needs = centralContextNeeds(messages, role);
+
+  const [clientes, catalogo, usuarios, tarefas, pecas, ciclos, agenda, contratos, financeiro] = await Promise.all([
+    needs.clientes ? safeList(entities.Cliente, "-created_date", 80, empresaId) : Promise.resolve([]),
+    needs.catalogo ? safeList(entities.Catalogo, "-created_date", 60, empresaId) : Promise.resolve([]),
+    needs.usuarios ? safeList(entities.UsuarioAcesso, "nome", 50, empresaId) : Promise.resolve([]),
+    needs.tarefas ? safeList(entities.Tarefa, "-prazo", 120, empresaId) : Promise.resolve([]),
+    needs.pecas ? safeList(entities.PecaConteudo, "-updated_date", 100, empresaId) : Promise.resolve([]),
+    needs.ciclos ? safeList(entities.CicloMensal, "-created_date", 80, empresaId) : Promise.resolve([]),
+    needs.agenda && canPerform(profile, "read", "Agenda") ? safeList(entities.Agenda, "data", 80, empresaId) : Promise.resolve([]),
+    needs.contratos && role === "admin" ? safeList(entities.Contrato, "-created_date", 80, empresaId) : Promise.resolve([]),
+    needs.financeiro && role === "admin" ? safeList(entities.Financeiro, "data_vencimento", 120, empresaId) : Promise.resolve([]),
   ]);
-  const operational = {
+
+  const context: Record<string, unknown> = {
     usuario_atual_id: String(profile?.id || ""),
-    tarefas: tarefas.map((item) => pick(item, ["id", "titulo", "ciclo_mensal_id", "cliente_id", "peca_conteudo_id", "concluida", "status", "tipo", "prazo", "prioridade", "responsavel", "responsavel_id", "responsavel_nome_snapshot", "dependencias"])),
-    pecas: pecas.map((item) => pick(item, ["id", "nome_peca", "ciclo_mensal_id", "projeto_id", "cliente_id", "canal", "tipo_de_peca", "controle_entregavel", "quantidade_total", "quantidade_concluida", "status_da_peca", "prazo", "responsavel", "responsavel_id", "responsavel_nome_snapshot", "tema_titulo", "link_brutos", "link_do_arquivo"])),
-    ciclos: ciclos.map((item) => pick(item, ["id", "nome_ciclo", "cliente_id", "mes_referencia", "prazo_do_mes", "status_do_ciclo", "saude_do_ciclo", "percentual_do_ciclo", "responsavel_id", "responsavel_nome_snapshot"])),
-    agenda: agenda.map((item) => pick(item, ["id", "titulo", "tipo", "cliente_id", "ciclo_mensal_id", "projeto_id", "tarefa_id", "peca_conteudo_id", "responsavel_id", "data", "hora_inicio", "hora_fim", "local", "observacoes", "status"])),
-    clientes: clientes.map((item) => pick(item, ["id", "nome", "status", "responsavel_interno", "responsavel_interno_id", "responsavel_interno_nome_snapshot"])),
-    usuarios_responsaveis: usuarios.filter((item) => item.status === "ativo" && item.user_id).map((item) => pick(item, ["id", "nome", "papel", "categorias_responsabilidade"])),
+    escopo_carregado: Object.entries(needs).filter(([, enabled]) => enabled).map(([key]) => key),
   };
-  if (role !== "admin") return operational;
-  const [contratos, financeiro] = await Promise.all([
-    safeList(entities.Contrato, "-created_date", 200, empresaId), safeList(entities.Financeiro, "data_vencimento", 200, empresaId),
-  ]);
-  return {
-    ...operational,
-    contratos: contratos.map((item) => pick(item, ["id", "nome_contrato", "cliente_id", "status_contrato", "valor_mensal", "verba_anuncio", "data_inicio", "data_fim", "duracao_minima_meses", "sla_aprovacao"])),
-    financeiro: financeiro.map((item) => pick(item, ["id", "registro_financeiro", "cliente_id", "contrato_id", "natureza", "tipo_movimento", "data_vencimento", "data_pagamento", "status_pagamento", "saude_financeira", "total_previsto", "total_baixado", "saldo_aberto", "valor_mensal", "metodo_pagamento"])),
-  };
+
+  if (needs.clientes) context.clientes = clientes.map((item) => pick(item, ["id", "nome", "status", "responsavel_interno_id", "responsavel_interno_nome_snapshot"]));
+  if (needs.catalogo) context.catalogo = catalogo.map((item) => pick(item, ["id", "nome_produto", "linha", "tipo_contrato", "resumo_comercial", "preco_publico_resumo", "status"]));
+  if (needs.usuarios) context.usuarios_responsaveis = usuarios
+    .filter((item) => item.status === "ativo" && item.user_id)
+    .map((item) => pick(item, ["id", "nome", "papel", "categorias_responsabilidade"]));
+  if (needs.tarefas) context.tarefas = tarefas.map((item) => pick(item, ["id", "titulo", "cliente_id", "ciclo_mensal_id", "status", "concluida", "prazo", "prioridade", "responsavel_id", "responsavel_nome_snapshot"]));
+  if (needs.pecas) context.pecas = pecas.map((item) => pick(item, ["id", "nome_peca", "cliente_id", "ciclo_mensal_id", "projeto_id", "status_da_peca", "prazo", "responsavel_id", "responsavel_nome_snapshot", "tema_titulo", "quantidade_total", "quantidade_concluida"]));
+  if (needs.ciclos) context.ciclos = ciclos.map((item) => pick(item, ["id", "nome_ciclo", "cliente_id", "mes_referencia", "prazo_do_mes", "status_do_ciclo", "saude_do_ciclo", "percentual_do_ciclo", "responsavel_id", "responsavel_nome_snapshot"]));
+  if (needs.agenda) context.agenda = agenda.map((item) => pick(item, ["id", "titulo", "cliente_id", "projeto_id", "responsavel_id", "data", "hora_inicio", "hora_fim", "local", "status"]));
+  if (needs.contratos && role === "admin") context.contratos = contratos.map((item) => pick(item, ["id", "nome_contrato", "cliente_id", "status_contrato", "valor_mensal", "data_inicio", "data_fim"]));
+  if (needs.financeiro && role === "admin") context.financeiro = financeiro.map((item) => pick(item, ["id", "registro_financeiro", "cliente_id", "contrato_id", "natureza", "data_vencimento", "data_pagamento", "status_pagamento", "saude_financeira", "total_previsto", "total_baixado", "saldo_aberto"]));
+
+  return context;
 }
 
 function centralInstructions(profile: any, context: any) {
