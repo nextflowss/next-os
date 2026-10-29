@@ -702,7 +702,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
     expect(content).toContain("não uma obrigação imutável");
     expect(content).toContain("Instruções mais recentes e explícitas do usuário têm prioridade");
     expect(content).toContain("O cliente quer divulgar uma pedalada");
-    expect(content).toContain("PAUTAS / PLANO DO MÊS:");
+    expect(content).toContain("PAUTAS / PLANO DO MÊS (REFERÊNCIA INICIAL):");
     expect(content).toContain("Outubro Rosa");
     expect(content).toContain("Gere exatamente 2 roteiros");
     await waitFor(() => expect(mocks.registerRoteiroGeneration).toHaveBeenCalledWith(
