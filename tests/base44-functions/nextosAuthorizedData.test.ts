@@ -20,7 +20,7 @@ function setup(options: { status?: string; role?: "admin" | "producao" | "comerc
       { id: "own", empresa_id: "empresa-a", titulo: "Minha", nextos_owner_user_id: "user-1", nextos_owner_email: "user@next.test" },
       { id: "other", empresa_id: "empresa-a", titulo: "Outra", nextos_owner_user_id: "user-2", nextos_owner_email: "other@next.test" },
     ],
-    MensagemIA: [], RoteiroGeracao: [], Cliente: [{ id: "client-1", empresa_id: "empresa-a", nome: "Cliente protegido", arquivado: false }], Catalogo: [], Trabalho: [], Tarefa: [], PecaConteudo: [], Financeiro: [], SimulacaoDivisao: [], RegistroIA: [], AppConfig: [], ContratoDocumento: [], EventoSistema: [],
+    MensagemIA: [], RoteiroGeracao: [], Cliente: [{ id: "client-1", empresa_id: "empresa-a", nome: "Cliente protegido", arquivado: false }], Catalogo: [], Trabalho: [], Projeto: [], Tarefa: [], PecaConteudo: [], Financeiro: [], SimulacaoDivisao: [], RegistroIA: [], AppConfig: [], ContratoDocumento: [], EventoSistema: [],
   };
   const stores = Object.fromEntries(Object.entries(seed).map(([name, rows]) => [name, rows.map((row) => ({ ...row }))]));
   let updates = 0;
@@ -897,7 +897,6 @@ Deno.test("exclusao de contrato encerrado remove apenas multa tecnica de rescisa
     id: "contract-1",
   }), state.deps));
 
-  console.log("DELETE_PENALTY_RESPONSE", JSON.stringify(response));
   assertEquals(response.status, 200);
   assertEquals(response.body.record.deleted, true);
   assertEquals(response.body.record.cleanup.termination_penalties_deleted, 1);
@@ -947,7 +946,6 @@ Deno.test("exclusao de contrato continua bloqueada quando existe financeiro real
     id: "contract-1",
   }), state.deps));
 
-  console.log("DELETE_REAL_HISTORY_RESPONSE", JSON.stringify(response));
   assertEquals(response.status, 409);
   assertEquals(response.body.code, "CONTRACT_DELETE_BLOCKED_BY_HISTORY");
   assertEquals(state.stores.Contrato.length, 1);
