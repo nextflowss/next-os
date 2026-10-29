@@ -123,12 +123,12 @@ Deno.test("configura webhook com eventos mínimos e filtro anti-loop", async () 
   assertEquals(response.status, 200);
   assertEquals(providerBody.url, functionUrl);
   assertEquals(providerBody.events, ["messages", "messages_update", "connection"]);
-  assertEquals(providerBody.excludeMessages, ["wasSentByApi", "isGroupYes"]);
+  assertEquals(providerBody.excludeMessages, ["wasSentByApi", "fromMeYes", "isGroupYes"]);
   assertEquals(providerBody.addUrlEvents, false);
   assertEquals(providerBody.addUrlTypesMessages, false);
 });
 
-Deno.test("messages_update vivo corrige webhook global antigo e libera self-chat", async () => {
+Deno.test("messages_update vivo corrige webhook global e bloqueia mensagens fromMe", async () => {
   const encrypted = await encryptWhatsAppToken("secret-instance-token", "encryption-secret-for-tests");
   const connection = {
     id: "wa-self-heal",
@@ -197,8 +197,8 @@ Deno.test("messages_update vivo corrige webhook global antigo e libera self-chat
   const globalCall = calls.find((call) => call.url.endsWith("/globalwebhook"));
   assert(globalCall);
   assertEquals(globalCall.headers.get("admintoken"), "admin-secret");
-  assertEquals(globalCall.body.excludeMessages, ["wasSentByApi", "isGroupYes"]);
-  assert(!globalCall.body.excludeMessages.includes("fromMeYes"));
+  assertEquals(globalCall.body.excludeMessages, ["wasSentByApi", "fromMeYes", "isGroupYes"]);
+  assert(globalCall.body.excludeMessages.includes("fromMeYes"));
   assertEquals(globalCall.body.url, "https://next.test/functions/sendNextOSWhatsApp");
 
   const instanceCall = calls.find((call) => call.url.endsWith("/webhook"));
@@ -208,7 +208,7 @@ Deno.test("messages_update vivo corrige webhook global antigo e libera self-chat
 
   const syncEvent = events.find((event) => event.entidade === "WhatsAppWebhookSync");
   assert(syncEvent);
-  assert(syncEvent.dados_posteriores.includes('"allows_self_chat":true'));
+  assert(syncEvent.dados_posteriores.includes('"excludes_from_me":true'));
   assert(!JSON.stringify(syncEvent).includes("secret-instance-token"));
   assert(events.some((event) => event.entidade === "WhatsAppWebhook"));
 });
@@ -284,7 +284,7 @@ Deno.test("ignora usuario cadastrado quando agente nao esta autorizado", async (
   assertEquals(events.length, 0);
 });
 
-Deno.test("aceita comando manual no chat do proprio numero conectado e acorda o agente", async () => {
+Deno.test("ignora comando enviado pelo proprio numero conectado", async () => {
   const { entities, events } = testEntities();
   const functionCalls: any[] = [];
   const response = await json(await handleRequest(
@@ -310,16 +310,12 @@ Deno.test("aceita comando manual no chat do proprio numero conectado e acorda o 
     { createClient: () => client(entities, true, functionCalls) as any, envGet: env },
   ));
   assertEquals(response.status, 200);
-  assertEquals(response.body.accepted, true);
-  assertEquals(events.length, 1);
-  assert(events[0].dados_posteriores.includes('"self_chat":true'));
-  assertEquals(functionCalls.length, 1);
-  assertEquals(functionCalls[0].name, "processWhatsAppAgent");
-  assertEquals(functionCalls[0].data.mode, "event_whatsapp_agent");
-  assertEquals(functionCalls[0].data.event_id, events[0].id);
+  assertEquals(response.body.ignored, true);
+  assertEquals(events.length, 0);
+  assertEquals(functionCalls.length, 0);
 });
 
-Deno.test("clique em botão de confirmação usa o id técnico recebido do WhatsApp", async () => {
+Deno.test("clique em botão de confirmação de usuário autorizado usa o id técnico recebido do WhatsApp", async () => {
   const { entities, events } = testEntities();
   const functionCalls: any[] = [];
   const response = await json(await handleRequest(
