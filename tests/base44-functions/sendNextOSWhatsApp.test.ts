@@ -319,6 +319,43 @@ Deno.test("aceita comando manual no chat do proprio numero conectado e acorda o 
   assertEquals(functionCalls[0].data.event_id, events[0].id);
 });
 
+Deno.test("clique em botão de confirmação usa o id técnico recebido do WhatsApp", async () => {
+  const { entities, events } = testEntities();
+  const functionCalls: any[] = [];
+  const response = await json(await handleRequest(
+    new Request("https://next.test/functions/sendNextOSWhatsApp", {
+      method: "POST",
+      body: JSON.stringify({
+        EventType: "messages",
+        owner: "5598888877777",
+        token: "secret-instance-token",
+        BaseUrl: "https://next-os.uazapi.com",
+        instanceName: "nextos-next",
+        message: {
+          messageid: "wamid-confirm-button",
+          chatid: "5598888877777@s.whatsapp.net",
+          sender: "5598888877777@s.whatsapp.net",
+          fromMe: true,
+          isGroup: false,
+          messageType: "buttonsResponseMessage",
+          text: "Confirmar",
+          buttonOrListid: "CONFIRMAR",
+        },
+      }),
+    }),
+    { createClient: () => client(entities, true, functionCalls) as any, envGet: env },
+  ));
+
+  assertEquals(response.status, 200);
+  assertEquals(response.body.accepted, true);
+  assertEquals(events.length, 1);
+  const snapshot = JSON.parse(String(events[0].dados_posteriores || "{}"));
+  assertEquals(snapshot.message_text, "CONFIRMAR");
+  assertEquals(snapshot.interactive_response_id, "CONFIRMAR");
+  assertEquals(functionCalls.length, 1);
+  assertEquals(functionCalls[0].name, "processWhatsAppAgent");
+});
+
 Deno.test("ignora mensagem manual do numero conectado enviada a terceiro", async () => {
   const { entities, events } = testEntities();
   const response = await json(await handleRequest(
