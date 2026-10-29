@@ -897,6 +897,7 @@ Deno.test("exclusao de contrato encerrado remove apenas multa tecnica de rescisa
     id: "contract-1",
   }), state.deps));
 
+  console.log("DELETE_PENALTY_RESPONSE", JSON.stringify(response));
   assertEquals(response.status, 200);
   assertEquals(response.body.record.deleted, true);
   assertEquals(response.body.record.cleanup.termination_penalties_deleted, 1);
@@ -946,6 +947,7 @@ Deno.test("exclusao de contrato continua bloqueada quando existe financeiro real
     id: "contract-1",
   }), state.deps));
 
+  console.log("DELETE_REAL_HISTORY_RESPONSE", JSON.stringify(response));
   assertEquals(response.status, 409);
   assertEquals(response.body.code, "CONTRACT_DELETE_BLOCKED_BY_HISTORY");
   assertEquals(state.stores.Contrato.length, 1);
