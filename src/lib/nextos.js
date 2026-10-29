@@ -162,6 +162,19 @@ export function inferClientStatusFromContracts(contracts = []) {
   return "lead";
 }
 
+export function resolveClientStatusAfterContractSync(currentStatus, contracts = []) {
+  const normalizedCurrent = ["lead", "ativo", "pausado", "encerrado"].includes(String(currentStatus || ""))
+    ? String(currentStatus)
+    : "lead";
+  const inferredStatus = inferClientStatusFromContracts(contracts);
+
+  // Um contrato em proposta (ou ausência de contrato) não pode rebaixar uma
+  // escolha manual já mais avançada feita no CRM. Estados contratuais efetivos
+  // continuam podendo promover/atualizar o cliente normalmente.
+  if (inferredStatus === "lead" && normalizedCurrent !== "lead") return normalizedCurrent;
+  return inferredStatus;
+}
+
 export async function syncClientStatusById(clientId) {
   if (!clientId) return null;
   const [client, relatedContracts] = await Promise.all([
@@ -169,9 +182,9 @@ export async function syncClientStatusById(clientId) {
     authorizedDataService.listRelatedRecords("Contrato", "cliente_id", clientId, "-created_date"),
   ]);
   if (!client) return null;
-  const inferredStatus = inferClientStatusFromContracts(relatedContracts);
-  if (client.status === inferredStatus) return client;
-  return unwrapCommandResult(await atualizarCliente(clientId, { status: inferredStatus }));
+  const nextStatus = resolveClientStatusAfterContractSync(client.status, relatedContracts);
+  if (client.status === nextStatus) return client;
+  return unwrapCommandResult(await atualizarCliente(clientId, { status: nextStatus }));
 }
 
 export async function syncCycleMetrics(cycleId) {
