@@ -186,6 +186,38 @@ export default function OSContratos() {
     }
   };
 
+  const handleRequestPermanentDelete = async (event, contrato) => {
+    event.stopPropagation();
+    if (!canDeleteContract || contrato?.status_contrato !== "encerrado") return;
+
+    setCheckingDeleteContractId(contrato.id);
+    try {
+      const eligibility = await getContractDeleteEligibility(contrato.id);
+      if (!eligibility.eligible) {
+        const blockers = (eligibility.blockers || []).map((item) => `${item.label}: ${item.count}`).join(" • ");
+        toast.warning(blockers ? `${eligibility.reason} ${blockers}` : eligibility.reason);
+        return;
+      }
+      setDeleteCandidate({ contrato, eligibility });
+    } catch (error) {
+      toast.error(error?.message || "Não foi possível verificar se este contrato pode ser excluído.");
+    } finally {
+      setCheckingDeleteContractId("");
+    }
+  };
+
+  const handleConfirmPermanentDelete = async () => {
+    const contrato = deleteCandidate?.contrato;
+    if (!contrato?.id) return;
+    try {
+      await deleteContrato.mutateAsync({ id: contrato.id, clientId: contrato.cliente_id });
+      setSelectedContractIds((current) => current.filter((id) => id !== contrato.id));
+      setDeleteCandidate(null);
+    } catch {
+      // O hook já exibe a mensagem segura retornada pelo servidor.
+    }
+  };
+
   return (
     <div className="os-page">
       <ListToolbar title="Contratos" search={search} onSearchChange={setSearch} searchLabel="Buscar contratos, clientes ou produtos"
