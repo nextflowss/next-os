@@ -331,15 +331,15 @@ function centralContextNeeds(messages: any[], role: string) {
   const text = centralRecentText(messages);
   const broadOperational = /\b(estado operacional|resumo operacional|operacao|operacional|prioridades|gargalo|prazos? gerais?|dashboard)\b/.test(text);
   const broadBusiness = /\b(visao geral|resumo geral|como esta a empresa|como esta o negocio|situacao da empresa|dashboard executivo)\b/.test(text);
-  const finance = role === "admin" && (broadBusiness || /\b(financeir|fatur|receber|pagar|caixa|pagamento|cobranca|parcela|saldo|inadimpl|pix|despesa|receita|boleto|recibo|baixa)\b/.test(text));
-  const contracts = role === "admin" && (broadBusiness || /\b(contrato|rescis|vigencia|sla|mensalidade|assinatura)\b/.test(text));
-  const catalog = /\b(catalog|produto|plano|servico|preco|oferta|proposta)\b/.test(text);
-  const agenda = /\b(agenda|reuniao|compromiss|horario|calendario|agende|agendar|reagende|remarque|amanha|hoje)\b/.test(text);
-  const production = broadOperational || broadBusiness || /\b(tarefa|prazo|atrasad|producao|briefing|roteiro|gravacao|edicao|publicacao|responsavel)\b/.test(text);
-  const deliverables = broadOperational || broadBusiness || /\b(entregavel|video|reel|peca|conteudo|material|capa|edicao|publicacao)\b/.test(text);
-  const cycles = broadOperational || broadBusiness || /\b(ciclo|competencia|mes atual|campanha|renovacao)\b/.test(text);
-  const explicitClients = /\b(cliente|clientes|crm|lead|contato|cadastre|cadastrar)\b/.test(text);
-  const users = /\b(responsavel|atribua|atribuir|delegue|delegar|equipe|usuario)\b/.test(text);
+  const finance = role === "admin" && (broadBusiness || /\b(financeir\w*|fatur\w*|receber|pagar|caixa|pagamento\w*|cobranc\w*|parcela\w*|saldo|inadimpl\w*|pix|despesa\w*|receita\w*|boleto\w*|recibo\w*|baixa\w*)\b/.test(text));
+  const contracts = role === "admin" && (broadBusiness || /\b(contrat\w*|rescis\w*|vigenc\w*|sla|mensalidade\w*|assinatura\w*)\b/.test(text));
+  const catalog = /\b(catalog\w*|produto\w*|plano\w*|servic\w*|preco\w*|oferta\w*|proposta\w*)\b/.test(text);
+  const agenda = /\b(agenda\w*|reuniao\w*|compromiss\w*|horario\w*|calendario\w*|agende\w*|agendar\w*|reagend\w*|remarqu\w*|amanha|hoje)\b/.test(text);
+  const production = broadOperational || broadBusiness || /\b(tarefa\w*|prazo\w*|atrasad\w*|produc\w*|briefing\w*|roteiro\w*|gravac\w*|edica\w*|publicac\w*|responsavel\w*)\b/.test(text);
+  const deliverables = broadOperational || broadBusiness || /\b(entregavel\w*|video\w*|reel\w*|peca\w*|conteudo\w*|material\w*|capa\w*|edica\w*|publicac\w*)\b/.test(text);
+  const cycles = broadOperational || broadBusiness || /\b(ciclo\w*|competencia\w*|mes atual|campanha\w*|renovac\w*)\b/.test(text);
+  const explicitClients = /\b(cliente\w*|crm|lead\w*|contato\w*|cadastre\w*|cadastrar\w*)\b/.test(text);
+  const users = /\b(responsavel\w*|atribua\w*|atribuir\w*|delegue\w*|delegar\w*|equipe\w*|usuario\w*)\b/.test(text);
   const anyDomain = finance || contracts || catalog || agenda || production || deliverables || cycles || explicitClients;
 
   if (role === "comercial") {
@@ -427,7 +427,7 @@ function resolveCentralResponseMode(requested: unknown, messages: any[]): Centra
   if (explicit === "compact" || explicit === "detailed") return explicit;
   const lastUser = [...(Array.isArray(messages) ? messages : [])].reverse().find((message) => message?.role === "user");
   const text = normalizeIntent(lastUser?.content || "");
-  return /\b(detalh|relatorio completo|analise completa|passo a passo|todos os dados)\b/.test(text)
+  return /\b(detalh\w*|relatorio completo|analise completa|passo a passo|todos os dados)\b/.test(text)
     ? "detailed"
     : "concise";
 }
