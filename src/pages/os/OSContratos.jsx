@@ -557,6 +557,44 @@ export default function OSContratos() {
           onSuccess={async () => { setTerminationDialog(null); void refetchAll(); }}
         />
       ) : null}
+
+      <AlertDialog
+        open={Boolean(deleteCandidate)}
+        onOpenChange={(open) => {
+          if (!open && !deleteContrato.isPending) setDeleteCandidate(null);
+        }}
+      >
+        <AlertDialogContent className="border-border bg-card text-foreground">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir este contrato permanentemente?</AlertDialogTitle>
+            <AlertDialogDescription className="text-muted-foreground">
+              Esta opção é destinada a contratos criados por engano. O contrato será removido definitivamente e não poderá ser restaurado.
+              O servidor só permite a exclusão quando ele está encerrado e não possui financeiro, ciclos, projetos ou documentos vinculados.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {deleteCandidate?.contrato ? (
+            <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-3 text-sm">
+              <p className="font-semibold text-foreground">{deleteCandidate.contrato.nome_contrato}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{deleteCandidate.contrato.codigo_contrato || "Sem código"}</p>
+            </div>
+          ) : null}
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              disabled={deleteContrato.isPending}
+              className="border-border bg-secondary text-foreground hover:bg-secondary/80"
+            >
+              Cancelar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => void handleConfirmPermanentDelete()}
+              disabled={deleteContrato.isPending}
+              className="bg-red-600 text-white hover:bg-red-600/90 disabled:opacity-50"
+            >
+              {deleteContrato.isPending ? "Excluindo..." : "Excluir permanentemente"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
