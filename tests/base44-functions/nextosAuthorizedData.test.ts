@@ -30,6 +30,7 @@ function setup(options: { status?: string; role?: "admin" | "producao" | "comerc
     get: async (id: string) => rows.find((row) => row.id === id) || null,
     create: async (data: Record<string, unknown>) => { if (name === "EventoSistema" && options.auditFail) throw new Error("audit-private-error"); const row = { id: `${name}-${rows.length + 1}`, ...data }; rows.push(row); return row; },
     update: async (id: string, patch: Record<string, unknown>) => { updates += 1; const row = rows.find((item) => item.id === id); Object.assign(row, patch); return row; },
+    delete: async (id: string) => { const index = rows.findIndex((item) => item.id === id); if (index >= 0) rows.splice(index, 1); return { id }; },
   }]));
   return {
     stores,
