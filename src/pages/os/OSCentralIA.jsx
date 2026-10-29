@@ -173,8 +173,14 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
     try {
       const authorizedMessages = newMessages
         .filter((m) => m.id !== "welcome")
-        .slice(-30)
-        .map((m) => ({ role: m.role, content: m.role === "assistant" ? normalizeAIContent(m.content) : m.content }));
+        .slice(-12)
+        .map((m) => {
+          const raw = m.role === "assistant" ? normalizeAIContent(m.content) : String(m.content || "");
+          const max = m.role === "assistant" ? 2400 : 4000;
+          if (raw.length <= max) return { role: m.role, content: raw };
+          const half = Math.floor((max - 9) / 2);
+          return { role: m.role, content: `${raw.slice(0, half)}\n[…]\n${raw.slice(-half)}` };
+        });
 
       const response = await invokeNextosAI("central-ia", { messages: authorizedMessages });
 
