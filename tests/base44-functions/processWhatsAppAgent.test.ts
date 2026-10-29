@@ -305,7 +305,7 @@ Deno.test("agente WhatsApp consulta agenda pelo MCP e responde sem chamar IA", a
   assertEquals(state.events[0].status_processamento, "processado");
 });
 
-Deno.test("agente WhatsApp nunca executa alteração antes de CONFIRMAR", async () => {
+Deno.test("autochat nunca executa alteração antes da confirmação e não envia botão desabilitado", async () => {
   const state = setup("Nex, mude a gravação para 16h");
   let mcpWrites = 0;
   const common = {
@@ -331,9 +331,9 @@ Deno.test("agente WhatsApp nunca executa alteração antes de CONFIRMAR", async 
       }],
     }),
     fetchImpl: async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input).endsWith("/send/menu")) {
+      if (String(input).endsWith("/send/text")) {
         state.sent.push(JSON.parse(String(init?.body || "{}")));
-        return Response.json({ messageid: "reply-menu-1" });
+        return Response.json({ messageid: "reply-text-1" });
       }
       throw new Error("unexpected fetch");
     },
@@ -344,13 +344,18 @@ Deno.test("agente WhatsApp nunca executa alteração antes de CONFIRMAR", async 
   assertEquals(mcpWrites, 0);
   assertEquals(state.commands.length, 1);
   assertEquals(state.commands[0].status, "pending_confirmation");
-  assertEquals(state.sent[0].type, "button");
-  assertEquals(state.sent[0].choices, ["Confirmar|CONFIRMAR", "Cancelar|CANCELAR"]);
+  assertEquals(state.sent.length, 1);
   assert(String(state.sent[0].text).includes("Posso alterar a gravação"));
+  assert(String(state.sent[0].text).includes("responda *1*"));
+  assert(String(state.sent[0].text).includes("responda *2*"));
 });
 
-Deno.test("confirmação interativa faz fallback para texto se botão não estiver disponível", async () => {
+Deno.test("chat normal tenta confirmação interativa e faz fallback para texto se botão não estiver disponível", async () => {
   const state = setup("Nex, mude a gravação para 16h");
+  const snapshot = JSON.parse(state.events[0].dados_posteriores);
+  snapshot.self_chat = false;
+  state.events[0].dados_posteriores = JSON.stringify(snapshot);
+  let menuCalls = 0;
   const response = await handleRequest(request(), {
     createClient: state.createClient,
     envGet: state.envGet,
@@ -375,6 +380,7 @@ Deno.test("confirmação interativa faz fallback para texto se botão não estiv
     fetchImpl: async (input, init) => {
       const url = String(input);
       if (url.endsWith("/send/menu")) {
+        menuCalls += 1;
         return Response.json({ error: "interactive unavailable" }, { status: 503 });
       }
       if (url.endsWith("/send/text")) {
@@ -387,13 +393,14 @@ Deno.test("confirmação interativa faz fallback para texto se botão não estiv
 
   assertEquals(response.status, 200);
   assertEquals(state.commands.length, 1);
+  assertEquals(menuCalls, 1);
   assertEquals(state.sent.length, 1);
   assert(String(state.sent[0].text).includes("CONFIRMAR"));
   assert(String(state.sent[0].text).includes("CANCELAR"));
 });
 
-Deno.test("CONFIRMAR executa ação pendente pelo gateway MCP", async () => {
-  const state = setup("CONFIRMAR");
+Deno.test("1 executa ação pendente pelo gateway MCP", async () => {
+  const state = setup("1");
   state.commands.push({
     id: "cmd-1",
     empresa_id: "empresa-1",
