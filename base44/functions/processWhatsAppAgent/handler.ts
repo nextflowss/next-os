@@ -628,18 +628,22 @@ function normalizeAction(input: any) {
   };
 }
 
-function isConfirmation(value: string) {
+function isConfirmation(value: string, allowNumeric = true) {
+  const intent = normalizeIntent(value);
+  if (allowNumeric && intent === "1") return true;
   return [
-    "1", "sim", "ok", "confirmar", "confirmo", "confirma", "pode confirmar",
+    "sim", "ok", "confirmar", "confirmo", "confirma", "pode confirmar",
     "confirmar comando", "sim confirmar", "sim, confirmar",
-  ].includes(normalizeIntent(value));
+  ].includes(intent);
 }
 
-function isCancellation(value: string) {
+function isCancellation(value: string, allowNumeric = true) {
+  const intent = normalizeIntent(value);
+  if (allowNumeric && intent === "2") return true;
   return [
-    "2", "nao", "cancelar", "cancela", "cancelar comando", "nao confirmar",
+    "nao", "cancelar", "cancela", "cancelar comando", "nao confirmar",
     "nao, cancelar", "pode cancelar",
-  ].includes(normalizeIntent(value));
+  ].includes(intent);
 }
 
 function nexWakeWord(value: string) {
@@ -1395,13 +1399,15 @@ async function processOne(
   }
 
   if (pending && clarification) {
-    if (isCancellation(message)) {
+    // Enquanto ainda estamos escolhendo a conta correta, 1/2 pertencem às
+    // opções de esclarecimento e não podem virar confirmar/cancelar do comando.
+    if (isCancellation(message, false)) {
       await entities.WhatsAppPendingCommand.update(pending.id, { status: "cancelled" });
       await sendReply(entities, empresaId, connectionId || waText(pending.connection_id, 120), chatPhone, "Comprovante cancelado. Nenhuma baixa ou lançamento foi executado.", deps);
       await entities.EventoSistema.update(sourceEvent.id, { status_processamento: "processado", processado_pelo_agente: true, erro_processamento: "" });
       return { id: sourceEvent.id, status: "clarification_cancelled" };
     }
-    if (isConfirmation(message)) {
+    if (isConfirmation(message, false)) {
       await sendReply(
         entities,
         empresaId,
