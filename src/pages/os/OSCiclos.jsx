@@ -400,6 +400,12 @@ export default function OSCiclos() {
     setSharingId(ciclo.id);
     try {
       const { result, url } = await getPermanentPortalLink(ciclo);
+      if (result?.automaticWhatsApp === true) {
+        toast.success(result.initialPin
+          ? "Portal e PIN enviados automaticamente no WhatsApp do cliente."
+          : "Portal enviado automaticamente no WhatsApp do cliente.");
+        return;
+      }
       setPendingPinShare({
         phone,
         cliente,
