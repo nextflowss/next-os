@@ -1,0 +1,27 @@
+{
+  "name": "processWhatsAppNotifications",
+  "entry": "entry.ts",
+  "automations": [
+    {
+      "type": "entity",
+      "name": "mirror_new_nextos_notifications_to_whatsapp",
+      "description": "Espelha imediatamente eventos do Next OS para os WhatsApps autorizados e para clientes do Portal.",
+      "function_args": { "mode": "event_notification_mirror" },
+      "is_active": true,
+      "entity_name": "EventoSistema",
+      "event_types": ["create"]
+    },
+    {
+      "type": "scheduled",
+      "name": "mirror_scheduled_nextos_notifications_to_whatsapp",
+      "description": "Fallback periódico para agenda, tarefas, cobranças, portal e notificações que dependem de tempo.",
+      "function_args": { "mode": "scheduled_notification_mirror" },
+      "is_active": true,
+      "schedule_mode": "recurring",
+      "schedule_type": "simple",
+      "repeat_unit": "minutes",
+      "repeat_interval": 5,
+      "ends_type": "never"
+    }
+  ]
+}
