@@ -112,8 +112,10 @@ function webhookSnapshot(payload: Record<string, any>, authorizedProfile: any = 
   const messageIds = Array.isArray(payload?.event?.MessageIDs)
     ? payload.event.MessageIDs.map((value: unknown) => text(value, 120)).filter(Boolean).slice(0, 20)
     : [];
+  const interactiveResponseId = text(message?.buttonOrListid, 240);
   const messageText = text(
-    message?.text
+    interactiveResponseId
+      || message?.text
       || message?.body
       || (typeof message?.content === "string" ? message.content : "")
       || content?.caption
@@ -141,6 +143,7 @@ function webhookSnapshot(payload: Record<string, any>, authorizedProfile: any = 
     has_media: hasMedia,
     message_text: messageText,
     text_preview: text(messageText, 160),
+    interactive_response_id: interactiveResponseId,
     chat_phone: message?.fromMe === true
       ? (normalizePhone(message?.chatid) || sender)
       : (sender || normalizePhone(message?.chatid)),
