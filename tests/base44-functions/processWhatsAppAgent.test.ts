@@ -1074,7 +1074,13 @@ Deno.test("resposta para WhatsApp converte Markdown em leitura mobile e envia di
       if (body.operation === "health") return Response.json({ status: "ready" });
       throw new Error("consulta específica deve ser feita pelo agente central neste teste");
     },
-    runAI: async () => Response.json({
+    runAI: async (req) => {
+      const payload = await req.json();
+      const prompt = String(payload?.messages?.[0]?.content || "");
+      assert(prompt.includes("título principal com 1 emoji + *negrito*"));
+      assert(prompt.includes("Não coloque emoji em cada bullet"));
+      assert(prompt.includes("Separe as seções com uma linha em branco"));
+      return Response.json({
       content: [
         "## Relatório de tarefas",
         "",
@@ -1093,7 +1099,8 @@ Deno.test("resposta para WhatsApp converte Markdown em leitura mobile e envia di
         "| Prioridade alta | 2 |",
       ].join("\n"),
       actions: [],
-    }),
+    });
+    },
     fetchImpl: async (input, init) => {
       const url = String(input);
       if (url.endsWith("/message/presence")) {
