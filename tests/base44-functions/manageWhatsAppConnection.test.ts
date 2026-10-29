@@ -125,7 +125,7 @@ Deno.test("provisiona uma instância nova para o tenant e configura webhook glob
   const webhookCall = calls.find((item) => item.url.endsWith("/globalwebhook"));
   assertEquals(webhookCall?.headers.get("admintoken"), "admin-secret");
   assertEquals(webhookCall?.body.events, ["messages", "messages_update", "connection"]);
-  assertEquals(webhookCall?.body.excludeMessages, ["wasSentByApi", "isGroupYes"]);
+  assertEquals(webhookCall?.body.excludeMessages, ["wasSentByApi", "fromMeYes", "isGroupYes"]);
   assert(String(webhookCall?.body.url).endsWith("/sendNextOSWhatsApp"));
   assert(!JSON.stringify(response.body).includes("tenant-instance-token"));
 });
