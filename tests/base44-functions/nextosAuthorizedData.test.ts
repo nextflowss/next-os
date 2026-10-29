@@ -868,3 +868,86 @@ Deno.test("baixa financeira rejeita valor maior que saldo em aberto", async () =
   assertEquals(state.stores.Financeiro.length, 1);
   assertEquals(state.stores.Financeiro[0].saldo_aberto, 195);
 });
+
+Deno.test("exclusao de contrato encerrado remove apenas multa tecnica de rescisao sem historico real", async () => {
+  const state = setup({ role: "admin" });
+  state.stores.CicloMensal.splice(0);
+  state.stores.Contrato[0].status_contrato = "encerrado";
+  state.stores.Contrato[0].arquivado = true;
+  state.stores.Financeiro.push({
+    id: "penalty-1",
+    empresa_id: "empresa-a",
+    registro_financeiro: "RESCISAO | contract-1 | 2027-01-10",
+    contrato_id: "contract-1",
+    cliente_id: "client-1",
+    origem_lancamento: "contrato",
+    natureza: "conta_receber",
+    categoria: "Multa rescisória",
+    status_pagamento: "pendente",
+    total_previsto: 900,
+    total_baixado: 0,
+    projeto_id: "",
+    ciclo_mensal_id: "",
+  });
+
+  const response = await result(await handleRequest(request({
+    operation: "command",
+    resource: "Contrato",
+    action: "delete",
+    id: "contract-1",
+  }), state.deps));
+
+  assertEquals(response.status, 200);
+  assertEquals(response.body.record.deleted, true);
+  assertEquals(response.body.record.cleanup.termination_penalties_deleted, 1);
+  assertEquals(state.stores.Contrato.length, 0);
+  assertEquals(state.stores.Financeiro.length, 0);
+});
+
+Deno.test("exclusao de contrato continua bloqueada quando existe financeiro real junto da multa tecnica", async () => {
+  const state = setup({ role: "admin" });
+  state.stores.CicloMensal.splice(0);
+  state.stores.Contrato[0].status_contrato = "encerrado";
+  state.stores.Contrato[0].arquivado = true;
+  state.stores.Financeiro.push(
+    {
+      id: "penalty-1",
+      empresa_id: "empresa-a",
+      registro_financeiro: "RESCISAO | contract-1 | 2027-01-10",
+      contrato_id: "contract-1",
+      cliente_id: "client-1",
+      origem_lancamento: "contrato",
+      natureza: "conta_receber",
+      categoria: "Multa rescisória",
+      status_pagamento: "pendente",
+      total_baixado: 0,
+      projeto_id: "",
+      ciclo_mensal_id: "",
+    },
+    {
+      id: "installment-1",
+      empresa_id: "empresa-a",
+      registro_financeiro: "Mensalidade 1/3",
+      contrato_id: "contract-1",
+      cliente_id: "client-1",
+      origem_lancamento: "contrato",
+      natureza: "conta_receber",
+      categoria: "Mensalidade",
+      status_pagamento: "pendente",
+      total_previsto: 3000,
+      total_baixado: 0,
+    },
+  );
+
+  const response = await result(await handleRequest(request({
+    operation: "command",
+    resource: "Contrato",
+    action: "delete",
+    id: "contract-1",
+  }), state.deps));
+
+  assertEquals(response.status, 409);
+  assertEquals(response.body.code, "CONTRACT_DELETE_BLOCKED_BY_HISTORY");
+  assertEquals(state.stores.Contrato.length, 1);
+  assertEquals(state.stores.Financeiro.length, 2);
+});
