@@ -629,11 +629,17 @@ function normalizeAction(input: any) {
 }
 
 function isConfirmation(value: string) {
-  return ["confirmar", "confirmo", "confirmar comando", "sim confirmar", "sim, confirmar"].includes(normalizeIntent(value));
+  return [
+    "1", "sim", "ok", "confirmar", "confirmo", "confirma", "pode confirmar",
+    "confirmar comando", "sim confirmar", "sim, confirmar",
+  ].includes(normalizeIntent(value));
 }
 
 function isCancellation(value: string) {
-  return ["cancelar", "cancela", "cancelar comando", "nao confirmar"].includes(normalizeIntent(value));
+  return [
+    "2", "nao", "cancelar", "cancela", "cancelar comando", "nao confirmar",
+    "nao, cancelar", "pode cancelar",
+  ].includes(normalizeIntent(value));
 }
 
 function nexWakeWord(value: string) {
@@ -1021,6 +1027,7 @@ async function sendConfirmationPrompt(
   chatPhone: string,
   message: string,
   deps: AgentDependencies,
+  selfChat = false,
 ) {
   const fetchImpl = deps.fetchImpl || fetch;
   const credentials = await connectionCredentials(entities, empresaId, connectionId, deps);
@@ -1030,6 +1037,23 @@ async function sendConfirmationPrompt(
 
   const formatted = formatWhatsAppMessage(message);
   const delay = Math.min(1600, Math.max(700, Math.round(formatted.length * 1.5)));
+
+  // Em "Mensagens para mim", o mesmo WhatsApp é remetente e destinatário.
+  // O cliente do WhatsApp renderiza quick-reply buttons do lado do remetente
+  // como desabilitados. Evitamos mostrar um controle que parece clicável mas
+  // não funciona e usamos uma confirmação curta por texto nesse caso.
+  if (selfChat) {
+    await sendReply(
+      entities,
+      empresaId,
+      connectionId,
+      chatPhone,
+      `${formatted}\n\n✅ *Confirmar:* responda *1*, *Sim* ou *CONFIRMAR*.\n❌ *Cancelar:* responda *2*, *Não* ou *CANCELAR*.`,
+      deps,
+    );
+    return;
+  }
+
   try {
     await uazapiJson(fetchImpl, `${credentials.baseUrl}/send/menu`, {
       method: "POST",
@@ -1050,7 +1074,7 @@ async function sendConfirmationPrompt(
       empresaId,
       connectionId,
       chatPhone,
-      `${formatted}\n\nResponda: CONFIRMAR ou CANCELAR`,
+      `${formatted}\n\n✅ *Confirmar:* responda *1*, *Sim* ou *CONFIRMAR*.\n❌ *Cancelar:* responda *2*, *Não* ou *CANCELAR*.`,
       deps,
     );
   }
@@ -1351,8 +1375,8 @@ async function processOne(
           "Documento financeiro analisado.",
           action.confirmMessage,
           "",
-          "Para executar, responda exatamente: CONFIRMAR",
-          "Para desistir: CANCELAR",
+          "✅ Para executar: responda 1, Sim ou CONFIRMAR.",
+          "❌ Para desistir: responda 2, Não ou CANCELAR.",
         ].join("\n"),
         deps,
       );
@@ -1408,8 +1432,8 @@ async function processOne(
           "Entendi a qual conta o comprovante pertence.",
           resolved.action.confirmMessage,
           "",
-          "Para executar, responda exatamente: CONFIRMAR",
-          "Para desistir: CANCELAR",
+          "✅ Para executar: responda 1, Sim ou CONFIRMAR.",
+          "❌ Para desistir: responda 2, Não ou CANCELAR.",
         ].join("\n"),
         deps,
       );
@@ -1509,7 +1533,7 @@ async function processOne(
       last_error: "",
     });
     const reply = [content, confirmMessage].filter(Boolean).join("\n\n");
-    await sendConfirmationPrompt(entities, empresaId, connectionId, chatPhone, reply, deps);
+    await sendConfirmationPrompt(entities, empresaId, connectionId, chatPhone, reply, deps, snapshot?.self_chat === true);
   } else {
     await sendReply(entities, empresaId, connectionId, chatPhone, content || "Consulta concluída.", deps);
   }
