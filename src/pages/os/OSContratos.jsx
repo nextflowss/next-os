@@ -18,7 +18,6 @@ import { MetricGrid } from "@/components/os/MetricGrid";
 import { useAuth } from "@/lib/AuthContext";
 import { undoContractTermination } from "@/services/contratos/undo-contract-termination";
 import { buildContractFinancialSchedule, isSameContractScheduleInstallment } from "@/services/contratos/contract-financial-schedule";
-import { getContractDeleteEligibility } from "@/services/contratos/contract-delete-eligibility";
 
 const STATUS_CLASSES = {
   ativo: "border-green-500/20 bg-green-500/10 text-green-400",
@@ -83,7 +82,6 @@ export default function OSContratos() {
   const [consolidateOpen, setConsolidateOpen] = useState(false);
   const [terminationDialog, setTerminationDialog] = useState(null);
   const [undoingContractId, setUndoingContractId] = useState("");
-  const [checkingDeleteContractId, setCheckingDeleteContractId] = useState("");
   const [deleteCandidate, setDeleteCandidate] = useState(null);
   const deleteContrato = useDeleteContratoMutation();
   const [search, setSearch] = useState("");
@@ -186,24 +184,13 @@ export default function OSContratos() {
     }
   };
 
-  const handleRequestPermanentDelete = async (event, contrato) => {
+  const handleRequestPermanentDelete = (event, contrato) => {
     event.stopPropagation();
     if (!canDeleteContract || contrato?.status_contrato !== "encerrado") return;
 
-    setCheckingDeleteContractId(contrato.id);
-    try {
-      const eligibility = await getContractDeleteEligibility(contrato.id);
-      if (!eligibility.eligible) {
-        const blockers = (eligibility.blockers || []).map((item) => `${item.label}: ${item.count}`).join(" • ");
-        toast.warning(blockers ? `${eligibility.reason} ${blockers}` : eligibility.reason);
-        return;
-      }
-      setDeleteCandidate({ contrato, eligibility });
-    } catch (error) {
-      toast.error(error?.message || "Não foi possível verificar se este contrato pode ser excluído.");
-    } finally {
-      setCheckingDeleteContractId("");
-    }
+    // A validação definitiva já acontece no backend no mesmo comando de exclusão.
+    // Abrimos a confirmação imediatamente para evitar uma segunda rodada de consultas.
+    setDeleteCandidate({ contrato });
   };
 
   const handleConfirmPermanentDelete = async () => {
@@ -355,10 +342,10 @@ export default function OSContratos() {
                     ><RefreshCw className={`h-3.5 w-3.5 ${undoingContractId === contrato.id ? "animate-spin" : ""}`} />{undoingContractId === contrato.id ? "Restaurando..." : "Desfazer encerramento"}</button> : null}
                     {canDeleteContract && contrato.status_contrato === "encerrado" ? <button
                       type="button"
-                      onClick={(event) => void handleRequestPermanentDelete(event, contrato)}
-                      disabled={checkingDeleteContractId === contrato.id || deleteContrato.isPending}
+                      onClick={(event) => handleRequestPermanentDelete(event, contrato)}
+                      disabled={deleteContrato.isPending}
                       className="col-span-2 inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/5 px-3 py-2 text-xs font-semibold text-red-400 disabled:opacity-50"
-                    ><Trash2 className="h-3.5 w-3.5" />{checkingDeleteContractId === contrato.id ? "Verificando..." : "Excluir permanentemente"}</button> : null}
+                    ><Trash2 className="h-3.5 w-3.5" />Excluir permanentemente</button> : null}
                   </div>
                 </article>
               );
@@ -492,11 +479,11 @@ export default function OSContratos() {
                           ><RefreshCw className={`h-3.5 w-3.5 ${undoingContractId === contrato.id ? "animate-spin" : ""}`} />{undoingContractId === contrato.id ? "Restaurando..." : "Desfazer encerramento"}</button> : null}
                           {canDeleteContract && contrato.status_contrato === "encerrado" ? <button
                             type="button"
-                            onClick={(event) => void handleRequestPermanentDelete(event, contrato)}
-                            disabled={checkingDeleteContractId === contrato.id || deleteContrato.isPending}
+                            onClick={(event) => handleRequestPermanentDelete(event, contrato)}
+                            disabled={deleteContrato.isPending}
                             className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/5 px-3 py-2 text-xs font-semibold text-red-400 hover:bg-red-500/10 disabled:opacity-50"
                             title="Exclui permanentemente apenas se não houver histórico financeiro, operacional ou documental"
-                          ><Trash2 className="h-3.5 w-3.5" />{checkingDeleteContractId === contrato.id ? "Verificando..." : "Excluir permanentemente"}</button> : null}
+                          ><Trash2 className="h-3.5 w-3.5" />Excluir permanentemente</button> : null}
                         </div>
                       </td>
                     </tr>
@@ -578,11 +565,9 @@ export default function OSContratos() {
             <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-3 text-sm">
               <p className="font-semibold text-foreground">{deleteCandidate.contrato.nome_contrato}</p>
               <p className="mt-1 text-xs text-muted-foreground">{deleteCandidate.contrato.codigo_contrato || "Sem código"}</p>
-              {Number(deleteCandidate?.eligibility?.cleanup?.terminationPenalties || 0) > 0 ? (
-                <p className="mt-2 text-xs text-amber-300">
-                  A multa técnica gerada automaticamente pelo encerramento será removida junto com este contrato.
-                </p>
-              ) : null}
+              <p className="mt-2 text-xs text-muted-foreground">
+                Ao confirmar, o servidor verifica o histórico uma única vez. Se houver financeiro, ciclo, projeto ou documento real, a exclusão será bloqueada.
+              </p>
             </div>
           ) : null}
           <AlertDialogFooter>
