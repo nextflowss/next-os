@@ -441,7 +441,9 @@ export default function OSContratos() {
                         <p className="text-xs text-muted-foreground">{!(recorrente ? cycleDataAvailable : projectDataAvailable) ? "Consultando..." : operacao ? (recorrente ? operacao.nome_ciclo : operacao.nome_projeto) : "Ainda não iniciada"}</p>
                       </td>
                       <td className="px-4 py-3 align-top whitespace-nowrap">
-                        <div className="flex min-w-max flex-nowrap items-center justify-end gap-2">
+                        <div className={contrato.status_contrato === "encerrado"
+                          ? "flex min-w-[168px] flex-col items-stretch gap-1.5"
+                          : "flex min-w-max flex-nowrap items-center justify-end gap-2"}>
                           {canUpdateContract && clientDataAvailable && catalogDataAvailable && contrato.status_contrato === "proposta" ? <button
                             type="button"
                             onClick={(event) => handleAbrirAtivacao(event, contrato)}
@@ -576,6 +578,11 @@ export default function OSContratos() {
             <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-3 text-sm">
               <p className="font-semibold text-foreground">{deleteCandidate.contrato.nome_contrato}</p>
               <p className="mt-1 text-xs text-muted-foreground">{deleteCandidate.contrato.codigo_contrato || "Sem código"}</p>
+              {Number(deleteCandidate?.eligibility?.cleanup?.terminationPenalties || 0) > 0 ? (
+                <p className="mt-2 text-xs text-amber-300">
+                  A multa técnica gerada automaticamente pelo encerramento será removida junto com este contrato.
+                </p>
+              ) : null}
             </div>
           ) : null}
           <AlertDialogFooter>
