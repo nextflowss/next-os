@@ -192,8 +192,84 @@ Deno.test("Central IA usa o Gateway OpenAI", async () => {
   const messages = received?.messages as Array<Record<string, unknown>>;
   assertEquals(messages?.[0]?.role, "system");
   assert(String(messages?.[1]?.content || "").includes("estado operacional"));
-  assertEquals(received?.max_completion_tokens, 4_000);
+  assertEquals(received?.max_completion_tokens, 1_400);
   assertEquals((received?.response_format as { type?: string })?.type, "json_schema");
+});
+
+Deno.test("Central IA reduz contexto por intenção e não carrega produção em consulta financeira", async () => {
+  let receivedPrompt = "";
+  let productionReads = 0;
+  let financeReads = 0;
+  const scoped = (rows: unknown[]) => ({ filter: async () => rows });
+  const noisyProduction = { filter: async () => { productionReads += 1; return [{ id: "noise", titulo: "NAO_DEVE_CARREGAR" }]; } };
+  const response = await result(await handleRequest(
+    request({
+      operation: "central_operacional",
+      messages: [{ role: "user", content: "Qual o saldo financeiro em aberto e o que está atrasado?" }],
+    }),
+    dependencies({
+      createClient: () => client({
+        accessRole: "admin",
+        entities: {
+          Tarefa: noisyProduction,
+          PecaConteudo: noisyProduction,
+          CicloMensal: noisyProduction,
+          Cliente: scoped([{ id: "client-1", empresa_id: "empresa-teste", nome: "Cliente A" }]),
+          Financeiro: { filter: async () => {
+            financeReads += 1;
+            return [{
+              id: "fin-1",
+              empresa_id: "empresa-teste",
+              registro_financeiro: "Mensalidade A",
+              cliente_id: "client-1",
+              natureza: "conta_receber",
+              status_pagamento: "pendente",
+              saldo_aberto: 500,
+            }];
+          } },
+        },
+      }),
+      fetch: async (_input, init) => {
+        const payload = JSON.parse(String(init?.body));
+        receivedPrompt = String(payload.messages?.[0]?.content || "");
+        return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ content: "R$ 500 em aberto.", actions: [] }) } }] }));
+      },
+    }),
+  ));
+
+  assertEquals(response.status, 200);
+  assertEquals(financeReads, 1);
+  assertEquals(productionReads, 0);
+  assert(receivedPrompt.includes('"financeiro"'));
+  assert(receivedPrompt.includes('"saldo_aberto":500'));
+  assert(!receivedPrompt.includes('"tarefas"'));
+  assert(!receivedPrompt.includes('"pecas"'));
+  assert(!receivedPrompt.includes('"ciclos"'));
+});
+
+Deno.test("Central IA compacta histórico e usa limite menor no modo WhatsApp", async () => {
+  let received: Record<string, any> = {};
+  const messages = Array.from({ length: 20 }, (_, index) => ({
+    role: index % 2 === 0 ? "user" : "assistant",
+    content: `msg-${index}-${"x".repeat(200)}`,
+  }));
+
+  const response = await result(await handleRequest(
+    request({ operation: "central_operacional", responseMode: "compact", messages }),
+    dependencies({
+      fetch: async (_input, init) => {
+        received = JSON.parse(String(init?.body));
+        return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ content: "Curto.", actions: [] }) } }] }));
+      },
+    }),
+  ));
+
+  assertEquals(response.status, 200);
+  assertEquals(received.max_completion_tokens, 800);
+  const sentMessages = received.messages as Array<Record<string, string>>;
+  assertEquals(sentMessages.length, 13);
+  assert(!sentMessages.some((item) => item.content.includes("msg-0-")));
+  assert(sentMessages.some((item) => item.content.includes("msg-19-")));
 });
 
 Deno.test("Central IA ADMIN recebe saldo financeiro e aceita ação settle com confirmação", async () => {
