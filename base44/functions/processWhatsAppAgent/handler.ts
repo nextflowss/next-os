@@ -1012,6 +1012,48 @@ async function sendReply(
   });
 }
 
+async function sendConfirmationPrompt(
+  entities: any,
+  empresaId: string,
+  connectionId: string,
+  chatPhone: string,
+  message: string,
+  deps: AgentDependencies,
+) {
+  const fetchImpl = deps.fetchImpl || fetch;
+  const credentials = await connectionCredentials(entities, empresaId, connectionId, deps);
+  if (!credentials.baseUrl || !credentials.token) {
+    throw new WhatsAppAgentError(503, "A conexão do WhatsApp não está disponível.", "WHATSAPP_REPLY_CONNECTION_UNAVAILABLE");
+  }
+
+  const formatted = formatWhatsAppMessage(message);
+  const delay = Math.min(1600, Math.max(700, Math.round(formatted.length * 1.5)));
+  try {
+    await uazapiJson(fetchImpl, `${credentials.baseUrl}/send/menu`, {
+      method: "POST",
+      token: credentials.token,
+      body: JSON.stringify({
+        number: chatPhone,
+        type: "button",
+        text: waText(formatted, 3200),
+        choices: ["Confirmar|CONFIRMAR", "Cancelar|CANCELAR"],
+        footerText: "Next OS · ação pendente",
+        delay,
+      }),
+    });
+  } catch (error) {
+    console.warn("whatsapp_confirmation_button_failed", error instanceof Error ? error.message : String(error));
+    await sendReply(
+      entities,
+      empresaId,
+      connectionId,
+      chatPhone,
+      `${formatted}\n\nResponda: CONFIRMAR ou CANCELAR`,
+      deps,
+    );
+  }
+}
+
 async function processOne(
   entities: any,
   sourceEvent: any,
@@ -1464,8 +1506,8 @@ async function processOne(
       executed_at: "",
       last_error: "",
     });
-    const reply = [content, confirmMessage, "Responda: CONFIRMAR ou CANCELAR"].filter(Boolean).join("\n");
-    await sendReply(entities, empresaId, connectionId, chatPhone, reply, deps);
+    const reply = [content, confirmMessage].filter(Boolean).join("\n\n");
+    await sendConfirmationPrompt(entities, empresaId, connectionId, chatPhone, reply, deps);
   } else {
     await sendReply(entities, empresaId, connectionId, chatPhone, content || "Consulta concluída.", deps);
   }
