@@ -125,6 +125,108 @@ export async function sentNotificationKeys(
     .filter((key: string) => wanted.has(key)));
 }
 
+async function recordDelivery(
+  entities: any,
+  payload: {
+    empresaId: string;
+    audience: NotificationAudience;
+    recipientId: string;
+    phone: string;
+    notificationKey: string;
+    status: "sent" | "failed";
+    sentAt: string;
+    providerMessageId?: string;
+    errorCode?: string;
+  },
+) {
+  await entities.WhatsAppNotificationDelivery.create({
+    empresa_id: payload.empresaId,
+    audience: payload.audience,
+    recipient_id: payload.recipientId,
+    recipient_phone_last4: normalizeWhatsAppPhone(payload.phone).slice(-4),
+    notification_key: waText(payload.notificationKey, 700),
+    status: payload.status,
+    sent_at: payload.sentAt,
+    provider_message_id: waText(payload.providerMessageId, 240),
+    error_code: waText(payload.errorCode, 300),
+  }).catch(() => undefined);
+}
+
+export async function sendPortalAccessOnce(options: {
+  entities: any;
+  empresaId: string;
+  client: any;
+  portalUrl: string;
+  initialPin?: string;
+  notificationKey: string;
+  envGet?: (name: string) => string | undefined;
+  fetchImpl?: typeof fetch;
+  now?: Date;
+}) {
+  const envGet = options.envGet || Deno.env.get;
+  const fetchImpl = options.fetchImpl || fetch;
+  const now = options.now || new Date();
+  const recipientId = waText(options.client?.id, 120);
+  const phone = normalizeWhatsAppPhone(options.client?.telefone_whatsapp);
+  const key = waText(options.notificationKey, 700);
+  if (!recipientId || !phone || !key || !options.portalUrl) return { sent: false, unavailable: true };
+
+  const existing = await sentNotificationKeys(options.entities, options.empresaId, "portal", recipientId, [key]);
+  if (existing.has(key)) return { sent: false, duplicate: true };
+
+  const transport = await transportForTenant(options.entities, options.empresaId, envGet).catch(() => null);
+  if (!transport) return { sent: false, unavailable: true };
+
+  const clientName = waText(options.client?.nome_fantasia || options.client?.nome || "cliente", 160);
+  const lines = [
+    "👋 *Portal do Cliente*",
+    `Olá, ${clientName}! Seu acesso ao Portal do Cliente já está disponível.`,
+    "",
+    "🔗 *Acesso*",
+    options.portalUrl,
+  ];
+  if (options.initialPin) {
+    lines.push("", "🔐 *PIN de acesso*", options.initialPin, "", "_Guarde este PIN para os próximos acessos._");
+  } else {
+    lines.push("", "_Use o PIN que você já cadastrou anteriormente._");
+  }
+  const message = lines.join("\n");
+  try {
+    const provider = await uazapiJson(fetchImpl, `${transport.baseUrl}/send/text`, {
+      method: "POST",
+      token: transport.token,
+      body: JSON.stringify({
+        number: phone,
+        text: message,
+        delay: Math.min(1800, Math.max(700, Math.round(message.length * 1.4))),
+      }),
+    });
+    await recordDelivery(options.entities, {
+      empresaId: options.empresaId,
+      audience: "portal",
+      recipientId,
+      phone,
+      notificationKey: key,
+      status: "sent",
+      sentAt: now.toISOString(),
+      providerMessageId: providerMessageId(provider),
+    });
+    return { sent: true };
+  } catch (error) {
+    await recordDelivery(options.entities, {
+      empresaId: options.empresaId,
+      audience: "portal",
+      recipientId,
+      phone,
+      notificationKey: key,
+      status: "failed",
+      sentAt: now.toISOString(),
+      errorCode: (error as any)?.code || (error as any)?.message || "SEND_FAILED",
+    });
+    return { sent: false };
+  }
+}
+
 export async function sendNotificationBatch(
   options: {
     entities: any;
@@ -183,33 +285,31 @@ export async function sendNotificationBatch(
       });
       const messageId = providerMessageId(provider);
       for (const item of batch) {
-        await entities.WhatsAppNotificationDelivery.create({
-          empresa_id: empresaId,
+        await recordDelivery(entities, {
+          empresaId,
           audience,
-          recipient_id: recipientId,
-          recipient_phone_last4: phone.slice(-4),
-          notification_key: waText(item.key, 700),
+          recipientId,
+          phone,
+          notificationKey: waText(item.key, 700),
           status: "sent",
-          sent_at: now.toISOString(),
-          provider_message_id: messageId,
-          error_code: "",
-        }).catch(() => undefined);
+          sentAt: now.toISOString(),
+          providerMessageId: messageId,
+        });
         sent += 1;
       }
     } catch (error) {
       const errorCode = waText((error as any)?.code || (error as any)?.message || "SEND_FAILED", 300);
       for (const item of batch) {
-        await entities.WhatsAppNotificationDelivery.create({
-          empresa_id: empresaId,
+        await recordDelivery(entities, {
+          empresaId,
           audience,
-          recipient_id: recipientId,
-          recipient_phone_last4: phone.slice(-4),
-          notification_key: waText(item.key, 700),
+          recipientId,
+          phone,
+          notificationKey: waText(item.key, 700),
           status: "failed",
-          sent_at: now.toISOString(),
-          provider_message_id: "",
-          error_code: errorCode,
-        }).catch(() => undefined);
+          sentAt: now.toISOString(),
+          errorCode,
+        });
       }
     }
   }
