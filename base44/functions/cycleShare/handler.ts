@@ -9,6 +9,31 @@ function safeText(value: unknown, max = 500) {
   return String(value ?? "").trim().slice(0, max);
 }
 
+const SCRIPTABLE_PIECE_TYPES = new Set([
+  "reels", "video_curto", "storytelling", "criativo_campanha",
+  "video_institucional", "stories",
+]);
+
+function positiveInteger(value: unknown) {
+  const number = Math.floor(Number(value) || 0);
+  return Number.isFinite(number) && number > 0 ? number : 0;
+}
+
+function roteiroTaskTarget(task: any) {
+  const title = safeText(task?.titulo, 240);
+  const match = title.match(/\b(\d{1,2})\s*(?:v[ií]deos?|reels|roteiros?|stories)\b/i);
+  return Math.min(50, positiveInteger(match?.[1]));
+}
+
+function expectedRoteiroQuantity(task: any, pieces: any[]) {
+  const pieceTarget = (Array.isArray(pieces) ? pieces : []).filter((piece: any) =>
+    piece?.arquivado !== true
+    && safeText(piece?.status_da_peca, 80) !== "cancelado"
+    && SCRIPTABLE_PIECE_TYPES.has(safeText(piece?.tipo_de_peca, 80).toLowerCase())
+  ).length;
+  return pieceTarget || roteiroTaskTarget(task);
+}
+
 function pieceWorkflowStatus(value: unknown) {
   const status = safeText(value, 80);
   if (["briefing", "roteiro", "revisao_interna", "revisao"].includes(status)) return "producao";
@@ -704,9 +729,12 @@ export async function handleRequest(
           });
         }
 
-        const [allRows, taskRows] = await Promise.all([
+        const [allRows, taskRows, pieceRows] = await Promise.all([
           entities.RoteiroGeracao.filter({ ciclo_mensal_id: cycleId, empresa_id: empresaId }, "-gerado_em", 200),
           entities.Tarefa.filter({ ciclo_mensal_id: cycleId, empresa_id: empresaId }, "-created_date", 100),
+          entities.PecaConteudo?.filter
+            ? entities.PecaConteudo.filter({ ciclo_mensal_id: cycleId, empresa_id: empresaId }, "ordem_da_peca", 200).catch(() => [])
+            : Promise.resolve([]),
         ]);
         scriptTask = (Array.isArray(taskRows) ? taskRows : []).find((task: any) =>
           task?.arquivado !== true
@@ -716,16 +744,31 @@ export async function handleRequest(
         const clientScripts = (Array.isArray(allRows) ? allRows : []).filter((item: any) =>
           Boolean(scriptClientPdfUrl(item))
           && (!item.cliente_id || String(item.cliente_id) === String(cycle.cliente_id || "")));
-        const allApproved = clientScripts.length > 0 && clientScripts.every((item: any) =>
+        const generationIsApproved = (item: any) => (
           (String(item.id) === scriptId || scriptApprovalStatus(item.aprovacao_cliente_status) === "aprovado")
-          && !(item.ultima_revisao_em && item.aprovacao_cliente_em
-            && new Date(item.ultima_revisao_em) > new Date(item.aprovacao_cliente_em)));
-        if (allApproved && scriptTask?.id && (scriptTask.status !== "concluida" || scriptTask.concluida !== true)) {
-          // Em caso de falha, a proxima aprovacao idempotente conclui a tarefa.
+          && !(String(item.id) !== scriptId && item.ultima_revisao_em && item.aprovacao_cliente_em
+            && new Date(item.ultima_revisao_em) > new Date(item.aprovacao_cliente_em))
+        );
+        const allApproved = clientScripts.length > 0 && clientScripts.every(generationIsApproved);
+        const approvedQuantity = clientScripts
+          .filter(generationIsApproved)
+          .reduce((total: number, item: any) => total + positiveInteger(item?.quantidade_roteiros), 0);
+        const expectedQuantity = expectedRoteiroQuantity(scriptTask, Array.isArray(pieceRows) ? pieceRows : []);
+        const targetReached = expectedQuantity > 0 ? approvedQuantity >= expectedQuantity : allApproved;
+
+        if (allApproved && targetReached && scriptTask?.id && (scriptTask.status !== "concluida" || scriptTask.concluida !== true)) {
+          // Só encerra a etapa quando a meta planejada do ciclo foi realmente atingida.
           scriptTask = await entities.Tarefa.update(scriptTask.id, {
             concluida: true,
             status: "concluida",
             data_conclusao: timestamp.slice(0, 10),
+          });
+        } else if (scriptTask?.id && !targetReached && (scriptTask.status === "concluida" || scriptTask.concluida === true)) {
+          // Compatibilidade com ciclos antigos que concluíam a tarefa após a primeira leva.
+          scriptTask = await entities.Tarefa.update(scriptTask.id, {
+            concluida: false,
+            status: "em_andamento",
+            data_conclusao: "",
           });
         }
 
@@ -788,8 +831,9 @@ export async function handleRequest(
           data_evento: timestamp,
         }).catch(() => undefined);
         return Response.json({ ok: true, status: "aprovado", allApproved, idempotent: alreadyApproved,
+          approvedQuantity, expectedQuantity, targetReached,
           piecesSynced, piecesPendingRevision, piecesSyncWarning,
-          taskSynced: Boolean(allApproved && scriptTask?.id && scriptTask.status === "concluida" && scriptTask.concluida === true) });
+          taskSynced: Boolean(allApproved && targetReached && scriptTask?.id && scriptTask.status === "concluida" && scriptTask.concluida === true) });
       }
 
       const comment = safeText(body?.comment, 2000);
