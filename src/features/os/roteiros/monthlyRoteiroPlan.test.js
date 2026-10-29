@@ -54,8 +54,9 @@ describe("planejamento seguro dos roteiros do mês", () => {
     expect(prompt).toContain("Reel 2");
     expect(prompt).toContain("Reel 3");
     expect(prompt).not.toContain("Reel 4");
-    expect(prompt).toContain("BRIEFING MENSAL");
-    expect(prompt).toContain("não"); // case-insensitive protection is in the instructions
+    expect(prompt).toContain("referência inicial de planejamento");
+    expect(prompt).toContain("Instruções mais recentes e explícitas do usuário têm prioridade");
+    expect(prompt).toContain("não"); // proteção contra invenção e duplicação
   });
 
   it("bloqueia geração quando roteiros antigos não foram associados aos entregáveis", () => {
