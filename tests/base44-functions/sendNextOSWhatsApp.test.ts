@@ -323,7 +323,7 @@ Deno.test("clique em botão de confirmação de usuário autorizado usa o id té
       method: "POST",
       body: JSON.stringify({
         EventType: "messages",
-        owner: "5598888877777",
+        owner: "5598999990000",
         token: "secret-instance-token",
         BaseUrl: "https://next-os.uazapi.com",
         instanceName: "nextos-next",
@@ -331,7 +331,7 @@ Deno.test("clique em botão de confirmação de usuário autorizado usa o id té
           messageid: "wamid-confirm-button",
           chatid: "5598888877777@s.whatsapp.net",
           sender: "5598888877777@s.whatsapp.net",
-          fromMe: true,
+          fromMe: false,
           isGroup: false,
           messageType: "buttonsResponseMessage",
           text: "Confirmar",
