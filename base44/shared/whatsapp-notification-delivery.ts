@@ -176,6 +176,9 @@ export async function sendPortalAccessOnce(options: {
 
   const transport = await transportForTenant(options.entities, options.empresaId, envGet).catch(() => null);
   if (!transport) return { sent: false, unavailable: true };
+  if (phone === normalizeWhatsAppPhone(transport.connection?.numero_conectado)) {
+    return { sent: false, unavailable: false, selfRecipient: true };
+  }
 
   const clientName = waText(options.client?.nome_fantasia || options.client?.nome || "cliente", 160);
   const lines = [
@@ -261,6 +264,9 @@ export async function sendNotificationBatch(
 
   const transport = await transportForTenant(entities, empresaId, envGet).catch(() => null);
   if (!transport) return { sent: 0, skipped: items.length, unavailable: true };
+  if (phone === normalizeWhatsAppPhone(transport.connection?.numero_conectado)) {
+    return { sent: 0, skipped: items.length, unavailable: false, selfRecipient: true };
+  }
 
   const keys = items.map((item) => waText(item.key, 700)).filter(Boolean);
   const alreadySent = await sentNotificationKeys(entities, empresaId, audience, recipientId, keys);
