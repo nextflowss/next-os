@@ -1490,12 +1490,16 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         </div>
       )}
 
-      {!packageMode && generationHistory.length > 0 && (
+      {generationHistory.length > 0 && (
         <div className="rounded-xl border border-border bg-card/80 px-3 py-3">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-semibold text-foreground">Histórico deste chat</p>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">Cada nova geração soma; revisões não alteram o total.</p>
+              <p className="text-xs font-semibold text-foreground">{packageMode ? "Lotes de roteiros deste ciclo" : "Histórico deste chat"}</p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                {packageMode
+                  ? "Cada nova leva cria um lote separado; revisões atualizam somente o lote revisado."
+                  : "Cada nova geração soma; revisões não alteram o total."}
+              </p>
             </div>
             <span className="shrink-0 rounded-full border border-next-pink/25 bg-next-pink/10 px-2.5 py-1 text-xs font-bold text-next-pink">
               {totalRoteirosFromGenerations(generationHistory)} roteiros
@@ -1508,7 +1512,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
               return (
                 <div key={generation.id} className="min-w-[180px] rounded-lg border border-border bg-secondary/60 px-3 py-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-next-cyan">Geração {generation.numero_geracao}</span>
+                    <span className="text-[11px] font-bold text-next-cyan">{packageMode ? "Lote" : "Geração"} {generation.numero_geracao}</span>
                     <span className="text-[11px] text-foreground">{quantity} {quantity === 1 ? "roteiro" : "roteiros"}</span>
                   </div>
                   {firstTitle ? <p className="mt-1 truncate text-[11px] text-muted-foreground" title={firstTitle}>{firstTitle}</p> : null}
