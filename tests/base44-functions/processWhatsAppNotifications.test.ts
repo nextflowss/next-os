@@ -1,0 +1,220 @@
+import { handleRequest } from "../../base44/functions/processWhatsAppNotifications/handler.ts";
+import { encryptWhatsAppToken } from "../../base44/shared/whatsapp-uazapi.ts";
+
+function assert(condition: unknown, message = "assertion failed"): asserts condition {
+  if (!condition) throw new Error(message);
+}
+
+function eq(actual: unknown, expected: unknown, message = "") {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    throw new Error(message || `expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+  }
+}
+
+function memoryEntity(rows: any[]) {
+  return {
+    rows,
+    async filter(query: Record<string, unknown>) {
+      return rows.filter((row) => Object.entries(query || {}).every(([key, value]) => row?.[key] === value));
+    },
+    async create(payload: any) {
+      const row = { id: payload.id || `id-${rows.length + 1}`, ...payload };
+      rows.push(row);
+      return row;
+    },
+    async update(id: string, patch: any) {
+      const row = rows.find((item) => item.id === id);
+      if (!row) throw new Error("not found");
+      Object.assign(row, patch);
+      return row;
+    },
+    async get(id: string) {
+      const row = rows.find((item) => item.id === id);
+      if (!row) throw new Error("not found");
+      return row;
+    },
+  };
+}
+
+Deno.test("espelha Central e Portal no WhatsApp sem duplicar notificações", async () => {
+  const empresaId = "tenant-1";
+  const tokenSecret = "test-whatsapp-secret";
+  const encrypted = await encryptWhatsAppToken("instance-token", tokenSecret);
+  const now = new Date("2026-10-29T18:00:00.000Z");
+
+  const deliveries: any[] = [];
+  const sentMessages: any[] = [];
+  const entities: Record<string, any> = {
+    WhatsAppConnection: memoryEntity([{
+      id: "wa-1",
+      empresa_id: empresaId,
+      status: "connected",
+      arquivado: false,
+      primary: true,
+      notificacoes_habilitadas: true,
+      server_url: "https://uazapi.test",
+      token_ciphertext: encrypted.ciphertext,
+      token_iv: encrypted.iv,
+    }]),
+    WhatsAppNotificationDelivery: memoryEntity(deliveries),
+    UsuarioAcesso: memoryEntity([{
+      id: "admin-1",
+      user_id: "user-1",
+      empresa_id: empresaId,
+      status: "ativo",
+      arquivado: false,
+      papel: "admin",
+      whatsapp_numero_autorizado: "559891733625",
+      modulos_habilitados: ["tarefas", "pecas", "roteiros_ia", "contratos", "financeiro"],
+    }]),
+    Cliente: memoryEntity([{
+      id: "client-1",
+      empresa_id: empresaId,
+      status: "ativo",
+      arquivado: false,
+      nome: "Cliente Teste",
+      nome_fantasia: "Cliente Teste",
+      telefone_whatsapp: "98999990000",
+    }]),
+    CicloMensal: memoryEntity([{
+      id: "cycle-1",
+      empresa_id: empresaId,
+      cliente_id: "client-1",
+      contrato_id: "contract-1",
+      mes_referencia: "2026-10",
+      status_do_ciclo: "em_andamento",
+      arquivado: false,
+    }]),
+    PecaConteudo: memoryEntity([{
+      id: "piece-1",
+      empresa_id: empresaId,
+      cliente_id: "client-1",
+      ciclo_mensal_id: "cycle-1",
+      nome_peca: "Vídeo campanha",
+      tipo_de_peca: "reels",
+      status_da_peca: "aguardando_aprovacao",
+      status_recalculado_em: "2026-10-29T17:55:00.000Z",
+      arquivado: false,
+    }]),
+    RoteiroGeracao: memoryEntity([{
+      id: "script-1",
+      empresa_id: empresaId,
+      cliente_id: "client-1",
+      ciclo_mensal_id: "cycle-1",
+      aprovacao_cliente_status: "aprovado",
+      gerado_em: "2026-10-29T16:00:00.000Z",
+    }]),
+    Agenda: memoryEntity([]),
+    Tarefa: memoryEntity([]),
+    Financeiro: memoryEntity([{
+      id: "fin-1",
+      empresa_id: empresaId,
+      cliente_id: "client-1",
+      contrato_id: "contract-1",
+      natureza: "conta_receber",
+      registro_financeiro: "Mensalidade outubro",
+      data_vencimento: "2026-10-28",
+      status_pagamento: "atrasado",
+      saude_financeira: "inadimplente",
+      arquivado: false,
+      updated_date: "2026-10-29T12:00:00.000Z",
+    }]),
+    EventoSistema: memoryEntity([
+      {
+        id: "evt-approve",
+        empresa_id: empresaId,
+        entidade: "RoteiroGeracao",
+        registro_id: "script-1",
+        acao: "update",
+        comando: "client_portal_approve_script",
+        dados_posteriores: JSON.stringify({ ciclo_mensal_id: "cycle-1", cliente_id: "client-1", item_title: "Roteiros outubro" }),
+        data_evento: "2026-10-29T17:50:00.000Z",
+      },
+      {
+        id: "evt-change",
+        empresa_id: empresaId,
+        entidade: "RoteiroGeracao",
+        registro_id: "script-1",
+        acao: "update",
+        comando: "client_portal_request_script_changes",
+        dados_posteriores: JSON.stringify({ ciclo_mensal_id: "cycle-1", cliente_id: "client-1", comentario: "Trocar o CTA final." }),
+        data_evento: "2026-10-29T17:52:00.000Z",
+      },
+    ]),
+    ContratoDocumento: memoryEntity([]),
+    ContratoAceiteEletronico: memoryEntity([]),
+    CycleShare: memoryEntity([{
+      id: "share-1",
+      empresa_id: empresaId,
+      client_id: "client-1",
+      cycle_id: "cycle-1",
+      token: "portal-token",
+      enabled: true,
+      created_at: "2026-10-01T10:00:00.000Z",
+    }]),
+    ClientPortalCredential: memoryEntity([{
+      id: "credential-1",
+      empresa_id: empresaId,
+      cliente_id: "client-1",
+      pin_hash: "already-configured",
+      pin_updated_at: "2026-10-01T10:00:00.000Z",
+    }]),
+  };
+
+  const createClient = () => ({
+    auth: { me: async () => ({ id: "automation-admin", role: "admin" }) },
+    asServiceRole: { entities },
+    cleanup() {},
+  });
+
+  const fetchImpl = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (!url.endsWith("/send/text")) throw new Error(`unexpected url: ${url}`);
+    const body = JSON.parse(String(init?.body || "{}"));
+    sentMessages.push(body);
+    return Response.json({ messageid: `msg-${sentMessages.length}` });
+  };
+
+  const request = () => new Request("https://next.test/api/functions/processWhatsAppNotifications", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ mode: "scheduled_notification_mirror" }),
+  });
+
+  const deps = {
+    createClient,
+    envGet: (name: string) => name === "NEXTOS_WHATSAPP_TOKEN_KEY" ? tokenSecret : name === "NEXTOS_PUBLIC_ORIGIN" ? "https://nextflowss.com" : undefined,
+    fetchImpl: fetchImpl as typeof fetch,
+    now: () => now,
+  };
+
+  const first = await handleRequest(request(), deps);
+  const firstBody = await first.json();
+  eq(first.status, 200);
+  assert(firstBody.internalSent >= 3, "admin deveria receber aprovação, ajuste e cobrança");
+  assert(firstBody.portalSent >= 2, "cliente deveria receber vídeo e cobrança");
+  eq(sentMessages.length, 2, "deve agrupar em uma mensagem por destinatário nesta execução");
+
+  const adminMessage = String(sentMessages.find((item) => item.number === "559891733625")?.text || "");
+  assert(adminMessage.includes("🔔 *Central de notificações*"));
+  assert(adminMessage.includes("*Roteiro aprovado · Cliente Teste*"));
+  assert(adminMessage.includes("*Ajuste solicitado em roteiro · Cliente Teste*"));
+  assert(adminMessage.includes("*Cobrança em atraso*"));
+  assert(adminMessage.includes("🔗 *Abrir Next OS*"));
+
+  const clientMessage = String(sentMessages.find((item) => item.number === "5598999990000")?.text || "");
+  assert(clientMessage.includes("🔔 *Atualizações do seu portal*"));
+  assert(clientMessage.includes("*Novo vídeo disponível*"));
+  assert(clientMessage.includes("*Cobrança em atraso*"));
+  assert(clientMessage.includes("https://nextflowss.com/acompanhar/portal-token"));
+
+  const deliveriesAfterFirst = deliveries.filter((item) => item.status === "sent").length;
+  assert(deliveriesAfterFirst >= 5);
+
+  const second = await handleRequest(request(), deps);
+  const secondBody = await second.json();
+  eq(second.status, 200);
+  eq(secondBody.internalSent, 0);
+  eq(secondBody.portalSent, 0);
+  eq(sentMessages.length, 2, "segunda execução não pode duplicar mensagens");
+});
