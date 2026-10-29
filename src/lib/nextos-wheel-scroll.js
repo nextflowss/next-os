@@ -38,6 +38,22 @@ export function verticalScrollCandidates(target, boundary) {
   return candidates;
 }
 
+export function forceWheelScrollElement(element, deltaY = 0) {
+  if (!isElement(element)) return false;
+  const numericDelta = Number(deltaY || 0);
+  if (!Number.isFinite(numericDelta) || Math.abs(numericDelta) < 0.5) return false;
+
+  const maxScrollTop = Math.max(0, element.scrollHeight - element.clientHeight);
+  if (maxScrollTop <= 1) return false;
+
+  const current = Number(element.scrollTop || 0);
+  const next = Math.max(0, Math.min(maxScrollTop, current + numericDelta));
+  if (Math.abs(next - current) < 0.5) return false;
+
+  element.scrollTop = next;
+  return true;
+}
+
 export function installNextOSWheelScrollFallback(root, mainScroller) {
   if (!root || !mainScroller || typeof window === "undefined") return () => {};
 
