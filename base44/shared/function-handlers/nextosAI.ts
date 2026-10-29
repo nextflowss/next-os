@@ -170,7 +170,7 @@ const AGENT_CONFIG: Record<string, {
   modelEnv: string;
   maxCompletionTokens: number;
 }> = {
-  central_operacional: { agent: "central", modelEnv: "NEXTOS_AI_CENTRAL_MODEL", maxCompletionTokens: 4_000 },
+  central_operacional: { agent: "central", modelEnv: "NEXTOS_AI_CENTRAL_MODEL", maxCompletionTokens: 1_400 },
   gerar_proposta: { agent: "propostas", modelEnv: "NEXTOS_AI_PROPOSTAS_MODEL", maxCompletionTokens: 6_000 },
   gerar_roteiro: { agent: "roteiros", modelEnv: "NEXTOS_AI_ROTEIROS_MODEL", maxCompletionTokens: 8_000 },
   reescrever_roteiro: { agent: "roteiros", modelEnv: "NEXTOS_AI_ROTEIROS_MODEL", maxCompletionTokens: 8_000 },
@@ -392,6 +392,7 @@ type AIGatewayRequest = {
   operation: string;
   messages: Array<{ role: "system" | "user" | "assistant"; content: string }>;
   schema?: object;
+  maxCompletionTokens?: number;
 };
 
 function resolveProvider(envGet: (name: string) => string | undefined) {
@@ -434,7 +435,7 @@ async function runOpenAI(request: AIGatewayRequest, deps: NextosAIDependencies) 
       body: JSON.stringify({
         model,
         messages: request.messages,
-        max_completion_tokens: config.maxCompletionTokens,
+        max_completion_tokens: request.maxCompletionTokens || config.maxCompletionTokens,
         ...(request.schema
           ? {
             response_format: {
