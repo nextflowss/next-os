@@ -218,3 +218,110 @@ Deno.test("espelha Central e Portal no WhatsApp sem duplicar notificações", as
   eq(secondBody.portalSent, 0);
   eq(sentMessages.length, 2, "segunda execução não pode duplicar mensagens");
 });
+
+
+Deno.test("primeira notificação do Portal cria acesso e envia link + PIN automaticamente", async () => {
+  const empresaId = "tenant-pin";
+  const tokenSecret = "test-whatsapp-secret-pin";
+  const portalSecret = "test-portal-secret";
+  const encrypted = await encryptWhatsAppToken("instance-token-pin", tokenSecret);
+  const now = new Date("2026-10-29T18:00:00.000Z");
+
+  const deliveries: any[] = [];
+  const shares: any[] = [];
+  const credentials: any[] = [];
+  const sentMessages: any[] = [];
+  const entities: Record<string, any> = {
+    WhatsAppConnection: memoryEntity([{
+      id: "wa-pin",
+      empresa_id: empresaId,
+      status: "connected",
+      arquivado: false,
+      primary: true,
+      notificacoes_habilitadas: true,
+      server_url: "https://uazapi.test",
+      token_ciphertext: encrypted.ciphertext,
+      token_iv: encrypted.iv,
+    }]),
+    WhatsAppNotificationDelivery: memoryEntity(deliveries),
+    UsuarioAcesso: memoryEntity([]),
+    Cliente: memoryEntity([{
+      id: "client-pin",
+      empresa_id: empresaId,
+      status: "ativo",
+      arquivado: false,
+      nome: "Cliente Primeiro Acesso",
+      telefone_whatsapp: "98988887777",
+    }]),
+    CicloMensal: memoryEntity([{
+      id: "cycle-pin",
+      empresa_id: empresaId,
+      cliente_id: "client-pin",
+      mes_referencia: "2026-10",
+      status_do_ciclo: "em_andamento",
+      arquivado: false,
+    }]),
+    PecaConteudo: memoryEntity([{
+      id: "piece-pin",
+      empresa_id: empresaId,
+      cliente_id: "client-pin",
+      ciclo_mensal_id: "cycle-pin",
+      nome_peca: "Vídeo de estreia",
+      tipo_de_peca: "reels",
+      status_da_peca: "aguardando_aprovacao",
+      status_recalculado_em: "2026-10-29T17:58:00.000Z",
+      arquivado: false,
+    }]),
+    RoteiroGeracao: memoryEntity([]),
+    Agenda: memoryEntity([]),
+    Tarefa: memoryEntity([]),
+    Financeiro: memoryEntity([]),
+    EventoSistema: memoryEntity([]),
+    ContratoDocumento: memoryEntity([]),
+    ContratoAceiteEletronico: memoryEntity([]),
+    CycleShare: memoryEntity(shares),
+    ClientPortalCredential: memoryEntity(credentials),
+  };
+
+  const createClient = () => ({
+    auth: { me: async () => ({ id: "automation-admin", role: "admin" }) },
+    asServiceRole: { entities },
+    cleanup() {},
+  });
+  const fetchImpl = async (_input: RequestInfo | URL, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body || "{}"));
+    sentMessages.push(body);
+    return Response.json({ messageid: "msg-pin" });
+  };
+  const request = new Request("https://next.test/api/functions/processWhatsAppNotifications", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ mode: "scheduled_notification_mirror" }),
+  });
+  const response = await handleRequest(request, {
+    createClient,
+    envGet: (name: string) => {
+      if (name === "NEXTOS_WHATSAPP_TOKEN_KEY") return tokenSecret;
+      if (name === "NEXTOS_PORTAL_PIN_KEY") return portalSecret;
+      if (name === "NEXTOS_PUBLIC_ORIGIN") return "https://nextflowss.com";
+      return undefined;
+    },
+    fetchImpl: fetchImpl as typeof fetch,
+    now: () => now,
+  });
+  const body = await response.json();
+
+  eq(response.status, 200);
+  eq(body.portalSent, 1);
+  eq(shares.length, 1);
+  eq(credentials.length, 1);
+  assert(credentials[0].pin_hash && !/^\d{4}$/.test(credentials[0].pin_hash), "PIN deve ficar armazenado apenas como hash");
+  eq(sentMessages.length, 1);
+  const text = String(sentMessages[0].text || "");
+  assert(text.includes("👋 *Portal do Cliente*"));
+  assert(text.includes("🔐 *PIN de acesso*"));
+  assert(/\n\d{4}\n/.test(text), "mensagem deve conter PIN de quatro dígitos no primeiro envio");
+  assert(text.includes("https://nextflowss.com/acompanhar/"));
+  assert(text.includes("*Novo vídeo disponível*"));
+});
+
