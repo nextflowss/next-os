@@ -81,7 +81,7 @@ function MetricCard({ icon: Icon, label, value, help, tone = "default" }) {
   );
 }
 
-function Section({ title, description, children, action }) {
+function Section({ title, description, children, action = null }) {
   return (
     <section className="rounded-2xl border border-border bg-card p-4 sm:p-5">
       <div className="mb-4 flex items-start justify-between gap-3">
