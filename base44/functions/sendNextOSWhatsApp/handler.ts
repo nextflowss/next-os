@@ -199,7 +199,8 @@ async function webhookConnectionContext(
   return null;
 }
 
-const WEBHOOK_CONFIG_VERSION = "inbound-users-v1";
+const WEBHOOK_CONFIG_VERSION = "inbound-users-v2";
+const WEBHOOK_SYNC_INTERVAL_MS = 60 * 60 * 1000;
 
 function webhookCallbackUrl(request: Request) {
   const url = new URL(request.url);
@@ -221,7 +222,12 @@ async function ensureCurrentWebhookConfig(
   const connectionId = text(context?.connection?.id, 120);
   if (!connectionId || !context?.baseUrl) return false;
 
-  const correlationId = `whatsapp-webhook-sync:${WEBHOOK_CONFIG_VERSION}:${connectionId}`;
+  // A Uazapi pode perder/alterar a assinatura ativa sem que o Next OS saiba.
+  // Não tratamos um sync antigo como prova permanente: revalidamos no máximo
+  // uma vez por hora por conexão, usando os próprios receipts/connection events
+  // como gatilho leve de auto-reparo.
+  const syncWindow = Math.floor(now.getTime() / WEBHOOK_SYNC_INTERVAL_MS);
+  const correlationId = `whatsapp-webhook-sync:${WEBHOOK_CONFIG_VERSION}:${connectionId}:${syncWindow}`;
   const existing = await entities.EventoSistema.filter(
     { empresa_id: empresaId, correlation_id: correlationId },
     "-created_date",
@@ -280,6 +286,7 @@ async function ensureCurrentWebhookConfig(
       excludes_from_me: true,
       excludes_api_messages: true,
       excludes_groups: true,
+      sync_window: syncWindow,
     }),
     usuario_id: "uazapi",
     origem: "funcao_backend",
@@ -334,7 +341,7 @@ async function handleUazapiWebhook(
     const now = deps.now?.() || new Date();
     const fetchImpl = deps.fetchImpl || fetch;
 
-    if (eventType === "messages_update" && context.connection?.id) {
+    if (["messages_update", "connection"].includes(eventType) && context.connection?.id) {
       await ensureCurrentWebhookConfig(
         request,
         body,
