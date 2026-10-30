@@ -245,7 +245,7 @@ export async function processSubscriptionDunning(
   }
 
   if (mustSuspend && company?.status !== "suspensa") {
-    await entities.Empresa.update(empresaId, { status: "suspensa" });
+    await entities.Empresa.update(empresaId, { status: "suspensa", suspensao_motivo: "inadimplencia_saas" });
   }
 
   const patch: Record<string, unknown> = {
