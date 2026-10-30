@@ -20,6 +20,7 @@ function entities(seed: any[] = [], options: {
   createMode?: "normal" | "recover";
   updateError?: boolean;
   list429Failures?: number;
+  company?: Record<string, unknown>;
 } = {}) {
   const rows = seed.map((row) => ({ empresa_id: "empresa-teste", ...row }));
   let creates = 0;
@@ -30,7 +31,14 @@ function entities(seed: any[] = [], options: {
     get creates() { return creates; },
     get listAttempts() { return listAttempts; },
     Empresa: {
-      get: async (id: string) => id === "empresa-teste" ? { id, nome: "Empresa Teste", status: "ativa", plano: "business", arquivado: false } : null,
+      get: async (id: string) => id === "empresa-teste" ? {
+        id,
+        nome: "Empresa Teste",
+        status: "ativa",
+        plano: "business",
+        arquivado: false,
+        ...(options.company || {}),
+      } : null,
       filter: async (query: Record<string, unknown>) => query.is_plataforma === true
         ? [{ id: "empresa-teste", nome: "Empresa Teste", status: "ativa", plano: "interno", is_plataforma: true, arquivado: false }]
         : [],
@@ -170,6 +178,26 @@ Deno.test("duplicidade falha fechada", async () => {
   const result = await resolveAccessProfile(user, entities([{ id: "a", ...base }, { id: "b", ...base }]));
   assertEquals(result.reason, "duplicate_profile");
   assertEquals(result.allowed, false);
+});
+
+Deno.test("perfil permitido expoe somente o status de onboarding necessario ao roteamento", async () => {
+  const store = entities([{
+    id: "a", user_id: "admin-1", email_normalizado: "admin@next.test", status: "ativo",
+    papel: "admin", modulos_habilitados: [...ROLE_MAX_MODULES.admin], arquivado: false,
+  }], {
+    company: {
+      onboarding_status: "pendente",
+      onboarding_iniciado_em: "2026-10-30T10:00:00.000Z",
+      onboarding_concluido_em: "",
+      onboarding_ignorado_em: "",
+    },
+  });
+  const result = await resolveAccessProfile(user, store, { touchLastAccess: false });
+  assertEquals(result.allowed, true);
+  assertEquals(result.profile?.empresa_onboarding_status, "pendente");
+  assertEquals(result.profile?.empresa_onboarding_iniciado_em, "2026-10-30T10:00:00.000Z");
+  assertEquals(result.profile?.empresa_onboarding_concluido_em, "");
+  assertEquals(result.profile?.empresa_onboarding_ignorado_em, "");
 });
 
 Deno.test("perfil historico arquivado nao duplica identidade e login reutiliza acesso principal", async () => {
