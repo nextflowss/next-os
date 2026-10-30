@@ -70,7 +70,7 @@ async function invokeFunction(functionName, payload) {
       const status = functionErrorStatus(error);
       const authLike = status === 401 || status === 403;
       const transient = status === 0 || status === 408 || status === 429 || status === 502 || status === 503 || status === 504;
-      const nonRetryableQuota = error.code === "OPENAI_INSUFFICIENT_QUOTA";
+      const nonRetryableQuota = ["OPENAI_INSUFFICIENT_QUOTA", "AI_CREDIT_QUOTA_EXCEEDED", "AI_CREDIT_USAGE_UNCONFIRMED", "AI_CREDIT_USAGE_UNAVAILABLE"].includes(error.code);
       const canRetry = functionName === "nextosAI" && !nonRetryableQuota && attempt < maxAttempts - 1 && (authLike || transient);
       if (!canRetry) throw error;
 
