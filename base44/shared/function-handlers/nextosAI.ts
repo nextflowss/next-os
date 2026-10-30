@@ -376,6 +376,7 @@ async function buildCentralContext(entities: any, profile: any, messages: any[])
   const empresaId = String(profile?.empresa_id || "").trim();
   if (!empresaId) throw new Error("TENANT_REQUIRED");
   const role = normalizeRole(profile?.papel);
+  if (!role) throw new Error("ROLE_REQUIRED");
   const needs = centralContextNeeds(messages, role);
 
   const [clientes, catalogo, usuarios, tarefas, pecas, ciclos, agenda, contratos, financeiro] = await Promise.all([
