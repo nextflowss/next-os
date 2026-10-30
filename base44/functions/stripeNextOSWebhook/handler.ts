@@ -1,5 +1,6 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { PLAN_MAX_MODULES, PLAN_USER_LIMITS } from "../../shared/nextos-access.ts";
+import { processSubscriptionDunning, recoveryPatch } from "../../shared/saas-billing-dunning.ts";
 
 class StripeWebhookError extends Error {
   constructor(public status: number, message: string, public code: string) {
@@ -200,6 +201,8 @@ async function provisionWorkspace(base44: any, record: any, stripe: { customerId
     }
   }
 
+  const recoveryTimestamp = new Date().toISOString();
+  const recovery = recoveryPatch(record, recoveryTimestamp);
   await entities.Empresa.update(String(company.id), {
     status: "ativa",
     plano: plan,
@@ -213,8 +216,28 @@ async function provisionWorkspace(base44: any, record: any, stripe: { customerId
     stripe_invoice_id: text(stripe.invoiceId || record?.stripe_invoice_id, 200),
     provisionado_em: record?.provisionado_em || new Date().toISOString(),
     erro_provisionamento: "",
-    atualizado_em: new Date().toISOString(),
+    ...recovery.patch,
+    atualizado_em: recoveryTimestamp,
   });
+
+  if (recovery.hadDelinquency) {
+    await entities.EventoSistema.create({
+      empresa_id: String(company.id),
+      entidade: "AssinaturaSaaS",
+      registro_id: String(record.id),
+      acao: "saas_billing_recovered",
+      dados_anteriores: JSON.stringify({ status: record?.status || "", cobranca_recuperacao_etapa: record?.cobranca_recuperacao_etapa || "" }),
+      dados_posteriores: JSON.stringify({ status: "ativa", recuperada_em: recoveryTimestamp }),
+      usuario_id: "stripe",
+      origem: "funcao_backend",
+      comando: "saas_billing_recovered",
+      correlation_id: `stripe-recovery:${text(stripe.invoiceId || stripe.subscriptionId || record.id, 180)}`,
+      status_processamento: "nao_aplicavel",
+      processado_pelo_agente: false,
+      erro_processamento: "",
+      data_evento: recoveryTimestamp,
+    }).catch(() => undefined);
+  }
 
   const publicBase = text(Deno.env.get("NEXTOS_PUBLIC_BASE_URL"), 500).replace(/\/$/, "");
   if (publicBase && record?.stripe_checkout_session_id) {
@@ -300,7 +323,25 @@ export async function handleRequest(req: Request) {
     } else if (eventType === "invoice.payment_failed") {
       const subscriptionId = subscriptionIdFromInvoice(object);
       const record = await subscriptionRecord(entities, { subscriptionId });
-      if (record) await updateSubscriptionStatus(entities, record, "inadimplente", eventType, eventAt);
+      if (record) {
+        const incidentStartedAt = text(record?.inadimplencia_desde, 80) || eventAt;
+        const patch = {
+          status: "inadimplente",
+          stripe_invoice_id: text(object?.id, 200) || record?.stripe_invoice_id || "",
+          stripe_hosted_invoice_url: text(object?.hosted_invoice_url, 1800) || record?.stripe_hosted_invoice_url || "",
+          stripe_invoice_pdf_url: text(object?.invoice_pdf, 1800) || record?.stripe_invoice_pdf_url || "",
+          inadimplencia_desde: incidentStartedAt,
+          ultima_falha_pagamento_em: eventAt,
+          cobranca_recuperacao_etapa: text(record?.cobranca_recuperacao_etapa, 20) || "nenhuma",
+          ultimo_evento_stripe: eventType,
+          ultimo_evento_em: eventAt,
+          atualizado_em: eventAt,
+        };
+        const updatedRecord = await entities.AssinaturaSaaS.update(String(record.id), patch);
+        await processSubscriptionDunning(base44, entities, { ...record, ...patch, ...(updatedRecord || {}) }, {
+          now: new Date(eventAt),
+        }).catch(() => undefined);
+      }
     } else if (["customer.subscription.created", "customer.subscription.updated"].includes(eventType)) {
       const subscriptionId = text(object?.id, 200);
       const record = await subscriptionRecord(entities, {
@@ -316,7 +357,7 @@ export async function handleRequest(req: Request) {
             : ["canceled", "incomplete_expired"].includes(stripeStatus)
               ? "cancelada"
               : "incompleta";
-        await entities.AssinaturaSaaS.update(String(record.id), {
+        const statusPatch: Record<string, unknown> = {
           stripe_customer_id: typeof object?.customer === "string" ? object.customer : record?.stripe_customer_id || "",
           stripe_subscription_id: subscriptionId,
           status: mapped,
@@ -325,9 +366,25 @@ export async function handleRequest(req: Request) {
           ultimo_evento_stripe: eventType,
           ultimo_evento_em: eventAt,
           atualizado_em: eventAt,
-        });
-        if (["unpaid", "canceled", "incomplete_expired"].includes(stripeStatus) && record?.empresa_id) {
+        };
+        if (mapped === "inadimplente") {
+          statusPatch.inadimplencia_desde = text(record?.inadimplencia_desde, 80) || eventAt;
+          statusPatch.ultima_falha_pagamento_em = text(record?.ultima_falha_pagamento_em, 80) || eventAt;
+          statusPatch.cobranca_recuperacao_etapa = text(record?.cobranca_recuperacao_etapa, 20) || "nenhuma";
+        }
+        const updatedRecord = await entities.AssinaturaSaaS.update(String(record.id), statusPatch);
+        if (["canceled", "incomplete_expired"].includes(stripeStatus) && record?.empresa_id) {
           await entities.Empresa.update(String(record.empresa_id), { status: "suspensa" }).catch(() => undefined);
+        } else if (mapped === "inadimplente") {
+          await processSubscriptionDunning(base44, entities, { ...record, ...statusPatch, ...(updatedRecord || {}) }, {
+            now: new Date(eventAt),
+          }).catch(() => undefined);
+        } else if (["active", "trialing"].includes(stripeStatus) && record?.provisionado_em && (record?.status === "inadimplente" || record?.inadimplencia_desde)) {
+          await provisionWorkspace(base44, { ...record, ...statusPatch, ...(updatedRecord || {}) }, {
+            customerId: typeof object?.customer === "string" ? object.customer : record?.stripe_customer_id || "",
+            subscriptionId,
+            invoiceId: record?.stripe_invoice_id || "",
+          }).catch(() => undefined);
         }
       }
     } else if (eventType === "customer.subscription.deleted") {
