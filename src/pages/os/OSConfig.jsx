@@ -208,13 +208,13 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
             ) : (
               <>
                 <p className="mt-1 text-sm font-bold text-foreground">{aiUsage ? `${formatCompactCredits(aiUsage.totalTokens || 0)} usados` : "Aguardando dados"}</p>
-                <p className="mt-1 text-xs leading-5 text-muted-foreground">A medição está ativa. A franquia comercial deste plano ainda não foi definida.</p>
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">A medição está ativa, mas este plano não possui uma franquia comercial reconhecida.</p>
               </>
             )}
           </div>
         </div>
         <div className="mt-3">
-          <p className="text-xs text-muted-foreground">O consumo é medido pelo uso real retornado pelo provedor de IA. Quando a franquia do plano estiver configurada, o bloqueio ocorre no backend ao atingir 100%.</p>
+          <p className="text-xs text-muted-foreground">O consumo é medido pelo uso real retornado pelo provedor de IA. Ao atingir 100% da franquia mensal, novas gerações são bloqueadas no backend.</p>
         </div>
       </div>
     </div>
