@@ -75,7 +75,7 @@ describe("SubscriptionPanel", () => {
 
     renderPanel();
 
-    expect(await screen.findByText("Pagamento pendente")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Pagamento pendente" })).toBeTruthy();
     expect(screen.getByText(/Restam 5 dia\(s\)/i)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Regularizar agora" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Verificar pagamento" })).toBeTruthy();
