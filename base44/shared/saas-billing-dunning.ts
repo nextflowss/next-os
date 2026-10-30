@@ -130,6 +130,104 @@ async function adminProfile(entities: any, record: any) {
   ) || null;
 }
 
+function providerMessageId(payload: Record<string, any>) {
+  return waText(
+    payload?.messageid
+      || payload?.messageId
+      || payload?.id
+      || payload?.data?.messageid
+      || payload?.data?.messageId
+      || payload?.data?.id,
+    240,
+  );
+}
+
+export async function sendBillingWhatsApp(payload: Record<string, any>) {
+  const entities = payload.entities;
+  const empresaId = text(payload.empresaId, 160);
+  const recipientId = text(payload.recipientId, 160);
+  const phone = normalizeWhatsAppPhone(payload.phone);
+  const key = text(payload.notificationKey, 700);
+  const envGet = payload.envGet || Deno.env.get;
+  const fetchImpl = payload.fetchImpl || fetch;
+  const now = payload.now instanceof Date ? payload.now : new Date();
+
+  if (!entities || !empresaId || !recipientId || !phone || !key) {
+    return { sent: 0, skipped: 1, unavailable: true };
+  }
+
+  const existing = await entities.WhatsAppNotificationDelivery.filter({
+    empresa_id: empresaId,
+    audience: "internal",
+    recipient_id: recipientId,
+    status: "sent",
+  }, "-sent_at", 200).catch(() => []);
+  if ((Array.isArray(existing) ? existing : []).some((row: any) => text(row?.notification_key, 700) === key)) {
+    return { sent: 0, skipped: 1, unavailable: false, duplicate: true };
+  }
+
+  const connection = await activeWhatsAppConnection(entities, empresaId).catch(() => null);
+  if (!connection || connection?.status !== "connected" || connection?.notificacoes_habilitadas === false) {
+    return { sent: 0, skipped: 1, unavailable: true };
+  }
+  if (phone === normalizeWhatsAppPhone(connection?.numero_conectado)) {
+    return { sent: 0, skipped: 1, unavailable: false, selfRecipient: true };
+  }
+
+  const token = await decryptConnectionToken(connection, envGet).catch(() => "");
+  const baseUrl = text(connection?.server_url, 1000).replace(/\/+$/, "");
+  if (!token || !baseUrl) return { sent: 0, skipped: 1, unavailable: true };
+
+  const lines = [
+    "💰 *Next OS · cobrança*",
+    "",
+    `*${text(payload.title, 220)}*`,
+    `• ${text(payload.message, 900)}`,
+  ];
+  const link = validHttps(payload.url);
+  if (link) {
+    lines.push("", `🔗 *${text(payload.linkLabel || "Regularizar pagamento", 120)}*`, link);
+  }
+  const message = lines.join("\n");
+
+  try {
+    const provider = await uazapiJson(fetchImpl, `${baseUrl}/send/text`, {
+      method: "POST",
+      token,
+      body: JSON.stringify({
+        number: phone,
+        text: message,
+        delay: Math.min(1800, Math.max(700, Math.round(message.length * 1.4))),
+      }),
+    });
+    await entities.WhatsAppNotificationDelivery.create({
+      empresa_id: empresaId,
+      audience: "internal",
+      recipient_id: recipientId,
+      recipient_phone_last4: phone.slice(-4),
+      notification_key: key,
+      status: "sent",
+      sent_at: now.toISOString(),
+      provider_message_id: providerMessageId(provider),
+      error_code: "",
+    }).catch(() => undefined);
+    return { sent: 1, skipped: 0, unavailable: false };
+  } catch (error) {
+    await entities.WhatsAppNotificationDelivery.create({
+      empresa_id: empresaId,
+      audience: "internal",
+      recipient_id: recipientId,
+      recipient_phone_last4: phone.slice(-4),
+      notification_key: key,
+      status: "failed",
+      sent_at: now.toISOString(),
+      provider_message_id: "",
+      error_code: text((error as any)?.code || (error as any)?.message || "SEND_FAILED", 300),
+    }).catch(() => undefined);
+    return { sent: 0, skipped: 1, unavailable: false };
+  }
+}
+
 async function audit(entities: any, record: any, action: string, now: Date, details: Record<string, unknown> = {}) {
   const empresaId = text(record?.empresa_id, 160);
   if (!empresaId) return;
