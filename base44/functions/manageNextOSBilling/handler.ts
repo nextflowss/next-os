@@ -92,7 +92,9 @@ function publicSummary(company: any, record: any) {
 }
 
 function requireAdmin(access: any) {
-  if (!access?.allowed || !access?.company || normalizeRole(access?.rawProfile?.papel) !== "admin") {
+  const billingRecovery = access?.reason === "billing_recovery"
+    && access?.profile?.empresa_billing_recovery_only === true;
+  if ((!access?.allowed && !billingRecovery) || !access?.company || normalizeRole(access?.rawProfile?.papel) !== "admin") {
     throw new BillingError(403, "A assinatura só pode ser administrada por um administrador da empresa.", "BILLING_ADMIN_REQUIRED");
   }
 }
