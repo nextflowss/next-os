@@ -1,6 +1,6 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { PLAN_MAX_MODULES, PLAN_USER_LIMITS } from "../../shared/nextos-access.ts";
-import { processSubscriptionDunning, recoveryPatch } from "../../shared/saas-billing-dunning.ts";
+import { canReactivateWorkspaceAfterPayment, processSubscriptionDunning, recoveryPatch } from "../../shared/saas-billing-dunning.ts";
 
 class StripeWebhookError extends Error {
   constructor(public status: number, message: string, public code: string) {
@@ -203,9 +203,9 @@ async function provisionWorkspace(base44: any, record: any, stripe: { customerId
 
   const recoveryTimestamp = new Date().toISOString();
   const recovery = recoveryPatch(record, recoveryTimestamp);
+  const canReactivateWorkspace = canReactivateWorkspaceAfterPayment(company);
   await entities.Empresa.update(String(company.id), {
-    status: "ativa",
-    suspensao_motivo: "",
+    ...(canReactivateWorkspace ? { status: "ativa", suspensao_motivo: "" } : {}),
     plano: plan,
     limite_usuarios: PLAN_USER_LIMITS[plan] || 5,
   });
