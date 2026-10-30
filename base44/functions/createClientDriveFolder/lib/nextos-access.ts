@@ -244,7 +244,13 @@ export async function resolveAccessProfile(
   const company: any = profile.empresa_id
     ? await retryAccessRead<any>(() => entities.Empresa.get(String(profile.empresa_id)))
     : null;
-  if (!company || company.arquivado === true || company.status !== "ativa") {
+  const billingRecoveryOnly = Boolean(
+    company
+    && company.arquivado !== true
+    && company.status === "suspensa"
+    && String(company.suspensao_motivo || "") === "inadimplencia_saas"
+  );
+  if (!company || company.arquivado === true || (company.status !== "ativa" && !billingRecoveryOnly)) {
     return { allowed: false, reason: "company_inactive", profile: publicAccessProfile(profile) };
   }
   profile = { ...profile, empresa_plano: String(company.plano || "business"), empresa_is_plataforma: company.is_plataforma === true };
@@ -272,7 +278,47 @@ export async function resolveAccessProfile(
 
   profile = { ...profile, empresa_plano: String(company.plano || "business"), empresa_is_plataforma: company.is_plataforma === true };
   if (profile.status !== "ativo") return { allowed: false, reason: profile.status, profile: publicAccessProfile(profile) };
-  return { allowed: true, reason: "active", profile: { ...publicAccessProfile(profile), empresa_nome: String(company.nome || ""), empresa_plano: String(company.plano || ""), empresa_is_plataforma: company.is_plataforma === true }, rawProfile: profile, company };
+  if (billingRecoveryOnly) {
+    if (normalizeRole(profile.papel) !== "admin") {
+      return { allowed: false, reason: "company_inactive", profile: publicAccessProfile(profile) };
+    }
+    const recoveryProfile = { ...profile, modulos_habilitados: ["configuracoes"] };
+    const guardedRawProfile = { ...profile, status: "suspenso", modulos_habilitados: [] };
+    return {
+      allowed: false,
+      reason: "billing_recovery",
+      profile: {
+        ...publicAccessProfile(recoveryProfile),
+        empresa_nome: String(company.nome || ""),
+        empresa_plano: String(company.plano || ""),
+        empresa_is_plataforma: company.is_plataforma === true,
+        empresa_billing_recovery_only: true,
+        empresa_onboarding_status: String(company.onboarding_status || ""),
+        empresa_onboarding_iniciado_em: String(company.onboarding_iniciado_em || ""),
+        empresa_onboarding_concluido_em: String(company.onboarding_concluido_em || ""),
+        empresa_onboarding_ignorado_em: String(company.onboarding_ignorado_em || ""),
+      },
+      rawProfile: guardedRawProfile,
+      company,
+    };
+  }
+  return {
+    allowed: true,
+    reason: "active",
+    profile: {
+      ...publicAccessProfile(profile),
+      empresa_nome: String(company.nome || ""),
+      empresa_plano: String(company.plano || ""),
+      empresa_is_plataforma: company.is_plataforma === true,
+      empresa_billing_recovery_only: false,
+      empresa_onboarding_status: String(company.onboarding_status || ""),
+      empresa_onboarding_iniciado_em: String(company.onboarding_iniciado_em || ""),
+      empresa_onboarding_concluido_em: String(company.onboarding_concluido_em || ""),
+      empresa_onboarding_ignorado_em: String(company.onboarding_ignorado_em || ""),
+    },
+    rawProfile: profile,
+    company,
+  };
 }
 
 export function policyMetadata(planValue?: unknown) {
