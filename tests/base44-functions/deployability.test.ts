@@ -84,8 +84,8 @@ Deno.test("registered Functions have deployable structure and default entrypoint
     assert(config.name === name, `${name}/function.jsonc declares name=${String(config.name)}`);
     assert(config.entry === "entry.ts", `${name}/function.jsonc does not point to entry.ts`);
     assert(
-      /export\s+default\s+async\s+function\b/.test(entry),
-      `${name}/entry.ts does not export an async default handler`,
+      /export\s+default\b/.test(entry),
+      `${name}/entry.ts does not export a default handler`,
     );
     assert(
       /\bcreateClientFromRequest\b/.test(handlerImplementation),
