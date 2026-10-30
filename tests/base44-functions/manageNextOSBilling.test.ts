@@ -24,8 +24,16 @@ function setup(options: {
   subscriptions?: any[];
   stripeResponse?: any;
   stripeStatus?: number;
+  billingRecovery?: boolean;
 } = {}) {
-  const company = options.company || { id: "empresa-1", nome: "Empresa Teste", plano: "business", is_plataforma: false };
+  const company = options.company || {
+    id: "empresa-1",
+    nome: "Empresa Teste",
+    plano: "business",
+    status: options.billingRecovery ? "suspensa" : "ativa",
+    suspensao_motivo: options.billingRecovery ? "inadimplencia_saas" : "",
+    is_plataforma: false,
+  };
   const subscriptions = options.subscriptions || [];
   const filterCalls: any[] = [];
   const fetchCalls: any[] = [];
@@ -48,11 +56,19 @@ function setup(options: {
 
   const deps: any = {
     createClient: () => client,
-    resolveAccess: async () => user ? ({
-      allowed: true,
+    resolveAccess: async () => user ? (options.billingRecovery ? ({
+      allowed: false,
+      reason: "billing_recovery",
       company,
+      profile: { empresa_billing_recovery_only: true, isAdmin: true, status: "ativo" },
+      rawProfile: { empresa_id: company.id, papel: options.role || "admin", status: "suspenso" },
+    }) : ({
+      allowed: true,
+      reason: "active",
+      company,
+      profile: { empresa_billing_recovery_only: false, isAdmin: true, status: "ativo" },
       rawProfile: { empresa_id: company.id, papel: options.role || "admin" },
-    }) : ({ allowed: false }),
+    })) : ({ allowed: false }),
     envGet: (name: string) => name === "NEXTOS_PUBLIC_BASE_URL"
       ? "https://nextflowss.com"
       : name === "STRIPE_SECRET_KEY"
@@ -114,6 +130,59 @@ Deno.test("resumo consulta assinatura somente no tenant ativo e nao expoe ids St
   assert(response.body.subscription.billingAvailable === true);
   assert(!("stripe_customer_id" in response.body.subscription));
   assert(!("stripe_subscription_id" in response.body.subscription));
+});
+
+Deno.test("resumo inadimplente expoe somente dados seguros da regua e link da fatura", async () => {
+  const state = setup({
+    subscriptions: [{
+      id: "sub-row-1",
+      empresa_id: "empresa-1",
+      plano: "business",
+      status: "inadimplente",
+      stripe_customer_id: "cus_secret",
+      stripe_subscription_id: "sub_secret",
+      stripe_hosted_invoice_url: "https://invoice.stripe.com/i/test",
+      stripe_invoice_pdf_url: "https://invoice.stripe.com/i/test.pdf",
+      inadimplencia_desde: "2026-10-01T12:00:00.000Z",
+      ultima_falha_pagamento_em: "2026-10-01T12:00:00.000Z",
+      cobranca_recuperacao_etapa: "d3",
+      cobranca_ultimo_aviso_em: "2026-10-04T12:00:00.000Z",
+      valor_mensal_centavos: 29700,
+      arquivado: false,
+    }],
+  });
+  const response = await body(await handleRequest(request("get_subscription"), state.deps));
+  const summary: any = response.body.subscription;
+  assertEquals(response.status, 200);
+  assertEquals(summary.status, "inadimplente");
+  assertEquals(summary.recoveryStage, "d3");
+  assertEquals(summary.graceEndsAt, "2026-10-08T12:00:00.000Z");
+  assertEquals(summary.hostedInvoiceUrl, "https://invoice.stripe.com/i/test");
+  assertEquals(summary.invoicePdfUrl, "https://invoice.stripe.com/i/test.pdf");
+  assert(!("stripe_customer_id" in summary));
+  assert(!("stripe_subscription_id" in summary));
+});
+
+Deno.test("admin suspenso por inadimplencia continua podendo abrir cobrança", async () => {
+  const state = setup({
+    billingRecovery: true,
+    subscriptions: [{
+      empresa_id: "empresa-1",
+      plano: "business",
+      status: "inadimplente",
+      stripe_customer_id: "cus_123ABC",
+      inadimplencia_desde: "2026-10-01T12:00:00.000Z",
+      cobranca_recuperacao_etapa: "d7",
+      arquivado: false,
+    }],
+  });
+  const summary = await body(await handleRequest(request("get_subscription"), state.deps));
+  assertEquals(summary.status, 200);
+  assertEquals(summary.body.subscription.billingRecoveryOnly, true);
+
+  const portal = await body(await handleRequest(request("create_portal_session"), state.deps));
+  assertEquals(portal.status, 200);
+  assertEquals(portal.body.url, "https://billing.stripe.com/p/session/test");
 });
 
 Deno.test("workspace manual mostra plano sem inventar cobranca", async () => {
