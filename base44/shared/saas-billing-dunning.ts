@@ -1,4 +1,10 @@
-import { sendNotificationBatch } from "./whatsapp-notification-delivery.ts";
+import {
+  activeWhatsAppConnection,
+  decryptConnectionToken,
+  normalizeWhatsAppPhone,
+  uazapiJson,
+  waText,
+} from "./whatsapp-uazapi.ts";
 
 export type DunningStage = "nenhuma" | "d0" | "d3" | "d5" | "d7";
 
@@ -15,7 +21,7 @@ export type BillingDunningDependencies = {
   envGet?: (name: string) => string | undefined;
   fetchImpl?: typeof fetch;
   sendEmail?: (payload: { to: string; subject: string; body: string; from_name: string }) => Promise<unknown>;
-  sendWhatsApp?: typeof sendNotificationBatch;
+  sendWhatsApp?: (payload: Record<string, any>) => Promise<Record<string, any>>;
 };
 
 function text(value: unknown, max = 1200) {
