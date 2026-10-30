@@ -11,6 +11,7 @@ async function invoke(payload) {
 
 export const tenantService = {
   list() { return invoke({ operation: "list_companies" }); },
+  dashboard(month) { return invoke({ operation: "platform_dashboard", month }); },
   create(data) { return invoke({ operation: "create_company", ...data }); },
   suspend(companyId) { return invoke({ operation: "suspend_company", companyId }); },
   reactivate(companyId) { return invoke({ operation: "reactivate_company", companyId }); },
