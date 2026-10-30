@@ -488,8 +488,8 @@ export async function handleRequest(request: Request, deps: WhatsAppRelayDepende
       const operation = text(body?.operation, 80).toLowerCase();
       const tenantConnection = await tenantUazapiConnection(entities, empresaId, access, envGet);
 
-      // Compatibilidade do painel antigo da primeira instância.
-      if (["status", "configure_webhook", "test"].includes(operation)) {
+      // Compatibilidade do painel antigo da primeira instância e manutenção automática.
+      if (["status", "configure_webhook", "test", "maintain_webhook"].includes(operation)) {
         if (!isPlatformAdmin(access)) throw new WhatsAppRelayError(403, "Acesso negado.", "FORBIDDEN");
         if (!tenantConnection) throw new WhatsAppRelayError(503, "A Uazapi ainda não foi configurada.", "WHATSAPP_UAZAPI_NOT_CONFIGURED");
 
@@ -511,23 +511,77 @@ export async function handleRequest(request: Request, deps: WhatsAppRelayDepende
           });
         }
 
-        if (operation === "configure_webhook") {
+        if (operation === "configure_webhook" || operation === "maintain_webhook") {
           const callbackUrl = new URL(request.url);
           callbackUrl.search = "";
           callbackUrl.hash = "";
-          await uazapiJson(fetchImpl, `${tenantConnection.baseUrl}/webhook`, {
-            method: "POST",
-            token: tenantConnection.token,
-            body: JSON.stringify({
-              enabled: true,
-              url: callbackUrl.toString(),
-              events: ["messages", "messages_update", "connection"],
-              excludeMessages: ["wasSentByApi", "fromMeYes", "isGroupYes"],
-              addUrlEvents: false,
-              addUrlTypesMessages: false,
-            }),
+          const config = {
+            enabled: true,
+            url: callbackUrl.toString(),
+            events: ["messages", "messages_update", "connection"],
+            excludeMessages: ["wasSentByApi", "fromMeYes", "isGroupYes"],
+            addUrlEvents: false,
+            addUrlTypesMessages: false,
+          };
+
+          let scope = "instance";
+          const adminToken = uazapiAdminToken(envGet);
+          if (operation === "maintain_webhook" && adminToken) {
+            await uazapiJson(fetchImpl, `${tenantConnection.baseUrl}/globalwebhook`, {
+              method: "POST",
+              adminToken,
+              body: JSON.stringify(config),
+            });
+            scope = "global";
+            await uazapiJson(fetchImpl, `${tenantConnection.baseUrl}/webhook`, {
+              method: "POST",
+              token: tenantConnection.token,
+              body: JSON.stringify({ ...config, enabled: false }),
+            }).catch(() => undefined);
+          } else {
+            await uazapiJson(fetchImpl, `${tenantConnection.baseUrl}/webhook`, {
+              method: "POST",
+              token: tenantConnection.token,
+              body: JSON.stringify(config),
+            });
+          }
+
+          if (operation === "maintain_webhook") {
+            const timestamp = (deps.now || (() => new Date()))();
+            const window = Math.floor(timestamp.getTime() / (15 * 60 * 1000));
+            await entities.EventoSistema.create({
+              empresa_id: empresaId,
+              entidade: "WhatsAppWebhookSync",
+              registro_id: text(tenantConnection.connection?.id, 120),
+              acao: "update",
+              dados_anteriores: "{}",
+              dados_posteriores: JSON.stringify({
+                version: WEBHOOK_CONFIG_VERSION,
+                scope,
+                source: "scheduled_maintenance",
+                connected_number_last4: normalizePhone(tenantConnection.connection?.numero_conectado).slice(-4),
+                excludes_from_me: true,
+                excludes_api_messages: true,
+                excludes_groups: true,
+              }),
+              usuario_id: text(user.id || user.email, 180),
+              origem: "automacao",
+              comando: "whatsapp_webhook_maintenance",
+              correlation_id: `whatsapp-webhook-maintenance:${WEBHOOK_CONFIG_VERSION}:${empresaId}:${window}`,
+              causation_id: "",
+              status_processamento: "processado",
+              processado_pelo_agente: false,
+              erro_processamento: "",
+              data_evento: timestamp.toISOString(),
+            }).catch(() => undefined);
+          }
+
+          return Response.json({
+            ok: true,
+            provider: "uazapi",
+            webhookConfigured: true,
+            ...(operation === "maintain_webhook" ? { maintained: true, scope } : {}),
           });
-          return Response.json({ ok: true, provider: "uazapi", webhookConfigured: true });
         }
 
         const phone = normalizePhone(body?.phone);
