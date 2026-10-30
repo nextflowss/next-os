@@ -3,6 +3,7 @@ import {
   type NextosAIDependencies,
 } from "../../base44/functions/nextosAI/handler.ts";
 import { withAccessEntities } from "./access-fixtures.ts";
+import { readAIMonthlyUsage, resolveAIPlanCreditQuota } from "../../base44/shared/ai-credit-quota.ts";
 
 function assert(condition: unknown, message = "Assertion failed"): asserts condition {
   if (!condition) throw new Error(message);
@@ -934,6 +935,64 @@ Deno.test("job ja concluido continua idempotente mesmo depois de atingir a franq
   assertEquals(response.body.content, "resultado salvo");
   assertEquals(usageReads, 0);
   assertEquals(providerCalls, 0);
+});
+
+Deno.test("franquias padrao dos planos ficam ativas sem depender de Secret", () => {
+  const envGet = () => undefined;
+  assertEquals(resolveAIPlanCreditQuota("start", envGet), {
+    plan: "start", configured: true, unlimited: false, limitTokens: 100_000,
+  });
+  assertEquals(resolveAIPlanCreditQuota("business", envGet), {
+    plan: "business", configured: true, unlimited: false, limitTokens: 500_000,
+  });
+  assertEquals(resolveAIPlanCreditQuota("pro", envGet), {
+    plan: "pro", configured: true, unlimited: false, limitTokens: 2_000_000,
+  });
+  assertEquals(resolveAIPlanCreditQuota("interno", envGet), {
+    plan: "interno", configured: true, unlimited: true, limitTokens: null,
+  });
+});
+
+Deno.test("Secret pode sobrescrever franquia padrao sem mudar codigo", () => {
+  const quota = resolveAIPlanCreditQuota("business", (name) =>
+    name === "NEXTOS_AI_CREDIT_QUOTA_BUSINESS" ? "750000" : undefined
+  );
+  assertEquals(quota.limitTokens, 750_000);
+});
+
+Deno.test("leitura mensal pagina eventos por cursor e atravessa mais de 500 chamadas", async () => {
+  const month = "2026-10";
+  const first = Array.from({ length: 1_000 }, (_, index) => ({
+    data_evento: `2026-10-20T12:${String(index % 60).padStart(2, "0")}:00.000Z`,
+    dados_posteriores: JSON.stringify({ model: "gpt-a", totalTokens: 100 }),
+  }));
+  const second = [
+    ...Array.from({ length: 200 }, (_, index) => ({
+      data_evento: `2026-10-10T12:${String(index % 60).padStart(2, "0")}:00.000Z`,
+      dados_posteriores: JSON.stringify({ model: "gpt-a", totalTokens: 100 }),
+    })),
+    {
+      data_evento: "2026-09-30T23:59:00.000Z",
+      dados_posteriores: JSON.stringify({ model: "gpt-a", totalTokens: 999_999 }),
+    },
+  ];
+  const calls: any[] = [];
+  const entities = {
+    EventoSistema: {
+      filter: async (_query: unknown, options: any) => {
+        calls.push(options);
+        if (!options.cursor) return { items: first, has_more: true, next_cursor: "page-2" };
+        return { items: second, has_more: false, next_cursor: null };
+      },
+    },
+  };
+
+  const usage = await readAIMonthlyUsage(entities, "empresa-teste", month);
+  assertEquals(usage.calls, 1_200);
+  assertEquals(usage.totalTokens, 120_000);
+  assertEquals(usage.measurementComplete, true);
+  assertEquals(calls.length, 2);
+  assertEquals(calls[1].cursor, "page-2");
 });
 
 Deno.test("falha fechada quando o saldo configurado nao pode ser confirmado completamente", async () => {
