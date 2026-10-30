@@ -209,6 +209,21 @@ Deno.test("skip repetido preserva timestamp e nao duplica auditoria", async () =
   assertEquals(state.events.length, 0);
 });
 
+Deno.test("skip nunca rebaixa onboarding ja concluido", async () => {
+  const original = "2026-10-29T15:00:00.000Z";
+  const state = setup({
+    company: { onboarding_status: "concluido", onboarding_concluido_em: original },
+    rows: completeRows,
+  });
+  const response = await body(await handleRequest(request("skip"), state.deps));
+
+  assertEquals(response.status, 200);
+  assertEquals(response.body.onboarding.status, "concluido");
+  assertEquals(response.body.onboarding.completedAt, original);
+  assertEquals(state.updates.length, 0);
+  assertEquals(state.events.length, 0);
+});
+
 Deno.test("workspace legado pode consultar checklist mas nao e alterado pelo fluxo automatico", async () => {
   const state = setup({ company: { onboarding_status: undefined }, rows: completeRows });
   const status = await body(await handleRequest(request("get_status"), state.deps));
