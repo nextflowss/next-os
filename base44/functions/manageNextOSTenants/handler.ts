@@ -1,7 +1,7 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { PLAN_MAX_MODULES, PLAN_USER_LIMITS, normalizeEmail, normalizeRole, resolveAccessProfile } from "../../shared/nextos-access.ts";
 
-const OPS = new Set(["list_companies", "create_company", "suspend_company", "reactivate_company", "update_company_plan"]);
+const OPS = new Set(["list_companies", "platform_dashboard", "create_company", "suspend_company", "reactivate_company", "update_company_plan"]);
 
 class TenantError extends Error {
   constructor(public status: number, message: string, public code: string) { super(message); }
@@ -21,6 +21,36 @@ function validEmail(value: unknown) {
   const email = normalizeEmail(value);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new TenantError(400, "E-mail do administrador inválido.", "INVALID_ADMIN_EMAIL");
   return email;
+}
+
+function safeMonth(value: unknown, now = new Date()) {
+  const month = text(value, 7);
+  return /^\d{4}-\d{2}$/.test(month) ? month : now.toISOString().slice(0, 7);
+}
+
+function monthOf(value: unknown) {
+  const raw = text(value, 80);
+  return /^\d{4}-\d{2}/.test(raw) ? raw.slice(0, 7) : "";
+}
+
+function cents(value: unknown) {
+  const amount = Number(value || 0);
+  return Number.isFinite(amount) && amount > 0 ? Math.round(amount) : 0;
+}
+
+function percent(value: number, total: number) {
+  if (!total) return 0;
+  return Math.round((value / total) * 1000) / 10;
+}
+
+function previousMonths(month: string, count = 6) {
+  const [year, monthNumber] = month.split("-").map(Number);
+  const result: string[] = [];
+  for (let offset = count - 1; offset >= 0; offset -= 1) {
+    const date = new Date(Date.UTC(year, monthNumber - 1 - offset, 1));
+    result.push(date.toISOString().slice(0, 7));
+  }
+  return result;
 }
 
 function requirePlatformAdmin(access: any, user: any) {
@@ -65,6 +95,165 @@ export async function handleRequest(request: Request) {
     const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: false, empresaId: text(body?.empresaId, 120) });
     requirePlatformAdmin(access, user);
     const platformEmpresaId = String(access.rawProfile.empresa_id || "");
+
+    if (operation === "platform_dashboard") {
+      const month = safeMonth(body?.month);
+      const [companyRows, subscriptionRows] = await Promise.all([
+        entities.Empresa.list("-created_date", 500).catch(() => []),
+        entities.AssinaturaSaaS.list("-criado_em", 500).catch(() => []),
+      ]);
+
+      const companies = (Array.isArray(companyRows) ? companyRows : [])
+        .filter((item: any) => item?.arquivado !== true && item?.is_plataforma !== true);
+      const subscriptions = (Array.isArray(subscriptionRows) ? subscriptionRows : [])
+        .filter((item: any) => item?.arquivado !== true);
+      const companyById = new Map(companies.map((company: any) => [String(company.id || ""), company]));
+      const active = subscriptions.filter((item: any) => item?.status === "ativa");
+      const delinquent = subscriptions.filter((item: any) => item?.status === "inadimplente");
+      const canceledThisMonth = subscriptions.filter((item: any) =>
+        item?.status === "cancelada" && monthOf(item?.ultimo_evento_em || item?.atualizado_em) === month
+      );
+      const newThisMonth = subscriptions.filter((item: any) => monthOf(item?.provisionado_em) === month);
+      const recoveredThisMonth = subscriptions.filter((item: any) => monthOf(item?.cobranca_recuperada_em) === month);
+      const recurringCurrent = [...active, ...delinquent];
+      const mrrActiveCents = active.reduce((sum: number, item: any) => sum + cents(item?.valor_mensal_centavos), 0);
+      const mrrAtRiskCents = delinquent.reduce((sum: number, item: any) => sum + cents(item?.valor_mensal_centavos), 0);
+      const setupProvisionedCents = newThisMonth.reduce((sum: number, item: any) => sum + cents(item?.valor_implantacao_centavos), 0);
+      const lostMrrThisMonthCents = canceledThisMonth.reduce((sum: number, item: any) => sum + cents(item?.valor_mensal_centavos), 0);
+      const recoveredMrrCents = recoveredThisMonth.reduce((sum: number, item: any) => sum + cents(item?.valor_mensal_centavos), 0);
+      const churnDenominator = recurringCurrent.length + canceledThisMonth.length;
+
+      const planDistribution = ["start", "business", "pro"].map((plan) => {
+        const planActive = active.filter((item: any) => item?.plano === plan);
+        const planDelinquent = delinquent.filter((item: any) => item?.plano === plan);
+        return {
+          plan,
+          active: planActive.length,
+          delinquent: planDelinquent.length,
+          total: planActive.length + planDelinquent.length,
+          mrrActiveCents: planActive.reduce((sum: number, item: any) => sum + cents(item?.valor_mensal_centavos), 0),
+          mrrAtRiskCents: planDelinquent.reduce((sum: number, item: any) => sum + cents(item?.valor_mensal_centavos), 0),
+        };
+      });
+
+      const onboarding = {
+        pending: companies.filter((item: any) => item?.onboarding_status === "pendente").length,
+        completed: companies.filter((item: any) => item?.onboarding_status === "concluido").length,
+        skipped: companies.filter((item: any) => item?.onboarding_status === "ignorado").length,
+        legacy: companies.filter((item: any) => !["pendente", "concluido", "ignorado"].includes(String(item?.onboarding_status || ""))).length,
+      };
+      const workspaces = {
+        total: companies.length,
+        active: companies.filter((item: any) => item?.status === "ativa").length,
+        suspended: companies.filter((item: any) => item?.status === "suspensa").length,
+        canceled: companies.filter((item: any) => item?.status === "cancelada").length,
+        suspendedBilling: companies.filter((item: any) => item?.status === "suspensa" && item?.suspensao_motivo === "inadimplencia_saas").length,
+        suspendedAdministrative: companies.filter((item: any) => item?.status === "suspensa" && item?.suspensao_motivo === "administrativa").length,
+      };
+      const subscriptionsByStatus = ["ativa", "inadimplente", "cancelada", "checkout_criado", "incompleta", "erro"]
+        .map((status) => ({ status, count: subscriptions.filter((item: any) => item?.status === status).length }));
+
+      const attention = new Map<string, any>();
+      const ensureAttention = (key: string, company: any, subscription: any) => {
+        if (!attention.has(key)) {
+          attention.set(key, {
+            key,
+            companyId: String(company?.id || subscription?.empresa_id || ""),
+            companyName: text(company?.nome || company?.nome_fantasia || subscription?.empresa_nome || subscription?.admin_email, 180),
+            plan: text(subscription?.plano || company?.plano, 40),
+            companyStatus: text(company?.status, 40),
+            subscriptionStatus: text(subscription?.status, 40),
+            onboardingStatus: text(company?.onboarding_status, 40),
+            recoveryStage: text(subscription?.cobranca_recuperacao_etapa, 20),
+            delinquentSince: text(subscription?.inadimplencia_desde, 80),
+            monthlyCents: cents(subscription?.valor_mensal_centavos),
+            reasons: [],
+            priority: 0,
+          });
+        }
+        return attention.get(key);
+      };
+
+      for (const subscription of subscriptions) {
+        const company = companyById.get(String(subscription?.empresa_id || ""));
+        const key = String(subscription?.empresa_id || subscription?.id || subscription?.admin_email || crypto.randomUUID());
+        const item = ensureAttention(key, company, subscription);
+        if (subscription?.status === "inadimplente") {
+          item.reasons.push("Pagamento pendente");
+          item.priority = Math.max(item.priority, 90);
+        }
+        if (["incompleta", "erro"].includes(String(subscription?.status || ""))) {
+          item.reasons.push(subscription?.status === "erro" ? "Erro na assinatura" : "Assinatura incompleta");
+          item.priority = Math.max(item.priority, 85);
+        }
+      }
+      for (const company of companies) {
+        const key = String(company?.id || "");
+        const subscription = subscriptions.find((item: any) => String(item?.empresa_id || "") === key) || null;
+        const item = ensureAttention(key, company, subscription);
+        if (company?.status === "suspensa") {
+          item.reasons.push(company?.suspensao_motivo === "inadimplencia_saas" ? "Workspace suspenso por inadimplência" : "Workspace suspenso");
+          item.priority = Math.max(item.priority, 100);
+        }
+        if (company?.onboarding_status === "pendente") {
+          item.reasons.push("Onboarding pendente");
+          item.priority = Math.max(item.priority, 55);
+        }
+      }
+      const attentionItems = [...attention.values()]
+        .filter((item: any) => item.reasons.length > 0)
+        .map((item: any) => ({ ...item, reasons: [...new Set(item.reasons)] }))
+        .sort((left: any, right: any) => right.priority - left.priority || left.companyName.localeCompare(right.companyName, "pt-BR"))
+        .slice(0, 30);
+
+      const activity = previousMonths(month).map((key) => ({
+        month: key,
+        newSubscriptions: subscriptions.filter((item: any) => monthOf(item?.provisionado_em) === key).length,
+        canceledSubscriptions: subscriptions.filter((item: any) => item?.status === "cancelada" && monthOf(item?.ultimo_evento_em || item?.atualizado_em) === key).length,
+        recoveredSubscriptions: subscriptions.filter((item: any) => monthOf(item?.cobranca_recuperada_em) === key).length,
+        setupProvisionedCents: subscriptions
+          .filter((item: any) => monthOf(item?.provisionado_em) === key)
+          .reduce((sum: number, item: any) => sum + cents(item?.valor_implantacao_centavos), 0),
+      }));
+
+      return Response.json({
+        dashboard: {
+          generatedAt: new Date().toISOString(),
+          month,
+          scopePartial: companies.length >= 500 || subscriptions.length >= 500,
+          financial: {
+            mrrActiveCents,
+            arrProjectedCents: mrrActiveCents * 12,
+            mrrAtRiskCents,
+            contractedMrrCents: mrrActiveCents + mrrAtRiskCents,
+            setupProvisionedCents,
+            lostMrrThisMonthCents,
+            recoveredMrrCents,
+          },
+          subscriptions: {
+            total: subscriptions.length,
+            active: active.length,
+            delinquent: delinquent.length,
+            newThisMonth: newThisMonth.length,
+            canceledThisMonth: canceledThisMonth.length,
+            recoveredThisMonth: recoveredThisMonth.length,
+            churnRatePercent: percent(canceledThisMonth.length, churnDenominator),
+            byStatus: subscriptionsByStatus,
+          },
+          workspaces,
+          onboarding,
+          planDistribution,
+          dunning: {
+            d0: delinquent.filter((item: any) => item?.cobranca_recuperacao_etapa === "d0").length,
+            d3: delinquent.filter((item: any) => item?.cobranca_recuperacao_etapa === "d3").length,
+            d5: delinquent.filter((item: any) => item?.cobranca_recuperacao_etapa === "d5").length,
+            d7: delinquent.filter((item: any) => item?.cobranca_recuperacao_etapa === "d7").length,
+          },
+          activity,
+          attention: attentionItems,
+        },
+      });
+    }
 
     if (operation === "list_companies") {
       const rows = await entities.Empresa.list("-created_date", 500);
