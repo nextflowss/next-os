@@ -65,6 +65,8 @@ Deno.test("espelha Central e Portal no WhatsApp sem duplicar notificações", as
       arquivado: false,
       papel: "admin",
       whatsapp_numero_autorizado: "559891733625",
+      whatsapp_notificacoes_habilitadas: true,
+      whatsapp_notificacoes_tipos: ["tarefas", "agenda", "aprovacoes", "entregaveis", "financeiro", "contratos", "ciclos"],
       modulos_habilitados: ["tarefas", "pecas", "roteiros_ia", "contratos", "financeiro"],
     }]),
     Cliente: memoryEntity([{
@@ -357,6 +359,8 @@ Deno.test("não envia notificações nem Portal para o próprio número conectad
       arquivado: false,
       papel: "admin",
       whatsapp_numero_autorizado: connectedPhone,
+      whatsapp_notificacoes_habilitadas: true,
+      whatsapp_notificacoes_tipos: ["tarefas", "agenda", "aprovacoes", "entregaveis", "financeiro", "contratos", "ciclos"],
       modulos_habilitados: ["financeiro", "pecas", "tarefas"],
     }]),
     Cliente: memoryEntity([{
@@ -451,5 +455,83 @@ Deno.test("não envia notificações nem Portal para o próprio número conectad
   eq(body.internalSent, 0);
   eq(body.portalSent, 0);
   eq(fetchCalls, 0);
+});
+
+Deno.test("respeita preferências e envia nova tarefa somente ao responsável habilitado", async () => {
+  const empresaId = "tenant-task-pref";
+  const tokenSecret = "test-whatsapp-task-pref";
+  const encrypted = await encryptWhatsAppToken("instance-token-task", tokenSecret);
+  const now = new Date("2026-10-29T18:00:00.000Z");
+  const sentMessages: any[] = [];
+  const entities: Record<string, any> = {
+    WhatsAppConnection: memoryEntity([{
+      id: "wa-task", empresa_id: empresaId, status: "connected", arquivado: false, primary: true,
+      notificacoes_habilitadas: true, numero_conectado: "5598000000000", server_url: "https://uazapi.test",
+      token_ciphertext: encrypted.ciphertext, token_iv: encrypted.iv,
+    }]),
+    WhatsAppNotificationDelivery: memoryEntity([]),
+    UsuarioAcesso: memoryEntity([
+      {
+        id: "editor-1", user_id: "editor-user", empresa_id: empresaId, status: "ativo", arquivado: false,
+        papel: "producao", whatsapp_numero_autorizado: "5598991111111",
+        whatsapp_notificacoes_habilitadas: true, whatsapp_notificacoes_tipos: ["tarefas"],
+        modulos_habilitados: ["tarefas", "pecas"],
+      },
+      {
+        id: "editor-2", user_id: "editor-user-2", empresa_id: empresaId, status: "ativo", arquivado: false,
+        papel: "producao", whatsapp_numero_autorizado: "5598992222222",
+        whatsapp_notificacoes_habilitadas: true, whatsapp_notificacoes_tipos: ["agenda"],
+        modulos_habilitados: ["tarefas", "pecas"],
+      },
+    ]),
+    Cliente: memoryEntity([{ id: "client-task", empresa_id: empresaId, status: "ativo", arquivado: false, nome: "Cliente Task", telefone_whatsapp: "" }]),
+    CicloMensal: memoryEntity([{
+      id: "cycle-task", empresa_id: empresaId, cliente_id: "client-task", nome_ciclo: "OUT/26",
+      status_do_ciclo: "em_andamento", responsavel_id: "editor-1", responsaveis_ids: ["editor-1"], arquivado: false,
+    }]),
+    PecaConteudo: memoryEntity([]),
+    RoteiroGeracao: memoryEntity([]),
+    Agenda: memoryEntity([]),
+    Tarefa: memoryEntity([{
+      id: "task-new", empresa_id: empresaId, cliente_id: "client-task", ciclo_mensal_id: "cycle-task",
+      titulo: "Editar Reel 01", tipo: "edicao", responsavel_id: "editor-1", responsaveis_ids: ["editor-1"],
+      prazo: "2026-10-31", prioridade: "alta", status: "pendente", concluida: false, arquivado: false,
+    }]),
+    Financeiro: memoryEntity([]),
+    EventoSistema: memoryEntity([{
+      id: "evt-task-new", empresa_id: empresaId, entidade: "Tarefa", registro_id: "task-new", acao: "create",
+      comando: "CriarTarefa", dados_anteriores: "{}", dados_posteriores: JSON.stringify({
+        id: "task-new", cliente_id: "client-task", ciclo_mensal_id: "cycle-task", titulo: "Editar Reel 01",
+        tipo: "edicao", responsavel_id: "editor-1", responsaveis_ids: ["editor-1"], prazo: "2026-10-31",
+        prioridade: "alta", status: "pendente",
+      }), data_evento: "2026-10-29T17:59:00.000Z",
+    }]),
+    ContratoDocumento: memoryEntity([]),
+    ContratoAceiteEletronico: memoryEntity([]),
+    CycleShare: memoryEntity([]),
+    ClientPortalCredential: memoryEntity([]),
+  };
+
+  const response = await handleRequest(new Request("https://next.test/api/functions/processWhatsAppNotifications", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ mode: "scheduled_notification_mirror" }),
+  }), {
+    createClient: () => ({ auth: { me: async () => ({ id: "automation-admin", role: "admin" }) }, asServiceRole: { entities }, cleanup() {} }),
+    envGet: (name: string) => name === "NEXTOS_WHATSAPP_TOKEN_KEY" ? tokenSecret : name === "NEXTOS_PUBLIC_ORIGIN" ? "https://nextflowss.com" : undefined,
+    fetchImpl: (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      sentMessages.push(JSON.parse(String(init?.body || "{}")));
+      return Response.json({ messageid: "msg-task-pref" });
+    }) as typeof fetch,
+    now: () => now,
+  });
+  const body = await response.json();
+
+  eq(response.status, 200);
+  eq(body.internalSent, 1);
+  eq(sentMessages.length, 1);
+  eq(sentMessages[0].number, "5598991111111");
+  assert(String(sentMessages[0].text || "").includes("*Nova tarefa atribuída*"));
+  assert(String(sentMessages[0].text || "").includes("Editar Reel 01"));
+  assert(String(sentMessages[0].text || "").includes("🔔 *Next OS*"));
 });
 
