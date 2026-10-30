@@ -375,10 +375,6 @@ export async function handleRequest(req: Request) {
         const updatedRecord = await entities.AssinaturaSaaS.update(String(record.id), statusPatch);
         if (["canceled", "incomplete_expired"].includes(stripeStatus) && record?.empresa_id) {
           await entities.Empresa.update(String(record.empresa_id), { status: "suspensa" }).catch(() => undefined);
-        } else if (mapped === "inadimplente") {
-          await processSubscriptionDunning(base44, entities, { ...record, ...statusPatch, ...(updatedRecord || {}) }, {
-            now: new Date(eventAt),
-          }).catch(() => undefined);
         } else if (["active", "trialing"].includes(stripeStatus) && record?.provisionado_em && (record?.status === "inadimplente" || record?.inadimplencia_desde)) {
           await provisionWorkspace(base44, { ...record, ...statusPatch, ...(updatedRecord || {}) }, {
             customerId: typeof object?.customer === "string" ? object.customer : record?.stripe_customer_id || "",
