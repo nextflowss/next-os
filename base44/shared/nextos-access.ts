@@ -283,8 +283,9 @@ export async function resolveAccessProfile(
       return { allowed: false, reason: "company_inactive", profile: publicAccessProfile(profile) };
     }
     const recoveryProfile = { ...profile, modulos_habilitados: ["configuracoes"] };
+    const guardedRawProfile = { ...profile, status: "suspenso", modulos_habilitados: [] };
     return {
-      allowed: true,
+      allowed: false,
       reason: "billing_recovery",
       profile: {
         ...publicAccessProfile(recoveryProfile),
@@ -297,7 +298,7 @@ export async function resolveAccessProfile(
         empresa_onboarding_concluido_em: String(company.onboarding_concluido_em || ""),
         empresa_onboarding_ignorado_em: String(company.onboarding_ignorado_em || ""),
       },
-      rawProfile: profile,
+      rawProfile: guardedRawProfile,
       company,
     };
   }
