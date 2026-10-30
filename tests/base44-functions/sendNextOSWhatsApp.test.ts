@@ -128,6 +128,75 @@ Deno.test("configura webhook com eventos mínimos e filtro anti-loop", async () 
   assertEquals(providerBody.addUrlTypesMessages, false);
 });
 
+Deno.test("manutenção agendada regrava webhook global sem depender de mensagem recebida", async () => {
+  const encrypted = await encryptWhatsAppToken("secret-instance-token", "encryption-secret-for-tests");
+  const connection = {
+    id: "wa-maintenance",
+    empresa_id: company.id,
+    instance_name: "nextos-next",
+    server_url: "https://next-os.uazapi.com",
+    token_ciphertext: encrypted.ciphertext,
+    token_iv: encrypted.iv,
+    numero_conectado: "559891733625",
+    status: "connected",
+    agente_habilitado: true,
+    notificacoes_habilitadas: true,
+    primary: true,
+    arquivado: false,
+  };
+  const { entities, events } = testEntities({
+    WhatsAppConnection: {
+      filter: async () => [connection],
+      update: async (_id: string, patch: Record<string, unknown>) => ({ ...connection, ...patch }),
+    },
+  });
+  const calls: Array<{ url: string; headers: Headers; body: any }> = [];
+  const customEnv = (name: string) => {
+    if (name === "NEXTOS_UAZAPI_BASE_URL") return "https://next-os.uazapi.com";
+    if (name === "NEXTOS_UAZAPI_INSTANCE_TOKEN") return "secret-instance-token";
+    if (name === "NEXTOS_UAZAPI_ADMIN_TOKEN") return "admin-secret";
+    if (name === "NEXTOS_WHATSAPP_TOKEN_KEY") return "encryption-secret-for-tests";
+    return undefined;
+  };
+
+  const response = await json(await handleRequest(
+    new Request("https://next.test/functions/sendNextOSWhatsApp", {
+      method: "POST",
+      body: JSON.stringify({ operation: "maintain_webhook" }),
+    }),
+    {
+      createClient: () => client(entities) as any,
+      envGet: customEnv,
+      now: () => new Date("2026-10-30T15:00:00.000Z"),
+      fetchImpl: async (input, init) => {
+        calls.push({
+          url: String(input),
+          headers: new Headers(init?.headers),
+          body: JSON.parse(String(init?.body || "{}")),
+        });
+        return Response.json({ ok: true });
+      },
+    },
+  ));
+
+  assertEquals(response.status, 200);
+  assertEquals(response.body.maintained, true);
+  assertEquals(response.body.scope, "global");
+  assertEquals(calls.length, 2);
+  const globalCall = calls.find((call) => call.url.endsWith("/globalwebhook"));
+  assert(globalCall);
+  assertEquals(globalCall.body.events, ["messages", "messages_update", "connection"]);
+  assertEquals(globalCall.body.excludeMessages, ["wasSentByApi", "fromMeYes", "isGroupYes"]);
+  assertEquals(globalCall.headers.get("admintoken"), "admin-secret");
+  const localCall = calls.find((call) => call.url.endsWith("/webhook"));
+  assert(localCall);
+  assertEquals(localCall.body.enabled, false);
+  const maintenance = events.find((event) => event.comando === "whatsapp_webhook_maintenance");
+  assert(maintenance);
+  assert(maintenance.dados_posteriores.includes('"source":"scheduled_maintenance"'));
+  assert(!JSON.stringify(maintenance).includes("secret-instance-token"));
+});
+
 Deno.test("messages_update vivo corrige webhook global e bloqueia mensagens fromMe", async () => {
   const encrypted = await encryptWhatsAppToken("secret-instance-token", "encryption-secret-for-tests");
   const connection = {
