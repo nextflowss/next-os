@@ -348,7 +348,7 @@ export async function handleRequest(request: Request, dependencies: ManageTenant
         ativado_em: native ? timestamp : "", suspenso_em: "", revogado_em: "", ultimo_acesso_em: "", observacoes: "Administrador inicial da empresa.", arquivado: false,
       });
       if (!native) {
-        await base44.users.inviteUser(adminEmail, "user");
+        await (base44 as any).users.inviteUser(adminEmail, "user");
         inviteRequested = true;
         profile = await entities.UsuarioAcesso.update(profile.id, { convite_nativo_enviado_em: timestamp });
       }
