@@ -398,6 +398,52 @@ Deno.test("ignora silenciosamente remetente nao autorizado", async () => {
   assertEquals(events.length, 0);
 });
 
+Deno.test("aceita celular brasileiro equivalente quando a Uazapi omite o nono digito", async () => {
+  const { entities, events } = testEntities();
+  const originalAccess = entities.UsuarioAcesso;
+  entities.UsuarioAcesso = {
+    ...originalAccess,
+    filter: async (query: Record<string, unknown>) => {
+      const rows = await originalAccess.filter(query);
+      return rows.map((row: any) => ({
+        ...row,
+        whatsapp_numero_autorizado: "5598988153492",
+        whatsapp_agente_habilitado: true,
+      }));
+    },
+  };
+  const functionCalls: any[] = [];
+  const response = await json(await handleRequest(
+    new Request("https://next.test/functions/sendNextOSWhatsApp", {
+      method: "POST",
+      body: JSON.stringify({
+        EventType: "messages",
+        owner: "559891733625",
+        token: "secret-instance-token",
+        BaseUrl: "https://next-os.uazapi.com",
+        instanceName: "nextos-next",
+        message: {
+          messageid: "wamid-br-ninth-digit",
+          sender: "559888153492@s.whatsapp.net",
+          fromMe: false,
+          isGroup: false,
+          messageType: "text",
+          text: "Nex, o que voce faz?",
+        },
+      }),
+    }),
+    { createClient: () => client(entities, true, functionCalls) as any, envGet: env },
+  ));
+
+  assertEquals(response.status, 200);
+  assertEquals(response.body.accepted, true);
+  assertEquals(events.length, 1);
+  const snapshot = JSON.parse(String(events[0].dados_posteriores || "{}"));
+  assertEquals(snapshot.chat_phone, "559888153492");
+  assertEquals(snapshot.authorized_profile_id !== "", true);
+  assertEquals(functionCalls.length, 1);
+});
+
 Deno.test("ignora usuario cadastrado quando agente nao esta autorizado", async () => {
   const { entities, events } = testEntities();
   const originalAccess = entities.UsuarioAcesso;
