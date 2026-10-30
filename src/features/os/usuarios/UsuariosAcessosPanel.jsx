@@ -20,10 +20,21 @@ const CATEGORY_LABELS = {
   gravacao: "Gravação", edicao: "Edição", trafego_pago: "Tráfego Pago", investidor: "Investidor",
   programacao: "Programação", estrategia_marketing: "Estratégia de Marketing",
 };
+const WHATSAPP_NOTIFICATION_LABELS = {
+  tarefas: "Minhas tarefas",
+  agenda: "Agenda e gravações",
+  aprovacoes: "Aprovações e ajustes",
+  entregaveis: "Entregáveis e publicações",
+  financeiro: "Financeiro",
+  contratos: "Contratos",
+  ciclos: "Ciclos",
+};
+const WHATSAPP_NOTIFICATION_TYPES = Object.keys(WHATSAPP_NOTIFICATION_LABELS);
 function emptyDraft(role = "producao", policy) {
   return {
     nome: "", email: "", papel: role,
     whatsapp_numero_autorizado: "", whatsapp_agente_habilitado: false,
+    whatsapp_notificacoes_habilitadas: false, whatsapp_notificacoes_tipos: [],
     modulos_habilitados: [...(policy?.roleMaxModules?.[role] || [])],
     categorias_responsabilidade: [], observacoes: "",
   };
@@ -58,10 +69,38 @@ function ProfileForm({ initial, policy, onCancel, onSave, saving, includeEmail =
           {Object.entries(ROLE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </div>
-      <label className="flex items-start gap-3 rounded-xl border border-border bg-background/40 p-3 text-sm">
-        <input type="checkbox" className="mt-0.5" checked={draft.whatsapp_agente_habilitado === true} onChange={(event) => setDraft({ ...draft, whatsapp_agente_habilitado: event.target.checked })} />
-        <span><strong className="block text-foreground">Autorizar agente no WhatsApp</strong><span className="mt-0.5 block text-xs text-muted-foreground">Somente este número poderá falar com o agente usando as permissões deste usuário nesta empresa.</span></span>
-      </label>
+      <div className="grid gap-3 md:grid-cols-2">
+        <label className="flex items-start gap-3 rounded-xl border border-border bg-background/40 p-3 text-sm">
+          <input type="checkbox" className="mt-0.5" checked={draft.whatsapp_agente_habilitado === true} onChange={(event) => setDraft({ ...draft, whatsapp_agente_habilitado: event.target.checked })} />
+          <span><strong className="block text-foreground">Autorizar agente Nex no WhatsApp</strong><span className="mt-0.5 block text-xs text-muted-foreground">Permite conversar com o Nex usando as permissões deste usuário.</span></span>
+        </label>
+        <label className="flex items-start gap-3 rounded-xl border border-border bg-background/40 p-3 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5"
+            checked={draft.whatsapp_notificacoes_habilitadas === true}
+            onChange={(event) => setDraft((current) => ({
+              ...current,
+              whatsapp_notificacoes_habilitadas: event.target.checked,
+              whatsapp_notificacoes_tipos: event.target.checked
+                ? (current.whatsapp_notificacoes_tipos?.length ? current.whatsapp_notificacoes_tipos : [...WHATSAPP_NOTIFICATION_TYPES])
+                : current.whatsapp_notificacoes_tipos,
+            }))}
+          />
+          <span><strong className="block text-foreground">Receber notificações no WhatsApp</strong><span className="mt-0.5 block text-xs text-muted-foreground">Envia alertas operacionais para este número, separado do uso do agente.</span></span>
+        </label>
+      </div>
+      {draft.whatsapp_notificacoes_habilitadas ? (
+        <div>
+          <p className="mb-2 text-xs font-semibold text-muted-foreground">Notificações recebidas no WhatsApp</p>
+          <CheckList
+            values={draft.whatsapp_notificacoes_tipos || []}
+            options={WHATSAPP_NOTIFICATION_TYPES}
+            labels={WHATSAPP_NOTIFICATION_LABELS}
+            onChange={(values) => setDraft({ ...draft, whatsapp_notificacoes_tipos: values })}
+          />
+        </div>
+      ) : null}
       <div>
         <p className="mb-2 text-xs font-semibold text-muted-foreground">Módulos habilitados (nunca ampliam o limite do papel)</p>
         <CheckList values={draft.modulos_habilitados} options={maximum} labels={MODULE_LABELS}
@@ -261,7 +300,7 @@ export default function UsuariosAcessosPanel() {
           ) : (
             <div key={profile.id} className="os-user-card rounded-2xl border border-border bg-card p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div><p className="font-bold">{profile.nome}</p><p className="text-xs text-muted-foreground">{profile.email_normalizado}</p>{profile.whatsapp_numero_autorizado ? <p className="mt-1 text-xs text-muted-foreground">WhatsApp: {profile.whatsapp_numero_autorizado} · {profile.whatsapp_agente_habilitado ? "agente autorizado" : "agente bloqueado"}</p> : null}<p className="mt-2 text-xs"><span className="rounded-full bg-secondary px-2 py-1">{ROLE_LABELS[profile.papel]}</span> <span className="rounded-full bg-secondary px-2 py-1">{profile.status}</span></p></div>
+                <div><p className="font-bold">{profile.nome}</p><p className="text-xs text-muted-foreground">{profile.email_normalizado}</p>{profile.whatsapp_numero_autorizado ? <p className="mt-1 text-xs text-muted-foreground">WhatsApp: {profile.whatsapp_numero_autorizado} · {profile.whatsapp_agente_habilitado ? "Nex autorizado" : "Nex bloqueado"} · {profile.whatsapp_notificacoes_habilitadas ? "notificações ativas" : "notificações desativadas"}</p> : null}<p className="mt-2 text-xs"><span className="rounded-full bg-secondary px-2 py-1">{ROLE_LABELS[profile.papel]}</span> <span className="rounded-full bg-secondary px-2 py-1">{profile.status}</span></p></div>
                 <div className="flex flex-wrap justify-end gap-2">
                   <button type="button" onClick={() => navigator.clipboard.writeText(profile.email_normalizado).then(() => toast.success("E-mail copiado."))} className="rounded-lg border border-border p-2" title="Copiar e-mail"><Clipboard className="h-4 w-4" /></button>
                   <button type="button" onClick={() => setEditing(profile)} className="rounded-lg border border-border p-2" title="Editar"><Pencil className="h-4 w-4" /></button>
