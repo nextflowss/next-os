@@ -150,6 +150,25 @@ describe("nextosAIClient", () => {
     }));
   });
 
+  it("não repete chamada quando o saldo de créditos não pode ser confirmado", async () => {
+    const quotaError = Object.assign(new Error("Request failed"), {
+      response: {
+        status: 503,
+        data: {
+          error: "Não foi possível confirmar todo o consumo de IA deste mês.",
+          code: "AI_CREDIT_USAGE_UNCONFIRMED",
+        },
+      },
+    });
+    mocks.backendInvoke.mockRejectedValue(quotaError);
+
+    await expect(invokeNextosAI("roteiros", { messages: [] })).rejects.toEqual(expect.objectContaining({
+      status: 503,
+      code: "AI_CREDIT_USAGE_UNCONFIRMED",
+    }));
+    expect(mocks.backendInvoke).toHaveBeenCalledTimes(1);
+  });
+
   it("usa a classe nominal para respostas textuais inválidas", async () => {
     mocks.backendInvoke.mockResolvedValue({ inesperado: true });
     await expect(invokeNextosAI("central-ia", { prompt: "teste" })).rejects.toBeInstanceOf(Base44FunctionError);
