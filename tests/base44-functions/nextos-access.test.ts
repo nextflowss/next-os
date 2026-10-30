@@ -194,10 +194,11 @@ Deno.test("perfil permitido expoe somente o status de onboarding necessario ao r
   });
   const result = await resolveAccessProfile(user, store, { touchLastAccess: false });
   assertEquals(result.allowed, true);
-  assertEquals(result.profile?.empresa_onboarding_status, "pendente");
-  assertEquals(result.profile?.empresa_onboarding_iniciado_em, "2026-10-30T10:00:00.000Z");
-  assertEquals(result.profile?.empresa_onboarding_concluido_em, "");
-  assertEquals(result.profile?.empresa_onboarding_ignorado_em, "");
+  const accessProfile = result.profile as any;
+  assertEquals(accessProfile?.empresa_onboarding_status, "pendente");
+  assertEquals(accessProfile?.empresa_onboarding_iniciado_em, "2026-10-30T10:00:00.000Z");
+  assertEquals(accessProfile?.empresa_onboarding_concluido_em, "");
+  assertEquals(accessProfile?.empresa_onboarding_ignorado_em, "");
 });
 
 Deno.test("perfil historico arquivado nao duplica identidade e login reutiliza acesso principal", async () => {
