@@ -152,7 +152,7 @@ Deno.test("D0 envia aviso e nao suspende workspace", async () => {
   assertEquals(state.emails.length, 1);
   assertEquals(state.whatsapps.length, 1);
   assert(String(state.emails[0].body).includes("Regularizar pagamento"));
-  assertEquals(state.whatsapps[0].internalLinkLabel, "Regularizar pagamento");
+  assertEquals(state.whatsapps[0].linkLabel, "Regularizar pagamento");
 });
 
 Deno.test("D3 e D5 avancam uma vez sem suspender", async () => {
