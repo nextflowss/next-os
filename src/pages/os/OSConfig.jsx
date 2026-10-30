@@ -12,6 +12,7 @@ import { SocialIntegrationsPanel } from "@/features/os/config/SocialIntegrations
 import { GoogleWorkspacePanel } from "@/features/os/config/GoogleWorkspacePanel";
 import { DiagnosticEventsPanel } from "@/features/os/config/DiagnosticEventsPanel";
 import { WhatsAppIntegrationPanel } from "@/features/os/config/WhatsAppIntegrationPanel";
+import { SubscriptionPanel } from "@/features/os/config/SubscriptionPanel";
 import { ChevronRight } from "lucide-react";
 
 export default function OSConfig({ initialSection = "diagnostico" }) {
@@ -65,6 +66,7 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
     </div>
   );
   if (initialSection === "usuarios") return <UsuariosAcessosPanel />;
+  if (initialSection === "assinatura") return isAdmin ? <SubscriptionPanel /> : <div className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">A assinatura só pode ser administrada por um administrador da empresa.</div>;
   if (initialSection === "empresas") return isPlatformAdmin ? <EmpresasPanel /> : <div className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">Esta área é exclusiva do Super Admin da plataforma.</div>;
 
   return (
@@ -77,6 +79,13 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
       {isPlatformAdmin ? (
         <Link to="/os/config/empresas" className="mb-3 flex items-center justify-between rounded-2xl border border-next-cyan/20 bg-next-cyan/5 p-5 hover:border-next-cyan/40">
           <div><p className="font-bold text-foreground">Empresas da plataforma</p><p className="mt-1 text-xs text-muted-foreground">Criar, acompanhar e suspender workspaces independentes.</p></div>
+          <span className="text-sm font-semibold text-next-cyan">Abrir</span>
+        </Link>
+      ) : null}
+
+      {isAdmin ? (
+        <Link to="/os/config/assinatura" className="mb-3 flex items-center justify-between rounded-2xl border border-next-cyan/20 bg-next-cyan/5 p-5 hover:border-next-cyan/40">
+          <div><p className="font-bold text-foreground">Minha assinatura</p><p className="mt-1 text-xs text-muted-foreground">Consultar plano, próxima cobrança e gerenciar pagamento no Stripe.</p></div>
           <span className="text-sm font-semibold text-next-cyan">Abrir</span>
         </Link>
       ) : null}
