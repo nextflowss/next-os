@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, useLocation } from "react-router-dom";
-vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ user: { full_name: "Pessoa Teste", role: "admin" }, canAccessModule: () => true }) }));
+const layoutAuthState = vi.hoisted(() => ({ isPlatformAdmin: false }));
+vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ user: { full_name: "Pessoa Teste", role: "admin" }, canAccessModule: () => true, isPlatformAdmin: layoutAuthState.isPlatformAdmin }) }));
 vi.mock("@/api/base44Client", () => ({ base44: { auth: { logout: vi.fn() } } }));
 vi.mock("../NextLogo", () => ({ default: () => <span>Next OS</span> }));
 vi.mock("../ThemeToggle", () => ({ default: () => <button type="button">Tema</button> }));
@@ -11,7 +12,7 @@ const baseRoutes = ["/os/clientes", "/os/propostas", "/os/contratos", "/os/finan
 const productionRoutes = ["/os/ciclos", "/os/tarefas", "/os/pecas"];
 function Probe() { const { pathname } = useLocation(); return <output data-testid="pathname">{pathname}</output>; }
 function setup(path = "/os/tarefas") { return render(<MemoryRouter initialEntries={[path]}><Probe/><OSLayout/></MemoryRouter>); }
-afterEach(cleanup);
+afterEach(() => { layoutAuthState.isPlatformAdmin = false; cleanup(); });
 describe("menu de navegacao compacto", () => {
   it("preserva as rotas centrais do fluxo", () => {
     expect(PRIMARY_FLOW_NAV_ITEMS.map(item => item.to)).toEqual(baseRoutes);
@@ -27,6 +28,20 @@ describe("menu de navegacao compacto", () => {
     for (const name of ["Comercial","Operação","Financeiro","Sistema"]) expect(within(nav).getByRole("button",{name}).getAttribute("aria-expanded")).toBe("false");
     expect(within(nav).queryByRole("link",{name:"Roteiros IA"})).toBeNull();
   });
+  it("mostra o atalho SaaS somente para Super Admin da plataforma", () => {
+    let view = setup("/os");
+    let nav = within(view.container.querySelector("aside")).getByRole("navigation");
+    expect(within(nav).queryByRole("link", { name: "SaaS" })).toBeNull();
+    cleanup();
+
+    layoutAuthState.isPlatformAdmin = true;
+    view = setup("/os/saas");
+    nav = within(view.container.querySelector("aside")).getByRole("navigation");
+    const saas = within(nav).getByRole("link", { name: "SaaS" });
+    expect(saas.getAttribute("href")).toBe("/os/saas");
+    expect(saas.getAttribute("aria-current")).toBe("page");
+  });
+
   it("abre Operacao e mostra Roteiros IA, fechando a categoria anterior", () => {
     const {container} = setup();
     const nav = within(container.querySelector("aside")).getByRole("navigation");
