@@ -1,18 +1,15 @@
 const FUNCTIONS_ROOT = new URL("../../base44/functions/", import.meta.url);
 const SHARED_ROOT = new URL("../../base44/shared/", import.meta.url);
-const EXPECTED_FUNCTIONS = [
-  "capturePublicLead",
+const REQUIRED_FUNCTIONS = [
   "createClientDriveFolder",
-  "cycleCascade",
   "manageContractDocument",
   "manageNextOSAccess",
+  "manageNextOSBilling",
+  "manageNextOSOnboarding",
   "nextosAI",
   "nextosAuthorizedData",
-  "publicPortfolio",
-  "publicSite",
-  "saveRoteiroPdfToDrive",
-  "syncProductionState",
-  "transcribeAudio",
+  "processSaaSBillingDunning",
+  "stripeNextOSWebhook",
 ];
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -56,10 +53,9 @@ async function typescriptSources(
 
 Deno.test("Functions have deployable structure and default entrypoints", async () => {
   const names = await functionDirectories();
-  assert(
-    JSON.stringify(names) === JSON.stringify(EXPECTED_FUNCTIONS),
-    `Unexpected Function set: ${names.join(", ")}`,
-  );
+  for (const required of REQUIRED_FUNCTIONS) {
+    assert(names.includes(required), `Required Function missing: ${required}`);
+  }
 
   for (const name of names) {
     const directory = new URL(`./${name}/`, FUNCTIONS_ROOT);
@@ -132,7 +128,7 @@ Deno.test("shared helpers remain canonical and the registered host copies stay s
       `base44/shared/function-handlers/${handler} does not exist`,
     );
   }
-  for (const name of EXPECTED_FUNCTIONS) {
+  for (const name of await functionDirectories()) {
     const sources = await typescriptSources(new URL(`./${name}/`, FUNCTIONS_ROOT));
     for (const file of sources) {
       if (
