@@ -285,6 +285,38 @@ Deno.test("WhatsApp do agente e normalizado e salvo somente com autorizacao expl
   assertEquals(created.whatsapp_agente_habilitado, true);
 });
 
+Deno.test("notificacoes WhatsApp sao independentes do agente e salvam preferencias", async () => {
+  const state = setup({ profiles: [profile("access-1", "admin@next.test", { user_id: "user-1" })] });
+  const response = await result(await handleRequest(request("create_access_profile", {
+    email: "notifica@next.test", nome: "Notifica", papel: "producao",
+    modulos_habilitados: [...ROLE_MAX_MODULES.producao], categorias_responsabilidade: [],
+    whatsapp_numero_autorizado: "(98) 98888-7766",
+    whatsapp_agente_habilitado: false,
+    whatsapp_notificacoes_habilitadas: true,
+    whatsapp_notificacoes_tipos: ["tarefas", "agenda", "aprovacoes"],
+  }), state.deps));
+  assertEquals(response.status, 200);
+  const created = state.profiles.find((item) => item.email_normalizado === "notifica@next.test");
+  assertEquals(created.whatsapp_numero_autorizado, "5598988887766");
+  assertEquals(created.whatsapp_agente_habilitado, false);
+  assertEquals(created.whatsapp_notificacoes_habilitadas, true);
+  assertEquals(created.whatsapp_notificacoes_tipos, ["tarefas", "agenda", "aprovacoes"]);
+});
+
+Deno.test("nao habilita notificacoes WhatsApp sem numero", async () => {
+  const state = setup({ profiles: [profile("access-1", "admin@next.test", { user_id: "user-1" })] });
+  const response = await result(await handleRequest(request("create_access_profile", {
+    email: "notifica-semnumero@next.test", nome: "Sem Numero", papel: "producao",
+    modulos_habilitados: [...ROLE_MAX_MODULES.producao], categorias_responsabilidade: [],
+    whatsapp_numero_autorizado: "",
+    whatsapp_agente_habilitado: false,
+    whatsapp_notificacoes_habilitadas: true,
+    whatsapp_notificacoes_tipos: ["tarefas"],
+  }), state.deps));
+  assertEquals(response.status, 400);
+  assertEquals(response.body.code, "WHATSAPP_NUMBER_REQUIRED");
+});
+
 Deno.test("nao habilita agente sem numero de WhatsApp", async () => {
   const state = setup({ profiles: [profile("access-1", "admin@next.test", { user_id: "user-1" })] });
   const response = await result(await handleRequest(request("create_access_profile", {
