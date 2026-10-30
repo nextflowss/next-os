@@ -157,6 +157,7 @@ const AuthenticatedApp = () => {
         <Route path="/os/docs" element={<ModuleRoute module="documentacao"><OSDocs /></ModuleRoute>} />
         <Route path="/os/config" element={<ModuleRoute module="configuracoes"><OSConfig /></ModuleRoute>} />
         <Route path="/os/config/eventos" element={<ModuleRoute module="configuracoes"><OSConfig initialSection="eventos" /></ModuleRoute>} />
+        <Route path="/os/config/assinatura" element={<ModuleRoute module="configuracoes"><OSConfig initialSection="assinatura" /></ModuleRoute>} />
         <Route path="/os/config/usuarios" element={<ModuleRoute module="usuarios"><OSConfig initialSection="usuarios" /></ModuleRoute>} />
         <Route path="/os/config/empresas" element={<ModuleRoute module="configuracoes"><OSConfig initialSection="empresas" /></ModuleRoute>} />
       </Route>
