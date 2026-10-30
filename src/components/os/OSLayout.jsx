@@ -51,6 +51,7 @@ const OS_PAGE_TITLES = [
   ["/os/financeiro/receber", "Contas a Receber"],
   ["/os/financeiro/pagar", "Contas a Pagar"],
   ["/os/financeiro/caixa", "Caixa"],
+  ["/os/saas", "Dashboard SaaS"],
   ["/os/central-ia", "Central IA"],
   ["/os/config/usuarios", "Usuários e Acessos"],
   ["/os/config/empresas", "Empresas"],
@@ -77,6 +78,7 @@ function pageTitleForPath(pathname) {
 }
 
 const quickNavItems = [
+  { icon: BarChart3, label: "SaaS", to: "/os/saas", platformAdmin: true },
   { icon: Sun, label: "Hoje", to: "/os/hoje", module: "hoje" },
   { icon: LayoutDashboard, label: "Visão Geral", to: "/os", module: "visao_geral" },
   { icon: Bot, label: "Central IA", to: "/os/central-ia", anyModule: ["central_ia_producao", "central_ia_comercial"] },
@@ -119,7 +121,7 @@ export default function OSLayout() {
   // Apenas um grupo fica aberto, e todos iniciam recolhidos.
   const [openGroup, setOpenGroup] = useState(null);
   const { pathname } = useLocation();
-  const { user, papel = user?.role, canAccessModule = () => true, logout = () => {}, refreshAccess = async () => null, billingRecoveryOnly = false } = useAuth();
+  const { user, papel = user?.role, canAccessModule = () => true, logout = () => {}, refreshAccess = async () => null, billingRecoveryOnly = false, isPlatformAdmin = false } = useAuth();
   useEffect(() => {
     document.title = `${pageTitleForPath(pathname)} | Next`;
   }, [pathname]);
@@ -143,9 +145,12 @@ export default function OSLayout() {
       window.clearInterval(intervalId);
     };
   }, [refreshAccess]);
-  const visibleQuickItems = quickNavItems.filter((item) => item.module
-    ? canAccessModule(item.module)
-    : item.anyModule?.some((module) => canAccessModule(module)));
+  const visibleQuickItems = quickNavItems.filter((item) => {
+    if (item.platformAdmin) return isPlatformAdmin;
+    return item.module
+      ? canAccessModule(item.module)
+      : item.anyModule?.some((module) => canAccessModule(module));
+  });
   const visibleGroups = navGroups
     .map((group) => ({
       ...group,
