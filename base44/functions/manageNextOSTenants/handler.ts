@@ -3,6 +3,11 @@ import { PLAN_MAX_MODULES, PLAN_USER_LIMITS, normalizeEmail, normalizeRole, reso
 
 const OPS = new Set(["list_companies", "platform_dashboard", "create_company", "suspend_company", "reactivate_company", "update_company_plan"]);
 
+export type ManageTenantsDependencies = {
+  createClient?: typeof createClientFromRequest;
+  now?: () => Date;
+};
+
 class TenantError extends Error {
   constructor(public status: number, message: string, public code: string) { super(message); }
 }
@@ -83,8 +88,10 @@ async function uniqueSlug(entities: any, requested: string) {
   throw new TenantError(409, "Não foi possível gerar um identificador único para a empresa.", "COMPANY_SLUG_CONFLICT");
 }
 
-export async function handleRequest(request: Request) {
-  const base44 = createClientFromRequest(request);
+export async function handleRequest(request: Request, dependencies: ManageTenantsDependencies = {}) {
+  const createClient = dependencies.createClient || createClientFromRequest;
+  const now = dependencies.now || (() => new Date());
+  const base44 = createClient(request);
   try {
     const user = await base44.auth.me();
     if (!user) throw new TenantError(401, "Sua sessão expirou. Entre novamente.", "UNAUTHENTICATED");
@@ -97,7 +104,8 @@ export async function handleRequest(request: Request) {
     const platformEmpresaId = String(access.rawProfile.empresa_id || "");
 
     if (operation === "platform_dashboard") {
-      const month = safeMonth(body?.month);
+      const currentNow = now();
+      const month = safeMonth(body?.month, currentNow);
       const [companyRows, subscriptionRows] = await Promise.all([
         entities.Empresa.list("-created_date", 500).catch(() => []),
         entities.AssinaturaSaaS.list("-criado_em", 500).catch(() => []),
@@ -218,7 +226,7 @@ export async function handleRequest(request: Request) {
 
       return Response.json({
         dashboard: {
-          generatedAt: new Date().toISOString(),
+          generatedAt: currentNow.toISOString(),
           month,
           scopePartial: companies.length >= 500 || subscriptions.length >= 500,
           financial: {
@@ -314,7 +322,7 @@ export async function handleRequest(request: Request) {
       throw new TenantError(409, "Este e-mail já pertence a uma empresa no Next OS. Na v1.0 cada usuário pertence a um único workspace.", "USER_ALREADY_HAS_COMPANY");
     }
 
-    const timestamp = new Date().toISOString();
+    const timestamp = now().toISOString();
     const company = await entities.Empresa.create({
       nome, nome_fantasia: text(body?.nomeFantasia || nome, 180), slug, status: "ativa", plano,
       limite_usuarios: limiteUsuarios, email: text(body?.email || adminEmail, 254), telefone: text(body?.telefone, 80),
@@ -348,7 +356,7 @@ export async function handleRequest(request: Request) {
       inviteWarning = "A empresa foi criada, mas a configuração inicial não foi concluída. O workspace foi suspenso automaticamente para impedir uso parcial.";
       await entities.Empresa.update(String(company.id), { status: "suspensa" }).catch(() => undefined);
       if (profile?.id) {
-        await entities.UsuarioAcesso.update(String(profile.id), { status: "suspenso", suspenso_em: new Date().toISOString() }).catch(() => undefined);
+        await entities.UsuarioAcesso.update(String(profile.id), { status: "suspenso", suspenso_em: now().toISOString() }).catch(() => undefined);
       }
     }
 
