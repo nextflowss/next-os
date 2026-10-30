@@ -1,1 +1,18 @@
-{ "name": "sendNextOSWhatsApp", "entry": "entry.ts" }
+{
+  "name": "sendNextOSWhatsApp",
+  "entry": "entry.ts",
+  "automations": [
+    {
+      "type": "scheduled",
+      "name": "maintain_whatsapp_webhook_subscription",
+      "description": "Revalida periodicamente a assinatura Uazapi do agente WhatsApp para evitar perda silenciosa do evento messages.",
+      "function_args": { "operation": "maintain_webhook" },
+      "is_active": true,
+      "schedule_mode": "recurring",
+      "schedule_type": "simple",
+      "repeat_unit": "minutes",
+      "repeat_interval": 15,
+      "ends_type": "never"
+    }
+  ]
+}
