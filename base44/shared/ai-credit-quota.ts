@@ -4,7 +4,7 @@ export const AI_CREDIT_QUOTA_ENV: Record<string, string> = {
   pro: "NEXTOS_AI_CREDIT_QUOTA_PRO",
 };
 
-export const AI_USAGE_SCAN_LIMIT = 5_000;
+export const AI_USAGE_SCAN_LIMIT = 500;
 
 export type AIPlanCreditQuota = {
   plan: string;
