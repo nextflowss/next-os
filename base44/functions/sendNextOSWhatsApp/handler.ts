@@ -6,6 +6,7 @@ import {
   decryptConnectionToken,
   legacyUazapiInstanceToken,
   normalizeWhatsAppPhone,
+  whatsappPhonesEquivalent,
   uazapiAdminToken,
   uazapiBaseUrl,
   uazapiJson,
@@ -89,13 +90,14 @@ function inboundMessageSender(payload: Record<string, any>) {
 async function authorizedWhatsAppUser(entities: any, empresaId: string, sender: string) {
   if (!sender) return null;
   const rows = await entities.UsuarioAcesso.filter({ empresa_id: empresaId }, "-updated_date", 500).catch(() => []);
-  return (Array.isArray(rows) ? rows : []).find((profile: any) =>
+  const matches = (Array.isArray(rows) ? rows : []).filter((profile: any) =>
     profile?.arquivado !== true
     && profile?.status === "ativo"
     && profile?.whatsapp_agente_habilitado === true
     && Boolean(String(profile?.user_id || "").trim())
-    && normalizePhone(profile?.whatsapp_numero_autorizado) === sender
-  ) || null;
+    && whatsappPhonesEquivalent(profile?.whatsapp_numero_autorizado, sender)
+  );
+  return matches.length === 1 ? matches[0] : null;
 }
 
 function webhookSnapshot(payload: Record<string, any>, authorizedProfile: any = null) {
