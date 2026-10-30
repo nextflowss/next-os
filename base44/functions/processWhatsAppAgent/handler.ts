@@ -7,6 +7,7 @@ import {
   decryptConnectionToken,
   legacyUazapiInstanceToken,
   normalizeWhatsAppPhone,
+  whatsappPhonesEquivalent,
   uazapiBaseUrl,
   uazapiJson,
   waText,
@@ -1081,7 +1082,7 @@ async function processOne(
   if (!profile || profile.arquivado === true || profile.status !== "ativo"
     || profile.whatsapp_agente_habilitado !== true
     || String(profile.empresa_id || "") !== empresaId
-    || normalizeWhatsAppPhone(profile.whatsapp_numero_autorizado) !== normalizeWhatsAppPhone(snapshot?.chat_phone)) {
+    || !whatsappPhonesEquivalent(profile.whatsapp_numero_autorizado, snapshot?.chat_phone)) {
     await entities.EventoSistema.update(sourceEvent.id, {
       status_processamento: "ignorado",
       processado_pelo_agente: false,
