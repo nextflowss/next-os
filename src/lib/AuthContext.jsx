@@ -223,6 +223,7 @@ export const AuthProvider = ({ children }) => {
     empresaId: accessProfile?.empresa_id || "",
     empresaNome: accessProfile?.empresa_nome || "",
     empresaPlano: accessProfile?.empresa_plano || "",
+    billingRecoveryOnly: accessProfile?.empresa_billing_recovery_only === true,
     onboardingStatus: accessProfile?.empresa_onboarding_status || "",
     onboardingStartedAt: accessProfile?.empresa_onboarding_iniciado_em || "",
     onboardingCompletedAt: accessProfile?.empresa_onboarding_concluido_em || "",
