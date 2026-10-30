@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { AlertTriangle, ArrowLeft, CalendarDays, CheckCircle2, CreditCard, ExternalLink, Loader2, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { billingService } from "@/services/billing/billing.service";
+import { useAuth } from "@/lib/AuthContext";
 
 const PLAN_LABELS = { start: "Start", business: "Business", pro: "Pro", interno: "Interno" };
 
@@ -28,7 +29,14 @@ function formatDate(value) {
   return date.toLocaleDateString("pt-BR");
 }
 
+function daysUntil(value) {
+  const date = value ? new Date(value) : null;
+  if (!date || Number.isNaN(date.getTime())) return null;
+  return Math.max(0, Math.ceil((date.getTime() - Date.now()) / 86400000));
+}
+
 export function SubscriptionPanel() {
+  const { billingRecoveryOnly, refreshAccess } = useAuth();
   const [subscription, setSubscription] = useState(null);
   const [loading, setLoading] = useState(true);
   const [openingPortal, setOpeningPortal] = useState(false);
@@ -38,7 +46,9 @@ export function SubscriptionPanel() {
     setLoading(true);
     setError("");
     try {
-      setSubscription(await billingService.getSubscription());
+      const result = await billingService.getSubscription();
+      setSubscription(result);
+      if (billingRecoveryOnly && result?.status === "ativa") await refreshAccess?.();
     } catch (caught) {
       setError(caught?.message || "Não foi possível carregar a assinatura.");
     } finally {
@@ -78,15 +88,51 @@ export function SubscriptionPanel() {
 
   const status = STATUS[subscription?.status] || STATUS.nao_vinculada;
   const planLabel = PLAN_LABELS[subscription?.plano] || subscription?.plano || "—";
+  const delinquent = subscription?.status === "inadimplente";
+  const remainingGraceDays = daysUntil(subscription?.graceEndsAt);
+  const recoveryMode = billingRecoveryOnly || subscription?.billingRecoveryOnly === true;
 
   return (
     <div className="os-page">
-      <Link to="/os/config" className="mb-5 inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"><ArrowLeft className="h-3.5 w-3.5" /> Configurações</Link>
+      {!recoveryMode ? <Link to="/os/config" className="mb-5 inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"><ArrowLeft className="h-3.5 w-3.5" /> Configurações</Link> : null}
 
       <div className="os-page-header mb-6">
         <h1 className="text-2xl font-black text-foreground sm:text-3xl">Minha assinatura</h1>
         <p className="mt-1 text-sm text-muted-foreground">{subscription?.empresaNome ? `${subscription.empresaNome} · ` : ""}Plano e cobrança do Next OS.</p>
       </div>
+
+      {delinquent ? (
+        <div className="mb-5 rounded-2xl border border-red-500/25 bg-red-500/[0.07] p-5 sm:p-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex min-w-0 items-start gap-3">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-300" />
+              <div>
+                <h2 className="font-bold text-foreground">{recoveryMode ? "Workspace suspenso por pagamento pendente" : "Pagamento pendente"}</h2>
+                <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                  {recoveryMode
+                    ? "O uso do Next OS está temporariamente suspenso. Regularize a cobrança abaixo; assim que o Stripe confirmar o pagamento, o workspace será reativado automaticamente."
+                    : remainingGraceDays === null
+                      ? "Não conseguimos confirmar a mensalidade. Regularize a cobrança para evitar a suspensão do workspace."
+                      : remainingGraceDays > 0
+                        ? `O pagamento ainda não foi confirmado. Restam ${remainingGraceDays} dia(s) do período de regularização antes da suspensão automática.`
+                        : "O período de regularização terminou e a suspensão automática poderá ser aplicada a qualquer momento."}
+                </p>
+                {subscription?.delinquentSince ? <p className="mt-2 text-xs text-red-200">Pendente desde {formatDate(subscription.delinquentSince)} · etapa {String(subscription.recoveryStage || "d0").toUpperCase()}</p> : null}
+              </div>
+            </div>
+            <div className="flex shrink-0 flex-wrap gap-2">
+              {subscription?.hostedInvoiceUrl ? (
+                <button type="button" onClick={() => window.location.assign(subscription.hostedInvoiceUrl)} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-bold text-white">
+                  Regularizar agora
+                </button>
+              ) : null}
+              <button type="button" onClick={() => void load()} disabled={loading} className="rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-semibold text-foreground disabled:opacity-50">
+                Verificar pagamento
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="rounded-2xl border border-border bg-card p-5">
