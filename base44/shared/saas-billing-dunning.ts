@@ -72,6 +72,13 @@ export function shouldAdvanceDunning(record: any, target: DunningStage) {
   return STAGE_ORDER[target] > STAGE_ORDER[currentStage(record)];
 }
 
+export function canReactivateWorkspaceAfterPayment(company: any) {
+  const status = text(company?.status, 40);
+  const reason = text(company?.suspensao_motivo, 80);
+  if (status !== "suspensa") return true;
+  return !reason || reason === "inadimplencia_saas";
+}
+
 export function recoveryPatch(record: any, timestamp: string) {
   const hadDelinquency = text(record?.status, 40) === "inadimplente"
     || Boolean(text(record?.inadimplencia_desde, 80))
