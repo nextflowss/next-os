@@ -64,7 +64,7 @@ describe("OSOnboarding", () => {
 
     expect(await screen.findByText("29%")).toBeTruthy();
     expect(screen.getByText(/falta:/i).textContent).toContain("Primeiro cliente");
-    expect(screen.getByRole("button", { name: /concluir onboarding/i }).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: /concluir onboarding/i }).hasAttribute("disabled")).toBe(true);
     expect(screen.getAllByText("Recomendado").length).toBe(4);
   });
 
@@ -78,7 +78,7 @@ describe("OSOnboarding", () => {
 
     renderPage();
     const button = await screen.findByRole("button", { name: /concluir onboarding/i });
-    expect(button.disabled).toBe(false);
+    expect(button.hasAttribute("disabled")).toBe(false);
     fireEvent.click(button);
 
     await waitFor(() => expect(mocks.complete).toHaveBeenCalledTimes(1));
