@@ -78,7 +78,10 @@ export const AuthProvider = ({ children }) => {
 
   const applyAccessResolution = useCallback((resolved) => {
     const normalized = resolved?.accessProfile ? normalizeAccessProfile(resolved.accessProfile) : null;
-    const allowed = resolved?.allowed === true && normalized?.status === "ativo";
+    const billingRecovery = resolved?.reason === "billing_recovery"
+      && normalized?.empresa_billing_recovery_only === true
+      && normalized?.isAdmin === true;
+    const allowed = (resolved?.allowed === true || billingRecovery) && normalized?.status === "ativo";
     setAccessProfile(normalized);
     setCurrentAccessProfile(allowed ? normalized : null);
     setAccessReason(String(resolved?.reason || "profile_missing"));
