@@ -354,13 +354,22 @@ function portalItemsForClient(data: any, client: any, now: Date): MirrorNotifica
     const diffDays = Math.ceil((new Date(`${date}T23:59:00-03:00`).getTime() - now.getTime()) / 86400000);
     if (diffDays < 0 || diffDays > 7) continue;
     const label = agenda.tipo === "gravacao" ? "Gravação" : agenda.tipo === "publicacao" ? "Publicação" : agenda.tipo === "reuniao" ? "Reunião" : "Compromisso";
+    const recentAgendaUpdate = data.events.find((event: any) => {
+      if (safeText(event?.entidade, 120) !== "Agenda" || safeText(event?.registro_id, 160) !== safeText(agenda.id, 160)) return false;
+      if (safeText(event?.data_evento || event?.created_date, 100) < new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString()) return false;
+      const before = parseJson(event?.dados_anteriores);
+      const after = parseJson(event?.dados_posteriores);
+      return String(after?.status || agenda.status || "") !== "cancelado"
+        && (safeText(before?.data, 20) !== safeText(after?.data || agenda.data, 20)
+          || safeText(before?.hora_inicio, 20) !== safeText(after?.hora_inicio || agenda.hora_inicio, 20));
+    });
     items.push({
       key: `portal:agenda:${agenda.id}:${date}:${safeText(agenda.hora_inicio, 20)}`,
       type: "agenda",
-      title: `${label} agendada`,
+      title: `${label} ${recentAgendaUpdate ? "reagendada" : "agendada"}`,
       message: `${safeText(agenda.titulo || label, 220)} · ${date}${agenda.hora_inicio ? ` às ${agenda.hora_inicio}` : ""}`,
       createdAt: safeText(agenda.updated_date || agenda.created_date, 80) || now.toISOString(),
-      priority: diffDays <= 1 ? "alta" : "normal",
+      priority: recentAgendaUpdate || diffDays <= 1 ? "alta" : "normal",
     });
   }
 
