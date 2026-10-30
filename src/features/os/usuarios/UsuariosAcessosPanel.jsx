@@ -72,7 +72,7 @@ function ProfileForm({ initial, policy, onCancel, onSave, saving, includeEmail =
       <div className="grid gap-3 md:grid-cols-2">
         <label className="flex items-start gap-3 rounded-xl border border-border bg-background/40 p-3 text-sm">
           <input type="checkbox" className="mt-0.5" checked={draft.whatsapp_agente_habilitado === true} onChange={(event) => setDraft({ ...draft, whatsapp_agente_habilitado: event.target.checked })} />
-          <span><strong className="block text-foreground">Autorizar agente Nex no WhatsApp</strong><span className="mt-0.5 block text-xs text-muted-foreground">Permite conversar com o Nex usando as permissões deste usuário.</span></span>
+          <span><strong className="block text-foreground">Autorizar agente no WhatsApp</strong><span className="mt-0.5 block text-xs text-muted-foreground">Permite conversar com o Nex usando as permissões deste usuário.</span></span>
         </label>
         <label className="flex items-start gap-3 rounded-xl border border-border bg-background/40 p-3 text-sm">
           <input
