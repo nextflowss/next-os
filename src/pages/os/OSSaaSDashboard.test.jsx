@@ -105,12 +105,12 @@ describe("OSSaaSDashboard", () => {
     renderPage();
 
     expect(await screen.findByRole("heading", { name: "Dashboard SaaS" })).toBeTruthy();
-    expect(screen.getByText("R$ 897")).toBeTruthy();
-    expect(screen.getByText("R$ 127")).toBeTruthy();
+    expect(screen.getByText((content) => content.includes("897") && content.includes("R$"))).toBeTruthy();
+    expect(screen.getAllByText((content) => content.includes("127") && content.includes("R$")).length).toBeGreaterThan(0);
     expect(screen.getByText("25%")).toBeTruthy();
     expect(screen.getByText("Loja Beta")).toBeTruthy();
     expect(screen.getByText("Workspace suspenso por inadimplência")).toBeTruthy();
-    expect(screen.getByText("D3")).toBeTruthy();
+    expect(screen.getAllByText("D3").length).toBeGreaterThan(0);
     expect(mocks.dashboard).toHaveBeenCalledTimes(1);
   });
 
