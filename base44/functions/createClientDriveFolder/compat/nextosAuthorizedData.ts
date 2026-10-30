@@ -1,4 +1,7 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
+import { validateFinancialSplit } from "../lib/financial-split.ts";
+import { createAuthorizedReadLimiter, authorizedReadFailure } from "../lib/authorized-read-control.ts";
+import { approvedCycleScripts } from "../lib/script-approval.ts";
 import { ensureCycleDeliverablesOnServer, isRecordingHandoffTask, isCycleEditingHandoffTask } from "../lib/recording-deliverables.ts";
 import {
   canAccessModule,
@@ -12,12 +15,12 @@ import {
 } from "../lib/responsible-users.ts";
 
 const OPERATIONS = new Set([
-  "list_resources", "list_related_records", "get_proposal_company_identity", "get_company_branding",
-  "get_record", "command",
+  "list_resources", "list_related_records", "list_financial_settlements", "get_proposal_company_identity", "get_company_branding",
+  "get_mcp_access_context", "get_record", "command", "settle_financial", "commit_financial_split",
 ]);
 const RESOURCE_NAMES = [
   "Cliente", "Contrato", "Catalogo", "Trabalho", "MidiaPortfolio", "Patrimonio", "Projeto", "CicloMensal", "Tarefa", "Agenda",
-  "PecaConteudo", "Financeiro", "ConversaIA", "MensagemIA", "RoteiroGeracao",
+  "PecaConteudo", "Financeiro", "SimulacaoDivisao", "ConversaIA", "MensagemIA", "RoteiroGeracao",
 ] as const;
 type ResourceName = typeof RESOURCE_NAMES[number];
 const RESOURCES = new Set<string>(RESOURCE_NAMES);
@@ -30,10 +33,16 @@ const RELATED_FILTERS: Partial<Record<ResourceName, readonly string[]>> = {
   Agenda: ["tarefa_id", "peca_conteudo_id", "ciclo_mensal_id", "projeto_id", "cliente_id"],
   PecaConteudo: ["ciclo_mensal_id", "projeto_id"],
   MidiaPortfolio: ["trabalho_id", "cliente_id"],
-  Financeiro: ["contrato_id", "ciclo_mensal_id", "projeto_id"],
+  Financeiro: ["contrato_id", "ciclo_mensal_id", "projeto_id", "financeiro_origem_id"],
+  SimulacaoDivisao: ["ciclo_mensal_id", "projeto_id", "cliente_id"],
+  ConversaIA: ["cliente_id", "ciclo_mensal_id", "peca_conteudo_id"],
+  MensagemIA: ["conversa_id"],
   RoteiroGeracao: ["conversa_id", "ciclo_mensal_id", "cliente_id", "peca_conteudo_id"],
 };
 
+// Chats avulsos continuam privados. Conversas de roteiro vinculadas a cliente
+// pertencem ao histórico operacional da empresa e podem ser lidas pela equipe
+// com acesso ao módulo. A autoria continua preservada para auditoria.
 const OWNED_READ_RESOURCES = new Set<ResourceName>(["ConversaIA", "MensagemIA"]);
 const OWNED_MUTATION_RESOURCES = new Set<ResourceName>(["ConversaIA", "MensagemIA", "RoteiroGeracao"]);
 
@@ -45,14 +54,15 @@ const WRITE_FIELDS: Record<string, string[]> = {
   MidiaPortfolio: ["trabalho_id", "cliente_id", "origem", "tipo_vinculo", "metricas_origem", "autor_original", "instagram_media_id", "instagram_product_type", "tipo_midia", "formato", "media_url", "thumbnail_url", "permalink", "legenda", "data_publicacao", "username", "views", "reach", "likes", "comments", "saved", "shares", "total_interactions", "metricas_json", "score_portfolio", "visivel_no_site", "destaque", "ordem_exibicao", "sincronizado_em"],
   Patrimonio: ["nome", "categoria", "numero_patrimonio", "numero_serie", "descricao", "data_aquisicao", "valor_aquisicao", "depreciacao_acumulada", "valor_residual", "localizacao", "responsavel", "status", "data_baixa", "motivo_baixa", "observacoes"],
   Projeto: ["nome_projeto", "cliente_id", "produto_catalogo_id", "contrato_id", "tipo_projeto", "status", "data_inicio", "prazo", "data_gravacao", "responsavel_id", "briefing", "observacoes", "valor_venda", "custo_interno"],
-  CicloMensal: ["nome_ciclo", "cliente_id", "contrato_id", "produto_id", "mes_referencia", "prazo_do_mes", "status_do_ciclo", "status_source", "status_override_ativo", "status_override_por", "status_override_em", "saude_do_ciclo", "percentual_do_ciclo", "total_tarefas", "tarefas_concluidas", "observacoes_pendencias", "descricao", "orcamento", "responsavel_id", "responsaveis_ids", "link_aprovacao"],
+  CicloMensal: ["nome_ciclo", "cliente_id", "contrato_id", "produto_id", "mes_referencia", "prazo_do_mes", "status_do_ciclo", "status_source", "status_override_ativo", "status_override_por", "status_override_em", "saude_do_ciclo", "percentual_do_ciclo", "total_tarefas", "tarefas_concluidas", "observacoes_pendencias", "descricao", "briefing_mensal", "pautas_mes", "briefing_atualizado_em", "orcamento", "responsavel_id", "responsaveis_ids", "link_aprovacao"],
   Tarefa: ["titulo", "ciclo_mensal_id", "projeto_id", "cliente_id", "peca_conteudo_id", "template_tarefa_id", "concluida", "link_arquivo", "ordem", "prazo", "prioridade", "produto", "responsavel", "responsavel_id", "responsaveis_ids", "status", "tipo", "checklist", "data_conclusao", "data_inicio", "dependencias", "comentario_ia", "estimativa_horas", "descricao", "orcamento"],
   Agenda: ["titulo", "tipo", "cliente_id", "ciclo_mensal_id", "projeto_id", "tarefa_id", "peca_conteudo_id", "responsavel_id", "data", "hora_inicio", "hora_fim", "local", "observacoes", "status"],
   PecaConteudo: ["nome_peca", "canal", "ciclo_mensal_id", "projeto_id", "cliente_id", "legenda_pronta", "link_brutos", "link_do_arquivo", "controle_entregavel", "quantidade_total", "quantidade_concluida", "ordem_da_peca", "prazo", "data_publicacao_prevista", "produto", "publicado", "responsavel", "responsavel_id", "status_da_peca", "status_source", "status_override_ativo", "status_override_por", "status_override_em", "tema_titulo", "tipo_de_peca", "duracao_max_segundos", "data_publicacao_real", "roteiro_id", "roteiro_conversa_id", "roteiros_ia", "status_roteiro", "roteiro_drive_file_id", "roteiro_drive_url", "roteiro_drive_saved_at", "comentario_cliente", "prompt_ia"],
-  Financeiro: ["registro_financeiro", "tipo_movimento", "natureza", "origem_lancamento", "projeto_id", "ciclo_mensal_id", "cliente_id", "contrato_id", "categoria", "favorecido", "descricao", "data_pagamento", "data_vencimento", "dias_para_vencer", "observacoes", "plano", "renovacao", "tipo_agendamento", "recorrencia_grupo_id", "recorrencia_indice", "recorrencia_total", "recorrencia_periodicidade", "dre_classificacao", "saude_financeira", "status_pagamento", "total_previsto", "valor_mensal", "verba_anuncio", "link_boleto", "metodo_pagamento", "comprovante_url", "chave_idempotencia", "cancelamento_origem", "cancelamento_operacao_id", "cancelamento_reversivel", "status_antes_cancelamento", "cancelado_em", "restaurado_em"],
+  Financeiro: ["registro_financeiro", "tipo_movimento", "natureza", "origem_lancamento", "projeto_id", "ciclo_mensal_id", "cliente_id", "contrato_id", "categoria", "favorecido", "descricao", "data_pagamento", "data_vencimento", "dias_para_vencer", "observacoes", "plano", "renovacao", "tipo_agendamento", "recorrencia_grupo_id", "recorrencia_indice", "recorrencia_total", "recorrencia_periodicidade", "dre_classificacao", "saude_financeira", "status_pagamento", "total_baixado", "saldo_aberto", "ultima_baixa_em", "financeiro_origem_id", "baixa_id", "baixa_tipo", "baixa_estorno_de_id", "total_previsto", "valor_mensal", "verba_anuncio", "link_boleto", "metodo_pagamento", "comprovante_url", "chave_idempotencia", "cancelamento_origem", "cancelamento_operacao_id", "cancelamento_reversivel", "status_antes_cancelamento", "cancelado_em", "restaurado_em"],
+  SimulacaoDivisao: ["titulo", "produto_catalogo_id", "cliente_id", "contrato_id", "ciclo_mensal_id", "projeto_id", "valor_bruto", "reserva_percentual", "aliquota_imposto", "custo_ferramentas", "outras_despesas", "data_vencimento", "linhas"],
   ConversaIA: ["titulo", "tipo", "status", "cliente_id", "ciclo_mensal_id", "peca_conteudo_id", "ultima_mensagem", "data_ultima_interacao", "possui_roteiros", "quantidade_roteiros", "possui_relatorio", "codigo_proposta", "drive_pdf_file_id", "drive_pdf_url", "drive_pdf_saved_at"],
   MensagemIA: ["conversa_id", "role", "conteudo", "tipo_conteudo", "ordem"],
-  RoteiroGeracao: ["conversa_id", "cliente_id", "ciclo_mensal_id", "peca_conteudo_id", "numero_geracao", "quantidade_roteiros", "titulos", "mensagem_usuario_id", "mensagem_assistente_id", "gerado_em", "revisoes", "ultima_revisao_em", "drive_pdf_file_id", "drive_pdf_url", "drive_pdf_saved_at", "drive_cliente_pdf_file_id", "drive_cliente_pdf_url", "drive_cliente_pdf_saved_at", "drive_producao_pdf_file_id", "drive_producao_pdf_url", "drive_producao_pdf_saved_at", "aprovacao_cliente_status", "aprovacao_cliente_comentario", "aprovacao_cliente_em", "ajuste_cliente_solicitado_em", "aprovacao_cliente_atualizado_em"],
+  RoteiroGeracao: ["conversa_id", "cliente_id", "ciclo_mensal_id", "peca_conteudo_id", "numero_geracao", "quantidade_roteiros", "titulos", "mensagem_usuario_id", "mensagem_assistente_id", "gerado_em", "revisoes", "ultima_revisao_em", "drive_pdf_file_id", "drive_pdf_url", "drive_pdf_saved_at", "drive_cliente_pdf_file_id", "drive_cliente_pdf_url", "drive_cliente_pdf_saved_at", "drive_producao_pdf_file_id", "drive_producao_pdf_url", "drive_producao_pdf_saved_at"],
 };
 
 const OPERATIONAL_CLIENT_FIELDS = ["id", "nome", "telefone_whatsapp", "status", "responsavel_interno", "responsavel_interno_id", "responsavel_interno_nome_snapshot", "driveFolderId", "driveFolderUrl", "driveAtivosFixosFolderId", "driveStructureVersion", "driveStructureStatus", "driveStructureSyncedAt", "created_date", "updated_date"]; 
@@ -80,6 +90,40 @@ function errorResponse(error: SafeDataError) {
   return Response.json({ error: error.message, code: error.code }, { status: error.status });
 }
 
+const GOOGLE_SYNC_OPTIONAL_CODES = new Set([
+  "GOOGLE_NOT_CONNECTED",
+  "GOOGLE_SERVICE_DISABLED",
+  "GOOGLE_APP_NOT_CONFIGURED",
+  "GOOGLE_ENCRYPTION_NOT_CONFIGURED",
+  "GOOGLE_CREDENTIAL_MISSING",
+]);
+
+function googleSyncErrorCode(error: any) {
+  return String(error?.response?.data?.code || error?.data?.code || error?.code || "GOOGLE_SYNC_FAILED").trim().slice(0, 120);
+}
+
+function googleSyncErrorMessage(error: any) {
+  return String(error?.response?.data?.error || error?.data?.error || error?.message || "Falha ao sincronizar com o Google.").trim().slice(0, 500);
+}
+
+async function syncGoogleAfterAuthorizedWrite(base44: any, resource: ResourceName, record: any, log?: (event: Record<string, unknown>) => void) {
+  const id = String(record?.id || "").trim();
+  if (!id || resource !== "Agenda") return null;
+  const functionName = "syncGoogleAgenda";
+  const payload = { agendaId: id };
+  try {
+    await base44.functions.invoke(functionName, payload);
+    return { attempted: true, synced: true, functionName };
+  } catch (error) {
+    const code = googleSyncErrorCode(error);
+    const message = googleSyncErrorMessage(error);
+    if (!GOOGLE_SYNC_OPTIONAL_CODES.has(code)) {
+      log?.({ function: "nextosAuthorizedData", status: 200, code: "GOOGLE_POST_WRITE_SYNC_FAILED", resource, recordId: id, googleCode: code });
+    }
+    return { attempted: true, synced: false, functionName, code, message, optional: GOOGLE_SYNC_OPTIONAL_CODES.has(code) };
+  }
+}
+
 function pick(record: any, fields: string[]) {
   return Object.fromEntries(fields.filter((field) => record?.[field] !== undefined).map((field) => [field, record[field]]));
 }
@@ -87,7 +131,8 @@ function pick(record: any, fields: string[]) {
 function baseFields(resource: string) {
   const snapshotField = RESPONSIBLE_CONFIG[resource]?.snapshotField;
   const financeAuditFields = resource === "Financeiro" ? ["lancado_por_id", "lancado_por_nome"] : [];
-  return ["id", ...(WRITE_FIELDS[resource] || []), ...(snapshotField ? [snapshotField] : []), ...financeAuditFields, "arquivado", "arquivado_em", "arquivado_por", "motivo_arquivamento", "created_date", "updated_date", "created_by"];
+  const splitFields = resource === "SimulacaoDivisao" ? ["status", "financeiro_ids", "criado_por", "atualizado_em"] : [];
+  return ["id", ...(WRITE_FIELDS[resource] || []), ...(snapshotField ? [snapshotField] : []), ...financeAuditFields, ...splitFields, "arquivado", "arquivado_em", "arquivado_por", "motivo_arquivamento", "created_date", "updated_date", "created_by"];
 }
 
 function effectiveFinancialRecord(record: any) {
@@ -102,7 +147,7 @@ function effectiveFinancialRecord(record: any) {
   const days = Math.ceil((dueDate.getTime() - todayDate.getTime()) / 86400000);
   return {
     ...record,
-    status_pagamento: "atrasado",
+    status_pagamento: status === "parcial" ? "parcial" : "atrasado",
     saude_financeira: days < -15 ? "inadimplente" : "atrasado",
     dias_para_vencer: days,
   };
@@ -136,9 +181,15 @@ function projectRecord(resource: string, record: any, profile: any) {
     return pick(record, baseFields(resource).filter((field) => !["valor_venda", "custo_interno"].includes(field)));
   }
   if (resource === "CicloMensal") {
-    return pick(record, ["id", "nome_ciclo", "cliente_id", "contrato_id", "produto_id", "mes_referencia", "prazo_do_mes", "status_do_ciclo", "status_source", "status_override_ativo", "status_override_em", "status_automatico_calculado", "status_recalculado_em", "status_recalculo_motivo", "saude_do_ciclo", "percentual_do_ciclo", "total_tarefas", "tarefas_concluidas", "historico_tarefas_total", "historico_tarefas_concluidas", "historico_pecas_total", "historico_pecas_concluidas", "historico_financeiro_total", "historico_financeiro_itens", "observacoes_pendencias", "descricao", "responsavel_id", "responsaveis_ids", "responsavel_nome_snapshot", "link_aprovacao", "pasta_drive", "driveFolderId", "driveYearFolderId", "driveRoteirosFolderId", "driveBrutosFolderId", "driveVideoFolderId", "driveFotosFolderId", "driveProjetosFolderId", "driveEntregaveisFolderId", "driveEntregaveisFlyerFolderId", "driveEntregaveisVideoFolderId", "driveStructureStatus", "driveStructureSyncedAt", "arquivado", "arquivado_em", "created_date", "updated_date"]);
+    return pick(record, ["id", "nome_ciclo", "cliente_id", "contrato_id", "produto_id", "mes_referencia", "prazo_do_mes", "status_do_ciclo", "status_source", "status_override_ativo", "status_override_em", "status_automatico_calculado", "status_recalculado_em", "status_recalculo_motivo", "saude_do_ciclo", "percentual_do_ciclo", "total_tarefas", "tarefas_concluidas", "historico_tarefas_total", "historico_tarefas_concluidas", "historico_pecas_total", "historico_pecas_concluidas", "historico_financeiro_total", "historico_financeiro_itens", "observacoes_pendencias", "descricao", "briefing_mensal", "pautas_mes", "briefing_atualizado_em", "responsavel_id", "responsaveis_ids", "responsavel_nome_snapshot", "link_aprovacao", "pasta_drive", "driveFolderId", "driveYearFolderId", "driveRoteirosFolderId", "driveBrutosFolderId", "driveVideoFolderId", "driveFotosFolderId", "driveProjetosFolderId", "driveEntregaveisFolderId", "driveEntregaveisFlyerFolderId", "driveEntregaveisVideoFolderId", "driveStructureStatus", "driveStructureSyncedAt", "arquivado", "arquivado_em", "created_date", "updated_date"]);
   }
   if (resource === "Tarefa") return pick(record, baseFields(resource).filter((field) => field !== "orcamento"));
+  // O feedback do Portal é leitura operacional para Roteiros IA; não deve entrar na
+  // allowlist de escrita, pois somente o Portal altera o status de aprovação.
+  if (resource === "RoteiroGeracao") return pick(record, [
+    ...baseFields(resource), "aprovacao_cliente_status", "aprovacao_cliente_comentario",
+    "ajuste_cliente_solicitado_em", "aprovacao_cliente_atualizado_em", "aprovacao_cliente_em",
+  ]);
   if (resource === "PecaConteudo") return pick(record, baseFields(resource));
   if (resource === "Trabalho") return pick(record, baseFields(resource));
   return pick(record, baseFields(resource));
@@ -170,10 +221,13 @@ function normalizePayload(resource: ResourceName, payload: unknown, profile: any
   if (normalizeRole(profile?.papel) !== "admin") {
     const role = normalizeRole(profile?.papel);
     const sensitive = resource === "CicloMensal"
-      ? new Set(action === "create" ? ["cliente_id", "produto_id", "orcamento"] : ["contrato_id", "cliente_id", "produto_id", "orcamento"])
-      : resource === "Tarefa" ? new Set(["orcamento"])
-        : resource === "Contrato" && role === "comercial" ? new Set(["custo_interno"])
-          : new Set<string>();
+      ? new Set(action === "create"
+        ? ["cliente_id", "produto_id", "orcamento"]
+        : ["contrato_id", "cliente_id", "produto_id", "orcamento", "mes_referencia"])
+      : resource === "Financeiro" && action === "update" ? new Set(["data_vencimento"])
+        : resource === "Tarefa" ? new Set(["orcamento"])
+          : resource === "Contrato" && role === "comercial" ? new Set(["custo_interno"])
+            : new Set<string>();
     const denied = Object.keys(payloadRecord).find((field) => sensitive.has(field));
     if (denied) throw new SafeDataError(403, "Campo financeiro ou contratual não permitido para este perfil.", "SENSITIVE_FIELD_FORBIDDEN");
   }
@@ -203,24 +257,152 @@ function visibleFinancialRows(profile: any, rows: any[]) {
 }
 
 async function requireGeneratedCashMovement(entities: any, profile: any, data: Record<string, any>) {
-  if (hasCashAccess(profile) || !isCashLedgerRecord(data)) return;
+  if (!isCashLedgerRecord(data)) return;
+
   const label = String(data.registro_financeiro || "");
   const match = label.match(/^(RECEBIMENTO|PAGAMENTO|ESTORNO)\s*\|\s*([^|]+)\s*\|/);
-  if (!match) throw new SafeDataError(403, "Lançamentos manuais de Caixa não estão disponíveis neste plano.", "CASH_MODULE_REQUIRED");
-  const source = await entities.Financeiro.get(String(match[2] || "").trim()).catch(() => null);
+  const hasSettlementMetadata = Boolean(
+    data.financeiro_origem_id || data.baixa_id || data.baixa_tipo || data.baixa_estorno_de_id,
+  );
+
+  if (!match && !hasSettlementMetadata) {
+    if (hasCashAccess(profile)) return;
+    throw new SafeDataError(403, "Lançamentos manuais de Caixa não estão disponíveis neste plano.", "CASH_MODULE_REQUIRED");
+  }
+  if (!match) {
+    throw new SafeDataError(403, "Movimento automático de Caixa sem identificação válida.", "INVALID_AUTOMATIC_CASH_MOVEMENT");
+  }
+
+  const sourceId = String(match[2] || "").trim();
+  if (!sourceId || String(data.financeiro_origem_id || "") !== sourceId) {
+    throw new SafeDataError(403, "Movimento automático sem vínculo válido com a conta de origem.", "INVALID_AUTOMATIC_CASH_MOVEMENT");
+  }
+
+  if (hasText(data.chave_idempotencia)) {
+    const duplicates = await entities.Financeiro.filter(
+      { chave_idempotencia: String(data.chave_idempotencia), empresa_id: String(profile?.empresa_id || "") },
+      "-created_date",
+      10,
+    ).catch(() => []);
+    if ((Array.isArray(duplicates) ? duplicates : []).some((item: any) => item.arquivado !== true)) return;
+  }
+
+  const source = await entities.Financeiro.get(sourceId).catch(() => null);
   requireTenantRecord(profile, source);
   if (!["conta_receber", "conta_pagar"].includes(String(source?.natureza || ""))) {
     throw new SafeDataError(403, "Movimento de Caixa sem conta de origem válida.", "CASH_SOURCE_REQUIRED");
   }
+
   const sourceMovement = String(source?.tipo_movimento || "entrada") === "saida" ? "saida" : "entrada";
-  const expectedMovement = match[1] === "ESTORNO" ? (sourceMovement === "saida" ? "entrada" : "saida") : sourceMovement;
+  const isReversal = match[1] === "ESTORNO";
+  const expectedMovement = isReversal ? (sourceMovement === "saida" ? "entrada" : "saida") : sourceMovement;
   const expectedNature = expectedMovement === "entrada" ? "entrada_avulsa" : "saida_avulsa";
-  if (String(data.tipo_movimento || "") !== expectedMovement || String(data.natureza || "") !== expectedNature) {
+  const settlementType = String(data.baixa_tipo || "");
+
+  if (
+    String(data.tipo_movimento || "") !== expectedMovement
+    || String(data.natureza || "") !== expectedNature
+    || String(data.status_pagamento || "") !== "pago"
+    || (isReversal ? settlementType !== "estorno" : !["parcial", "total"].includes(settlementType))
+  ) {
     throw new SafeDataError(403, "Movimento automático de Caixa inconsistente.", "INVALID_AUTOMATIC_CASH_MOVEMENT");
   }
-  if (Math.abs(Number(data.total_previsto || 0) - Number(source.total_previsto || 0)) > 0.009 || String(data.status_pagamento || "") !== "pago") {
-    throw new SafeDataError(403, "Movimento automático de Caixa inconsistente.", "INVALID_AUTOMATIC_CASH_MOVEMENT");
+
+  const movements = await entities.Financeiro.filter(
+    { financeiro_origem_id: sourceId, empresa_id: String(profile?.empresa_id || "") },
+    "created_date",
+    500,
+  ).catch(() => []);
+  const rows = Array.isArray(movements) ? movements.filter((item: any) => item.arquivado !== true) : [];
+  const reversedIds = new Set(
+    rows
+      .filter((item: any) => String(item.baixa_tipo || "") === "estorno" && item.baixa_estorno_de_id)
+      .map((item: any) => String(item.baixa_estorno_de_id)),
+  );
+  const activeSettlements = rows.filter((item: any) => (
+    ["parcial", "total"].includes(String(item.baixa_tipo || ""))
+    && !reversedIds.has(String(item.id || ""))
+  ));
+
+  const sourceTotal = Math.max(0, Number(source.total_previsto || 0));
+  const settledByHistory = activeSettlements.reduce(
+    (sum: number, item: any) => sum + Math.max(0, Number(item.total_previsto || 0)),
+    0,
+  );
+  const storedSettled = Math.max(
+    0,
+    Number(source.total_baixado || (String(source.status_pagamento || "") === "pago" ? sourceTotal : 0)),
+  );
+  const settled = activeSettlements.length ? settledByHistory : storedSettled;
+  const openBalance = Math.max(0, sourceTotal - settled);
+  const amount = Number(data.total_previsto || 0);
+
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new SafeDataError(403, "Valor de baixa inválido.", "INVALID_AUTOMATIC_CASH_MOVEMENT");
   }
+
+  if (isReversal) {
+    const reversalTargetId = String(data.baixa_estorno_de_id || "");
+    const target = rows.find((item: any) => String(item.id || "") === reversalTargetId);
+    if (
+      !target
+      || !["parcial", "total"].includes(String(target.baixa_tipo || ""))
+      || reversedIds.has(reversalTargetId)
+      || Math.abs(amount - Number(target.total_previsto || 0)) > 0.009
+    ) {
+      throw new SafeDataError(403, "O estorno não corresponde a uma baixa ativa da conta.", "INVALID_AUTOMATIC_CASH_MOVEMENT");
+    }
+    return;
+  }
+
+  const isLegacyBackfill = String(source.status_pagamento || "") === "pago"
+    && activeSettlements.length === 0
+    && settlementType === "total"
+    && Math.abs(amount - sourceTotal) <= 0.009;
+
+  if (!isLegacyBackfill && amount - openBalance > 0.009) {
+    throw new SafeDataError(403, "O valor da baixa ultrapassa o saldo em aberto.", "INVALID_AUTOMATIC_CASH_MOVEMENT");
+  }
+}
+
+function roundFinancialAmount(value: unknown) {
+  return Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
+}
+
+function financialSettlementStateServer(original: any, settledValue: number, referenceDate: string) {
+  const total = Math.max(0, roundFinancialAmount(original?.total_previsto));
+  const settled = Math.min(total, Math.max(0, roundFinancialAmount(settledValue)));
+  const balance = Math.max(0, roundFinancialAmount(total - settled));
+  const due = String(original?.data_vencimento || "").slice(0, 10);
+  let days: number | null = null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(due) && /^\d{4}-\d{2}-\d{2}$/.test(referenceDate)) {
+    const dueDate = new Date(`${due}T12:00:00Z`);
+    const refDate = new Date(`${referenceDate}T12:00:00Z`);
+    if (!Number.isNaN(dueDate.getTime()) && !Number.isNaN(refDate.getTime())) {
+      days = Math.ceil((dueDate.getTime() - refDate.getTime()) / 86400000);
+    }
+  }
+  const status = balance <= 0.009 ? "pago" : settled > 0.009 ? "parcial" : days !== null && days < 0 ? "atrasado" : "pendente";
+  const health = status === "pago" ? "em_dia"
+    : days === null ? "atencao"
+      : days < -15 ? "inadimplente"
+        : days < 0 ? "atrasado"
+          : days <= 5 ? "atencao"
+            : "em_dia";
+  return { total, settled, balance, days: status === "pago" ? 0 : days, status, health };
+}
+
+function activeFinancialSettlements(rows: any[]) {
+  const list = Array.isArray(rows) ? rows.filter((item: any) => item?.arquivado !== true) : [];
+  const reversed = new Set(
+    list
+      .filter((item: any) => String(item?.baixa_tipo || "") === "estorno" && item?.baixa_estorno_de_id)
+      .map((item: any) => String(item.baixa_estorno_de_id)),
+  );
+  return list.filter((item: any) => (
+    ["parcial", "total"].includes(String(item?.baixa_tipo || ""))
+    && !reversed.has(String(item?.id || ""))
+  ));
 }
 
 function requireFinancialRecordVisible(profile: any, record: any) {
@@ -251,6 +433,7 @@ const TENANT_REFERENCE_FIELDS: Record<string, string> = {
   produto_id: "Catalogo",
   projeto_id: "Projeto",
   ciclo_mensal_id: "CicloMensal",
+  financeiro_origem_id: "Financeiro",
   peca_conteudo_id: "PecaConteudo",
   trabalho_id: "Trabalho",
   conversa_id: "ConversaIA",
@@ -268,6 +451,41 @@ async function requireTenantReferences(entities: any, profile: any, data: Record
   }
 }
 
+function validatedFinancialSplit(input: any, forLaunch = false) {
+  try {
+    return validateFinancialSplit(input, { forLaunch });
+  } catch (error) {
+    throw new SafeDataError(400, error instanceof Error ? error.message : "Divisão financeira inválida.", "INVALID_FINANCIAL_SPLIT");
+  }
+}
+
+async function requireSplitContext(entities: any, profile: any, data: any) {
+  await requireTenantReferences(entities, profile, data);
+  const cycleId = String(data.ciclo_mensal_id || "").trim();
+  const projectId = String(data.projeto_id || "").trim();
+  const owner = cycleId
+    ? await entities.CicloMensal.get(cycleId)
+    : projectId ? await entities.Projeto.get(projectId) : null;
+  if ((cycleId || projectId) && (!owner || owner.arquivado === true)) {
+    throw new SafeDataError(400, "O ciclo ou projeto selecionado está indisponível.", "SPLIT_CONTEXT_INVALID");
+  }
+  if (owner) {
+    if (String(owner.cliente_id || "") !== String(data.cliente_id || "")) {
+      throw new SafeDataError(400, "O cliente deve corresponder ao ciclo ou projeto selecionado.", "SPLIT_CLIENT_MISMATCH");
+    }
+    if (String(owner.contrato_id || "") && String(data.contrato_id || "") !== String(owner.contrato_id)) {
+      throw new SafeDataError(400, "O contrato deve corresponder ao ciclo ou projeto selecionado.", "SPLIT_CONTRACT_MISMATCH");
+    }
+  }
+  if (data.contrato_id) {
+    const contract = await entities.Contrato.get(String(data.contrato_id));
+    if (!contract || contract.arquivado === true || contract.status_contrato === "encerrado" ||
+        String(contract.cliente_id || "") !== String(data.cliente_id || "")) {
+      throw new SafeDataError(400, "O contrato não corresponde ao cliente selecionado.", "SPLIT_CONTRACT_INVALID");
+    }
+  }
+}
+
 function requireCreateFields(resource: ResourceName, data: Record<string, any>) {
   const required: Record<string, Array<[string, string]>> = {
     Tarefa: [
@@ -281,6 +499,7 @@ function requireCreateFields(resource: ResourceName, data: Record<string, any>) 
     ],
     Patrimonio: [["nome", "bem/ativo"], ["categoria", "categoria"], ["data_aquisicao", "data de aquisição"], ["valor_aquisicao", "valor de aquisição"]],
     Projeto: [["nome_projeto", "nome do projeto"], ["cliente_id", "cliente"]],
+    SimulacaoDivisao: [["titulo", "nome da simulação"]],
     CicloMensal: [["mes_referencia", "competência"]],
     Cliente: [["nome", "nome"]],
   };
@@ -300,6 +519,118 @@ function requireCreateFields(resource: ResourceName, data: Record<string, any>) 
   }
   if (resource === "Tarefa" && hasText(data.template_tarefa_id) && !hasText(data.peca_conteudo_id)) {
     throw new SafeDataError(400, "O entregável vinculado é obrigatório para uma tarefa gerada do entregável.", "PIECE_LINK_REQUIRED");
+  }
+}
+
+function taskText(value: unknown) {
+  return String(value || "").trim();
+}
+
+function publishablePiece(piece: any) {
+  return ["reels", "video_curto", "storytelling", "criativo_campanha", "video_institucional", "stories", "carrossel", "arte_estatica", "foto"].includes(taskText(piece?.tipo_de_peca));
+}
+
+function requirePieceWorkflowEvidence(current: Record<string, any>, data: Record<string, any>) {
+  if (!Object.prototype.hasOwnProperty.call(data || {}, "status_da_peca")) return;
+  const currentStatus = taskText(current?.status_da_peca || "producao");
+  const nextStatus = taskText(data?.status_da_peca || currentStatus);
+  if (nextStatus === currentStatus) return;
+  const merged = { ...current, ...data };
+  if (["aguardando_aprovacao", "aprovado", "publicado"].includes(nextStatus) && !taskText(merged?.link_do_arquivo)) {
+    throw new SafeDataError(409, "Envie o arquivo final do entregável antes de avançar para aprovação ou publicação.", "PIECE_FINAL_FILE_REQUIRED");
+  }
+  if (nextStatus === "publicado" && currentStatus !== "aprovado") {
+    throw new SafeDataError(409, "O entregável precisa estar aprovado antes de ser marcado como publicado.", "PIECE_APPROVAL_REQUIRED");
+  }
+}
+
+async function requireTaskCompletionEvidence(entities: any, current: Record<string, any>, data: Record<string, any>, empresaId: string) {
+  const nextStatus = taskText(data?.status || current?.status);
+  if (nextStatus !== "concluida" || current?.status === "concluida") return;
+
+  const merged = { ...current, ...data };
+  const cycleId = taskText(merged.ciclo_mensal_id);
+  if (!cycleId || taskText(merged.peca_conteudo_id)) return;
+
+  const cycle = await entities.CicloMensal.get(cycleId).catch(() => null);
+  if (!cycle || String(cycle.empresa_id || "") !== empresaId) return;
+
+  const order = Number(merged.ordem || 0);
+  if (order > 1) {
+    const tasks = await entities.Tarefa.filter({ empresa_id: empresaId, ciclo_mensal_id: cycleId }, "ordem", 100).catch(() => []);
+    const previous = (Array.isArray(tasks) ? tasks : [])
+      .filter((task: any) => task?.arquivado !== true
+        && !taskText(task?.peca_conteudo_id)
+        && Number(task?.ordem || 0) > 0
+        && Number(task?.ordem || 0) < order
+        && !["concluida", "cancelada"].includes(taskText(task?.status)))
+      .sort((a: any, b: any) => Number(a?.ordem || 0) - Number(b?.ordem || 0))[0];
+    if (previous) {
+      throw new SafeDataError(409, `Conclua primeiro a etapa: ${taskText(previous.titulo) || "anterior"}.`, "TASK_REQUIRED_PREVIOUS_STAGE");
+    }
+  }
+
+  if (merged.tipo === "briefing") {
+    const briefing = taskText(cycle?.briefing_mensal) || taskText(merged?.descricao);
+    if (briefing.length < 20) {
+      throw new SafeDataError(409, "Salve o briefing mensal antes de concluir esta etapa.", "TASK_BRIEFING_REQUIRED");
+    }
+  }
+
+  if (merged.tipo === "planejamento") {
+    const planning = taskText(cycle?.pautas_mes) || taskText(merged?.descricao) || taskText(merged?.checklist);
+    if (planning.length < 10) {
+      throw new SafeDataError(409, "Registre ou revise as pautas do mês antes de concluir esta etapa.", "TASK_PLANNING_REQUIRED");
+    }
+  }
+
+  if (merged.tipo === "roteiro") {
+    const rows = await entities.RoteiroGeracao.filter({ empresa_id: empresaId, ciclo_mensal_id: cycleId }, "-gerado_em", 200);
+    const approval = approvedCycleScripts(Array.isArray(rows) ? rows : [], cycleId, empresaId, taskText(cycle.cliente_id));
+    if (!approval.ready) {
+      throw new SafeDataError(409, approval.submitted
+        ? `Aguarde a aprovação da versão atual dos roteiros no Portal (${approval.approved}/${approval.submitted}).`
+        : "Salve o PDF Cliente do roteiro deste ciclo e obtenha a aprovação no Portal.", "TASK_SCRIPT_APPROVAL_REQUIRED");
+    }
+  }
+
+  if (merged.tipo === "gravacao" && /agendar|agenda|data\/hora|lista de takes/i.test(taskText(merged.titulo))) {
+    const rows = await entities.Agenda.filter({ empresa_id: empresaId, ciclo_mensal_id: cycleId }, "-data", 100).catch(() => []);
+    const scheduled = (Array.isArray(rows) ? rows : []).some((event: any) => event?.arquivado !== true
+      && event?.status !== "cancelado"
+      && event?.tipo === "gravacao"
+      && (taskText(event?.tarefa_id) === taskText(merged.id) || !taskText(event?.tarefa_id)));
+    if (!scheduled) {
+      throw new SafeDataError(409, "Agende uma data e horário de gravação antes de concluir esta etapa.", "TASK_RECORDING_SCHEDULE_REQUIRED");
+    }
+  }
+
+  if (merged.tipo === "edicao") {
+    const rows = await entities.PecaConteudo.filter({ empresa_id: empresaId, ciclo_mensal_id: cycleId }, "ordem_da_peca", 200).catch(() => []);
+    const targets = (Array.isArray(rows) ? rows : []).filter((piece: any) => piece?.arquivado !== true && piece?.status_da_peca !== "cancelado" && publishablePiece(piece));
+    const ready = targets.filter((piece: any) => Boolean(taskText(piece?.link_do_arquivo)) || ["aprovado", "publicado"].includes(taskText(piece?.status_da_peca)));
+    if (!targets.length || ready.length < targets.length) {
+      throw new SafeDataError(409, `Finalize os arquivos dos entregáveis antes de concluir a edição (${ready.length}/${targets.length}).`, "TASK_FINAL_FILES_REQUIRED");
+    }
+  }
+
+  if (merged.tipo === "publicacao") {
+    const pieces = await entities.PecaConteudo.filter({ empresa_id: empresaId, ciclo_mensal_id: cycleId }, "ordem_da_peca", 200).catch(() => []);
+    const targets = (Array.isArray(pieces) ? pieces : []).filter((piece: any) => piece?.arquivado !== true && piece?.status_da_peca !== "cancelado" && publishablePiece(piece));
+    const publications = typeof entities.SocialPublication?.filter === "function"
+      ? await entities.SocialPublication.filter({ empresa_id: empresaId, client_id: taskText(cycle?.cliente_id) }, "-scheduled_at", 300).catch(() => [])
+      : [];
+    const activeByPiece = new Set((Array.isArray(publications) ? publications : [])
+      .filter((publication: any) => ["scheduled", "processing", "published"].includes(taskText(publication?.status)))
+      .map((publication: any) => taskText(publication?.peca_conteudo_id))
+      .filter(Boolean));
+    const ready = targets.filter((piece: any) => piece?.publicado === true
+      || taskText(piece?.status_da_peca) === "publicado"
+      || activeByPiece.has(taskText(piece?.id)));
+    if (!targets.length) throw new SafeDataError(409, "Gere os entregáveis do ciclo antes de concluir as publicações.", "TASK_PUBLICATION_DELIVERABLES_REQUIRED");
+    if (ready.length < targets.length) {
+      throw new SafeDataError(409, `Programe ou publique todos os entregáveis antes de concluir (${ready.length}/${targets.length}).`, "TASK_PUBLICATIONS_REQUIRED");
+    }
   }
 }
 
@@ -344,6 +675,8 @@ async function normalizeResponsible(
 ) {
   const config = RESPONSIBLE_CONFIG[resource];
   if (!config) return data;
+  // Em alteracoes de status, prazo ou prioridade da tarefa, o responsavel
+  // ja foi validado no registro existente: nao repetir consultas de perfis.
   if (resource === "Tarefa" && current && !["responsavel_id", "responsaveis_ids", "responsavel"].some((field) => Object.prototype.hasOwnProperty.call(data, field))) {
     return data;
   }
@@ -403,9 +736,15 @@ async function productionCanManageRecord(entities: any, profile: any, resource: 
   if (normalizeRole(profile?.papel) !== "producao") return true;
   const profileId = String(profile?.id || "").trim();
   if (!profileId) return false;
-  if (["Projeto", "CicloMensal"].includes(resource)) {
+  if (resource === "Projeto") {
+    // Projetos são objetos operacionais compartilhados da equipe de Produção.
+    // A responsabilidade continua registrada para organização, mas não bloqueia
+    // a edição por outro usuário de Produção da mesma empresa.
+    return true;
+  }
+  if (resource === "CicloMensal") {
     if (String(record?.responsavel_id || "").trim() === profileId) return true;
-    if (resource === "CicloMensal" && Array.isArray(record?.responsaveis_ids) && record.responsaveis_ids.map(String).includes(profileId)) return true;
+    if (Array.isArray(record?.responsaveis_ids) && record.responsaveis_ids.map(String).includes(profileId)) return true;
     return false;
   }
   if (["Tarefa", "PecaConteudo"].includes(resource)) {
@@ -454,7 +793,10 @@ function filterProductionRows(resource: string, rows: any[], scope: any) {
   if (!scope) return rows;
   const profileId = String(scope.profileId || "");
   if (!profileId) return [];
-  if (["Projeto", "CicloMensal"].includes(resource)) {
+  if (resource === "Projeto") {
+    return rows;
+  }
+  if (resource === "CicloMensal") {
     return rows.filter((record: any) => String(record?.responsavel_id || "").trim() === profileId);
   }
   if (["Tarefa", "PecaConteudo"].includes(resource)) {
@@ -477,19 +819,99 @@ function ownsRecord(user: any, record: any) {
     String(record?.nextos_owner_email || record?.created_by || "").trim().toLowerCase() === email;
 }
 
-async function listOwned(entity: any, user: any, sort: string) {
+async function listOwned(entity: any, user: any, sort: string, read: ReturnType<typeof createAuthorizedReadLimiter>) {
   const userId = String(user?.id || "");
   const email = String(user?.email || "").trim().toLowerCase();
   const [byUser, byEmail, legacy] = await Promise.all([
-    entity.filter({ nextos_owner_user_id: userId }, sort, 500),
-    entity.filter({ nextos_owner_email: email }, sort, 500),
-    entity.filter({ created_by: email }, sort, 500),
+    read(() => entity.filter({ nextos_owner_user_id: userId }, sort, 500)),
+    read(() => entity.filter({ nextos_owner_email: email }, sort, 500)),
+    read(() => entity.filter({ created_by: email }, sort, 500)),
   ]);
-  return [...new Map([...byUser, ...byEmail, ...legacy].map((item: any) => [item.id, item])).values()];
+  const ownedRows = [
+    ...(Array.isArray(byUser) ? byUser : []),
+    ...(Array.isArray(byEmail) ? byEmail : []),
+    ...(Array.isArray(legacy) ? legacy : []),
+  ];
+  return [...new Map(ownedRows.map((item: any) => [item.id, item])).values()];
+}
+
+function isSharedClientRoteiroConversation(record: any) {
+  return String(record?.tipo || "") === "roteiro" && Boolean(String(record?.cliente_id || "").trim());
+}
+
+async function listVisibleAIResource(entities: any, resource: ResourceName, user: any, empresaId: string, sort: string, read: ReturnType<typeof createAuthorizedReadLimiter>) {
+  if (resource === "ConversaIA") {
+    const [owned, clientRoteiros] = await Promise.all([
+      listOwned(entities.ConversaIA, user, sort, read),
+      read(() => entities.ConversaIA.filter({ empresa_id: empresaId, tipo: "roteiro" }, sort, 500)),
+    ]);
+    return [...new Map([...owned, ...(Array.isArray(clientRoteiros) ? clientRoteiros : [])]
+      .filter((item: any) => String(item?.empresa_id || "") === empresaId)
+      .filter((item: any) => ownsRecord(user, item) || isSharedClientRoteiroConversation(item))
+      .map((item: any) => [item.id, item])).values()];
+  }
+  if (resource === "MensagemIA") {
+    const owned = await listOwned(entities.MensagemIA, user, sort, read);
+    const sharedConversations = await read<any[]>(() => entities.ConversaIA.filter({ empresa_id: empresaId, tipo: "roteiro" }, "-data_ultima_interacao", 500));
+    const sharedIds = new Set((Array.isArray(sharedConversations) ? sharedConversations : [])
+      .filter(isSharedClientRoteiroConversation)
+      .map((item: any) => String(item.id)));
+    const sharedMessages = (await read<any[]>(() => entities.MensagemIA.filter({ empresa_id: empresaId }, sort, 500)))
+      .filter((item: any) => sharedIds.has(String(item?.conversa_id || "")));
+    return [...new Map([...owned, ...sharedMessages]
+      .filter((item: any) => String(item?.empresa_id || "") === empresaId)
+      .map((item: any) => [item.id, item])).values()];
+  }
+  return listOwned(entities[resource], user, sort, read);
+}
+
+async function canReadSharedAIRecord(entities: any, resource: ResourceName, user: any, empresaId: string, record: any, conversations = new Map<string, Promise<any>>()) {
+  if (ownsRecord(user, record)) return true;
+  if (resource === "ConversaIA") return isSharedClientRoteiroConversation(record);
+  if (resource === "MensagemIA") {
+    const conversationId = String(record?.conversa_id || "").trim();
+    if (!conversationId) return false;
+    // Cache apenas desta leitura: todas as mensagens consultam a mesma conversa
+    // uma vez, sem compartilhar dados ou autorizações entre requisições.
+    if (!conversations.has(conversationId)) {
+      conversations.set(conversationId, entities.ConversaIA.get(conversationId));
+    }
+    const conversation = await conversations.get(conversationId);
+    return Boolean(conversation && String(conversation?.empresa_id || "") === empresaId && isSharedClientRoteiroConversation(conversation));
+  }
+  return false;
+}
+
+async function canMutateSharedAIRecord(entities: any, resource: ResourceName, user: any, empresaId: string, record: any) {
+  if (ownsRecord(user, record)) return true;
+  if (resource === "ConversaIA") {
+    return String(record?.empresa_id || "") === empresaId && isSharedClientRoteiroConversation(record);
+  }
+  if (resource === "MensagemIA" || resource === "RoteiroGeracao") {
+    const conversationId = String(record?.conversa_id || "").trim();
+    if (!conversationId) return false;
+    const conversation = await entities.ConversaIA.get(conversationId).catch(() => null);
+    return Boolean(conversation && String(conversation?.empresa_id || "") === empresaId && isSharedClientRoteiroConversation(conversation));
+  }
+  return false;
 }
 
 function actorIdentifier(user: any) {
   return String(user?.id || "usuario-autenticado");
+}
+
+function normalizeCommandId(value: unknown) {
+  const candidate = String(value || "").trim();
+  if (!candidate) return crypto.randomUUID();
+  if (!/^[A-Za-z0-9:_-]{8,128}$/.test(candidate)) {
+    throw new SafeDataError(400, "Identificador do comando inválido.", "INVALID_COMMAND_ID");
+  }
+  return candidate;
+}
+
+function normalizeCommandOrigin(value: unknown) {
+  const origin = String(value || "funcao_backend").trim().toLowerCase();
+  return ["central_ia", "mcp", "whatsapp", "funcao_backend"].includes(origin) ? origin : "funcao_backend";
 }
 
 async function ensureProjectInternalCostExpense(entities: any, project: any, now: () => Date) {
@@ -525,15 +947,15 @@ async function ensureProjectInternalCostExpense(entities: any, project: any, now
   });
 }
 
-async function appendEvent(entities: any, input: { empresaId: string; resource: string; id: string; action: string; actor: string }, now: () => Date) {
+async function appendEvent(entities: any, input: { empresaId: string; resource: string; id: string; action: string; actor: string; commandId: string; origin: string }, now: () => Date) {
   const timestamp = now().toISOString();
   return entities.EventoSistema.create({
     empresa_id: input.empresaId,
     entidade: input.resource, registro_id: input.id, acao: input.action === "create" ? "create" : "update",
     dados_anteriores: "{}",
     dados_posteriores: JSON.stringify({ operacao: input.action, ator: input.actor, resultado: "sucesso", timestamp }),
-    usuario_id: input.actor, origem: "funcao_backend", comando: `nextos_${input.action}_${input.resource}`,
-    correlation_id: crypto.randomUUID(), status_processamento: "nao_aplicavel",
+    usuario_id: input.actor, origem: input.origin, comando: `nextos_${input.action}_${input.resource}`,
+    correlation_id: input.commandId, status_processamento: "nao_aplicavel",
     processado_pelo_agente: false, data_evento: timestamp,
   });
 }
@@ -643,6 +1065,13 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     const profile = access.rawProfile;
     const empresaId = tenantId(profile);
 
+    if (operation === "get_mcp_access_context") {
+      const plan = String(profile?.empresa_plano || "business").trim().toLowerCase();
+      const mcpAllowed = ["business", "pro", "interno"].includes(plan);
+      if (!mcpAllowed) throw new SafeDataError(403, "O MCP está disponível a partir do plano Business.", "MCP_PLAN_REQUIRED");
+      return Response.json({ mcpAllowed: true, plan, empresaId });
+    }
+
     if (["get_proposal_company_identity", "get_company_branding"].includes(operation)) {
       if (operation === "get_proposal_company_identity" && !canPerform(profile, "use_ai", "PropostaIA")) {
         throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
@@ -658,27 +1087,157 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       return Response.json(operation === "get_company_branding" ? { companyBranding: companyIdentity } : { companyIdentity });
     }
 
+    if (operation === "commit_financial_split") {
+      requestedResource = "SimulacaoDivisao";
+      if (!canPerform(profile, "update", "SimulacaoDivisao") || !canPerform(profile, "create", "Financeiro")) {
+        throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
+      }
+      const id = String(body?.id || "").trim();
+      if (!id) throw new SafeDataError(400, "Selecione uma simulação salva.", "SPLIT_ID_REQUIRED");
+      const simulation = requireTenantRecord(profile, await entities.SimulacaoDivisao.get(id).catch(() => null));
+      if (simulation.arquivado === true) throw new SafeDataError(409, "Simulação arquivada.", "SPLIT_ARCHIVED");
+      if (simulation.status === "lancada") {
+        return Response.json({ simulation: projectRecord("SimulacaoDivisao", simulation, profile), ids: simulation.financeiro_ids || [], alreadyLaunched: true });
+      }
+      await requireSplitContext(entities, profile, simulation);
+      const calculation = validatedFinancialSplit(simulation, true);
+      const paidLines = calculation.linhas.filter((line: any) => line.valor >= 0.01);
+      if (!paidLines.length) throw new SafeDataError(400, "Inclua ao menos uma função com pagamento.", "SPLIT_EMPTY_PAYMENT");
+      const alreadyCreated = new Set<string>((simulation.financeiro_ids || []).map(String));
+      try {
+        for (const line of paidLines) {
+          const key = `simulacao-divisao:${id}:${line.id}`;
+          const matches = await entities.Financeiro.filter({ empresa_id: empresaId, chave_idempotencia: key }, "-created_date", 5);
+          let payable = Array.isArray(matches) ? matches[0] : null;
+          if (!payable) {
+            payable = await entities.Financeiro.create({
+              empresa_id: empresaId,
+              registro_financeiro: `DIVISÃO | ${simulation.titulo} | ${line.cargo}`,
+              tipo_movimento: "saida", natureza: "conta_pagar",
+              origem_lancamento: simulation.ciclo_mensal_id ? "ciclo" : simulation.projeto_id ? "projeto" : "manual",
+              ciclo_mensal_id: simulation.ciclo_mensal_id || "",
+              projeto_id: simulation.projeto_id || "",
+              cliente_id: simulation.cliente_id || "",
+              contrato_id: simulation.contrato_id || "",
+              categoria: "Equipe / " + line.cargo,
+              favorecido: String(line.profissional).trim(),
+              descricao: `Remuneração ${line.cargo} — ${simulation.titulo}`,
+              observacoes: `Simulação ${id}. ${line.percentual}% do valor bruto do contrato. Reserva e impostos são estimativas, não pagamentos.`,
+              total_previsto: line.valor, saldo_aberto: line.valor, total_baixado: 0,
+              tipo_agendamento: "unica", data_vencimento: simulation.data_vencimento,
+              dre_classificacao: "custo_direto", status_pagamento: "pendente", saude_financeira: "em_dia",
+              chave_idempotencia: key,
+              lancado_por_id: String(profile.id || actorIdentifier(user)),
+              lancado_por_nome: String(profile.nome || user.full_name || user.email || "Usuário"),
+            });
+            try {
+              await appendEvent(entities, { empresaId, resource: "Financeiro", id: String(payable.id),
+                action: "create", actor: actorIdentifier(user), commandId: key, origin: "usuario" }, now);
+            } catch {
+              deps.log?.({ function: "nextosAuthorizedData", code: "SPLIT_FINANCE_AUDIT_FAILED", resource: "Financeiro" });
+            }
+          }
+          alreadyCreated.add(String(payable.id));
+        }
+        const updated = await entities.SimulacaoDivisao.update(id, {
+          status: "lancada", financeiro_ids: [...alreadyCreated], atualizado_em: now().toISOString(),
+        });
+        await appendEvent(entities, { empresaId, resource: "SimulacaoDivisao", id,
+          action: "update", actor: actorIdentifier(user), commandId: `lancar-simulacao-${id}`, origin: "usuario" }, now)
+          .catch(() => deps.log?.({ function: "nextosAuthorizedData", code: "SPLIT_AUDIT_FAILED" }));
+        return Response.json({ simulation: projectRecord("SimulacaoDivisao", updated, profile), ids: [...alreadyCreated], alreadyLaunched: false });
+      } catch {
+        await entities.SimulacaoDivisao.update(id, {
+          status: "parcial", financeiro_ids: [...alreadyCreated], atualizado_em: now().toISOString(),
+        }).catch(() => null);
+        throw new SafeDataError(409, "Alguns lançamentos podem ter sido criados. Abra a simulação e tente gerar novamente; o sistema reutilizará os registros existentes.", "SPLIT_PARTIAL_LAUNCH");
+      }
+    }
+
     if (operation === "list_resources") {
       if (!Array.isArray(body?.resources) || body.resources.length === 0 || body.resources.length > 10) {
         throw new SafeDataError(400, "Lista de recursos inválida.", "INVALID_RESOURCES");
       }
       const resources = [...new Set<ResourceName>(body.resources.map((resource: unknown) => requireResource(resource)))];
-      for (const resource of resources) requireRead(profile, resource);
-      // Leitura operacional é por empresa, não por responsável. O responsável limita
-      // apenas alterações, evitando que a equipe perca a visão do fluxo coletivo.
-      const productionScope = null;
+      const allowPartial = body?.allow_partial === true;
+      const filters = body?.filters || {};
+      if (!filters || typeof filters !== "object" || Array.isArray(filters)) {
+        throw new SafeDataError(400, "Filtro operacional invalido.", "INVALID_OPERATIONAL_FILTER");
+      }
+      for (const [resource, filter] of Object.entries(filters)) {
+        if (!resources.includes(resource as ResourceName)
+          || !["Tarefa", "PecaConteudo", "Agenda", "RoteiroGeracao"].includes(resource)
+          || !filter || typeof filter !== "object" || Array.isArray(filter)
+          || Object.keys(filter).length !== 1
+          || typeof (filter as any).ciclo_mensal_id !== "string"
+          || !/^[a-zA-Z0-9_-]{1,100}$/.test((filter as any).ciclo_mensal_id)) {
+          throw new SafeDataError(400, "Filtro operacional invalido.", "INVALID_OPERATIONAL_FILTER");
+        }
+      }
+      if (!allowPartial) for (const resource of resources) requireRead(profile, resource);
+      const errors: Record<string, { status: number; code: string; message: string }> = {};
+      // Uma requisicao de ate 10 recursos nao deve saturar o limite do SDK.
+      const read = createAuthorizedReadLimiter(2);
       const entries = await Promise.all(resources.map(async (resource) => {
-        const sort = String(body?.sort?.[resource] || "-created_date");
-        const rows = OWNED_READ_RESOURCES.has(resource)
-          ? (await listOwned(entities[resource], user, sort)).filter((item: any) => String(item?.empresa_id || "") === empresaId)
-          : await entities[resource].filter({ empresa_id: empresaId }, sort, 500);
-        const scopedRows = resource === "Financeiro"
-          ? visibleFinancialRows(profile, Array.isArray(rows) ? rows : [])
-          : (Array.isArray(rows) ? rows : []);
-        const visibleRows = filterProductionRows(resource, scopedRows, productionScope);
-        return [resource, visibleRows.map((record: any) => projectRecord(resource, record, profile))] as const;
+        try {
+          requireRead(profile, resource);
+          const sort = String(body?.sort?.[resource] || "-created_date");
+          // Escopo validado antes de consultar: a empresa vem exclusivamente
+          // da autorizacao, nunca do navegador.
+          const scopedCycleId = (filters[resource] as any)?.ciclo_mensal_id;
+          const query = scopedCycleId ? { empresa_id: empresaId, ciclo_mensal_id: scopedCycleId } : { empresa_id: empresaId };
+          const rows = OWNED_READ_RESOURCES.has(resource)
+            ? await listVisibleAIResource(entities, resource, user, empresaId, sort, read)
+            : await read(() => entities[resource].filter(query, sort, 500));
+          const scopedRows = resource === "Financeiro"
+            ? visibleFinancialRows(profile, Array.isArray(rows) ? rows : [])
+            : (Array.isArray(rows) ? rows : []);
+          // Nao permitir que um lote cortado em 500 registros seja interpretado
+          // como um ciclo completo para efeitos de automacao ou aprovacao.
+          if (scopedCycleId && scopedRows.length >= 500) {
+            throw new SafeDataError(409, "O ciclo possui muitos registros para esta consulta. Consulte o historico completo.", "OPERATIONAL_SCOPE_LIMIT");
+          }
+          return [resource, scopedRows.map((record: any) => projectRecord(resource, record, profile))] as const;
+        } catch (caught) {
+          if (!allowPartial) throw caught;
+          // Preservar o 429 real: mascarar como 503 provoca retentativas
+          // mais rapidas do cliente e pode prolongar o bloqueio da plataforma.
+          const transportFailure = authorizedReadFailure(caught);
+          const error = caught instanceof SafeDataError
+            ? caught : transportFailure
+              ? new SafeDataError(transportFailure.status, transportFailure.message, transportFailure.code)
+              : new SafeDataError(503, "Não foi possível carregar estes dados. Tente novamente.", "RESOURCE_READ_FAILED");
+          errors[resource] = { status: error.status, code: error.code, message: error.message };
+          deps.log?.({ function: "nextosAuthorizedData", status: error.status, code: error.code });
+          return null;
+        }
       }));
-      return Response.json({ resources: Object.fromEntries(entries) });
+      if (Object.values(errors).some((error) => error.status === 403)) {
+        await appendDenied(entities, user, empresaId, operation, now).catch(() => undefined);
+      }
+      return Response.json({ resources: Object.fromEntries(entries.filter((entry) => entry !== null)), ...(allowPartial ? { errors } : {}) });
+    }
+
+    if (operation === "list_financial_settlements") {
+      requestedResource = "Financeiro";
+      requireRead(profile, "Financeiro");
+      const sourceId = String(body?.id || "").trim();
+      if (!sourceId) throw new SafeDataError(400, "Conta financeira não informada.", "FINANCIAL_SOURCE_REQUIRED");
+      const source = await entities.Financeiro.get(sourceId).catch(() => null);
+      requireTenantRecord(profile, source);
+      requireFinancialRecordVisible(profile, source);
+      if (!["conta_receber", "conta_pagar"].includes(String(source?.natureza || ""))) {
+        throw new SafeDataError(400, "A origem informada não é uma conta a receber ou a pagar.", "INVALID_FINANCIAL_SOURCE");
+      }
+      const rows = await entities.Financeiro.filter({ financeiro_origem_id: sourceId, empresa_id: empresaId }, "created_date", 500);
+      const settlements = (Array.isArray(rows) ? rows : [])
+        .filter((item: any) => ["parcial", "total", "estorno"].includes(String(item.baixa_tipo || "")))
+        .map((item: any) => pick(item, [
+          "id", "financeiro_origem_id", "baixa_id", "baixa_tipo", "baixa_estorno_de_id",
+          "total_previsto", "data_pagamento", "metodo_pagamento", "comprovante_url",
+          "observacoes", "status_pagamento", "created_date", "updated_date",
+        ]));
+      return Response.json({ settlements });
     }
 
     if (operation === "list_related_records") {
@@ -693,9 +1252,17 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       if (!value) throw new SafeDataError(400, "Valor relacionado não informado.", "RELATED_VALUE_REQUIRED");
       const sort = String(body?.sort || "-created_date");
       const rows = await entities[resource].filter({ [field]: value, empresa_id: empresaId }, sort, 500);
-      const records = resource === "Financeiro"
+      let records = resource === "Financeiro"
         ? visibleFinancialRows(profile, Array.isArray(rows) ? rows : [])
         : (Array.isArray(rows) ? rows : []);
+      if (OWNED_READ_RESOURCES.has(resource)) {
+        const conversations = new Map<string, Promise<any>>();
+        const visibility = await Promise.all(records.map(async (record: any) => ({
+          record,
+          visible: await canReadSharedAIRecord(entities, resource, user, empresaId, record, conversations),
+        })));
+        records = visibility.filter((item) => item.visible).map((item) => item.record);
+      }
       if (records.length >= 500) {
         throw new SafeDataError(
           409,
@@ -706,16 +1273,175 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       return Response.json({ records: records.map((record: any) => projectRecord(resource, record, profile)) });
     }
 
+    if (operation === "settle_financial") {
+      requestedResource = "Financeiro";
+      if (!canPerform(profile, "update", "Financeiro")) throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
+
+      const sourceId = String(body?.id || "").trim();
+      if (!sourceId) throw new SafeDataError(400, "Conta financeira não informada.", "RECORD_ID_REQUIRED");
+      const source = await entities.Financeiro.get(sourceId).catch(() => null);
+      requireTenantRecord(profile, source);
+      requireFinancialRecordVisible(profile, source);
+      if (!["conta_receber", "conta_pagar"].includes(String(source?.natureza || ""))) {
+        throw new SafeDataError(409, "A baixa só pode ser aplicada em contas a receber ou a pagar.", "FINANCIAL_SETTLEMENT_SOURCE_INVALID");
+      }
+      if (["pago", "cancelado"].includes(String(source?.status_pagamento || ""))) {
+        throw new SafeDataError(409, source.status_pagamento === "pago" ? "Esta conta já está totalmente baixada." : "Esta conta está cancelada.", "FINANCIAL_SETTLEMENT_SOURCE_CLOSED");
+      }
+
+      const settlementData = body?.data && typeof body.data === "object" && !Array.isArray(body.data)
+        ? body.data as Record<string, any>
+        : {};
+      const settlementAmount = roundFinancialAmount(settlementData.valor ?? settlementData.amount);
+      if (!Number.isFinite(settlementAmount) || settlementAmount <= 0) {
+        throw new SafeDataError(400, "Informe um valor de baixa maior que zero.", "FINANCIAL_SETTLEMENT_AMOUNT_INVALID");
+      }
+      const referenceDate = String(settlementData.data_pagamento || settlementData.payment_date || now().toISOString().slice(0, 10)).slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(referenceDate)) {
+        throw new SafeDataError(400, "Data de pagamento inválida.", "FINANCIAL_SETTLEMENT_DATE_INVALID");
+      }
+      const commandId = normalizeCommandId(body?.commandId);
+      const movementId = commandId;
+      const existingRows = await entities.Financeiro.filter(
+        { financeiro_origem_id: sourceId, empresa_id: empresaId },
+        "created_date",
+        500,
+      ).catch(() => []);
+      const activeBefore = activeFinancialSettlements(Array.isArray(existingRows) ? existingRows : []);
+      const historicalSettled = activeBefore.reduce(
+        (sum: number, item: any) => sum + Math.max(0, Number(item?.total_previsto || 0)),
+        0,
+      );
+      const fallbackSettled = Math.max(
+        0,
+        Number(source?.total_baixado || (String(source?.status_pagamento || "") === "pago" ? source?.total_previsto : 0)),
+      );
+      const settledBefore = activeBefore.length ? historicalSettled : fallbackSettled;
+      const beforeState = financialSettlementStateServer(source, settledBefore, referenceDate);
+
+      const idempotencyKey = `financeiro:baixa:${sourceId}:${movementId}:movimento`;
+      const duplicateRows = await entities.Financeiro.filter(
+        { chave_idempotencia: idempotencyKey, empresa_id: empresaId },
+        "-created_date",
+        10,
+      ).catch(() => []);
+      let movement = (Array.isArray(duplicateRows) ? duplicateRows : []).find((item: any) => item?.arquivado !== true) || null;
+
+      if (!movement && settlementAmount - beforeState.balance > 0.009) {
+        throw new SafeDataError(
+          409,
+          `O valor informado ultrapassa o saldo em aberto de ${beforeState.balance.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}.`,
+          "FINANCIAL_SETTLEMENT_EXCEEDS_BALANCE",
+        );
+      }
+
+      if (!movement) {
+        const sourceMovement = String(source?.tipo_movimento || "") === "saida" ? "saida" : "entrada";
+        const settlementType = Math.abs(settlementAmount - beforeState.balance) <= 0.009 ? "total" : "parcial";
+        const movementPayload: Record<string, any> = {
+          empresa_id: empresaId,
+          registro_financeiro: `${sourceMovement === "entrada" ? "RECEBIMENTO" : "PAGAMENTO"} | ${sourceId} | ${movementId}`,
+          tipo_movimento: sourceMovement,
+          natureza: sourceMovement === "entrada" ? "entrada_avulsa" : "saida_avulsa",
+          origem_lancamento: source.origem_lancamento || "manual",
+          projeto_id: source.projeto_id || "",
+          ciclo_mensal_id: source.ciclo_mensal_id || "",
+          cliente_id: source.cliente_id || "",
+          contrato_id: source.contrato_id || "",
+          categoria: source.categoria || (sourceMovement === "entrada" ? "Recebimento" : "Pagamento"),
+          favorecido: source.favorecido || "",
+          descricao: `${sourceMovement === "entrada" ? "RECEBIMENTO" : "PAGAMENTO"} de ${source.registro_financeiro || source.id}`,
+          data_pagamento: referenceDate,
+          data_vencimento: referenceDate,
+          dias_para_vencer: 0,
+          observacoes: `Baixa de ${settlementAmount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })} vinculada ao lançamento ${sourceId}.${String(settlementData.observacao || settlementData.observacoes || "").trim() ? ` ${String(settlementData.observacao || settlementData.observacoes).trim().slice(0, 500)}` : ""}`,
+          plano: source.plano || "",
+          renovacao: false,
+          dre_classificacao: source.dre_classificacao || "automatico",
+          saude_financeira: "em_dia",
+          status_pagamento: "pago",
+          financeiro_origem_id: sourceId,
+          baixa_id: movementId,
+          baixa_tipo: settlementType,
+          baixa_estorno_de_id: "",
+          total_previsto: settlementAmount,
+          valor_mensal: 0,
+          verba_anuncio: 0,
+          metodo_pagamento: String(settlementData.metodo_pagamento || settlementData.payment_method || "").trim().slice(0, 80),
+          comprovante_url: String(settlementData.comprovante_url || settlementData.proof_url || "").trim().slice(0, 5000),
+          chave_idempotencia: idempotencyKey,
+          lancado_por_id: String(profile?.id || actorIdentifier(user)),
+          lancado_por_nome: String(profile?.nome || user?.full_name || user?.email || "Usuário"),
+        };
+        await requireTenantReferences(entities, profile, movementPayload);
+        await requireGeneratedCashMovement(entities, profile, movementPayload);
+        movement = await entities.Financeiro.create(movementPayload);
+        await appendEvent(entities, {
+          empresaId,
+          resource: "Financeiro",
+          id: String(movement.id),
+          action: "create",
+          actor: actorIdentifier(user),
+          commandId: `${commandId}:cash`.slice(0, 120),
+          origin: normalizeCommandOrigin(body?.origin),
+        }, now).catch(() => undefined);
+      }
+
+      const finalRows = await entities.Financeiro.filter(
+        { financeiro_origem_id: sourceId, empresa_id: empresaId },
+        "created_date",
+        500,
+      ).catch(() => []);
+      const activeAfter = activeFinancialSettlements(Array.isArray(finalRows) ? finalRows : []);
+      const settledAfter = activeAfter.reduce(
+        (sum: number, item: any) => sum + Math.max(0, Number(item?.total_previsto || 0)),
+        0,
+      );
+      const finalState = financialSettlementStateServer(source, settledAfter, referenceDate);
+      const currentNotes = String(source?.observacoes || "");
+      const marker = "[CAIXA_BAIXA_SEPARADA]";
+      const updated = await entities.Financeiro.update(sourceId, {
+        status_pagamento: finalState.status,
+        saude_financeira: finalState.health,
+        total_baixado: finalState.settled,
+        saldo_aberto: finalState.balance,
+        ultima_baixa_em: now().toISOString(),
+        data_pagamento: finalState.status === "pago" ? referenceDate : "",
+        dias_para_vencer: finalState.days,
+        observacoes: currentNotes.includes(marker) ? currentNotes : `${currentNotes}${currentNotes ? "\n" : ""}${marker}`,
+      });
+      await appendEvent(entities, {
+        empresaId,
+        resource: "Financeiro",
+        id: sourceId,
+        action: "update",
+        actor: actorIdentifier(user),
+        commandId,
+        origin: normalizeCommandOrigin(body?.origin),
+      }, now).catch(() => undefined);
+
+      return Response.json({
+        record: projectRecord("Financeiro", updated, profile),
+        settlement: projectRecord("Financeiro", movement, profile),
+        auditRecorded: true,
+        commandId,
+        idempotentReplay: Boolean((Array.isArray(duplicateRows) ? duplicateRows : []).length),
+      });
+    }
+
     const resource = requireResource(body?.resource);
     requestedResource = resource;
     if (operation === "get_record") {
       requireRead(profile, resource);
       const id = String(body?.id || "").trim();
       if (!id) throw new SafeDataError(400, "Registro não informado.", "RECORD_ID_REQUIRED");
-      const record = await entities[resource].get(id).catch(() => null);
+      const record = await entities[resource].get(id).catch((error: any) => {
+        if (Number(error?.response?.status ?? error?.status) === 404) return null;
+        throw error;
+      });
       requireTenantRecord(profile, record);
       if (resource === "Financeiro") requireFinancialRecordVisible(profile, record);
-      if (OWNED_READ_RESOURCES.has(resource) && !ownsRecord(user, record)) {
+      if (OWNED_READ_RESOURCES.has(resource) && !(await canReadSharedAIRecord(entities, resource, user, empresaId, record))) {
         throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
       }
       return Response.json({ record: projectRecord(resource, record, profile) });
@@ -727,6 +1453,24 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     }
     if (!canPerform(profile, action, resource)) throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
     const entity = entities[resource];
+    const commandId = normalizeCommandId(body?.commandId);
+    const commandOrigin = normalizeCommandOrigin(body?.origin);
+    const previousEvents = typeof entities.EventoSistema?.filter === "function"
+      ? await entities.EventoSistema.filter({ empresa_id: empresaId, correlation_id: commandId }, "-data_evento", 10).catch(() => [])
+      : [];
+    const previousEvent = (Array.isArray(previousEvents) ? previousEvents : []).find((item: any) =>
+      String(item?.entidade || "") === resource && String(item?.comando || "") === `nextos_${action}_${resource}` && item?.registro_id);
+    if (previousEvent) {
+      const previousRecord = await entity.get(String(previousEvent.registro_id)).catch(() => null);
+      if (previousRecord && String(previousRecord.empresa_id || "") === empresaId) {
+        return Response.json({
+          record: projectRecord(resource, previousRecord, profile),
+          auditRecorded: true,
+          idempotentReplay: true,
+          commandId,
+        });
+      }
+    }
     let record: any;
     let previousRecord: any = null;
     if (action === "create") {
@@ -756,6 +1500,16 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       }
       requireCreateFields(resource, data);
       await requireTenantReferences(entities, profile, data);
+      if (resource === "SimulacaoDivisao") {
+        await requireSplitContext(entities, profile, data);
+        validatedFinancialSplit(data);
+        data = {
+          ...data, status: "rascunho", financeiro_ids: [],
+          criado_por: actorIdentifier(user), atualizado_em: now().toISOString(),
+          linhas: data.linhas.map((line: any) => ({ id: line.id, cargo: String(line.cargo).trim(),
+            profissional: String(line.profissional || "").trim(), percentual: Number(line.percentual) })),
+        };
+      }
       if (resource === "Financeiro") await requireGeneratedCashMovement(entities, profile, data);
       if (resource === "Financeiro" && hasText(data.chave_idempotencia)) {
         const duplicates = await entities.Financeiro.filter({ chave_idempotencia: String(data.chave_idempotencia), empresa_id: empresaId }, "-created_date", 10);
@@ -784,7 +1538,10 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       requireCashLedgerImmutable(resource, current, action);
       await requireProductionManageScope(entities, profile, resource, current);
       previousRecord = { ...current };
-      if (OWNED_MUTATION_RESOURCES.has(resource) && !ownsRecord(user, current)) {
+      if (resource === "SimulacaoDivisao" && current.status !== "rascunho" && action !== "restore") {
+        throw new SafeDataError(409, "Simulação já lançada ou parcialmente lançada. Os dados estão bloqueados para evitar pagamentos duplicados.", "SPLIT_IMMUTABLE");
+      }
+      if (OWNED_MUTATION_RESOURCES.has(resource) && !(await canMutateSharedAIRecord(entities, resource, user, empresaId, current))) {
         throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
       }
       const responsiblePatch = ["approve", "publish"].includes(action)
@@ -793,14 +1550,34 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       if (action === "delete") {
         if (resource !== "Contrato") throw new SafeDataError(400, "Exclusão permanente não permitida para este recurso.", "DELETE_NOT_ALLOWED");
         if (current.status_contrato !== "encerrado") throw new SafeDataError(409, "Somente contratos encerrados podem ser excluídos permanentemente.", "CONTRACT_NOT_CLOSED");
-        const [financeRows, cycleRows, projectRows, documentRows] = await Promise.all([
-          entities.Financeiro.filter({ contrato_id: id, empresa_id: empresaId }, "-created_date", 1),
+        const [financeRowsRaw, cycleRows, projectRows, documentRows] = await Promise.all([
+          entities.Financeiro.filter({ contrato_id: id, empresa_id: empresaId }, "-created_date", 500),
           entities.CicloMensal.filter({ contrato_id: id, empresa_id: empresaId }, "-created_date", 1),
           entities.Projeto.filter({ contrato_id: id, empresa_id: empresaId }, "-created_date", 1),
           entities.ContratoDocumento.filter({ contrato_id: id, empresa_id: empresaId }, "-generated_at", 1),
         ]);
+        const financeRows = Array.isArray(financeRowsRaw) ? financeRowsRaw : [];
+        const isDisposableTerminationPenalty = (item: any) => {
+          const registro = String(item?.registro_financeiro || "").trim();
+          const status = String(item?.status_pagamento || "").trim();
+          return registro.startsWith(`RESCISAO | ${id} |`)
+            && String(item?.contrato_id || "") === id
+            && item?.origem_lancamento === "contrato"
+            && item?.natureza === "conta_receber"
+            && item?.categoria === "Multa rescisória"
+            && ["pendente", "cancelado"].includes(status)
+            && Number(item?.total_baixado || 0) <= 0
+            && !hasText(item?.data_pagamento)
+            && !hasText(item?.baixa_id)
+            && !hasText(item?.comprovante_url)
+            && !hasText(item?.financeiro_origem_id)
+            && !hasText(item?.projeto_id)
+            && !hasText(item?.ciclo_mensal_id);
+        };
+        const disposableTerminationPenalties = financeRows.filter(isDisposableTerminationPenalty);
+        const protectedFinanceRows = financeRows.filter((item: any) => !isDisposableTerminationPenalty(item));
         const blockers = [
-          Array.isArray(financeRows) && financeRows.length ? "financeiro" : "",
+          protectedFinanceRows.length ? "financeiro" : "",
           Array.isArray(cycleRows) && cycleRows.length ? "ciclos" : "",
           Array.isArray(projectRows) && projectRows.length ? "projetos" : "",
           Array.isArray(documentRows) && documentRows.length ? "documentos emitidos" : "",
@@ -808,28 +1585,55 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         if (blockers.length) {
           throw new SafeDataError(409, `Este contrato possui histórico em ${blockers.join(", ")} e deve ser preservado. Mantenha-o encerrado/arquivado.`, "CONTRACT_DELETE_BLOCKED_BY_HISTORY");
         }
+        for (const penalty of disposableTerminationPenalties) {
+          await entities.Financeiro.delete(penalty.id);
+        }
         await entity.delete(id);
-        record = { ...current, id, deleted: true };
+        record = {
+          ...current,
+          id,
+          deleted: true,
+          cleanup: { termination_penalties_deleted: disposableTerminationPenalties.length },
+        };
       } else if (action === "archive") {
         record = await entity.update(id, { arquivado: true, arquivado_em: now().toISOString(), arquivado_por: actorIdentifier(user), motivo_arquivamento: String(body?.reason || "").trim().slice(0, 500) });
       } else if (action === "restore") {
         record = await entity.update(id, { arquivado: false, arquivado_em: "", arquivado_por: "", motivo_arquivamento: "" });
       } else if (action === "approve" && resource === "PecaConteudo") {
+        requirePieceWorkflowEvidence(current, { status_da_peca: "aprovado" });
         record = await entity.update(id, { ...responsiblePatch, status_da_peca: "aprovado", status_source: "manual", status_override_ativo: true, status_override_por: actorIdentifier(user), status_override_em: now().toISOString() });
       } else if (action === "publish" && resource === "PecaConteudo") {
+        requirePieceWorkflowEvidence(current, { status_da_peca: "publicado" });
         record = await entity.update(id, { ...responsiblePatch, status_da_peca: "publicado", publicado: true, data_publicacao_real: now().toISOString().slice(0, 10), status_source: "manual", status_override_ativo: true, status_override_por: actorIdentifier(user), status_override_em: now().toISOString() });
       } else {
-        let data = normalizePayload(resource, body?.data, profile, action);
+        let data: Record<string, any> = normalizePayload(resource, body?.data, profile, action);
+        if (resource === "PecaConteudo") requirePieceWorkflowEvidence(current, data);
+        if (resource === "Tarefa") await requireTaskCompletionEvidence(entities, current, data, empresaId);
         if (resource === "Contrato") await requireContractClientUnchanged(entities, current, data);
+        // O registro atual ja pertence ao tenant. Validar novamente apenas
+        // referencias alteradas evita varias leituras de rede a cada clique.
         const changedReferences = Object.fromEntries(Object.entries(data).filter(([field, value]) =>
           Object.prototype.hasOwnProperty.call(TENANT_REFERENCE_FIELDS, field)
           && String(value || "").trim() !== String(current?.[field] || "").trim()));
         await requireTenantReferences(entities, profile, changedReferences);
+        if (resource === "SimulacaoDivisao") {
+          const merged = { ...current, ...data };
+          await requireSplitContext(entities, profile, merged);
+          validatedFinancialSplit(merged);
+          data = {
+            ...data, atualizado_em: now().toISOString(),
+            ...(data.linhas ? { linhas: data.linhas.map((line: any) => ({ id: line.id, cargo: String(line.cargo).trim(),
+              profissional: String(line.profissional || "").trim(), percentual: Number(line.percentual) })) } : {}),
+          };
+        }
         data = await normalizeResponsible(entities, resource, action, data, current);
         record = await entity.update(id, data);
         if (resource === "Projeto") await ensureProjectInternalCostExpense(entities, record, now);
       }
     }
+    // O handoff deve acontecer no servidor, dentro da requisicao que confirma
+    // o status. Se o iPhone colocar o Safari em segundo plano, o servidor
+    // continua a criacao e uma nova tentativa aproveita as pecas existentes.
     let deliveryGeneration: { created: any[]; skipped: number; warning: string } | null = null;
     const transitionedStatus = String(body?.data?.status || "");
     const startedRecording = resource === "Tarefa" && action === "update"
@@ -849,6 +1653,8 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
             id: String(piece.id),
             action: "create",
             actor: actorIdentifier(user),
+            commandId: `${commandId}:piece:${piece.id}`,
+            origin: "automacao_gravacao",
           }, now),
         });
       } catch (error) {
@@ -861,7 +1667,15 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     let auditRecorded = true;
     try {
       await Promise.all([
-        appendEvent(entities, { empresaId, resource, id: String(record.id), action, actor: actorIdentifier(user) }, now),
+        appendEvent(entities, {
+          empresaId,
+          resource,
+          id: String(record.id),
+          action,
+          actor: actorIdentifier(user),
+          commandId,
+          origin: commandOrigin,
+        }, now),
         appendResponsibleEvent(entities, {
           empresaId,
           resource,
@@ -875,17 +1689,23 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       auditRecorded = false;
       deps.log?.({ function: "nextosAuthorizedData", status: 200, code: "AUDIT_WRITE_FAILED" });
     }
-    return Response.json({ record: projectRecord(resource, record, profile), auditRecorded,
+    const googleSync = action === "delete"
+      ? null
+      : await syncGoogleAfterAuthorizedWrite(base44, resource, record, deps.log);
+    return Response.json({ record: projectRecord(resource, record, profile), auditRecorded, commandId,
       ...(deliveryGeneration ? { deliveryGeneration: {
         pieces_created: deliveryGeneration.created.length,
         pieces_skipped: deliveryGeneration.skipped,
         warnings: deliveryGeneration.warning ? [deliveryGeneration.warning] : [],
       } } : {}),
-    });
+      ...(googleSync ? { googleSync } : {}) });
   } catch (caught) {
+    const readFailure = ["list_resources", "list_related_records", "get_record", "list_financial_settlements", "get_proposal_company_identity", "get_company_branding"].includes(operation)
+      ? authorizedReadFailure(caught) : null;
     const error = caught instanceof SafeDataError
       ? caught
-      : new SafeDataError(500, "Não foi possível concluir a operação.", "AUTHORIZED_DATA_FAILED");
+      : readFailure ? new SafeDataError(readFailure.status, readFailure.message, readFailure.code)
+        : new SafeDataError(500, "Não foi possível concluir a operação.", "AUTHORIZED_DATA_FAILED");
     if (["RESPONSIBLE_REQUIRED", "RESPONSIBLE_INACTIVE"].includes(error.code) && user?.id && requestedResource) {
       const failureEmpresaId = String(access?.rawProfile?.empresa_id || body?.empresaId || "").trim();
       if (failureEmpresaId) await appendResponsibleValidationEvent(base44.asServiceRole.entities, {

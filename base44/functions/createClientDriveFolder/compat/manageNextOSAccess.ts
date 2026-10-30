@@ -82,6 +82,44 @@ function validateEmail(value: unknown) {
   return email;
 }
 
+const WHATSAPP_NOTIFICATION_TYPES = [
+  "tarefas", "agenda", "aprovacoes", "entregaveis", "financeiro", "contratos", "ciclos",
+] as const;
+
+function normalizeWhatsAppNumber(value: unknown) {
+  const digits = String(value || "").replace(/\D/g, "");
+  if (!digits) return "";
+  const normalized = digits.startsWith("55") || ![10, 11].includes(digits.length) ? digits : `55${digits}`;
+  if (normalized.length < 10 || normalized.length > 15) {
+    throw new SafeAccessError(400, "Número de WhatsApp inválido.", "INVALID_WHATSAPP_NUMBER");
+  }
+  return normalized;
+}
+
+function normalizedWhatsAppNotificationTypes(values: unknown, enabled = false) {
+  if (values === undefined || values === null) return enabled ? [...WHATSAPP_NOTIFICATION_TYPES] : [];
+  if (!Array.isArray(values)) {
+    throw new SafeAccessError(400, "Preferências de notificação inválidas.", "INVALID_WHATSAPP_NOTIFICATION_TYPE");
+  }
+  const allowed = new Set<string>(WHATSAPP_NOTIFICATION_TYPES);
+  const normalized = [...new Set(values.map((item) => String(item || "").trim()).filter(Boolean))];
+  if (normalized.some((item) => !allowed.has(item))) {
+    throw new SafeAccessError(400, "Há um tipo de notificação do WhatsApp inválido.", "INVALID_WHATSAPP_NOTIFICATION_TYPE");
+  }
+  return normalized;
+}
+
+async function ensureUniqueWhatsAppNumber(entities: any, phone: string, empresaId: string, exceptId = "") {
+  if (!phone) return;
+  const rows = await filter(entities.UsuarioAcesso, { empresa_id: empresaId });
+  const duplicate = rows.find((item: any) => item?.arquivado !== true
+    && String(item.id || "") !== exceptId
+    && normalizeWhatsAppNumber(item.whatsapp_numero_autorizado) === phone);
+  if (duplicate) {
+    throw new SafeAccessError(409, "Este número de WhatsApp já está vinculado a outro usuário desta empresa.", "WHATSAPP_NUMBER_ALREADY_AUTHORIZED");
+  }
+}
+
 async function filter(entity: any, query: Record<string, unknown>) {
   const rows = await entity.filter(query, "-updated_date", 500);
   return Array.isArray(rows) ? rows : [];
@@ -115,6 +153,10 @@ async function listProfiles(entities: any, empresaId: string, companyPlan: strin
     suspenso_em: String(profile.suspenso_em || ""),
     revogado_em: String(profile.revogado_em || ""),
     observacoes: String(profile.observacoes || ""),
+    whatsapp_numero_autorizado: String(profile.whatsapp_numero_autorizado || ""),
+    whatsapp_agente_habilitado: profile.whatsapp_agente_habilitado === true,
+    whatsapp_notificacoes_habilitadas: profile.whatsapp_notificacoes_habilitadas === true,
+    whatsapp_notificacoes_tipos: Array.isArray(profile.whatsapp_notificacoes_tipos) ? profile.whatsapp_notificacoes_tipos : [],
     arquivado: profile.arquivado === true,
     nativeAccount: (() => {
       const nativeUser = linkedNativeUser(profile, users);
@@ -305,12 +347,23 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       if (limit > 0 && currentUsers >= limit) throw new SafeAccessError(409, `O limite de ${limit} usuário(s) do plano foi atingido.`, "COMPANY_USER_LIMIT_REACHED");
       const role = normalizeRole(body?.papel);
       if (!role) throw new SafeAccessError(400, "Papel inválido.", "INVALID_ROLE");
+      const whatsappNumber = normalizeWhatsAppNumber(body?.whatsapp_numero_autorizado);
+      const whatsappEnabled = body?.whatsapp_agente_habilitado === true;
+      const whatsappNotificationsEnabled = body?.whatsapp_notificacoes_habilitadas === true;
+      const whatsappNotificationTypes = normalizedWhatsAppNotificationTypes(body?.whatsapp_notificacoes_tipos, whatsappNotificationsEnabled);
+      if ((whatsappEnabled || whatsappNotificationsEnabled) && !whatsappNumber) {
+        throw new SafeAccessError(400, "Informe o WhatsApp do usuário antes de habilitar o agente ou as notificações.", "WHATSAPP_NUMBER_REQUIRED");
+      }
+      await ensureUniqueWhatsAppNumber(entities, whatsappNumber, empresaId);
       const timestamp = now().toISOString();
       const created = await entities.UsuarioAcesso.create({
         empresa_id: empresaId,
         user_id: "", email_normalizado: email, nome: safeName(body?.nome || email),
         status: "convidado", papel: role, modulos_habilitados: normalizedModules(role, body?.modulos_habilitados, company?.plano),
         categorias_responsabilidade: normalizedCategories(body?.categorias_responsabilidade),
+        whatsapp_numero_autorizado: whatsappNumber, whatsapp_agente_habilitado: whatsappEnabled,
+        whatsapp_notificacoes_habilitadas: whatsappNotificationsEnabled,
+        whatsapp_notificacoes_tipos: whatsappNotificationTypes,
         criado_por: String(user.id), criado_em: timestamp, ativado_em: "", suspenso_em: "",
         revogado_em: "", ultimo_acesso_em: "", observacoes: safeNotes(body?.observacoes), arquivado: false,
       });
@@ -436,10 +489,28 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       if (!role) throw new SafeAccessError(400, "Papel inválido.", "INVALID_ROLE");
       protectSelfAccessChange(user, target, operation, role);
       await protectLastAdmin(entities, target, { papel: role }, empresaId);
+      const whatsappNumber = normalizeWhatsAppNumber(body?.whatsapp_numero_autorizado ?? target.whatsapp_numero_autorizado);
+      const whatsappEnabled = body?.whatsapp_agente_habilitado === undefined
+        ? target.whatsapp_agente_habilitado === true
+        : body.whatsapp_agente_habilitado === true;
+      const whatsappNotificationsEnabled = body?.whatsapp_notificacoes_habilitadas === undefined
+        ? target.whatsapp_notificacoes_habilitadas === true
+        : body.whatsapp_notificacoes_habilitadas === true;
+      const whatsappNotificationTypes = normalizedWhatsAppNotificationTypes(
+        body?.whatsapp_notificacoes_tipos ?? target.whatsapp_notificacoes_tipos,
+        whatsappNotificationsEnabled,
+      );
+      if ((whatsappEnabled || whatsappNotificationsEnabled) && !whatsappNumber) {
+        throw new SafeAccessError(400, "Informe o WhatsApp do usuário antes de habilitar o agente ou as notificações.", "WHATSAPP_NUMBER_REQUIRED");
+      }
+      await ensureUniqueWhatsAppNumber(entities, whatsappNumber, empresaId, String(target.id));
       patch = {
         nome: safeName(body?.nome ?? target.nome), papel: role,
         modulos_habilitados: normalizedModules(role, body?.modulos_habilitados ?? target.modulos_habilitados, access.company?.plano),
         categorias_responsabilidade: normalizedCategories(body?.categorias_responsabilidade ?? target.categorias_responsabilidade),
+        whatsapp_numero_autorizado: whatsappNumber, whatsapp_agente_habilitado: whatsappEnabled,
+        whatsapp_notificacoes_habilitadas: whatsappNotificationsEnabled,
+        whatsapp_notificacoes_tipos: whatsappNotificationTypes,
         observacoes: safeNotes(body?.observacoes ?? target.observacoes),
       };
     } else if (operation === "suspend") {
