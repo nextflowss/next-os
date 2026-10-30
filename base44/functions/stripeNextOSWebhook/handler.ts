@@ -122,6 +122,7 @@ async function provisionWorkspace(base44: any, record: any, stripe: { customerId
   let company = record?.empresa_id ? await entities.Empresa.get(String(record.empresa_id)).catch(() => null) : null;
   if (!company) {
     const slug = await uniqueSlug(entities, empresaNome);
+    const companyCreatedAt = new Date().toISOString();
     company = await entities.Empresa.create({
       nome: empresaNome,
       nome_fantasia: empresaNome,
@@ -131,7 +132,9 @@ async function provisionWorkspace(base44: any, record: any, stripe: { customerId
       limite_usuarios: PLAN_USER_LIMITS[plan] || 5,
       email: adminEmail,
       is_plataforma: false,
-      criado_em: new Date().toISOString(),
+      criado_em: companyCreatedAt,
+      onboarding_status: "pendente",
+      onboarding_iniciado_em: companyCreatedAt,
       arquivado: false,
     });
     await entities.AssinaturaSaaS.update(String(record.id), {
