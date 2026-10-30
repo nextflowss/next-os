@@ -1,5 +1,6 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { canPerform, normalizeRole, resolveAccessProfile } from "../nextos-access.ts";
+import { buildAICreditSummary, readAIMonthlyUsage, resolveAIPlanCreditQuota } from "../ai-credit-quota.ts";
 
 const ROTEIRO_SYSTEM_PROMPT = `AGENTE DE ROTEIROS IA — NEXT GROWTH CONTENT
 
@@ -629,29 +630,11 @@ export async function handleRequest(
       if (!canPerform(profile, "use_ai", "PecaConteudo") && !canPerform(profile, "use_ai", "CentralIA")) return error(403, "Acesso negado.", "FORBIDDEN");
       const empresaId = String(profile?.empresa_id || "").trim();
       const month = String(body?.month || new Date().toISOString().slice(0, 7));
-      const rows = await base44.asServiceRole.entities.EventoSistema.filter({ empresa_id: empresaId, entidade: "AIUsage" }, "-data_evento", 500).catch(() => []);
-      const current = (Array.isArray(rows) ? rows : []).filter((item: any) => String(item?.data_evento || "").startsWith(month));
-      const parsed = current.map((item: any) => {
-        try { return JSON.parse(String(item?.dados_posteriores || "{}")); } catch { return {}; }
-      });
-      const byModel: Record<string, { calls: number; inputTokens: number; outputTokens: number; totalTokens: number }> = {};
-      for (const item of parsed) {
-        const model = String(item?.model || "desconhecido");
-        const bucket = byModel[model] || { calls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0 };
-        bucket.calls += 1;
-        bucket.inputTokens += Number(item?.inputTokens || 0);
-        bucket.outputTokens += Number(item?.outputTokens || 0);
-        bucket.totalTokens += Number(item?.totalTokens || 0);
-        byModel[model] = bucket;
-      }
+      const usage = await readAIMonthlyUsage(base44.asServiceRole.entities, empresaId, month);
+      const quota = resolveAIPlanCreditQuota(profile?.empresa_plano, envGet);
       return Response.json({
-        month,
-        calls: parsed.length,
-        inputTokens: parsed.reduce((sum: number, item: any) => sum + Number(item?.inputTokens || 0), 0),
-        outputTokens: parsed.reduce((sum: number, item: any) => sum + Number(item?.outputTokens || 0), 0),
-        totalTokens: parsed.reduce((sum: number, item: any) => sum + Number(item?.totalTokens || 0), 0),
-        byModel,
-        creditQuotaConfigured: false,
+        ...usage,
+        ...buildAICreditSummary(quota, usage),
       });
     }
     if (!AI_OPS.has(operation)) return error(400, "Operação não permitida.");
@@ -665,6 +648,21 @@ export async function handleRequest(
       if (aiJob?.status === "completed" && aiJob?.result_json) {
         try { return Response.json(JSON.parse(String(aiJob.result_json))); } catch { /* refaz abaixo */ }
       }
+    }
+
+    const quota = resolveAIPlanCreditQuota(profile?.empresa_plano, envGet);
+    if (quota.configured && !quota.unlimited) {
+      const usage = await readAIMonthlyUsage(base44.asServiceRole.entities, empresaId);
+      const credits = buildAICreditSummary(quota, usage);
+      if (!usage.measurementComplete) {
+        return error(503, "Não foi possível confirmar o saldo de créditos de IA agora. Tente novamente.", "AI_CREDIT_USAGE_UNCONFIRMED");
+      }
+      if (credits.creditLimitReached) {
+        return error(409, "A franquia mensal de créditos de IA do seu plano foi atingida.", "AI_CREDIT_QUOTA_EXCEEDED");
+      }
+    }
+
+    if (requestedJobId) {
       const now = new Date().toISOString();
       if (aiJob?.id) {
         await base44.asServiceRole.entities.AIJob.update(aiJob.id, { status: "processing", attempts: Number(aiJob.attempts || 0) + 1, last_heartbeat_at: now, error_code: "", error_message: "" });
