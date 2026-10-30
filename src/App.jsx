@@ -26,6 +26,7 @@ import OAuthConsent from "./pages/OAuthConsent";
 import MetaOAuthCallback from "./pages/MetaOAuthCallback";
 import GoogleOAuthCallback from "./pages/GoogleOAuthCallback";
 import OSDashboard from "./pages/os/OSDashboard";
+import OSSaaSDashboard from "./pages/os/OSSaaSDashboard";
 import OSClientes from "./pages/os/OSClientes";
 import OSCatalogo from "./pages/os/OSCatalogo";
 import OSCiclos from "./pages/os/OSCiclos";
@@ -78,6 +79,12 @@ function ModuleRoute({ module, anyOf, children, allowBillingRecovery = false }) 
   const modules = anyOf || [module];
   if (billingRecoveryOnly && !allowBillingRecovery) return <Navigate to="/os/config/assinatura" replace />;
   return accessResolutionStatus === "allowed" && modules.some((item) => canAccessModule(item)) ? children : <AccessDenied />;
+}
+
+function PlatformAdminRoute({ children }) {
+  const { accessResolutionStatus, isPlatformAdmin, billingRecoveryOnly } = useAuth();
+  if (billingRecoveryOnly) return <Navigate to="/os/config/assinatura" replace />;
+  return accessResolutionStatus === "allowed" && isPlatformAdmin ? children : <AccessDenied />;
 }
 
 // Uma troca de perfil/empresa remonta apenas as conversas IA.
@@ -139,6 +146,7 @@ const AuthenticatedApp = () => {
         }
       >
         <Route path="/os" element={<OSHome />} />
+        <Route path="/os/saas" element={<PlatformAdminRoute><OSSaaSDashboard /></PlatformAdminRoute>} />
         <Route path="/os/hoje" element={<ModuleRoute module="hoje"><OSHoje /></ModuleRoute>} />
         <Route path="/os/clientes" element={<ModuleRoute module="clientes"><OSClientes /></ModuleRoute>} />
         <Route path="/os/contratos" element={<ModuleRoute module="contratos"><OSContratos /></ModuleRoute>} />
