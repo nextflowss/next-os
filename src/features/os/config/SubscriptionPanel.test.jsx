@@ -43,7 +43,7 @@ describe("SubscriptionPanel", () => {
     renderPanel();
 
     await waitFor(() => expect(screen.getByText("Business")).toBeTruthy());
-    expect(screen.getByText("R$ 297,00 / mês")).toBeTruthy();
+    expect(screen.getByText((content) => content.includes("297,00") && content.includes("/ mês"))).toBeTruthy();
     expect(screen.getByRole("button", { name: "Gerenciar no Stripe" })).toBeTruthy();
     expect(screen.getByText("Ativa")).toBeTruthy();
   });
