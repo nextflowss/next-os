@@ -478,7 +478,8 @@ type AIGatewayRequest = {
 };
 
 function resolveProvider(envGet: (name: string) => string | undefined) {
-  return String(envGet("NEXTOS_AI_PROVIDER") || "openai").trim().toLowerCase();
+  const configured = String(envGet("NEXTOS_AI_PROVIDER") || "openai").trim().toLowerCase();
+  return configured === "openai" ? "openai" : "unsupported";
 }
 
 function resolveModel(operation: string, envGet: (name: string) => string | undefined) {
