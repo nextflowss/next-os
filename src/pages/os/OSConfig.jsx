@@ -54,6 +54,13 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
     checkOpenAI();
   }, [initialSection]);
 
+  useEffect(() => {
+    if (initialSection !== "diagnostico" || !window.location.hash) return undefined;
+    const targetId = decodeURIComponent(window.location.hash.slice(1));
+    const timer = window.setTimeout(() => document.getElementById(targetId)?.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
+    return () => window.clearTimeout(timer);
+  }, [initialSection]);
+
   const items = diagnostics ? [
     { label: "Contratos sem produto", value: diagnostics.contractsWithoutProduct },
     { label: "Ciclos sem contrato", value: diagnostics.cyclesWithoutContract },
@@ -90,6 +97,13 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
         <Link to="/os/config/empresas" className="mb-3 flex items-center justify-between rounded-2xl border border-next-cyan/20 bg-next-cyan/5 p-5 hover:border-next-cyan/40">
           <div><p className="font-bold text-foreground">Empresas da plataforma</p><p className="mt-1 text-xs text-muted-foreground">Criar, acompanhar e suspender workspaces independentes.</p></div>
           <span className="text-sm font-semibold text-next-cyan">Abrir</span>
+        </Link>
+      ) : null}
+
+      {isAdmin ? (
+        <Link to="/os/onboarding" className="mb-3 flex items-center justify-between rounded-2xl border border-next-pink/20 bg-next-pink/5 p-5 hover:border-next-pink/40">
+          <div><p className="font-bold text-foreground">Configuração inicial</p><p className="mt-1 text-xs text-muted-foreground">Revisar o checklist de ativação da empresa e integrações.</p></div>
+          <span className="text-sm font-semibold text-next-pink">Abrir</span>
         </Link>
       ) : null}
 
