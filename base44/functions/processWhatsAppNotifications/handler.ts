@@ -61,6 +61,51 @@ function canSeeOwned(profile: any, role: string, ownerIds: string[]) {
   return owners.includes(profileId) || owners.includes(userId);
 }
 
+function responsibleIds(item: any) {
+  return [...new Set([
+    ...(Array.isArray(item?.responsaveis_ids) ? item.responsaveis_ids : []),
+    item?.responsavel_id,
+  ].map((value) => safeText(value, 160)).filter(Boolean))];
+}
+
+function sameIds(left: any, right: any) {
+  const a = responsibleIds(left).sort();
+  const b = responsibleIds(right).sort();
+  return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
+function nextTaskOwners(tasks: any[], cycleId: string, types: string[]) {
+  const wanted = new Set(types);
+  const next = tasks
+    .filter((task) => safeText(task?.ciclo_mensal_id, 160) === cycleId)
+    .filter((task) => task?.arquivado !== true && !["concluida", "cancelada"].includes(String(task?.status || "")))
+    .filter((task) => wanted.has(String(task?.tipo || "")))
+    .sort((a, b) => Number(a?.ordem || 9999) - Number(b?.ordem || 9999))[0];
+  return responsibleIds(next);
+}
+
+function whatsappPreferenceForItem(item: any) {
+  const type = safeText(item?.type, 120);
+  if (type.startsWith("tarefa")) return "tarefas";
+  if (type.startsWith("agenda")) return "agenda";
+  if (type.includes("roteiro") || type === "entregavel_ajuste" || type === "entregavel_aprovado") return "aprovacoes";
+  if (type.includes("entregavel") || type.includes("publicacao")) return "entregaveis";
+  if (type.includes("finance")) return "financeiro";
+  if (type.includes("contrato")) return "contratos";
+  if (type.includes("ciclo")) return "ciclos";
+  return "";
+}
+
+function profileWantsWhatsAppItem(profile: any, item: any) {
+  if (profile?.whatsapp_notificacoes_habilitadas !== true) return false;
+  const preference = whatsappPreferenceForItem(item);
+  if (!preference) return true;
+  const selected = Array.isArray(profile?.whatsapp_notificacoes_tipos)
+    ? profile.whatsapp_notificacoes_tipos.map((value: unknown) => safeText(value, 80)).filter(Boolean)
+    : [];
+  return selected.includes(preference);
+}
+
 function agendaNotification(item: any, now: Date): any {
   if (!item || item.arquivado === true || item.status === "cancelado" || item.status === "realizado") return null;
   const date = safeText(item.data, 20);
@@ -131,17 +176,19 @@ function taskNotification(item: any, now: Date): any {
 function eventNotification(row: any, lookups: any): any {
   const command = safeText(row?.comando, 160);
   const entity = safeText(row?.entidade, 120);
+  const before = parseJson(row?.dados_anteriores);
   const after = parseJson(row?.dados_posteriores);
   const when = safeText(row?.data_evento || row?.created_date, 100);
   const id = safeText(row?.registro_id, 160);
   const piece = lookups.pieces.get(id) || lookups.pieces.get(safeText(row?.causation_id, 160)) || null;
+  const task = entity === "Tarefa" ? (lookups.tasks.get(id) || after) : null;
   const generation = entity === "RoteiroGeracao" ? lookups.scripts.get(id) : null;
-  const cycleId = safeText(after?.ciclo_mensal_id || piece?.ciclo_mensal_id || generation?.ciclo_mensal_id, 160);
-  const cycle = lookups.cycles.get(cycleId) || null;
-  const clientId = safeText(after?.cliente_id || piece?.cliente_id || generation?.cliente_id || cycle?.cliente_id, 160);
+  const cycleId = safeText(after?.ciclo_mensal_id || task?.ciclo_mensal_id || piece?.ciclo_mensal_id || generation?.ciclo_mensal_id || (entity === "CicloMensal" ? id : ""), 160);
+  const cycle = lookups.cycles.get(cycleId) || (entity === "CicloMensal" ? after : null);
+  const clientId = safeText(after?.cliente_id || task?.cliente_id || piece?.cliente_id || generation?.cliente_id || cycle?.cliente_id, 160);
   const client = lookups.clients.get(clientId) || null;
   const clientName = safeText(client?.nome_fantasia || client?.nome || client?.razao_social, 180);
-  const label = safeText(after?.item_title || piece?.tema_titulo || piece?.nome_peca || (entity === "RoteiroGeracao" ? "Roteiros" : "Entregável"), 180);
+  const label = safeText(after?.item_title || task?.titulo || piece?.tema_titulo || piece?.nome_peca || (entity === "RoteiroGeracao" ? "Roteiros" : "Entregável"), 180);
   const common: any = {
     key: `event:${safeText(row?.id || row?.correlation_id || id, 240)}`,
     createdAt: when,
@@ -149,9 +196,71 @@ function eventNotification(row: any, lookups: any): any {
     ownerIds: [],
   };
 
-  if (piece?.responsavel_id) common.ownerIds = [piece.responsavel_id];
+  if (task) common.ownerIds = responsibleIds(task);
+  else if (piece?.responsavel_id) common.ownerIds = [piece.responsavel_id];
   else if (generation?.nextos_owner_user_id) common.ownerIds = [generation.nextos_owner_user_id];
-  else if (cycle?.responsavel_id) common.ownerIds = [cycle.responsavel_id];
+  else if (cycle) common.ownerIds = responsibleIds(cycle);
+
+  if (entity === "Tarefa") {
+    const current = { ...before, ...task, ...after };
+    const owners = responsibleIds(current);
+    const route = `/os/tarefas?tarefa=${encode(id)}`;
+    const due = safeText(current?.prazo, 20);
+    const taskMessage = `${safeText(current?.titulo || "Tarefa", 220)}${clientName ? ` · ${clientName}` : ""}${due ? ` · prazo ${due}` : ""}`;
+
+    if (String(row?.acao || "") === "create" || ["CriarTarefa", "nextos_create_Tarefa"].includes(command)) {
+      return { ...common, ownerIds: owners, type: "tarefa_atribuida", title: "Nova tarefa atribuída", message: taskMessage, priority: ["alta", "urgente"].includes(String(current?.prioridade || "")) ? "alta" : "normal", route };
+    }
+    if (!sameIds(before, current) && owners.length) {
+      return { ...common, ownerIds: owners, type: "tarefa_atribuida", title: "Você recebeu uma tarefa", message: taskMessage, priority: "alta", route };
+    }
+    if (safeText(before?.prazo, 20) && safeText(before?.prazo, 20) !== due) {
+      return { ...common, ownerIds: owners, type: "tarefa_prazo", title: "Prazo da tarefa alterado", message: taskMessage, priority: "alta", route };
+    }
+    const concluded = command === "ConcluirTarefa" || (String(before?.status || "") !== "concluida" && String(current?.status || "") === "concluida");
+    if (concluded && String(current?.tipo || "") === "gravacao") {
+      const nextOwners = nextTaskOwners(lookups.taskList, cycleId, ["edicao"]);
+      if (nextOwners.length) return { ...common, ownerIds: nextOwners, type: "tarefa_handoff_edicao", title: "Material liberado para edição", message: taskMessage, priority: "alta", route };
+    }
+    if (concluded && String(current?.tipo || "") === "edicao") {
+      const nextOwners = nextTaskOwners(lookups.taskList, cycleId, ["revisao", "aprovacao"]);
+      const targetOwners = nextOwners.length ? nextOwners : responsibleIds(cycle);
+      if (targetOwners.length) return { ...common, ownerIds: targetOwners, type: "tarefa_handoff_revisao", title: "Edição concluída", message: `${safeText(current?.titulo || "Edição", 220)} pronta para revisão/aprovação${clientName ? ` · ${clientName}` : ""}`, priority: "alta", route };
+    }
+  }
+
+  if (entity === "Agenda") {
+    const current = { ...before, ...after };
+    const owners = responsibleIds(current);
+    const agendaLabel = current?.tipo === "gravacao" ? "Gravação" : current?.tipo === "reuniao" ? "Reunião" : current?.tipo === "publicacao" ? "Publicação" : "Compromisso";
+    const route = `/os/tarefas?view=agenda&agenda=${encode(id)}`;
+    const message = `${safeText(current?.titulo || agendaLabel, 220)}${clientName ? ` · ${clientName}` : ""}${current?.data ? ` · ${current.data}` : ""}${current?.hora_inicio ? ` às ${current.hora_inicio}` : ""}`;
+    if (String(row?.acao || "") === "create" || command === "nextos_create_Agenda") {
+      return { ...common, ownerIds: owners, type: "agenda_criada", title: `${agendaLabel} agendada`, message, priority: "normal", route };
+    }
+    if (String(current?.status || "") === "cancelado" && String(before?.status || "") !== "cancelado") {
+      return { ...common, ownerIds: owners, type: "agenda_cancelada", title: `${agendaLabel} cancelada`, message, priority: "alta", route };
+    }
+    if (safeText(before?.data, 20) !== safeText(current?.data, 20) || safeText(before?.hora_inicio, 20) !== safeText(current?.hora_inicio, 20)) {
+      return { ...common, ownerIds: owners, type: "agenda_reagendada", title: `${agendaLabel} reagendada`, message, priority: "alta", route };
+    }
+  }
+
+  if (entity === "CicloMensal") {
+    const current = { ...before, ...cycle, ...after };
+    const owners = responsibleIds(current);
+    const cycleName = safeText(current?.nome_ciclo || current?.mes_referencia || "Ciclo", 220);
+    const route = `/os/ciclos?ciclo=${encode(id)}`;
+    if (String(before?.status_do_ciclo || "") !== "em_andamento" && String(current?.status_do_ciclo || "") === "em_andamento") {
+      return { ...common, ownerIds: owners, type: "ciclo_iniciado", title: "Ciclo iniciado", message: `${cycleName}${clientName ? ` · ${clientName}` : ""}`, priority: "normal", route };
+    }
+    if (String(before?.saude_do_ciclo || "") !== "critico" && String(current?.saude_do_ciclo || "") === "critico") {
+      return { ...common, ownerIds: owners, type: "ciclo_critico", title: "Ciclo em estado crítico", message: `${cycleName}${clientName ? ` · ${clientName}` : ""}`, priority: "alta", route };
+    }
+    if (String(before?.status_do_ciclo || "") !== "concluido" && String(current?.status_do_ciclo || "") === "concluido") {
+      return { ...common, ownerIds: owners, type: "ciclo_concluido", title: "Ciclo concluído", message: `${cycleName}${clientName ? ` · ${clientName}` : ""}`, priority: "normal", route };
+    }
+  }
 
   if (command === "client_portal_approve_script") return { ...common, type: "roteiro_aprovado", title: `Roteiro aprovado${clientName ? ` · ${clientName}` : ""}`, message: label, priority: "normal", route: `/os/roteiros?ciclo=${encode(cycleId)}` };
   if (command === "client_portal_request_script_changes") return { ...common, type: "roteiro_ajuste", title: `Ajuste solicitado em roteiro${clientName ? ` · ${clientName}` : ""}`, message: safeText(after?.comentario || "O cliente solicitou alterações no roteiro.", 500), priority: "alta", route: `/os/roteiros?ciclo=${encode(cycleId)}` };
@@ -301,7 +410,7 @@ function internalItemsForProfile(data: any, profile: any, now: Date): MirrorNoti
   // Não retrodispara um mês inteiro na primeira ativação do espelho.
   // Pendências vivas (tarefas/financeiro/agenda) continuam entrando abaixo.
   const since = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
-  const role = normalizeRole(profile.papel);
+  const role = normalizeRole(profile.papel) || "producao";
   const eventItems = data.events
     .filter((row: any) => safeText(row.data_evento || row.created_date, 100) >= since)
     .map((row: any) => eventNotification(row, data.lookups))
@@ -312,6 +421,7 @@ function internalItemsForProfile(data: any, profile: any, now: Date): MirrorNoti
 
   return [...agendaItems, ...taskItems, ...financeItems, ...eventItems]
     .filter((item: any) => !item.requiredModule || canAccessModule(profile, item.requiredModule))
+    .filter((item: any) => profileWantsWhatsAppItem(profile, item))
     .filter((item: any) => canSeeOwned(profile, role, Array.isArray(item.ownerIds) ? item.ownerIds : []))
     .filter((item: any, index: number, all: any[]) => all.findIndex((candidate: any) => candidate.key === item.key) === index)
     .map((item: any) => ({
@@ -368,6 +478,8 @@ async function loadTenantData(entities: any, empresaId: string) {
       cycles: cycleById,
       pieces: new Map(normalized.pieces.map((item: any) => [safeText(item.id, 120), item])),
       scripts: new Map(normalized.scripts.map((item: any) => [safeText(item.id, 120), item])),
+      tasks: new Map(normalized.tasks.map((item: any) => [safeText(item.id, 120), item])),
+      taskList: normalized.tasks,
     },
   };
 }
@@ -386,6 +498,7 @@ async function processTenant(
   let portalSent = 0;
 
   for (const profile of data.users) {
+    if (profile?.whatsapp_notificacoes_habilitadas !== true) continue;
     const phone = safeText(profile.whatsapp_numero_autorizado, 120);
     if (!phone) continue;
     const items = internalItemsForProfile(data, profile, now);
