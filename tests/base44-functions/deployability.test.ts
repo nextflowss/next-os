@@ -84,7 +84,7 @@ Deno.test("registered Functions have deployable structure and default entrypoint
     assert(config.name === name, `${name}/function.jsonc declares name=${String(config.name)}`);
     assert(config.entry === "entry.ts", `${name}/function.jsonc does not point to entry.ts`);
     assert(
-      /export\s+default\b/.test(entry) || /export\s*\{\s*default\s*\}\s*from\b/.test(entry),
+      /export\s+default\b/.test(entry) || /export\s*\{[^}]*\bdefault\b[^}]*\}\s*from\b/.test(entry),
       `${name}/entry.ts does not export a default handler`,
     );
     const forbiddenPatterns: Array<[RegExp, string]> = [
