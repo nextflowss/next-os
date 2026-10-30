@@ -10,6 +10,8 @@ const authState = vi.hoisted(() => ({
   user: { email: "operador@exemplo.test" },
   refreshAccess: vi.fn(),
   logout: vi.fn(),
+  isAdmin: false,
+  onboardingStatus: "",
 }));
 
 vi.mock("@/lib/AuthContext", () => ({
@@ -25,6 +27,8 @@ vi.mock("@/lib/AuthContext", () => ({
     accessResolutionStatus: authState.accessResolutionStatus,
     refreshAccess: authState.refreshAccess,
     logout: authState.logout,
+    isAdmin: authState.isAdmin,
+    onboardingStatus: authState.onboardingStatus,
     canAccessModule: (module) => authState.allowedModules.has(module),
   }),
 }));
@@ -72,6 +76,7 @@ vi.mock("./pages/os/OSPropostas", () => ({ default: () => <div>PROPOSTAS</div> }
 vi.mock("./pages/os/OSProjetos", () => ({ default: () => <div>PROJETOS</div> }));
 vi.mock("./pages/os/OSDocs", () => ({ default: () => <div>DOCUMENTACAO</div> }));
 vi.mock("./pages/os/OSConfig", () => ({ default: ({ initialSection }) => <div>CONFIG_{initialSection || "GERAL"}</div> }));
+vi.mock("./pages/os/OSOnboarding", () => ({ default: () => <div>ONBOARDING_SAAS</div> }));
 
 afterEach(() => {
   cleanup();
@@ -79,6 +84,8 @@ afterEach(() => {
   authState.accessResolutionStatus = "allowed";
   authState.accessProfile = { status: "ativo" };
   authState.accessReason = "";
+  authState.isAdmin = false;
+  authState.onboardingStatus = "";
   authState.refreshAccess.mockClear();
   authState.logout.mockClear();
 });
@@ -161,6 +168,14 @@ describe("estados de resolução de acesso", () => {
   it("perfil permitido entra em /os", async () => {
     renderDirectUrl("/os", ["visao_geral"]);
     expect(await screen.findByText("VISAO_GERAL")).toBeTruthy();
+  });
+
+  it("admin com onboarding pendente entra direto na configuração inicial", async () => {
+    authState.isAdmin = true;
+    authState.onboardingStatus = "pendente";
+    renderDirectUrl("/os", ["visao_geral", "configuracoes"]);
+    expect(await screen.findByText("ONBOARDING_SAAS")).toBeTruthy();
+    expect(window.location.pathname).toBe("/os/onboarding");
   });
 
   it("backend indisponível não redireciona para login e oferece retry e logout", async () => {
