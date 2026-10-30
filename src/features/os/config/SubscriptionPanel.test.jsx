@@ -2,12 +2,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
-const getSubscription = vi.fn();
-const createPortalSession = vi.fn();
+const mocks = vi.hoisted(() => ({
+  getSubscription: vi.fn(),
+  createPortalSession: vi.fn(),
+}));
 
 vi.mock("@/services/billing/billing.service", () => ({
-  billingService: { getSubscription, createPortalSession },
+  billingService: {
+    getSubscription: mocks.getSubscription,
+    createPortalSession: mocks.createPortalSession,
+  },
 }));
+
+const { getSubscription, createPortalSession } = mocks;
 
 import { SubscriptionPanel } from "./SubscriptionPanel";
 
