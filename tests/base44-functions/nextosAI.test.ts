@@ -812,3 +812,160 @@ Deno.test("nenhuma resposta expõe Secrets ou detalhes internos", async () => {
   assert(!bodies.join(" ").includes(secret));
   assert(!bodies.join(" ").includes("falha contendo"));
 });
+
+Deno.test("resumo mensal calcula franquia, usado e saldo por plano", async () => {
+  const month = "2026-10";
+  const events = [
+    {
+      data_evento: "2026-10-03T12:00:00.000Z",
+      dados_posteriores: JSON.stringify({ model: "gpt-a", inputTokens: 400, outputTokens: 200, totalTokens: 600 }),
+    },
+    {
+      data_evento: "2026-10-04T12:00:00.000Z",
+      dados_posteriores: JSON.stringify({ model: "gpt-a", inputTokens: 250, outputTokens: 150, totalTokens: 400 }),
+    },
+    {
+      data_evento: "2026-09-30T12:00:00.000Z",
+      dados_posteriores: JSON.stringify({ model: "gpt-a", inputTokens: 999, outputTokens: 1, totalTokens: 1000 }),
+    },
+  ];
+  const response = await result(await handleRequest(
+    request({ operation: "usage_summary", month }),
+    dependencies({
+      createClient: () => client({
+        entities: {
+          EventoSistema: {
+            filter: async () => events,
+            create: async (data: Record<string, unknown>) => ({ id: "event-created", ...data }),
+          },
+        },
+      }),
+      envGet: (name) => name === "NEXTOS_AI_CREDIT_QUOTA_BUSINESS" ? "2000" : undefined,
+    }),
+  ));
+
+  assertEquals(response.status, 200);
+  assertEquals(response.body.month, month);
+  assertEquals(response.body.calls, 2);
+  assertEquals(response.body.totalTokens, 1000);
+  assertEquals(response.body.creditQuotaConfigured, true);
+  assertEquals(response.body.creditQuotaTokens, 2000);
+  assertEquals(response.body.creditUsedTokens, 1000);
+  assertEquals(response.body.creditRemainingTokens, 1000);
+  assertEquals(response.body.creditUsagePercent, 50);
+  assertEquals(response.body.creditLimitReached, false);
+  assertEquals(response.body.measurementComplete, true);
+});
+
+Deno.test("bloqueia nova chamada antes da OpenAI quando franquia mensal acabou", async () => {
+  let providerCalls = 0;
+  const month = new Date().toISOString().slice(0, 7);
+  const response = await result(await handleRequest(
+    request({ operation: "gerar_roteiro", messages: [{ role: "user", content: "novo roteiro" }] }),
+    dependencies({
+      createClient: () => client({
+        entities: {
+          EventoSistema: {
+            filter: async () => [{
+              data_evento: `${month}-01T12:00:00.000Z`,
+              dados_posteriores: JSON.stringify({ model: "gpt-a", inputTokens: 700, outputTokens: 300, totalTokens: 1000 }),
+            }],
+            create: async (data: Record<string, unknown>) => ({ id: "event-created", ...data }),
+          },
+        },
+      }),
+      envGet: (name) => name === "OPENAI_API_KEY" ? "test-secret"
+        : name === "NEXTOS_AI_CREDIT_QUOTA_BUSINESS" ? "1000"
+        : undefined,
+      fetch: async () => {
+        providerCalls += 1;
+        return new Response(JSON.stringify({ choices: [{ message: { content: "nao deve acontecer" } }] }));
+      },
+    }),
+  ));
+
+  assertEquals(response.status, 409);
+  assertEquals(response.body.code, "AI_CREDIT_QUOTA_EXCEEDED");
+  assertEquals(response.body.error, "A franquia mensal de créditos de IA do seu plano foi atingida.");
+  assertEquals(providerCalls, 0);
+});
+
+Deno.test("job ja concluido continua idempotente mesmo depois de atingir a franquia", async () => {
+  let usageReads = 0;
+  let providerCalls = 0;
+  const response = await result(await handleRequest(
+    request({
+      operation: "gerar_roteiro",
+      jobId: "job-concluido",
+      messages: [{ role: "user", content: "novo roteiro" }],
+    }),
+    dependencies({
+      createClient: () => client({
+        entities: {
+          AIJob: {
+            filter: async () => [{
+              id: "ai-job-1",
+              empresa_id: "empresa-teste",
+              job_id: "job-concluido",
+              status: "completed",
+              result_json: JSON.stringify({ content: "resultado salvo" }),
+            }],
+          },
+          EventoSistema: {
+            filter: async () => {
+              usageReads += 1;
+              return [];
+            },
+            create: async (data: Record<string, unknown>) => ({ id: "event-created", ...data }),
+          },
+        },
+      }),
+      envGet: (name) => name === "OPENAI_API_KEY" ? "test-secret"
+        : name === "NEXTOS_AI_CREDIT_QUOTA_BUSINESS" ? "1"
+        : undefined,
+      fetch: async () => {
+        providerCalls += 1;
+        return new Response();
+      },
+    }),
+  ));
+
+  assertEquals(response.status, 200);
+  assertEquals(response.body.content, "resultado salvo");
+  assertEquals(usageReads, 0);
+  assertEquals(providerCalls, 0);
+});
+
+Deno.test("falha fechada quando o saldo configurado nao pode ser confirmado completamente", async () => {
+  let providerCalls = 0;
+  const month = new Date().toISOString().slice(0, 7);
+  const rows = Array.from({ length: 500 }, (_, index) => ({
+    data_evento: `${month}-01T12:${String(index % 60).padStart(2, "0")}:00.000Z`,
+    dados_posteriores: JSON.stringify({ model: "gpt-a", totalTokens: 1 }),
+  }));
+
+  const response = await result(await handleRequest(
+    request({ operation: "gerar_proposta", prompt: "proposta" }),
+    dependencies({
+      createClient: () => client({
+        entities: {
+          EventoSistema: {
+            filter: async () => rows,
+            create: async (data: Record<string, unknown>) => ({ id: "event-created", ...data }),
+          },
+        },
+      }),
+      envGet: (name) => name === "OPENAI_API_KEY" ? "test-secret"
+        : name === "NEXTOS_AI_CREDIT_QUOTA_BUSINESS" ? "100000"
+        : undefined,
+      fetch: async () => {
+        providerCalls += 1;
+        return new Response();
+      },
+    }),
+  ));
+
+  assertEquals(response.status, 503);
+  assertEquals(response.body.code, "AI_CREDIT_USAGE_UNCONFIRMED");
+  assertEquals(providerCalls, 0);
+});
