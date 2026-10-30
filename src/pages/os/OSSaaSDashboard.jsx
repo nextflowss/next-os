@@ -296,7 +296,7 @@ export default function OSSaaSDashboard() {
         action={<Link to="/os/config/empresas" className="text-xs font-semibold text-next-pink hover:underline">Gerenciar empresas →</Link>}
       >
         {(data?.attention || []).length === 0 ? (
-          <div className="flex items-center gap-2 rounded-xl border border-emerald-500/15 bg-emerald-500/[0.04] p-4 text-sm text-emerald-200"><CheckCircle2 className="h-4 w-4" /> Nenhuma empresa exige atenção agora.</div>
+          <div className="flex items-center gap-2 rounded-xl border border-emerald-500/15 bg-emerald-500/[0.04] p-4 text-sm text-emerald-300"><CheckCircle2 className="h-4 w-4" /> Nenhuma empresa exige atenção agora.</div>
         ) : (
           <div className="space-y-2">
             {(data?.attention || []).map((item) => (
