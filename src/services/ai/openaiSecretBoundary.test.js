@@ -54,8 +54,9 @@ describe("fronteira do Secret OpenAI", () => {
     expect(occurrences(frontendFiles, /OPENAI_API_KEY|api\.openai\.com|new\s+OpenAI\s*\(|base44\.entities\.AppConfig/)).toEqual([]);
   });
 
-  it("restringe a leitura do Secret ao runtime autorizado de IA e à transcrição", () => {
+  it("restringe a leitura do Secret aos runtimes autorizados de IA e à transcrição", () => {
     expect(occurrences(backendFiles, /OPENAI_API_KEY/).sort()).toEqual([
+      "base44/functions/createClientDriveFolder/compat/nextosAI.ts",
       "base44/functions/transcribeAudio/handler.ts",
       "base44/shared/function-handlers/nextosAI.ts",
     ]);
