@@ -1,4 +1,5 @@
 import {
+  canReactivateWorkspaceAfterPayment,
   dunningStageFor,
   processSubscriptionDunning,
   recoveryPatch,
@@ -172,6 +173,14 @@ Deno.test("WhatsApp de cobranca nunca envia para o proprio numero conectado", as
   assertEquals(result.selfRecipient, true);
   assertEquals(result.sent, 0);
   assertEquals(fetched, false);
+});
+
+Deno.test("pagamento reativa apenas suspensao causada pela inadimplencia", () => {
+  assertEquals(canReactivateWorkspaceAfterPayment({ status: "ativa", suspensao_motivo: "" }), true);
+  assertEquals(canReactivateWorkspaceAfterPayment({ status: "suspensa", suspensao_motivo: "inadimplencia_saas" }), true);
+  assertEquals(canReactivateWorkspaceAfterPayment({ status: "suspensa", suspensao_motivo: "" }), true);
+  assertEquals(canReactivateWorkspaceAfterPayment({ status: "suspensa", suspensao_motivo: "administrativa" }), false);
+  assertEquals(canReactivateWorkspaceAfterPayment({ status: "suspensa", suspensao_motivo: "assinatura_encerrada" }), false);
 });
 
 Deno.test("regua calcula D0, D3, D5 e D7 por horas corridas", () => {
