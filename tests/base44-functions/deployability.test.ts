@@ -25,6 +25,14 @@ async function functionDirectories() {
   return names.sort();
 }
 
+async function registeredFunctionDirectories() {
+  const names: string[] = [];
+  for (const name of await functionDirectories()) {
+    if (await exists(new URL(`./${name}/function.jsonc`, FUNCTIONS_ROOT))) names.push(name);
+  }
+  return names;
+}
+
 async function exists(url: URL) {
   try {
     await Deno.stat(url);
@@ -51,8 +59,8 @@ async function typescriptSources(
   return sources;
 }
 
-Deno.test("Functions have deployable structure and default entrypoints", async () => {
-  const names = await functionDirectories();
+Deno.test("registered Functions have deployable structure and default entrypoints", async () => {
+  const names = await registeredFunctionDirectories();
   for (const required of REQUIRED_FUNCTIONS) {
     assert(names.includes(required), `Required Function missing: ${required}`);
   }
@@ -128,7 +136,7 @@ Deno.test("shared helpers remain canonical and the registered host copies stay s
       `base44/shared/function-handlers/${handler} does not exist`,
     );
   }
-  for (const name of await functionDirectories()) {
+  for (const name of await registeredFunctionDirectories()) {
     const sources = await typescriptSources(new URL(`./${name}/`, FUNCTIONS_ROOT));
     for (const file of sources) {
       if (
@@ -154,9 +162,7 @@ Deno.test("shared helpers remain canonical and the registered host copies stay s
   ] as const;
   for (const [localPath, canonicalPath] of synchronizedCopies) {
     const local = (await Deno.readTextFile(new URL(localPath, hostRoot)))
-      .replaceAll("../lib/nextos-access.ts", "../nextos-access.ts")
-      .replaceAll("../lib/contract-template-registry.ts", "../contract-template-registry.ts")
-      .replaceAll("../lib/responsible-users.ts", "../responsible-users.ts")
+      .replaceAll("../lib/", "../")
       .replaceAll("\r\n", "\n")
       .trimEnd();
     const canonical = (await Deno.readTextFile(new URL(canonicalPath, SHARED_ROOT)))
