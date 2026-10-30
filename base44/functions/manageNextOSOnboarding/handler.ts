@@ -206,36 +206,34 @@ export async function handleRequest(
 
     const timestamp = now().toISOString();
     if (operation === "complete") {
+      if (currentStatus === "concluido") {
+        return Response.json({ onboarding: await loadProgress(entities, company) });
+      }
       const progress = await loadProgress(entities, company);
       if (!progress.summary.canComplete) {
         throw new OnboardingError(409, "Conclua as etapas essenciais antes de finalizar o onboarding.", "ONBOARDING_CORE_INCOMPLETE", {
           missingSteps: progress.steps.filter((step) => step.required && !step.completed).map((step) => step.id),
         });
       }
-      const completedAt = currentStatus === "concluido" && text(company.onboarding_concluido_em)
-        ? text(company.onboarding_concluido_em)
-        : timestamp;
-      if (currentStatus !== "concluido") {
-        await entities.Empresa.update(empresaId, {
-          onboarding_status: "concluido",
-          onboarding_concluido_em: completedAt,
-        });
-        await recordEvent(entities, empresaId, text(user.id || user.email), "saas_onboarding_completed", completedAt);
-      }
+      const completedAt = timestamp;
+      await entities.Empresa.update(empresaId, {
+        onboarding_status: "concluido",
+        onboarding_concluido_em: completedAt,
+      });
+      await recordEvent(entities, empresaId, text(user.id || user.email), "saas_onboarding_completed", completedAt);
       const updatedCompany = { ...company, onboarding_status: "concluido", onboarding_concluido_em: completedAt };
       return Response.json({ onboarding: await loadProgress(entities, updatedCompany) });
     }
 
-    const skippedAt = currentStatus === "ignorado" && text(company.onboarding_ignorado_em)
-      ? text(company.onboarding_ignorado_em)
-      : timestamp;
-    if (currentStatus !== "ignorado") {
-      await entities.Empresa.update(empresaId, {
-        onboarding_status: "ignorado",
-        onboarding_ignorado_em: skippedAt,
-      });
-      await recordEvent(entities, empresaId, text(user.id || user.email), "saas_onboarding_skipped", skippedAt);
+    if (currentStatus === "concluido" || currentStatus === "ignorado") {
+      return Response.json({ onboarding: await loadProgress(entities, company) });
     }
+    const skippedAt = timestamp;
+    await entities.Empresa.update(empresaId, {
+      onboarding_status: "ignorado",
+      onboarding_ignorado_em: skippedAt,
+    });
+    await recordEvent(entities, empresaId, text(user.id || user.email), "saas_onboarding_skipped", skippedAt);
     const updatedCompany = { ...company, onboarding_status: "ignorado", onboarding_ignorado_em: skippedAt };
     return Response.json({ onboarding: await loadProgress(entities, updatedCompany) });
   } catch (caught) {
