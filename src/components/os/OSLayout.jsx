@@ -54,6 +54,7 @@ const OS_PAGE_TITLES = [
   ["/os/central-ia", "Central IA"],
   ["/os/config/usuarios", "Usuários e Acessos"],
   ["/os/config/empresas", "Empresas"],
+  ["/os/config/assinatura", "Minha assinatura"],
   ["/os/config", "Configurações"],
   ["/os/clientes", "CRM"],
   ["/os/propostas", "Propostas"],
@@ -118,7 +119,7 @@ export default function OSLayout() {
   // Apenas um grupo fica aberto, e todos iniciam recolhidos.
   const [openGroup, setOpenGroup] = useState(null);
   const { pathname } = useLocation();
-  const { user, papel = user?.role, canAccessModule = () => true, logout = () => {}, refreshAccess = async () => null } = useAuth();
+  const { user, papel = user?.role, canAccessModule = () => true, logout = () => {}, refreshAccess = async () => null, billingRecoveryOnly = false } = useAuth();
   useEffect(() => {
     document.title = `${pageTitleForPath(pathname)} | Next`;
   }, [pathname]);
@@ -249,7 +250,7 @@ export default function OSLayout() {
       <div className="border-t border-border p-4">
         <div className="mb-5 flex items-center justify-between gap-2">
           <ThemeToggle />
-          {!isCollapsed ? <NotificationBell mobile={mobileNotifications} /> : null}
+          {!isCollapsed && !billingRecoveryOnly ? <NotificationBell mobile={mobileNotifications} /> : null}
         </div>
         {user && !isCollapsed ? (
           <div className="mb-3 flex items-center gap-3">
@@ -297,7 +298,7 @@ export default function OSLayout() {
           </button>
           <NextLogo size="sm" />
           <div className="flex-1" />
-          <NotificationBell mobile />
+          {!billingRecoveryOnly ? <NotificationBell mobile /> : null}
           <ThemeToggle />
           <span className="text-xs text-foreground/40 hidden sm:inline">{user?.full_name}</span>
         </div>
@@ -305,7 +306,7 @@ export default function OSLayout() {
         <main className={`os-main-content flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-6 ${isAIWorkspace ? "os-main-content--chat" : ""}`}>
           <Outlet />
         </main>
-        <UploadStatusPanel />
+        {!billingRecoveryOnly ? <UploadStatusPanel /> : null}
       </div>
     </div>
   );
