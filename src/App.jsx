@@ -43,6 +43,7 @@ import OSPropostas from "./pages/os/OSPropostas";
 import OSProjetos from "./pages/os/OSProjetos";
 import OSDocs from "./pages/os/OSDocs";
 import OSConfig from "./pages/os/OSConfig";
+import OSOnboarding from "./pages/os/OSOnboarding";
 import { AccessBackendUnavailable, AccessDenied, AccessNotReleased } from "@/components/access/AccessState";
 import { redirectLegacyHostToCanonical } from "@/lib/public-origin";
 import { installDiagnosticCapture, setDiagnosticTenantScope } from "@/services/diagnostics/diagnostic-events.service";
@@ -91,7 +92,8 @@ function FinanceHomeRedirect() {
 }
 
 function OSHome() {
-  const { canAccessModule } = useAuth();
+  const { canAccessModule, isAdmin, onboardingStatus } = useAuth();
+  if (isAdmin && onboardingStatus === "pendente") return <Navigate to="/os/onboarding" replace />;
   if (canAccessModule("visao_geral")) return <OSDashboard />;
   if (canAccessModule("clientes")) return <Navigate to="/os/clientes" replace />;
   if (canAccessModule("propostas_ia")) return <Navigate to="/os/propostas" replace />;
@@ -155,6 +157,7 @@ const AuthenticatedApp = () => {
         <Route path="/os/central-ia" element={<ModuleRoute anyOf={["central_ia_producao", "central_ia_comercial"]}><ScopedAIPage component={OSCentralIA} /></ModuleRoute>} />
         <Route path="/os/propostas" element={<ModuleRoute module="propostas_ia"><ScopedAIPage component={OSPropostas} /></ModuleRoute>} />
         <Route path="/os/docs" element={<ModuleRoute module="documentacao"><OSDocs /></ModuleRoute>} />
+        <Route path="/os/onboarding" element={<ModuleRoute module="configuracoes"><OSOnboarding /></ModuleRoute>} />
         <Route path="/os/config" element={<ModuleRoute module="configuracoes"><OSConfig /></ModuleRoute>} />
         <Route path="/os/config/eventos" element={<ModuleRoute module="configuracoes"><OSConfig initialSection="eventos" /></ModuleRoute>} />
         <Route path="/os/config/assinatura" element={<ModuleRoute module="configuracoes"><OSConfig initialSection="assinatura" /></ModuleRoute>} />
