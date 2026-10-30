@@ -201,6 +201,48 @@ Deno.test("perfil permitido expoe somente o status de onboarding necessario ao r
   assertEquals(accessProfile?.empresa_onboarding_ignorado_em, "");
 });
 
+Deno.test("inadimplencia SaaS expõe somente contexto de recuperação ao admin sem liberar backend geral", async () => {
+  const store = entities([{
+    id: "a", user_id: "admin-1", email_normalizado: "admin@next.test", status: "ativo",
+    papel: "admin", modulos_habilitados: [...ROLE_MAX_MODULES.admin], arquivado: false,
+  }], {
+    company: { status: "suspensa", suspensao_motivo: "inadimplencia_saas" },
+  });
+  const result = await resolveAccessProfile(user, store, { touchLastAccess: false });
+  assertEquals(result.allowed, false);
+  assertEquals(result.reason, "billing_recovery");
+  const profile = result.profile as any;
+  assertEquals(profile?.status, "ativo");
+  assertEquals(profile?.empresa_billing_recovery_only, true);
+  assertEquals(profile?.effectiveModules, ["configuracoes"]);
+  assertEquals(result.rawProfile?.status, "suspenso");
+  assertEquals(result.rawProfile?.modulos_habilitados, []);
+});
+
+Deno.test("inadimplencia SaaS nao libera funcionario nao-admin", async () => {
+  const store = entities([{
+    id: "a", user_id: "admin-1", email_normalizado: "admin@next.test", status: "ativo",
+    papel: "financeiro", modulos_habilitados: ["financeiro"], arquivado: false,
+  }], {
+    company: { status: "suspensa", suspensao_motivo: "inadimplencia_saas" },
+  });
+  const result = await resolveAccessProfile(user, store, { touchLastAccess: false });
+  assertEquals(result.allowed, false);
+  assertEquals(result.reason, "company_inactive");
+});
+
+Deno.test("suspensao administrativa continua bloqueando inclusive admin", async () => {
+  const store = entities([{
+    id: "a", user_id: "admin-1", email_normalizado: "admin@next.test", status: "ativo",
+    papel: "admin", modulos_habilitados: [...ROLE_MAX_MODULES.admin], arquivado: false,
+  }], {
+    company: { status: "suspensa", suspensao_motivo: "administrativa" },
+  });
+  const result = await resolveAccessProfile(user, store, { touchLastAccess: false });
+  assertEquals(result.allowed, false);
+  assertEquals(result.reason, "company_inactive");
+});
+
 Deno.test("perfil historico arquivado nao duplica identidade e login reutiliza acesso principal", async () => {
   const principal = { id: "a", user_id: "admin-1", email_normalizado: "admin@next.test", status: "ativo", papel: "admin", modulos_habilitados: [...ROLE_MAX_MODULES.admin], arquivado: false };
   const historical = { ...principal, id: "historico", status: "revogado", arquivado: true };
