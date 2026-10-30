@@ -56,7 +56,7 @@ export function withAccessEntities(
       create: async (data: Record<string, unknown>) => (profile = { id: "access-created", ...data }),
       update: async (_id: string, patch: Record<string, unknown>) => (profile = { ...profile, ...patch }),
     },
-    EventoSistema: entities.EventoSistema || { create: async (data: Record<string, unknown>) => ({ id: "event-1", ...data }) },
+    EventoSistema: entities.EventoSistema || { filter: async () => [], create: async (data: Record<string, unknown>) => ({ id: "event-1", ...data }) },
   };
 }
 
