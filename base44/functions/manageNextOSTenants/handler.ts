@@ -107,8 +107,8 @@ export async function handleRequest(request: Request, dependencies: ManageTenant
       const currentNow = now();
       const month = safeMonth(body?.month, currentNow);
       const [companyRows, subscriptionRows] = await Promise.all([
-        entities.Empresa.list("-created_date", 500).catch(() => []),
-        entities.AssinaturaSaaS.list("-criado_em", 500).catch(() => []),
+        entities.Empresa.list("-created_date", 500),
+        entities.AssinaturaSaaS.list("-criado_em", 500),
       ]);
 
       const companies = (Array.isArray(companyRows) ? companyRows : [])
@@ -186,6 +186,13 @@ export async function handleRequest(request: Request, dependencies: ManageTenant
         const company = companyById.get(String(subscription?.empresa_id || ""));
         const key = String(subscription?.empresa_id || subscription?.id || subscription?.admin_email || crypto.randomUUID());
         const item = ensureAttention(key, company, subscription);
+        if (["inadimplente", "incompleta", "erro"].includes(String(subscription?.status || ""))) {
+          item.subscriptionStatus = text(subscription?.status, 40);
+          item.plan = text(subscription?.plano || company?.plano, 40);
+          item.recoveryStage = text(subscription?.cobranca_recuperacao_etapa, 20);
+          item.delinquentSince = text(subscription?.inadimplencia_desde, 80);
+          item.monthlyCents = cents(subscription?.valor_mensal_centavos);
+        }
         if (subscription?.status === "inadimplente") {
           item.reasons.push("Pagamento pendente");
           item.priority = Math.max(item.priority, 90);
