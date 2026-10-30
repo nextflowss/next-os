@@ -115,7 +115,7 @@ export function SocialIntegrationsPanel() {
   const missingMetaConfig = Array.isArray(data?.metaConfigurationMissing) ? data.metaConfigurationMissing : [];
 
   return (
-    <section className="os-config-card mt-6 rounded-2xl border border-border bg-card p-6">
+    <section id="social-integrations" className="os-config-card mt-6 rounded-2xl border border-border bg-card p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-start gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-500/10 text-blue-400"><Link2 className="h-5 w-5" /></div>
