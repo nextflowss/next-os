@@ -16,6 +16,32 @@ export function normalizeWhatsAppPhone(value: unknown) {
   return digits;
 }
 
+export function whatsappPhoneIdentity(value: unknown) {
+  const phone = normalizeWhatsAppPhone(value);
+  if (!phone) return "";
+
+  // O WhatsApp/Uazapi ainda pode representar celulares brasileiros antigos
+  // sem o 9 adicional (55 + DDD + 8 dígitos). Para autorização, tratamos
+  // essa forma como a mesma identidade do número móvel atual. Não alteramos
+  // o número usado para responder ao chat; apenas a comparação de identidade.
+  if (/^55\d{10}$/.test(phone)) {
+    const subscriber = phone.slice(4);
+    if (/^[6-9]\d{7}$/.test(subscriber)) {
+      return `${phone.slice(0, 4)}9${subscriber}`;
+    }
+  }
+
+  return phone;
+}
+
+export function whatsappPhonesEquivalent(left: unknown, right: unknown) {
+  const normalizedLeft = normalizeWhatsAppPhone(left);
+  const normalizedRight = normalizeWhatsAppPhone(right);
+  if (!normalizedLeft || !normalizedRight) return false;
+  if (normalizedLeft === normalizedRight) return true;
+  return whatsappPhoneIdentity(normalizedLeft) === whatsappPhoneIdentity(normalizedRight);
+}
+
 function bytesToBase64(bytes: Uint8Array) {
   let binary = "";
   bytes.forEach((byte) => { binary += String.fromCharCode(byte); });
