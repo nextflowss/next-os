@@ -61,14 +61,31 @@ function publicSummary(company: any, record: any) {
   const internal = company?.is_plataforma === true;
   const billingAvailable = Boolean(record?.stripe_customer_id) && !internal;
 
+  const delinquentSince = text(record?.inadimplencia_desde, 80);
+  const delinquentAt = delinquentSince ? new Date(delinquentSince) : null;
+  const graceEndsAt = delinquentAt && !Number.isNaN(delinquentAt.getTime())
+    ? new Date(delinquentAt.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString()
+    : "";
+
   return {
     empresaId: text(company?.id, 160),
     empresaNome: text(company?.nome || company?.nome_fantasia, 180),
+    empresaStatus: text(company?.status, 40),
+    billingRecoveryOnly: company?.status === "suspensa" && text(company?.suspensao_motivo, 80) === "inadimplencia_saas",
     plano: plan,
     status: record ? text(record.status, 40) : (internal ? "interno" : "nao_vinculada"),
     valorMensalCentavos: record ? Number(record.valor_mensal_centavos || 0) : 0,
     currentPeriodEnd: text(record?.current_period_end, 80),
     cancelAtPeriodEnd: record?.cancel_at_period_end === true,
+    delinquentSince,
+    graceEndsAt,
+    recoveryStage: text(record?.cobranca_recuperacao_etapa, 20) || "nenhuma",
+    lastPaymentFailureAt: text(record?.ultima_falha_pagamento_em, 80),
+    lastBillingNoticeAt: text(record?.cobranca_ultimo_aviso_em, 80),
+    suspendedAt: text(record?.cobranca_suspensa_em, 80),
+    recoveredAt: text(record?.cobranca_recuperada_em, 80),
+    hostedInvoiceUrl: /^https:\/\//i.test(text(record?.stripe_hosted_invoice_url, 1800)) ? text(record?.stripe_hosted_invoice_url, 1800) : "",
+    invoicePdfUrl: /^https:\/\//i.test(text(record?.stripe_invoice_pdf_url, 1800)) ? text(record?.stripe_invoice_pdf_url, 1800) : "",
     billingAvailable,
     billingSource: internal ? "interno" : (record ? "stripe" : "manual"),
   };
