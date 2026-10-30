@@ -181,6 +181,34 @@ Deno.test("pular onboarding nao exige integrações nem cliente", async () => {
   assert(state.events.some((event) => event.acao === "saas_onboarding_skipped"));
 });
 
+Deno.test("conclusao repetida preserva timestamp e nao duplica auditoria", async () => {
+  const original = "2026-10-29T15:00:00.000Z";
+  const state = setup({
+    company: { onboarding_status: "concluido", onboarding_concluido_em: original },
+    rows: completeRows,
+  });
+  const response = await body(await handleRequest(request("complete"), state.deps));
+
+  assertEquals(response.status, 200);
+  assertEquals(response.body.onboarding.completedAt, original);
+  assertEquals(state.updates.length, 0);
+  assertEquals(state.events.length, 0);
+});
+
+Deno.test("skip repetido preserva timestamp e nao duplica auditoria", async () => {
+  const original = "2026-10-29T16:00:00.000Z";
+  const state = setup({
+    company: { onboarding_status: "ignorado", onboarding_ignorado_em: original },
+    rows: {},
+  });
+  const response = await body(await handleRequest(request("skip"), state.deps));
+
+  assertEquals(response.status, 200);
+  assertEquals(response.body.onboarding.skippedAt, original);
+  assertEquals(state.updates.length, 0);
+  assertEquals(state.events.length, 0);
+});
+
 Deno.test("workspace legado pode consultar checklist mas nao e alterado pelo fluxo automatico", async () => {
   const state = setup({ company: { onboarding_status: undefined }, rows: completeRows });
   const status = await body(await handleRequest(request("get_status"), state.deps));
