@@ -654,13 +654,18 @@ export async function handleRequest(
 
     const quota = resolveAIPlanCreditQuota(profile?.empresa_plano, envGet);
     if (quota.configured && !quota.unlimited) {
-      const usage = await readAIMonthlyUsage(base44.asServiceRole.entities, empresaId);
-      const credits = buildAICreditSummary(quota, usage);
-      if (!usage.measurementComplete) {
-        return error(503, "Não foi possível confirmar o saldo de créditos de IA agora. Tente novamente.", "AI_CREDIT_USAGE_UNCONFIRMED");
+      let usage;
+      try {
+        usage = await readAIMonthlyUsage(base44.asServiceRole.entities, empresaId);
+      } catch {
+        return error(503, "Não foi possível confirmar o saldo de créditos de IA agora.", "AI_CREDIT_USAGE_UNAVAILABLE");
       }
+      const credits = buildAICreditSummary(quota, usage);
       if (credits.creditLimitReached) {
         return error(409, "A franquia mensal de créditos de IA do seu plano foi atingida.", "AI_CREDIT_QUOTA_EXCEEDED");
+      }
+      if (!usage.measurementComplete) {
+        return error(503, "Não foi possível confirmar todo o consumo de IA deste mês.", "AI_CREDIT_USAGE_UNCONFIRMED");
       }
     }
 
