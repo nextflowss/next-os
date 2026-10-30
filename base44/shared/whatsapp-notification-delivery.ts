@@ -56,6 +56,7 @@ export function formatNotificationBatch(
     audience: NotificationAudience;
     portalUrl?: string;
     internalOrigin?: string;
+    internalLinkLabel?: string;
     initialPin?: string;
   },
 ) {
@@ -90,7 +91,9 @@ export function formatNotificationBatch(
     : waText(options.internalOrigin, 1000);
   if (link) {
     lines.push("");
-    lines.push(options.audience === "portal" ? "🔗 *Acessar portal*" : "🔗 *Abrir Next OS*");
+    lines.push(options.audience === "portal"
+      ? "🔗 *Acessar portal*"
+      : `🔗 *${waText(options.internalLinkLabel || "Abrir Next OS", 120)}*`);
     lines.push(link);
   }
 
@@ -245,6 +248,7 @@ export async function sendNotificationBatch(
     items: MirrorNotificationItem[];
     portalUrl?: string;
     internalOrigin?: string;
+    internalLinkLabel?: string;
     initialPin?: string;
     envGet?: (name: string) => string | undefined;
     fetchImpl?: typeof fetch;
@@ -259,6 +263,7 @@ export async function sendNotificationBatch(
     items,
     portalUrl = "",
     internalOrigin = "",
+    internalLinkLabel = "",
     initialPin = "",
   } = options;
   const envGet = options.envGet || Deno.env.get;
@@ -285,6 +290,7 @@ export async function sendNotificationBatch(
       audience,
       portalUrl,
       internalOrigin,
+      internalLinkLabel,
       initialPin: index === 0 ? initialPin : "",
     });
     const delay = Math.min(1800, Math.max(700, Math.round(message.length * 1.4)));
