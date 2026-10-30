@@ -101,7 +101,10 @@ export async function handleRequest(request: Request) {
       }
       if (company.is_plataforma === true) throw new TenantError(409, "A empresa principal da plataforma não pode ser suspensa.", "PLATFORM_COMPANY_PROTECTED");
       const status = operation === "suspend_company" ? "suspensa" : "ativa";
-      const updated = await entities.Empresa.update(companyId, { status });
+      const updated = await entities.Empresa.update(companyId, {
+        status,
+        suspensao_motivo: operation === "suspend_company" ? "administrativa" : "",
+      });
       return Response.json({ company: { id: updated.id, nome: updated.nome, status: updated.status } });
     }
 
