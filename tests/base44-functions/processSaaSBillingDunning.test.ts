@@ -2,6 +2,7 @@ import {
   dunningStageFor,
   processSubscriptionDunning,
   recoveryPatch,
+  sendBillingWhatsApp,
 } from "../../base44/shared/saas-billing-dunning.ts";
 import { handleRequest } from "../../base44/functions/processSaaSBillingDunning/handler.ts";
 
@@ -133,6 +134,45 @@ function setup(options: {
 
   return { subscription, company, profile, entities, base44, deps, subscriptionUpdates, companyUpdates, events, emails, whatsapps };
 }
+
+Deno.test("WhatsApp de cobranca nunca envia para o proprio numero conectado", async () => {
+  let fetched = false;
+  const result = await sendBillingWhatsApp({
+    entities: {
+      WhatsAppNotificationDelivery: {
+        filter: async () => [],
+        create: async () => { throw new Error("nao deveria registrar envio"); },
+      },
+      WhatsAppConnection: {
+        filter: async () => [{
+          id: "wa-1",
+          empresa_id: "empresa-1",
+          status: "connected",
+          numero_conectado: "5598999999999",
+          notificacoes_habilitadas: true,
+          primary: true,
+          arquivado: false,
+        }],
+      },
+    },
+    empresaId: "empresa-1",
+    recipientId: "access-1",
+    phone: "(98) 99999-9999",
+    notificationKey: "billing:test:self",
+    title: "Pagamento pendente",
+    message: "Mensagem de teste",
+    url: "https://invoice.stripe.com/i/test",
+    envGet: () => "",
+    fetchImpl: async () => {
+      fetched = true;
+      return new Response("{}", { status: 200 });
+    },
+    now: BASE,
+  });
+  assertEquals(result.selfRecipient, true);
+  assertEquals(result.sent, 0);
+  assertEquals(fetched, false);
+});
 
 Deno.test("regua calcula D0, D3, D5 e D7 por horas corridas", () => {
   const source = record();
