@@ -11,6 +11,7 @@ const authState = vi.hoisted(() => ({
   refreshAccess: vi.fn(),
   logout: vi.fn(),
   isAdmin: false,
+  isPlatformAdmin: false,
   onboardingStatus: "",
   billingRecoveryOnly: false,
 }));
@@ -29,6 +30,7 @@ vi.mock("@/lib/AuthContext", () => ({
     refreshAccess: authState.refreshAccess,
     logout: authState.logout,
     isAdmin: authState.isAdmin,
+    isPlatformAdmin: authState.isPlatformAdmin,
     onboardingStatus: authState.onboardingStatus,
     billingRecoveryOnly: authState.billingRecoveryOnly,
     canAccessModule: (module) => authState.allowedModules.has(module),
@@ -63,6 +65,7 @@ vi.mock("./pages/EntrarOS", () => ({ default: () => null }));
 vi.mock("./pages/CycleClientView", () => ({ default: () => <div>PORTAL_CLIENTE_PUBLICO</div> }));
 vi.mock("./pages/OAuthConsent", () => ({ default: () => <div>OAUTH_CONSENT</div> }));
 vi.mock("./pages/os/OSDashboard", () => ({ default: () => <div>VISAO_GERAL</div> }));
+vi.mock("./pages/os/OSSaaSDashboard", () => ({ default: () => <div>SAAS_DASHBOARD</div> }));
 vi.mock("./pages/os/OSClientes", () => ({ default: () => <div>CLIENTES</div> }));
 vi.mock("./pages/os/OSCatalogo", () => ({ default: () => <div>CATALOGO</div> }));
 vi.mock("./pages/os/OSCiclos", () => ({ default: () => <div>CICLOS</div> }));
@@ -87,6 +90,7 @@ afterEach(() => {
   authState.accessProfile = { status: "ativo" };
   authState.accessReason = "";
   authState.isAdmin = false;
+  authState.isPlatformAdmin = false;
   authState.onboardingStatus = "";
   authState.billingRecoveryOnly = false;
   authState.refreshAccess.mockClear();
@@ -164,6 +168,21 @@ describe("protecoes de URL direta por papel", () => {
     renderDirectUrl("/os/config/usuarios", ["usuarios"]);
     expect(await screen.findByText("CONFIG_usuarios")).toBeTruthy();
     expect(screen.queryByRole("heading", { name: /acesso negado/i })).toBeNull();
+  });
+
+  it("dashboard SaaS e exclusivo do Super Admin da plataforma", async () => {
+    authState.isAdmin = true;
+    authState.isPlatformAdmin = false;
+    renderDirectUrl("/os/saas", ["visao_geral", "configuracoes"]);
+    expect(await screen.findByRole("heading", { name: /acesso negado/i })).toBeTruthy();
+    expect(screen.queryByText("SAAS_DASHBOARD")).toBeNull();
+    cleanup();
+
+    authState.isAdmin = true;
+    authState.isPlatformAdmin = true;
+    renderDirectUrl("/os/saas", ["visao_geral", "configuracoes"]);
+    expect(await screen.findByText("SAAS_DASHBOARD")).toBeTruthy();
+    expect(window.location.pathname).toBe("/os/saas");
   });
 });
 
