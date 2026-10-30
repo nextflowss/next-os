@@ -213,6 +213,77 @@ Deno.test("messages_update vivo corrige webhook global e bloqueia mensagens from
   assert(events.some((event) => event.entidade === "WhatsAppWebhook"));
 });
 
+Deno.test("auto-reparo do webhook revalida por janela sem bombardear a Uazapi", async () => {
+  const encrypted = await encryptWhatsAppToken("secret-instance-token", "encryption-secret-for-tests");
+  const connection = {
+    id: "wa-periodic-heal",
+    empresa_id: company.id,
+    instance_name: "nextos-next",
+    server_url: "https://next-os.uazapi.com",
+    token_ciphertext: encrypted.ciphertext,
+    token_iv: encrypted.iv,
+    numero_conectado: "559891733625",
+    status: "connected",
+    agente_habilitado: true,
+    arquivado: false,
+  };
+  const { entities, events } = testEntities({
+    WhatsAppConnection: {
+      filter: async (query: Record<string, unknown>) => (
+        query.instance_name === "nextos-next" && query.arquivado === false ? [connection] : []
+      ),
+      update: async (_id: string, patch: Record<string, unknown>) => ({ ...connection, ...patch }),
+    },
+  });
+  const calls: string[] = [];
+  let currentNow = new Date("2026-10-30T14:10:00.000Z");
+  const customEnv = (name: string) => {
+    if (name === "NEXTOS_UAZAPI_BASE_URL") return "https://next-os.uazapi.com";
+    if (name === "NEXTOS_UAZAPI_INSTANCE_TOKEN") return "secret-instance-token";
+    if (name === "NEXTOS_UAZAPI_ADMIN_TOKEN") return "admin-secret";
+    if (name === "NEXTOS_WHATSAPP_TOKEN_KEY") return "encryption-secret-for-tests";
+    return undefined;
+  };
+  const sendUpdate = async (messageId: string, timestamp: number) => handleRequest(
+    new Request("https://next.test/functions/sendNextOSWhatsApp", {
+      method: "POST",
+      body: JSON.stringify({
+        EventType: "messages_update",
+        owner: "559891733625",
+        token: "secret-instance-token",
+        BaseUrl: "https://next-os.uazapi.com",
+        instanceName: "nextos-next",
+        state: "Read",
+        event: { Type: "Read", Sender: "5598991111111@s.whatsapp.net", MessageIDs: [messageId], Timestamp: timestamp },
+      }),
+    }),
+    {
+      createClient: () => client(entities) as any,
+      envGet: customEnv,
+      now: () => currentNow,
+      fetchImpl: async (input) => {
+        calls.push(String(input));
+        return Response.json({ ok: true });
+      },
+    },
+  );
+
+  assertEquals((await sendUpdate("msg-a", 1793370000)).status, 200);
+  assertEquals(calls.length, 2, "primeira janela deve regravar global + desativar webhook local");
+
+  currentNow = new Date("2026-10-30T14:40:00.000Z");
+  assertEquals((await sendUpdate("msg-b", 1793371800)).status, 200);
+  assertEquals(calls.length, 2, "mesma hora não deve regravar novamente");
+
+  currentNow = new Date("2026-10-30T15:10:00.000Z");
+  assertEquals((await sendUpdate("msg-c", 1793373600)).status, 200);
+  assertEquals(calls.length, 4, "nova janela deve revalidar a configuração");
+
+  const syncEvents = events.filter((event) => event.entidade === "WhatsAppWebhookSync");
+  assertEquals(syncEvents.length, 2);
+  assert(syncEvents.every((event) => event.dados_posteriores.includes('"excludes_from_me":true')));
+});
+
 Deno.test("ignora webhook com token desconhecido sem registrar evento", async () => {
   const { entities, events } = testEntities();
   const response = await json(await handleRequest(
