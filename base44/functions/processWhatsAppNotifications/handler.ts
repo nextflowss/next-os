@@ -364,6 +364,26 @@ function portalItemsForClient(data: any, client: any, now: Date): MirrorNotifica
     });
   }
 
+  const recentPortalEventSince = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
+  for (const event of data.events) {
+    if (safeText(event?.entidade, 120) !== "Agenda" || safeText(event?.data_evento || event?.created_date, 100) < recentPortalEventSince) continue;
+    const before = parseJson(event?.dados_anteriores);
+    const after = parseJson(event?.dados_posteriores);
+    const eventClientId = safeText(after?.cliente_id || before?.cliente_id || data.cycleById.get(safeText(after?.ciclo_mensal_id || before?.ciclo_mensal_id, 120))?.cliente_id, 120);
+    if (eventClientId !== clientId) continue;
+    const cancelled = String(after?.status || "") === "cancelado" && String(before?.status || "") !== "cancelado";
+    if (!cancelled) continue;
+    const label = after?.tipo === "gravacao" ? "Gravação" : after?.tipo === "reuniao" ? "Reunião" : after?.tipo === "publicacao" ? "Publicação" : "Compromisso";
+    items.push({
+      key: `portal:agenda:cancelled:${safeText(event?.id || event?.correlation_id || event?.registro_id, 240)}`,
+      type: "agenda",
+      title: `${label} cancelada`,
+      message: `${safeText(after?.titulo || before?.titulo || label, 220)}${after?.data || before?.data ? ` · ${after?.data || before?.data}` : ""}${after?.hora_inicio || before?.hora_inicio ? ` às ${after?.hora_inicio || before?.hora_inicio}` : ""}`,
+      createdAt: safeText(event?.data_evento || event?.created_date, 80) || now.toISOString(),
+      priority: "alta",
+    });
+  }
+
   for (const finance of data.finance) {
     const financeClientId = safeText(finance.cliente_id, 120);
     if (financeClientId !== clientId && !contractIds.has(safeText(finance.contrato_id, 120)) && !cycleIds.has(safeText(finance.ciclo_mensal_id, 120))) continue;
