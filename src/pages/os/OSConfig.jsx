@@ -14,6 +14,7 @@ import { DiagnosticEventsPanel } from "@/features/os/config/DiagnosticEventsPane
 import { WhatsAppIntegrationPanel } from "@/features/os/config/WhatsAppIntegrationPanel";
 import { SubscriptionPanel } from "@/features/os/config/SubscriptionPanel";
 import { ChevronRight } from "lucide-react";
+import { creditProgressTone, formatCompactCredits } from "@/lib/ai-credits";
 
 export default function OSConfig({ initialSection = "diagnostico" }) {
   const { canAccessModule, isAdmin, isPlatformAdmin, empresaNome } = useAuth();
@@ -59,6 +60,15 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
     { label: "Tarefas sem ciclo", value: diagnostics.tasksWithoutCycle },
     { label: "Financeiro sem contrato", value: diagnostics.financialWithoutContract },
   ] : [];
+  const creditPercent = aiUsage?.creditQuotaConfigured && !aiUsage?.creditUnlimited
+    ? Number(aiUsage?.creditUsagePercent || 0)
+    : 0;
+  const creditTone = creditProgressTone(creditPercent);
+  const creditBarClass = creditTone === "danger"
+    ? "bg-red-400"
+    : creditTone === "warning"
+      ? "bg-amber-400"
+      : "bg-next-cyan";
 
   if (initialSection === "eventos") return isAdmin ? <DiagnosticEventsPanel /> : (
     <div className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
@@ -178,13 +188,33 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
             <p className="mt-1 text-xs text-muted-foreground">interações registradas</p>
           </div>
           <div className="rounded-xl border border-border bg-background/40 p-3">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Medição técnica</p>
-            <p className="mt-1 text-sm font-bold text-foreground">{aiUsage ? `${Number(aiUsage.totalTokens || 0).toLocaleString("pt-BR")} tokens` : "Aguardando dados"}</p>
-            <p className="mt-1 text-xs leading-5 text-muted-foreground">A franquia comercial de créditos será aplicada sobre esta medição quando os limites por plano forem definidos.</p>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Créditos de IA</p>
+            {aiUsage?.creditUnlimited ? (
+              <>
+                <p className="mt-1 text-sm font-bold text-foreground">{formatCompactCredits(aiUsage?.creditUsedTokens || 0)} usados</p>
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">Workspace interno sem bloqueio comercial de créditos.</p>
+              </>
+            ) : aiUsage?.creditQuotaConfigured ? (
+              <>
+                <div className="mt-1 flex items-end justify-between gap-3">
+                  <p className="text-sm font-bold text-foreground">{formatCompactCredits(aiUsage?.creditUsedTokens || 0)} de {formatCompactCredits(aiUsage?.creditQuotaTokens || 0)}</p>
+                  <span className="text-xs font-semibold text-muted-foreground">{Math.round(creditPercent)}%</span>
+                </div>
+                <div className="mt-2 h-2 overflow-hidden rounded-full bg-secondary">
+                  <div className={`h-full rounded-full transition-all ${creditBarClass}`} style={{ width: `${Math.min(100, creditPercent)}%` }} />
+                </div>
+                <p className="mt-2 text-xs leading-5 text-muted-foreground">{formatCompactCredits(aiUsage?.creditRemainingTokens || 0)} disponíveis neste mês.</p>
+              </>
+            ) : (
+              <>
+                <p className="mt-1 text-sm font-bold text-foreground">{aiUsage ? `${formatCompactCredits(aiUsage.totalTokens || 0)} usados` : "Aguardando dados"}</p>
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">A medição está ativa. A franquia comercial deste plano ainda não foi definida.</p>
+              </>
+            )}
           </div>
         </div>
         <div className="mt-3">
-          <p className="text-xs text-muted-foreground">O status não confirma saldo, cota ou disponibilidade operacional da API.</p>
+          <p className="text-xs text-muted-foreground">O consumo é medido pelo uso real retornado pelo provedor de IA. Quando a franquia do plano estiver configurada, o bloqueio ocorre no backend ao atingir 100%.</p>
         </div>
       </div>
     </div>
