@@ -41,6 +41,7 @@ export function notificationEmoji(type: string) {
   const normalized = waText(type, 80);
   if (normalized.includes("finance")) return "💰";
   if (normalized.includes("agenda")) return "📅";
+  if (normalized.includes("ciclo")) return normalized.includes("critico") ? "🚨" : "🔄";
   if (normalized.includes("contrato")) return "📄";
   if (normalized.includes("roteiro")) return normalized.includes("ajuste") ? "🔄" : "📝";
   if (normalized.includes("entregavel")) return normalized.includes("ajuste") ? "🔄" : "🎬";
@@ -71,8 +72,12 @@ export function formatNotificationBatch(
   }
 
   const totalLabel = rows.length === 1 ? "1 nova atualização" : `${rows.length} novas atualizações`;
-  lines.push(options.audience === "portal" ? "🔔 *Atualizações do seu portal*" : "🔔 *Central de notificações*");
-  lines.push(`_${totalLabel}_`);
+  if (options.audience === "internal" && rows.length === 1) {
+    lines.push("🔔 *Next OS*");
+  } else {
+    lines.push(options.audience === "portal" ? "🔔 *Atualizações do seu portal*" : "🔔 *Central de notificações*");
+    lines.push(`_${totalLabel}_`);
+  }
 
   for (const item of rows) {
     lines.push("");
