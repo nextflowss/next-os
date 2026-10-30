@@ -73,9 +73,10 @@ function PrivateRoute({ children }) {
   return children;
 }
 
-function ModuleRoute({ module, anyOf, children }) {
-  const { accessResolutionStatus, canAccessModule } = useAuth();
+function ModuleRoute({ module, anyOf, children, allowBillingRecovery = false }) {
+  const { accessResolutionStatus, canAccessModule, billingRecoveryOnly } = useAuth();
   const modules = anyOf || [module];
+  if (billingRecoveryOnly && !allowBillingRecovery) return <Navigate to="/os/config/assinatura" replace />;
   return accessResolutionStatus === "allowed" && modules.some((item) => canAccessModule(item)) ? children : <AccessDenied />;
 }
 
@@ -92,7 +93,8 @@ function FinanceHomeRedirect() {
 }
 
 function OSHome() {
-  const { canAccessModule, isAdmin, onboardingStatus } = useAuth();
+  const { canAccessModule, isAdmin, onboardingStatus, billingRecoveryOnly } = useAuth();
+  if (billingRecoveryOnly) return <Navigate to="/os/config/assinatura" replace />;
   if (isAdmin && onboardingStatus === "pendente") return <Navigate to="/os/onboarding" replace />;
   if (canAccessModule("visao_geral")) return <OSDashboard />;
   if (canAccessModule("clientes")) return <Navigate to="/os/clientes" replace />;
@@ -160,7 +162,7 @@ const AuthenticatedApp = () => {
         <Route path="/os/onboarding" element={<ModuleRoute module="configuracoes"><OSOnboarding /></ModuleRoute>} />
         <Route path="/os/config" element={<ModuleRoute module="configuracoes"><OSConfig /></ModuleRoute>} />
         <Route path="/os/config/eventos" element={<ModuleRoute module="configuracoes"><OSConfig initialSection="eventos" /></ModuleRoute>} />
-        <Route path="/os/config/assinatura" element={<ModuleRoute module="configuracoes"><OSConfig initialSection="assinatura" /></ModuleRoute>} />
+        <Route path="/os/config/assinatura" element={<ModuleRoute module="configuracoes" allowBillingRecovery><OSConfig initialSection="assinatura" /></ModuleRoute>} />
         <Route path="/os/config/usuarios" element={<ModuleRoute module="usuarios"><OSConfig initialSection="usuarios" /></ModuleRoute>} />
         <Route path="/os/config/empresas" element={<ModuleRoute module="configuracoes"><OSConfig initialSection="empresas" /></ModuleRoute>} />
       </Route>
