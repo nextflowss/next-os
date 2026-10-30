@@ -4,7 +4,15 @@ export const AI_CREDIT_QUOTA_ENV: Record<string, string> = {
   pro: "NEXTOS_AI_CREDIT_QUOTA_PRO",
 };
 
-export const AI_USAGE_SCAN_LIMIT = 500;
+export const AI_CREDIT_QUOTA_DEFAULTS: Record<string, number> = {
+  start: 100_000,
+  business: 500_000,
+  pro: 2_000_000,
+};
+
+export const AI_USAGE_PAGE_SIZE = 1_000;
+export const AI_USAGE_MAX_PAGES = 20;
+const LEGACY_ARRAY_COMPLETE_LIMIT = 500;
 
 export type AIPlanCreditQuota = {
   plan: string;
@@ -44,7 +52,9 @@ export function resolveAIPlanCreditQuota(
   }
 
   const envName = AI_CREDIT_QUOTA_ENV[plan];
-  const limitTokens = envName ? positiveInteger(envGet(envName)) : null;
+  const configuredOverride = envName ? positiveInteger(envGet(envName)) : null;
+  const defaultLimit = AI_CREDIT_QUOTA_DEFAULTS[plan] || null;
+  const limitTokens = configuredOverride ?? defaultLimit;
   return {
     plan,
     configured: limitTokens !== null,
@@ -67,14 +77,51 @@ export async function readAIMonthlyUsage(
   empresaId: string,
   month = new Date().toISOString().slice(0, 7),
 ): Promise<AIMonthlyUsage> {
-  const rows = await entities.EventoSistema.filter(
-    { empresa_id: empresaId, entidade: "AIUsage" },
-    "-data_evento",
-    AI_USAGE_SCAN_LIMIT,
-  );
-  if (!Array.isArray(rows)) throw new Error("AI_USAGE_READ_INVALID");
+  const current: any[] = [];
+  let cursor = "";
+  let measurementComplete = false;
 
-  const current = rows.filter((item: any) => String(item?.data_evento || "").startsWith(month));
+  for (let pageIndex = 0; pageIndex < AI_USAGE_MAX_PAGES; pageIndex += 1) {
+    const page = await entities.EventoSistema.filter(
+      { empresa_id: empresaId, entidade: "AIUsage" },
+      {
+        sort: "-data_evento",
+        limit: AI_USAGE_PAGE_SIZE,
+        fields: ["data_evento", "dados_posteriores"],
+        ...(cursor ? { cursor } : {}),
+      },
+    );
+
+    // Compatibilidade com mocks/SDK legado que retornam array diretamente.
+    if (Array.isArray(page)) {
+      current.push(...page.filter((item: any) => String(item?.data_evento || "").startsWith(month)));
+      const oldestLoaded = page.at(-1);
+      measurementComplete = page.length < LEGACY_ARRAY_COMPLETE_LIMIT
+        || !String(oldestLoaded?.data_evento || "").startsWith(month);
+      break;
+    }
+
+    const items = Array.isArray(page?.items) ? page.items : null;
+    if (!items) throw new Error("AI_USAGE_READ_INVALID");
+
+    for (const item of items) {
+      const eventMonth = String(item?.data_evento || "").slice(0, 7);
+      if (eventMonth === month) current.push(item);
+    }
+
+    const crossedMonthBoundary = items.some((item: any) => {
+      const eventMonth = String(item?.data_evento || "").slice(0, 7);
+      return eventMonth && eventMonth < month;
+    });
+    if (crossedMonthBoundary || page?.has_more !== true) {
+      measurementComplete = true;
+      break;
+    }
+
+    cursor = String(page?.next_cursor || "");
+    if (!cursor) break;
+  }
+
   const parsed = current.map(parseUsagePayload);
   const byModel: AIMonthlyUsage["byModel"] = {};
 
@@ -87,10 +134,6 @@ export async function readAIMonthlyUsage(
     bucket.totalTokens += Number((item as any)?.totalTokens || 0);
     byModel[model] = bucket;
   }
-
-  const oldestLoaded = rows.at(-1);
-  const measurementComplete = rows.length < AI_USAGE_SCAN_LIMIT
-    || !String(oldestLoaded?.data_evento || "").startsWith(month);
 
   return {
     month,
