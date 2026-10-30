@@ -205,6 +205,7 @@ async function provisionWorkspace(base44: any, record: any, stripe: { customerId
   const recovery = recoveryPatch(record, recoveryTimestamp);
   await entities.Empresa.update(String(company.id), {
     status: "ativa",
+    suspensao_motivo: "",
     plano: plan,
     limite_usuarios: PLAN_USER_LIMITS[plan] || 5,
   });
@@ -374,7 +375,7 @@ export async function handleRequest(req: Request) {
         }
         const updatedRecord = await entities.AssinaturaSaaS.update(String(record.id), statusPatch);
         if (["canceled", "incomplete_expired"].includes(stripeStatus) && record?.empresa_id) {
-          await entities.Empresa.update(String(record.empresa_id), { status: "suspensa" }).catch(() => undefined);
+          await entities.Empresa.update(String(record.empresa_id), { status: "suspensa", suspensao_motivo: "assinatura_encerrada" }).catch(() => undefined);
         } else if (["active", "trialing"].includes(stripeStatus) && record?.provisionado_em && (record?.status === "inadimplente" || record?.inadimplencia_desde)) {
           await provisionWorkspace(base44, { ...record, ...statusPatch, ...(updatedRecord || {}) }, {
             customerId: typeof object?.customer === "string" ? object.customer : record?.stripe_customer_id || "",
@@ -391,7 +392,7 @@ export async function handleRequest(req: Request) {
       });
       if (record) {
         await updateSubscriptionStatus(entities, record, "cancelada", eventType, eventAt);
-        if (record?.empresa_id) await entities.Empresa.update(String(record.empresa_id), { status: "suspensa" }).catch(() => undefined);
+        if (record?.empresa_id) await entities.Empresa.update(String(record.empresa_id), { status: "suspensa", suspensao_motivo: "assinatura_encerrada" }).catch(() => undefined);
       }
     }
 
