@@ -78,6 +78,30 @@
       "format": "date-time",
       "title": "Criado em"
     },
+    "onboarding_status": {
+      "type": "string",
+      "title": "Status do onboarding SaaS",
+      "enum": [
+        "pendente",
+        "concluido",
+        "ignorado"
+      ]
+    },
+    "onboarding_iniciado_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Onboarding iniciado em"
+    },
+    "onboarding_concluido_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Onboarding conclu\u00eddo em"
+    },
+    "onboarding_ignorado_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Onboarding ignorado em"
+    },
     "arquivado": {
       "type": "boolean",
       "title": "Arquivado",
