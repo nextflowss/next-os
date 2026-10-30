@@ -272,6 +272,46 @@ Deno.test("modo manual sem admin continua bloqueado", async () => {
   assertEquals(state.events[0].status_processamento, "pendente");
 });
 
+Deno.test("worker aceita o mesmo celular brasileiro com ou sem nono digito", async () => {
+  const state = setup();
+  state.profile.whatsapp_numero_autorizado = "5598988153492";
+  const snapshot = JSON.parse(state.events[0].dados_posteriores);
+  snapshot.chat_phone = "559888153492";
+  snapshot.sender_last4 = "3492";
+  state.events[0].dados_posteriores = JSON.stringify(snapshot);
+
+  const response = await handleRequest(request(), {
+    createClient: state.createClient,
+    envGet: state.envGet,
+    decryptToken: async () => "instance-token",
+    now: () => state.now,
+    runMCP: async (req) => {
+      const body = await req.json();
+      if (body.operation === "health") return Response.json({ status: "ready" });
+      assertEquals(body.operation, "list_agenda");
+      return Response.json({
+        agenda: [{ id: "a1", titulo: "Gravacao", data: "2026-10-29", hora_inicio: "14:00" }],
+        total: 1,
+        date: body.date,
+      });
+    },
+    runAI: async () => Response.json({ content: "nao deveria chamar", actions: [] }),
+    fetchImpl: async (input, init) => {
+      if (String(input).endsWith("/send/text")) {
+        state.sent.push(JSON.parse(String(init?.body || "{}")));
+        return Response.json({ messageid: "reply-br-ninth-digit" });
+      }
+      throw new Error("unexpected fetch");
+    },
+  });
+
+  assertEquals(response.status, 200);
+  assertEquals(state.events[0].status_processamento, "processado");
+  assertEquals(state.events[0].processado_pelo_agente, true);
+  assertEquals(state.sent.length, 1);
+  assertEquals(state.sent[0].number, "559888153492");
+});
+
 Deno.test("agente WhatsApp consulta agenda pelo MCP e responde sem chamar IA", async () => {
   const state = setup();
   let aiCalls = 0;
