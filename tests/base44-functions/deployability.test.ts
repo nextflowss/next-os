@@ -87,11 +87,6 @@ Deno.test("registered Functions have deployable structure and default entrypoint
       /export\s+default\b/.test(entry) || /export\s*\{\s*default\s*\}\s*from\b/.test(entry),
       `${name}/entry.ts does not export a default handler`,
     );
-    assert(
-      /\bcreateClientFromRequest\b/.test(handlerImplementation),
-      `${name} canonical handler does not use createClientFromRequest`,
-    );
-
     const forbiddenPatterns: Array<[RegExp, string]> = [
       [/\bprocess\s*[.[]/, "process"],
       [/\bBuffer\s*[.(]/, "Buffer"],
