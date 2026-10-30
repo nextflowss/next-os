@@ -68,6 +68,51 @@
       "type": "string",
       "title": "Stripe Invoice ID"
     },
+    "stripe_hosted_invoice_url": {
+      "type": "string",
+      "title": "URL segura da fatura Stripe"
+    },
+    "stripe_invoice_pdf_url": {
+      "type": "string",
+      "title": "PDF da fatura Stripe"
+    },
+    "inadimplencia_desde": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Inadimpl\u00eancia desde"
+    },
+    "ultima_falha_pagamento_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "\u00daltima falha de pagamento"
+    },
+    "cobranca_recuperacao_etapa": {
+      "type": "string",
+      "title": "Etapa da r\u00e9gua de recupera\u00e7\u00e3o",
+      "enum": [
+        "nenhuma",
+        "d0",
+        "d3",
+        "d5",
+        "d7"
+      ],
+      "default": "nenhuma"
+    },
+    "cobranca_ultimo_aviso_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "\u00daltimo aviso de cobran\u00e7a"
+    },
+    "cobranca_suspensa_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Suspensa por inadimpl\u00eancia em"
+    },
+    "cobranca_recuperada_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Pagamento recuperado em"
+    },
     "valor_mensal_centavos": {
       "type": "number",
       "title": "Mensalidade em centavos"
