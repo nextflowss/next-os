@@ -12,6 +12,7 @@ const authState = vi.hoisted(() => ({
   logout: vi.fn(),
   isAdmin: false,
   onboardingStatus: "",
+  billingRecoveryOnly: false,
 }));
 
 vi.mock("@/lib/AuthContext", () => ({
@@ -29,6 +30,7 @@ vi.mock("@/lib/AuthContext", () => ({
     logout: authState.logout,
     isAdmin: authState.isAdmin,
     onboardingStatus: authState.onboardingStatus,
+    billingRecoveryOnly: authState.billingRecoveryOnly,
     canAccessModule: (module) => authState.allowedModules.has(module),
   }),
 }));
@@ -86,6 +88,7 @@ afterEach(() => {
   authState.accessReason = "";
   authState.isAdmin = false;
   authState.onboardingStatus = "";
+  authState.billingRecoveryOnly = false;
   authState.refreshAccess.mockClear();
   authState.logout.mockClear();
 });
@@ -176,6 +179,21 @@ describe("estados de resolução de acesso", () => {
     renderDirectUrl("/os", ["visao_geral", "configuracoes"]);
     expect(await screen.findByText("ONBOARDING_SAAS")).toBeTruthy();
     expect(window.location.pathname).toBe("/os/onboarding");
+  });
+
+  it("modo de recuperacao por inadimplencia permite somente Minha assinatura", async () => {
+    authState.isAdmin = true;
+    authState.billingRecoveryOnly = true;
+    renderDirectUrl("/os/clientes", ["configuracoes"]);
+    expect(await screen.findByText("CONFIG_assinatura")).toBeTruthy();
+    expect(window.location.pathname).toBe("/os/config/assinatura");
+    expect(screen.queryByText("CLIENTES")).toBeNull();
+    cleanup();
+
+    authState.billingRecoveryOnly = true;
+    renderDirectUrl("/os", ["configuracoes"]);
+    expect(await screen.findByText("CONFIG_assinatura")).toBeTruthy();
+    expect(window.location.pathname).toBe("/os/config/assinatura");
   });
 
   it("backend indisponível não redireciona para login e oferece retry e logout", async () => {
