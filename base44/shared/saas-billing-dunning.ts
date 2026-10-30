@@ -314,26 +314,21 @@ export async function processSubscriptionDunning(
   const phone = text(admin?.whatsapp_numero_autorizado, 120);
   if (admin?.whatsapp_notificacoes_habilitadas === true && phone) {
     try {
-      const sendWhatsApp = dependencies.sendWhatsApp || sendNotificationBatch;
+      const sendWhatsApp = dependencies.sendWhatsApp || sendBillingWhatsApp;
       const result: any = await sendWhatsApp({
         entities,
         empresaId,
-        audience: "internal",
         recipientId: text(admin?.id, 120) || email,
         phone,
-        items: [{
-          key: `saas-billing:${text(record.id, 120)}:${text(record.inadimplencia_desde, 80)}:${target}`,
-          type: "financeiro_saas",
-          title: copy.title,
-          message: copy.message,
-          priority: "alta",
-        }],
-        internalOrigin: paymentUrl || (target === "d7" ? "" : `${fallbackOrigin}/os/config/assinatura`),
-        internalLinkLabel: paymentUrl ? "Regularizar pagamento" : "Abrir Minha assinatura",
+        notificationKey: `saas-billing:${text(record.id, 120)}:${text(record.inadimplencia_desde, 80)}:${target}`,
+        title: copy.title,
+        message: copy.message,
+        url: paymentUrl || (target === "d7" ? "" : `${fallbackOrigin}/os/config/assinatura`),
+        linkLabel: paymentUrl ? "Regularizar pagamento" : "Abrir Minha assinatura",
         envGet: dependencies.envGet,
         fetchImpl: dependencies.fetchImpl,
         now,
-      } as any);
+      });
       whatsappSent = Number(result?.sent || 0);
       whatsappSelfRecipient = result?.selfRecipient === true;
     } catch {
