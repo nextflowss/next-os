@@ -54,6 +54,8 @@ function Harness() {
       <span data-testid="user">{auth.user?.email || ""}</span>
       <span data-testid="profile">{auth.accessProfile?.status || ""}</span>
       <span data-testid="module">{String(auth.canAccessModule("visao_geral"))}</span>
+      <span data-testid="config-module">{String(auth.canAccessModule("configuracoes"))}</span>
+      <span data-testid="billing-recovery">{String(auth.billingRecoveryOnly)}</span>
       <span data-testid="auth-error">{auth.authError?.type || ""}</span>
       <span data-testid="access-error">{auth.accessResolutionError?.type || ""}</span>
       <button type="button" onClick={() => void auth.refreshAccess()}>retry</button>
@@ -80,6 +82,25 @@ describe("resolução de acesso após autenticação Base44", () => {
     await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("allowed"));
     expect(screen.getByTestId("authenticated").textContent).toBe("true");
     expect(screen.getByTestId("module").textContent).toBe("true");
+  });
+
+  it("inadimplencia SaaS libera somente o contexto de recuperação no frontend", async () => {
+    mocks.me.mockResolvedValue(user);
+    mocks.resolveCurrentAccess.mockResolvedValue(resolved({
+      ...activeProfile,
+      effectiveModules: ["configuracoes"],
+      empresa_billing_recovery_only: true,
+    }, {
+      allowed: false,
+      reason: "billing_recovery",
+    }));
+    renderAuth();
+
+    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("allowed"));
+    expect(screen.getByTestId("authenticated").textContent).toBe("true");
+    expect(screen.getByTestId("billing-recovery").textContent).toBe("true");
+    expect(screen.getByTestId("module").textContent).toBe("false");
+    expect(screen.getByTestId("config-module").textContent).toBe("true");
   });
 
   it.each(["suspenso", "revogado"])("perfil %s permanece autenticado e negado", async (status) => {
