@@ -57,6 +57,19 @@ export const PLAN_USER_LIMITS: Record<string, number> = {
   pro_max: 30,
 };
 
+export const PLAN_CAPABILITIES: Record<string, string[]> = {
+  interno: ["social", "whatsapp", "whatsapp_agent", "mcp"],
+  start: [],
+  business: ["social", "whatsapp"],
+  pro: ["social", "whatsapp", "whatsapp_agent", "mcp"],
+  pro_max: ["social", "whatsapp", "whatsapp_agent", "mcp"],
+};
+
+export function planHasCapability(planValue: unknown, capability: string) {
+  const plan = String(planValue || "").trim().toLowerCase();
+  return (PLAN_CAPABILITIES[plan] || []).includes(String(capability || "").trim());
+}
+
 export const ROLE_MAX_MODULES: Record<NextOSRole, string[]> = {
   admin: ALL_MODULES,
   producao: PRODUCTION_MODULES,
@@ -335,6 +348,7 @@ export function policyMetadata(planValue?: unknown) {
     plan: plan || "interno",
     planMaxModules: [...planModules],
     planUserLimit: PLAN_USER_LIMITS[plan] ?? PLAN_USER_LIMITS.interno,
+    planCapabilities: [...(PLAN_CAPABILITIES[plan] || PLAN_CAPABILITIES.interno)],
     roleMaxModules: Object.fromEntries(Object.entries(ROLE_MAX_MODULES).map(([role, modules]) => [role, modules.filter((module) => planSet.has(module))])),
   };
 }

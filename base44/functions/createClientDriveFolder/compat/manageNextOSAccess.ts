@@ -9,6 +9,7 @@ import {
   normalizeEmail,
   normalizeRole,
   normalizeStringList,
+  planHasCapability,
   policyMetadata,
   publicAccessProfile,
   resolveAccessProfile,
@@ -350,6 +351,12 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       const whatsappNumber = normalizeWhatsAppNumber(body?.whatsapp_numero_autorizado);
       const whatsappEnabled = body?.whatsapp_agente_habilitado === true;
       const whatsappNotificationsEnabled = body?.whatsapp_notificacoes_habilitadas === true;
+      if (whatsappNotificationsEnabled && !planHasCapability(companyPlan, "whatsapp")) {
+        throw new SafeAccessError(403, "As notificações integradas ao WhatsApp estão disponíveis a partir do plano Business.", "WHATSAPP_PLAN_REQUIRED");
+      }
+      if (whatsappEnabled && !planHasCapability(companyPlan, "whatsapp_agent")) {
+        throw new SafeAccessError(403, "O agente de IA no WhatsApp está disponível a partir do plano Pro.", "WHATSAPP_AGENT_PLAN_REQUIRED");
+      }
       const whatsappNotificationTypes = normalizedWhatsAppNotificationTypes(body?.whatsapp_notificacoes_tipos, whatsappNotificationsEnabled);
       if ((whatsappEnabled || whatsappNotificationsEnabled) && !whatsappNumber) {
         throw new SafeAccessError(400, "Informe o WhatsApp do usuário antes de habilitar o agente ou as notificações.", "WHATSAPP_NUMBER_REQUIRED");
@@ -496,6 +503,13 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       const whatsappNotificationsEnabled = body?.whatsapp_notificacoes_habilitadas === undefined
         ? target.whatsapp_notificacoes_habilitadas === true
         : body.whatsapp_notificacoes_habilitadas === true;
+      const companyPlan = String(access.company?.plano || "business").trim().toLowerCase();
+      if (whatsappNotificationsEnabled && target.whatsapp_notificacoes_habilitadas !== true && !planHasCapability(companyPlan, "whatsapp")) {
+        throw new SafeAccessError(403, "As notificações integradas ao WhatsApp estão disponíveis a partir do plano Business.", "WHATSAPP_PLAN_REQUIRED");
+      }
+      if (whatsappEnabled && target.whatsapp_agente_habilitado !== true && !planHasCapability(companyPlan, "whatsapp_agent")) {
+        throw new SafeAccessError(403, "O agente de IA no WhatsApp está disponível a partir do plano Pro.", "WHATSAPP_AGENT_PLAN_REQUIRED");
+      }
       const whatsappNotificationTypes = normalizedWhatsAppNotificationTypes(
         body?.whatsapp_notificacoes_tipos ?? target.whatsapp_notificacoes_tipos,
         whatsappNotificationsEnabled,
