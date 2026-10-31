@@ -8,7 +8,7 @@ import { readOperationalResource, operationalKey, OPERATIONAL_STALE_MS } from "@
 import { subscribeOperationalChanges } from "@/services/access/operational-cache";
 import { recordPerformanceMetric } from "@/services/diagnostics/performance-metrics.service";
 import { arquivarTarefa, atualizarTarefa, concluirTarefa, criarTarefa, reabrirTarefa } from "@/commands/producao/tarefa.commands";
-import { AlertTriangle, Bot, CalendarDays, CheckSquare, ChevronDown, ChevronRight, Clock3, FileText, FolderOpen, Loader2, MessageCircle, Plus, Sparkles, Square, Trash2, Wand2, X } from "lucide-react";
+import { AlertTriangle, Bot, CalendarDays, CheckSquare, ChevronDown, ChevronRight, FileText, FolderOpen, Loader2, MessageCircle, Plus, Sparkles, Square, Wand2, X } from "lucide-react";
 import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
 import { RevisarTarefaIAModal } from "@/features/os/shared/RevisarTarefaIAModal";
 import { TASK_STATUS_LABELS, TASK_STATUS_OPTIONS } from "@/lib/next-os-constants";
@@ -38,27 +38,7 @@ import { changedTaskFields, taskEditablePayload, rowsAfterRead } from "@/feature
 import { confirmTaskWrite, mayHaveCommittedTaskWrite } from "@/services/producao/task-write-confirmation";
 import { authorizedDataService, getAuthorizedDeliveryGeneration } from "@/services/access/access.service";
 import { canQuickStartTask, inProgressTaskPatch, startTaskFast } from "@/services/producao/quick-task-status.service";
-import { nextOsKeys } from "@/hooks/next-os/queryKeys";
-import { formatTrackedMinutes } from "@/features/os/dashboard/time-performance";
-
-function localInputDate(date = new Date()) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function localDateTimeToIso(date, time) {
-  if (!date || !time) return "";
-  const value = new Date(`${date}T${time}:00`);
-  return Number.isFinite(value.getTime()) ? value.toISOString() : "";
-}
-
-function timeLabel(value) {
-  const date = new Date(String(value || ""));
-  if (!Number.isFinite(date.getTime())) return "—";
-  return date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-}
+import { TaskTimeTrackingPanel } from "@/features/os/tarefas/TaskTimeTrackingPanel";
 
 const STATUS_C = {
   pendente: "bg-muted text-muted-foreground border-border",
@@ -1184,12 +1164,8 @@ export default function OSTarefas() {
 
 function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensureDrive, onClose, onSave, onFailure, onMutationStateChange }) {
   const { canPerform, isAdmin } = useAuth();
-  const queryClient = useQueryClient();
   const canSave = canPerform(tarefa?.id ? "update" : "create", "Tarefa");
   const canArchive = canPerform("archive", "Tarefa");
-  const canReadTime = canPerform("read", "ApontamentoHora");
-  const canCreateTime = canPerform("create", "ApontamentoHora");
-  const canArchiveTime = canPerform("archive", "ApontamentoHora");
   const [form, setForm] = useState(() => {
     if (tarefa) {
       return {
@@ -1223,19 +1199,6 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
   const [briefingModalOpen, setBriefingModalOpen] = useState(false);
   const [revisarModalOpen, setRevisarModalOpen] = useState(false);
   const [autoDriveSyncAttempted, setAutoDriveSyncAttempted] = useState("");
-  const [timeEntries, setTimeEntries] = useState([]);
-  const [timeEntriesLoading, setTimeEntriesLoading] = useState(false);
-  const [timeSaving, setTimeSaving] = useState(false);
-  const [timeForm, setTimeForm] = useState(() => ({
-    data_referencia: localInputDate(),
-    inicio: "",
-    fim: "",
-    observacao: "",
-  }));
-  const totalTrackedMinutes = useMemo(
-    () => timeEntries.reduce((sum, entry) => sum + Math.max(0, Number(entry?.duracao_minutos || 0)), 0),
-    [timeEntries],
-  );
 
   const selectedCycle = ciclos.find((item) => item.id === form.ciclo_mensal_id);
   const selectedProject = projetos.find((item) => item.id === form.projeto_id);
@@ -1254,77 +1217,6 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
         : tarefa?.template_tarefa_id
           ? "modelo de tarefa"
           : "origem";
-
-  const reloadTimeEntries = async () => {
-    if (!form.id || !canReadTime) {
-      setTimeEntries([]);
-      return;
-    }
-    setTimeEntriesLoading(true);
-    try {
-      const result = await authorizedDataService.listTimeEntries({ taskId: form.id });
-      setTimeEntries(result.records || []);
-    } catch (error) {
-      setTimeEntries([]);
-      toast.error(error?.message || "Não foi possível carregar as horas registradas.");
-    } finally {
-      setTimeEntriesLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void reloadTimeEntries();
-  }, [form.id, canReadTime]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const handleSaveTimeEntry = async () => {
-    if (!form.id || timeSaving) return;
-    if (!timeForm.data_referencia || !timeForm.inicio || !timeForm.fim) {
-      toast.error("Informe data, início e fim do período trabalhado.");
-      return;
-    }
-    const inicioEm = localDateTimeToIso(timeForm.data_referencia, timeForm.inicio);
-    const fimEm = localDateTimeToIso(timeForm.data_referencia, timeForm.fim);
-    if (!inicioEm || !fimEm) {
-      toast.error("Horário inválido.");
-      return;
-    }
-    setTimeSaving(true);
-    try {
-      await authorizedDataService.saveTimeEntry({
-        data: {
-          tarefa_id: form.id,
-          data_referencia: timeForm.data_referencia,
-          inicio_em: inicioEm,
-          fim_em: fimEm,
-          observacao: timeForm.observacao || "",
-        },
-      });
-      setTimeForm((current) => ({ ...current, inicio: "", fim: "", observacao: "" }));
-      await reloadTimeEntries();
-      await queryClient.invalidateQueries({ queryKey: [...nextOsKeys.all, "apontamentos-hora"] });
-      toast.success("Horas registradas.");
-    } catch (error) {
-      toast.error(error?.message || "Não foi possível registrar as horas.");
-    } finally {
-      setTimeSaving(false);
-    }
-  };
-
-  const handleArchiveTimeEntry = async (entry) => {
-    if (!entry?.id || timeSaving) return;
-    if (!window.confirm("Remover este apontamento de horas?")) return;
-    setTimeSaving(true);
-    try {
-      await authorizedDataService.archiveTimeEntry(entry.id);
-      await reloadTimeEntries();
-      await queryClient.invalidateQueries({ queryKey: [...nextOsKeys.all, "apontamentos-hora"] });
-      toast.success("Apontamento removido.");
-    } catch (error) {
-      toast.error(error?.message || "Não foi possível remover o apontamento.");
-    } finally {
-      setTimeSaving(false);
-    }
-  };
 
   const handleEnsureDrive = async () => {
     if (!selectedCliente?.id || (!selectedCycle?.id && !selectedProject?.id)) return;
