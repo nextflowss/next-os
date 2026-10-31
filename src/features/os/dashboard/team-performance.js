@@ -143,11 +143,15 @@ export function buildTeamPerformance({ tasks = [], entries = [], responsibleDire
       || a.overdueOpen - b.overdueOpen
       || b.completedTasks - a.completedTasks
       || a.name.localeCompare(b.name, "pt-BR");
-  }).map((row, index) => ({ ...row, rank: index + 1 }));
+  });
+  let ranking = 0;
+  const rankedRows = rows.map((row) => ({ ...row, rank: row.deadlineRate == null ? null : ++ranking }));
 
   const global = usableTasks.reduce((summary, task) => {
+    const owners = taskOwnerKeys(task);
+    if (!owners.length) return summary;
     const outcome = deadlineOutcome(task, effectiveToday);
-    summary.assignedTasks += taskOwnerKeys(task).length ? 1 : 0;
+    summary.assignedTasks += 1;
     if (outcome.completed) summary.completedTasks += 1;
     if (outcome.outcome === "on_time") summary.onTimeCompleted += 1;
     if (outcome.outcome === "late") summary.lateCompleted += 1;
@@ -168,5 +172,5 @@ export function buildTeamPerformance({ tasks = [], entries = [], responsibleDire
     .filter((item) => item && item.arquivado !== true)
     .reduce((sum, item) => sum + Math.max(0, Number(item?.duracao_minutos || 0)), 0);
 
-  return { rows, summary: global };
+  return { rows: rankedRows, summary: global };
 }
