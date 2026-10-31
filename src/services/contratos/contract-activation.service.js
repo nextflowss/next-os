@@ -2,7 +2,7 @@ import { atualizarContrato } from "@/commands/contratos/contrato.commands";
 import { authorizedDataService } from "@/services/access/access.service";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { driveService } from "@/services/drive/drive.service";
-import { createFinancialScheduleForContract, createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth, syncClientStatusById } from "@/lib/nextos";
+import { createFinancialScheduleForContract, createCycleFlowFromContract, syncClientStatusById } from "@/lib/nextos";
 
 function assertClientReadyForContract(client) {
   const missing = [];
@@ -78,7 +78,7 @@ async function ensureProjectFromContract({ contract, client, product, responsave
 /** @param {{contractId:string, monthRef?:string, dueDate?:string, responsavelId?:string, responsaveisIds?:string[]}} options */
 export async function activateContractFlow({
   contractId,
-  monthRef = getCurrentMonthRef(),
+  monthRef = "",
   dueDate,
   responsavelId = "",
   responsaveisIds = [],
@@ -123,7 +123,7 @@ export async function activateContractFlow({
     operational = await createCycleFlowFromContract({
       contractId: contract.id,
       monthRef,
-      dueDate: dueDate || getLastDayOfMonth(monthRef),
+      dueDate,
       responsavelId: owner,
       responsaveisIds: responsibleIds,
       prepareDrive: true,
