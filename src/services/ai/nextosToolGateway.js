@@ -15,6 +15,11 @@ export async function executeNextOSToolCommand(input = {}) {
       code: "CENTRAL_IA_SETTLEMENT_RESOURCE_INVALID",
     });
   }
+  if (operation === "repeat" && input.entity !== "Tarefa") {
+    throw Object.assign(new Error("Recorrência só pode ser aplicada a uma tarefa."), {
+      code: "CENTRAL_IA_RECURRENCE_RESOURCE_INVALID",
+    });
+  }
 
   const payload = operation === "settle"
     ? {
@@ -30,7 +35,16 @@ export async function executeNextOSToolCommand(input = {}) {
         origin: "central_ia",
         commandId,
       }
-    : {
+    : operation === "repeat"
+      ? {
+          operation: "create_recurring_tasks",
+          sourceTaskId: input.id || undefined,
+          data,
+          reason: input.reason || "Recorrência solicitada pela Central IA e confirmada pelo usuário.",
+          origin: "central_ia",
+          commandId,
+        }
+      : {
         operation: "command",
         resource: input.entity,
         action: operation,
@@ -50,6 +64,8 @@ export async function executeNextOSToolCommand(input = {}) {
     id: response?.record?.id || input.id,
     data: response?.record,
     settlement: response?.settlement,
+    recurrence: response?.summary,
+    records: response?.records,
     auditRecorded: response?.auditRecorded === true,
     idempotentReplay: response?.idempotentReplay === true,
     commandId,
