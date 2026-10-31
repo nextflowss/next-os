@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import { base44 } from "@/api/base44Client";
+import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 import { captureOperationalError, flushDiagnosticEvents } from "@/services/diagnostics/diagnostic-events.service";
 import { PerformanceMetricsPanel } from "@/features/os/config/PerformanceMetricsPanel";
 
@@ -151,8 +151,7 @@ export function DiagnosticEventsPanel() {
     if (showSpinner) setLoading(true);
     try {
       await flushDiagnosticEvents();
-      const response = await base44.functions.invoke("manageDiagnosticEvents", { operation: "list" });
-      const data = response?.data ?? response;
+      const data = await invokeNextOSBackendFunction("manageDiagnosticEvents", { operation: "list" });
       if (!Array.isArray(data?.events)) throw new Error(data?.error || "Resposta inválida da Central de Eventos.");
       setEvents(data.events);
       setTruncated(data.truncated === true);
@@ -190,10 +189,9 @@ export function DiagnosticEventsPanel() {
   const updateEvent = async (event, nextStatus, note) => {
     setBusyId(event.id);
     try {
-      const response = await base44.functions.invoke("manageDiagnosticEvents", {
+      const data = await invokeNextOSBackendFunction("manageDiagnosticEvents", {
         operation: "set_status", id: event.id, status: nextStatus, observacao_admin: note,
       });
-      const data = response?.data ?? response;
       if (!data?.event) throw new Error(data?.error || "Não foi possível atualizar o evento.");
       setEvents((current) => current.map((row) => row.id === event.id ? { ...row, ...data.event } : row));
       toast.success("Evento atualizado.");
