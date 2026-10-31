@@ -29,6 +29,7 @@ const PLAN_CONFIG = {
     label: "Next OS Pro",
     stripeMonthlyLookupKey: "next_os_pro_monthly",
     stripeSetupLookupKey: "next_os_pro_setup",
+    stripeProductId: "prod_VXYld6glzt1xO2",
   },
   pro_max: {
     mensal: 99700,
@@ -36,6 +37,7 @@ const PLAN_CONFIG = {
     label: "Next OS Pro Max",
     stripeMonthlyLookupKey: "next_os_pro_max_monthly",
     stripeSetupLookupKey: "next_os_pro_max_setup",
+    stripeProductId: "prod_VXYlkQHgIbcoNf",
   },
 } as const;
 
@@ -137,13 +139,14 @@ function addStoredPrice(params: URLSearchParams, index: number, priceId: string)
 function addInlinePrice(
   params: URLSearchParams,
   index: number,
-  item: { amount: number; label: string; recurring: boolean },
+  item: { amount: number; label: string; recurring: boolean; productId?: string },
 ) {
   const prefix = `line_items[${index}]`;
   params.append(`${prefix}[quantity]`, "1");
   params.append(`${prefix}[price_data][currency]`, "brl");
   params.append(`${prefix}[price_data][unit_amount]`, String(item.amount));
-  params.append(`${prefix}[price_data][product_data][name]`, item.label);
+  if (item.productId) params.append(`${prefix}[price_data][product]`, item.productId);
+  else params.append(`${prefix}[price_data][product_data][name]`, item.label);
   if (item.recurring) {
     params.append(`${prefix}[price_data][recurring][interval]`, "month");
     params.append(`${prefix}[price_data][recurring][interval_count]`, "1");
@@ -227,9 +230,9 @@ export async function handleRequest(req: Request) {
     const allowInlinePriceFallback = plano === "pro" || plano === "pro_max";
     if (allowInlinePriceFallback) {
       if (setupPriceId) addStoredPrice(params, 0, setupPriceId);
-      else addInlinePrice(params, 0, { amount: plan.implantacao, label: `${plan.label} · Implantação`, recurring: false });
+      else addInlinePrice(params, 0, { amount: plan.implantacao, label: `${plan.label} · Implantação`, recurring: false, productId: plan.stripeProductId });
       if (monthlyPriceId) addStoredPrice(params, 1, monthlyPriceId);
-      else addInlinePrice(params, 1, { amount: plan.mensal, label: plan.label, recurring: true });
+      else addInlinePrice(params, 1, { amount: plan.mensal, label: plan.label, recurring: true, productId: plan.stripeProductId });
     } else {
       addStoredPrice(params, 0, requireStoredPrice(setupPriceId, plan.stripeSetupLookupKey));
       addStoredPrice(params, 1, requireStoredPrice(monthlyPriceId, plan.stripeMonthlyLookupKey));
