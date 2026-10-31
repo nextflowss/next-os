@@ -18,7 +18,7 @@ import {
 import { publicResponsibleProfile } from "../responsible-users.ts";
 
 const OPERATIONS = new Set([
-  "resolve_current_access", "list_my_workspaces", "list_my_saas_requests", "create_saas_request", "append_client_audit_event", "list_access_profiles", "list_responsible_directory", "create_access_profile",
+  "resolve_current_access", "list_my_workspaces", "list_my_saas_requests", "create_saas_request", "append_client_audit_event", "append_ai_history_event", "list_access_profiles", "list_responsible_directory", "create_access_profile",
   "update_access_profile", "suspend", "reactivate", "revoke",
   "record_native_invite", "invite_native_user", "retry_native_invite", "remove_native_user",
 ]);
@@ -339,6 +339,41 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
         nativeInviteSupported: true, nativeInviteRequiresNativeAdmin: false,
         nativeResendSupported: true, nativeRemovalSupported: true,
       });
+    }
+
+    if (operation === "append_ai_history_event") {
+      if (!access.allowed || access.rawProfile?.status !== "ativo") {
+        throw new SafeAccessError(403, "Acesso negado.", "FORBIDDEN");
+      }
+      const allowedActions = new Set([
+        "criar_ciclo", "gerar_pecas", "gerar_tarefas", "criar_cobranca", "atualizar_status",
+        "organizar_briefing", "revisar_tarefa", "gerar_roteiro", "gerar_resumo",
+        "sugestao_prioridade", "analise_gargalo", "outro",
+      ]);
+      const tipoAcao = String(body?.tipo_acao || "outro").trim();
+      const origem = String(body?.origem || "ia").trim();
+      const status = String(body?.status || "executado").trim();
+      if (!allowedActions.has(tipoAcao)) throw new SafeAccessError(400, "Tipo de ação de IA inválido.", "INVALID_AI_HISTORY_ACTION");
+      if (!["ia", "automacao", "manual_assistido"].includes(origem)) throw new SafeAccessError(400, "Origem de IA inválida.", "INVALID_AI_HISTORY_ORIGIN");
+      if (!["executado", "pendente", "erro", "cancelado"].includes(status)) throw new SafeAccessError(400, "Status de IA inválido.", "INVALID_AI_HISTORY_STATUS");
+      const record = await entities.RegistroIA.create({
+        empresa_id: empresaId,
+        tipo_acao: tipoAcao,
+        origem,
+        descricao: String(body?.descricao || tipoAcao).trim().slice(0, 1000),
+        entidade_afetada: String(body?.entidade_afetada || "").trim().slice(0, 120),
+        registro_id: String(body?.registro_id || "").trim().slice(0, 180),
+        registro_nome: String(body?.registro_nome || "").trim().slice(0, 300),
+        status,
+        precisa_aprovacao: body?.precisa_aprovacao === true,
+        aprovado_por: String(body?.aprovado_por || "").trim().slice(0, 180),
+        usuario_solicitante: String(user.id || ""),
+        observacoes: String(body?.observacoes || "").slice(0, 5000),
+        erro_detalhes: String(body?.erro_detalhes || "").slice(0, 10000),
+        dados_antes: String(body?.dados_antes || "").slice(0, 60000),
+        dados_depois: String(body?.dados_depois || "").slice(0, 60000),
+      });
+      return Response.json({ record });
     }
 
     if (operation === "append_client_audit_event") {
