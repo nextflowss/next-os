@@ -266,7 +266,7 @@ async function resolveFacebookPagesContext(
     );
   }
 
-  return candidates.find((item) => item.username.toLowerCase() === desiredUsername.toLowerCase()) || candidates[0];
+  return candidates.find((item) => String(item.username || "").toLowerCase() === desiredUsername.toLowerCase()) || candidates[0];
 }
 
 async function resolveInstagramLoginContext(base44: any): Promise<GraphContext | null> {
@@ -425,7 +425,7 @@ async function persistStablePortfolioMedia(base44: any, fetchImpl: typeof fetch,
 }
 
 async function upsertMedia(entities: any, record: Record<string, unknown>, empresaId: string) {
-  const scopedRecord = { ...record, empresa_id: empresaId };
+  const scopedRecord: Record<string, unknown> = { ...record, empresa_id: empresaId };
   const mediaId = String(scopedRecord.instagram_media_id || "");
   const existing = await entities.MidiaPortfolio.filter({ instagram_media_id: mediaId, empresa_id: empresaId }, "-updated_date", 2);
   const current = Array.isArray(existing) ? existing[0] : null;
@@ -473,10 +473,11 @@ async function upsertMedia(entities: any, record: Record<string, unknown>, empre
 async function collectMedia(fetchImpl: typeof fetch, context: GraphContext) {
   const owner = context.host === "https://graph.facebook.com" ? context.igUserId : "me";
   if (!owner) throw new InstagramPortfolioError(409, "Conta profissional do Instagram não encontrada na Página conectada.", "INSTAGRAM_ACCOUNT_NOT_LINKED");
+  const resolvedOwner = String(owner);
 
   async function run(edge: "media" | "tags", fields: string) {
     const rows: any[] = [];
-    let nextUrl: string | null = `${context.host}/${encodeURIComponent(owner)}/${edge}?fields=${encodeURIComponent(fields)}&limit=100`;
+    let nextUrl: string | null = `${context.host}/${encodeURIComponent(resolvedOwner)}/${edge}?fields=${encodeURIComponent(fields)}&limit=100`;
     let pages = 0;
     while (nextUrl && pages < 20) {
       const payload = await graphJson(fetchImpl, nextUrl, context.token);
@@ -1053,7 +1054,7 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
           metrics.total_interactions = metrics.likes + metrics.comments + metrics.saved + metrics.shares;
         }
 
-        let record = {
+        let record: Record<string, unknown> = {
           origem: "instagram",
           tipo_vinculo: "proprio",
           metricas_origem: "instagram_insights",
