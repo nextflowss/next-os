@@ -15,11 +15,18 @@ function setup(message = "Nex, qual minha agenda amanhã?") {
     email_normalizado: "admin@next.test",
     nome: "Admin",
     empresa_id: "empresa-1",
-    empresa_plano: "business",
+    empresa_plano: "pro",
     status: "ativo",
     papel: "admin",
     whatsapp_numero_autorizado: "5598988887777",
     whatsapp_agente_habilitado: true,
+    arquivado: false,
+  };
+  const company = {
+    id: "empresa-1",
+    nome: "Empresa 1",
+    status: "ativa",
+    plano: "pro",
     arquivado: false,
   };
   const connection = {
@@ -54,6 +61,9 @@ function setup(message = "Nex, qual minha agenda amanhã?") {
   const commands: any[] = [];
   const sent: any[] = [];
   const entities: any = {
+    Empresa: {
+      get: async (id: string) => id === company.id ? company : null,
+    },
     EventoSistema: {
       filter: async (query: any) => events.filter((row) => Object.entries(query).every(([key, value]) => row[key] === value)),
       get: async (id: string) => events.find((row) => row.id === id) || null,
@@ -87,7 +97,7 @@ function setup(message = "Nex, qual minha agenda amanhã?") {
     return undefined;
   };
 
-  return { now, profile, connection, events, commands, sent, entities, createClient, envGet };
+  return { now, company, profile, connection, events, commands, sent, entities, createClient, envGet };
 }
 
 function request(mode = "manual_whatsapp_agent") {
@@ -97,6 +107,26 @@ function request(mode = "manual_whatsapp_agent") {
     body: JSON.stringify({ mode }),
   });
 }
+
+Deno.test("Business não executa agente de IA no WhatsApp", async () => {
+  const state = setup();
+  state.company.plano = "business";
+  let mcpCalls = 0;
+  let aiCalls = 0;
+  const response = await handleRequest(request(), {
+    createClient: state.createClient,
+    envGet: state.envGet,
+    now: () => state.now,
+    runMCP: async () => { mcpCalls += 1; return Response.json({}); },
+    runAI: async () => { aiCalls += 1; return Response.json({ content: "não deveria responder" }); },
+  });
+  assertEquals(response.status, 200);
+  const body = await response.json();
+  assertEquals(body.results[0].status, "plan_not_available");
+  assertEquals(mcpCalls, 0);
+  assertEquals(aiCalls, 0);
+  assertEquals(state.events[0].status_processamento, "ignorado");
+});
 
 Deno.test("mensagem pessoal sem Nex e ignorada antes de MCP IA ou digitando", async () => {
   const state = setup("oi, você vai estar na loja mais tarde?");
