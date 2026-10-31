@@ -224,7 +224,7 @@ async function retryAccessRead<T>(read: () => Promise<T>): Promise<T> {
   throw new Error("A leitura da autorização não foi confirmada.");
 }
 
-async function matchingProfiles(entities: any, userId: string, email: string) {
+export async function matchingProfiles(entities: any, userId: string, email: string) {
   const [byUserId, byEmail] = await Promise.all([
     userId ? retryAccessRead<any[]>(() => entities.UsuarioAcesso.filter({ user_id: userId }, "-updated_date", 20)) : Promise.resolve([]),
     email ? retryAccessRead<any[]>(() => entities.UsuarioAcesso.filter({ email_normalizado: email }, "-updated_date", 20)) : Promise.resolve([]),
