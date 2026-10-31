@@ -42,6 +42,7 @@ export function withAccessEntities(
       get: async (id: string) => id === String(profile.empresa_id || "") ? { ...defaultCompany, id } : null,
       filter: async (query: Record<string, unknown>) => query.is_plataforma === true ? [{ ...defaultCompany, is_plataforma: true }] : [],
       list: async () => [defaultCompany],
+      update: async (id: string, patch: Record<string, unknown>) => ({ ...defaultCompany, id, ...patch }),
     },
     ...entities,
     UsuarioAcesso: {
