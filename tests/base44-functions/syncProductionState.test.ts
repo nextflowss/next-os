@@ -13,7 +13,7 @@ function assertEquals(actual: unknown, expected: unknown, message?: string) {
 
 type Failure = { entity: string; method: string; id?: string; remaining: number };
 
-function setup(options: { user?: any; accessRole?: string; seed?: Record<string, any[]>; failures?: Failure[] } = {}) {
+function setup(options: { user?: any; accessRole?: "admin" | "producao" | "comercial" | "financeiro"; seed?: Record<string, any[]>; failures?: Failure[] } = {}) {
   const names = ["Tarefa", "PecaConteudo", "CicloMensal", "Agenda", "EventoSistema"];
   const stores: Record<string, Map<string, any>> = {};
   const log: string[] = [];
