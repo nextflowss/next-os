@@ -277,30 +277,23 @@ async function runFinancialWritesInBatches(tasks, batchSize = 4) {
 // pequenos para reduzir a espera sem sobrecarregar a API/auditoria da Base44.
 export async function createFinancialScheduleForContract({ contract, client, product }) {
   const schedule = buildContractFinancialSchedule({ contract, client, product });
-  if (!schedule.automatic) return { ...schedule, created: 0, updated: 0 };
-  const { installments } = schedule;
-
-  const existing = (await authorizedDataService.listRelatedRecords("Financeiro", "contrato_id", contract.id, "-created_date"))
-    .filter((record) => (
-      record.arquivado !== true
-      && (!record.natureza || record.natureza === "conta_receber")
-      && (!record.origem_lancamento || record.origem_lancamento === "contrato")
-    ));
-  const tasks = installments.map((installment) => async () => {
-    const current = existing.find((record) => isSameContractScheduleInstallment(record, installment));
-    const payload = prepareFinancialScheduleWrite(installment, current);
-    if (current) {
-      unwrapCommandResult(await atualizarRegistroFinanceiro(current.id, payload));
-      return "updated";
-    }
-    unwrapCommandResult(await criarRegistroFinanceiro(payload));
-    return "created";
-  });
-
-  const results = await runFinancialWritesInBatches(tasks);
-  const created = results.filter((result) => result === "created").length;
-  const updated = results.filter((result) => result === "updated").length;
-  return { ...schedule, created, updated };
+  const reconciliation = await authorizedDataService.reconcileContractFinancialSchedule(
+    contract.id,
+    schedule.automatic ? schedule.installments : [],
+    { manual: !schedule.automatic },
+  );
+  const summary = reconciliation?.summary || {};
+  return {
+    ...schedule,
+    created: Number(summary.created || 0),
+    updated: Number(summary.kept || 0),
+    deleted: Number(summary.deleted || 0),
+    preservedPaid: Number(summary.preservedPaid || 0),
+    closedPartial: Number(summary.closedPartial || 0),
+    settledAmount: Number(summary.settledAmount || 0),
+    remainingAmount: Number(summary.remainingAmount || 0),
+    manualRequired: summary.manualRequired === true,
+  };
 }
 
 export async function upsertFinancialForCycle({ cycle, contract, client, product }) {
