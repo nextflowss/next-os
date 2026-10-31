@@ -41,7 +41,7 @@ describe("Manual interativo Next OS", () => {
       expect(GUIDE_CONTEXT[id]).toBeTruthy();
     }
     const contracts = OPERATION_GUIDES.find((guide) => guide.id === "contratos");
-    expect(contracts.steps.join(" ")).toContain("Salvar contrato não cria cobranças nem ciclo");
+    expect(contracts.steps.join(" ")).toContain("o Next preserva o que já foi recebido e atualiza apenas o saldo em aberto");
     expect(OPERATION_GUIDES.find((guide) => guide.id === "pecas").steps.join(" ")).toContain("Publicação prevista");
     expect(Object.keys(MODULE_BY_PATH).length).toBeGreaterThan(10);
   });
