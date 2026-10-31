@@ -10,11 +10,12 @@ import { getDashboardDataScope } from "@/features/os/dashboard/production-dashbo
 import { normalizePecaStatusRecord } from "@/features/os/pecas/peca.schema";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 import { getDeliverablesLoadingState } from "@/hooks/next-os/deliverablesLoadingState";
-import { createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth, getNextContractCode, humanMonthRef, seedCatalogDefaults, syncClientStatusById, } from "@/lib/nextos";
+import { createCycleFlowFromContract, createFinancialScheduleForContract, getCurrentMonthRef, getLastDayOfMonth, getNextContractCode, humanMonthRef, seedCatalogDefaults, syncClientStatusById, } from "@/lib/nextos";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { driveService } from "@/services/drive/drive.service";
 import { productionStateService } from "@/services/producao/production-state.service";
 import { activateContractFlow } from "@/services/contratos/contract-activation.service";
+import { contractFinancialScheduleChanged, contractFinancialSchedulePatch } from "@/services/contratos/contract-financial-schedule";
 import { accessService, authorizedDataService } from "@/services/access/access.service";
 import { conversaIAService } from "@/services/ia/conversa-ia.service";
 import { useAuth } from "@/lib/AuthContext";
@@ -115,9 +116,30 @@ export function useSaveContratoMutation() {
             { id, data }
         ) => {
             if (id) {
+                const previous = await authorizedDataService.getRecord("Contrato", id);
+                const candidate = { ...previous, ...data, id };
+                const financialChanged = contractFinancialScheduleChanged(previous, candidate);
                 const updated = unwrapCommandResult(await atualizarContrato(id, data));
                 if (updated.cliente_id) void syncClientStatusById(updated.cliente_id);
-                return updated;
+
+                if (!financialChanged) return updated;
+
+                try {
+                    const client = updated.cliente_id
+                        ? await authorizedDataService.getRecord("Cliente", updated.cliente_id).catch(() => null)
+                        : null;
+                    const reconciliation = await createFinancialScheduleForContract({
+                        contract: updated,
+                        client,
+                        product: null,
+                    });
+                    return { ...updated, __financialReconciliation: reconciliation };
+                } catch (error) {
+                    await atualizarContrato(id, contractFinancialSchedulePatch(previous)).catch(() => undefined);
+                    throw new Error(
+                        `Não foi possível atualizar as cobranças do contrato. Os dados financeiros do contrato foram restaurados. ${getErrorMessage(error)}`,
+                    );
+                }
             }
             const codigo_contrato = data.codigo_contrato || (await getNextContractCode());
             const created = unwrapCommandResult(await criarContrato({ ...data, codigo_contrato }));
@@ -136,8 +158,9 @@ export function useSaveContratoMutation() {
         },
         onSuccess: (saved, variables, context) => {
             const key = nextOsKeys.contratos();
+            const { __financialReconciliation: financialReconciliation, ...savedRecord } = saved || {};
             queryClient.setQueryData(key, (/** @type {any[]} */ current = []) => current.map((item) => (
-                item.id === (variables.id || context?.tempId) ? { ...item, ...saved, __optimistic: false } : item
+                item.id === (variables.id || context?.tempId) ? { ...item, ...savedRecord, __optimistic: false } : item
             )));
             invalidate(queryClient, [
                 nextOsKeys.contratos(),
@@ -146,7 +169,15 @@ export function useSaveContratoMutation() {
                 nextOsKeys.financeiro(),
                 nextOsKeys.clientes(),
             ]);
-            if (!variables.silent) toast.success(variables.id ? "Contrato atualizado com sucesso." : "Contrato criado com sucesso.");
+            if (!variables.silent) {
+                if (financialReconciliation?.manualRequired) {
+                    toast.warning("Contrato atualizado. As cobranças automáticas antigas foram removidas; a nova condição personalizada exige lançamento manual do saldo.");
+                } else if (financialReconciliation) {
+                    toast.success("Contrato e cobranças atualizados com sucesso.");
+                } else {
+                    toast.success(variables.id ? "Contrato atualizado com sucesso." : "Contrato criado com sucesso.");
+                }
+            }
         },
         onError: (error, _variables, context) => {
             if (context?.previous) queryClient.setQueryData(nextOsKeys.contratos(), context.previous);
