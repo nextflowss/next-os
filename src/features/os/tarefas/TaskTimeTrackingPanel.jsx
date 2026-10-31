@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Clock3, Loader2, Pencil, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -52,6 +52,7 @@ export function TaskTimeTrackingPanel({ task, compact = false }) {
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [editingId, setEditingId] = useState("");
   const [form, setForm] = useState(newForm);
 
@@ -92,7 +93,7 @@ export function TaskTimeTrackingPanel({ task, compact = false }) {
   };
 
   const save = async () => {
-    if (saving || (!editingId && !canCreate) || (editingId && !canUpdate)) return;
+    if (savingRef.current || saving || (!editingId && !canCreate) || (editingId && !canUpdate)) return;
     if (!form.data_referencia || !form.inicio || !form.fim) {
       toast.error("Informe data, início e fim do período trabalhado.");
       return;
@@ -103,6 +104,7 @@ export function TaskTimeTrackingPanel({ task, compact = false }) {
       toast.error("Horário inválido.");
       return;
     }
+    savingRef.current = true;
     setSaving(true);
     try {
       await authorizedDataService.saveTimeEntry({
@@ -122,6 +124,7 @@ export function TaskTimeTrackingPanel({ task, compact = false }) {
     } catch (error) {
       toast.error(error?.message || "Não foi possível salvar as horas.");
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -137,8 +140,9 @@ export function TaskTimeTrackingPanel({ task, compact = false }) {
   };
 
   const archive = async (entry) => {
-    if (!canArchive || saving || !entry?.id) return;
+    if (!canArchive || savingRef.current || saving || !entry?.id) return;
     if (!window.confirm("Remover este apontamento de horas?")) return;
+    savingRef.current = true;
     setSaving(true);
     try {
       await authorizedDataService.archiveTimeEntry(entry.id);
@@ -149,6 +153,7 @@ export function TaskTimeTrackingPanel({ task, compact = false }) {
     } catch (error) {
       toast.error(error?.message || "Não foi possível remover o apontamento.");
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
