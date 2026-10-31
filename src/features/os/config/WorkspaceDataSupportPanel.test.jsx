@@ -66,6 +66,25 @@ describe("WorkspaceDataSupportPanel", () => {
     })));
   });
 
+  it("abre protocolo de exportação integral quando o limite self-service é atingido", async () => {
+    mocks.buildExport.mockResolvedValue({
+      scope: { complete: false, potentiallyTruncated: ["Tarefa"] },
+      resources: { Tarefa: Array.from({ length: 500 }, (_, index) => ({ id: String(index) })) },
+    });
+    mocks.createRequest.mockResolvedValue({
+      request: { id: "req-export", protocolo: "NX-20261031-EXPORT01" },
+      alreadyOpen: false,
+    });
+    render(<WorkspaceDataSupportPanel />);
+    await waitFor(() => expect(mocks.listRequests).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "Baixar exportação" }));
+
+    await waitFor(() => expect(mocks.createRequest).toHaveBeenCalledWith(expect.objectContaining({
+      tipo: "exportacao_dados",
+    })));
+    expect(mocks.warning).toHaveBeenCalledWith(expect.stringContaining("NX-20261031-EXPORT01"));
+  });
+
   it("gera exportação usando o workspace ativo", async () => {
     render(<WorkspaceDataSupportPanel />);
     await waitFor(() => expect(mocks.listRequests).toHaveBeenCalled());
