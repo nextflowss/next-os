@@ -1,4 +1,5 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
+import { contractPeriodForDate } from "../../shared/contract-period.ts";
 
 export type MaintainOperationalDeadlinesDependencies = {
   createClient: (request: Request) => any;
@@ -16,32 +17,14 @@ const CLOSED_CYCLES = new Set(["concluido", "cancelado"]);
 const CLOSED_PROJECTS = new Set(["concluido", "cancelado"]);
 const RECURRING_PRODUCT_TYPES = new Set(["recorrencia", "assinatura"]);
 
-function brazilMonthInfo(now: Date) {
+function brazilToday(now: Date) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Sao_Paulo",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
   }).formatToParts(now).map(({ type, value }) => [type, value]));
-  const year = Number(parts.year);
-  const month = Number(parts.month);
-  const monthText = String(month).padStart(2, "0");
-  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  return {
-    monthRef: `${year}-${monthText}`,
-    firstDate: `${year}-${monthText}-01`,
-    lastDate: `${year}-${monthText}-${String(lastDay).padStart(2, "0")}`,
-  };
-}
-
-function humanMonthRef(monthRef: string) {
-  const [year, month] = String(monthRef || "").split("-").map(Number);
-  if (!year || !month) return monthRef;
-  return new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString("pt-BR", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
 function isRecurringContract(contract: any, product: any) {
@@ -229,7 +212,7 @@ async function filterAll(entity: any, query: Record<string, unknown>, sort?: str
 }
 
 async function ensureMonthlyContractCycles(base44: any, entities: any, allCycles: any[], now: Date) {
-  const { monthRef, firstDate, lastDate } = brazilMonthInfo(now);
+  const today = brazilToday(now);
   const [contracts, clients, catalog] = await Promise.all([
     filterAll(entities.Contrato, { status_contrato: "ativo" }, "-updated_date"),
     filterAll(entities.Cliente, {}, "-updated_date"),
@@ -254,10 +237,12 @@ async function ensureMonthlyContractCycles(base44: any, entities: any, allCycles
       skippedNotRecurring += 1;
       continue;
     }
-    if (!contractCoversMonth(contract, firstDate, lastDate)) {
+    const period = contractPeriodForDate(contract, today);
+    if (!period) {
       skippedOutsideTerm += 1;
       continue;
     }
+    const monthRef = period.monthRef;
     const matchingCycle = allCycles.find((cycle) => String(cycle.contrato_id || "") === String(contract.id) && String(cycle.mes_referencia || "") === monthRef);
     if (matchingCycle) {
       alreadyExists += 1;
@@ -283,12 +268,12 @@ async function ensureMonthlyContractCycles(base44: any, entities: any, allCycles
       }
       const cycle = await entities.CicloMensal.create({
         empresa_id: String(contract.empresa_id || client.empresa_id || ""),
-        nome_ciclo: `Ciclo ${humanMonthRef(monthRef)} - ${String(client.nome || contract.nome_contrato || "Cliente")}`,
+        nome_ciclo: `Ciclo ${period.label} - ${String(client.nome || contract.nome_contrato || "Cliente")}`,
         cliente_id: String(contract.cliente_id || ""),
         contrato_id: String(contract.id || ""),
         produto_id: String(contract.produto_catalogo_id || ""),
         mes_referencia: monthRef,
-        prazo_do_mes: lastDate,
+        prazo_do_mes: period.endDate,
         status_do_ciclo: "planejamento",
         saude_do_ciclo: "bom",
         percentual_do_ciclo: 0,
