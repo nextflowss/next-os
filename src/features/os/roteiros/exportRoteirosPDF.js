@@ -401,39 +401,6 @@ function todayBR() {
   return new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" });
 }
 
-function docHeader(versaoLabel, clienteNome, canal, total) {
-  return `
-  <div data-pdf-block>
-  <div class="doc-header">
-    <div>
-      <img src="/next-logo-black.webp" alt="Next" style="height: 32px; object-fit: contain; margin-bottom: 8px;">
-      <div style="font-size: 11px; color: #555555; letter-spacing: 2px; text-transform: uppercase; margin-top: 4px;">Assistente de Roteiros IA · Next</div>
-    </div>
-    <div class="doc-meta">
-      Gerado em: ${todayBR()}
-    </div>
-  </div>
-  <div class="accent-bar"></div>
-  <div class="doc-title-section">
-    <div class="doc-version-label">${esc(versaoLabel)}</div>
-    <div class="doc-main-title">Roteiros de Conteúdo</div>
-    <div class="doc-sub-info">
-      ${clienteNome ? `Cliente: <strong>${esc(clienteNome)}</strong> &nbsp;·&nbsp; ` : ""}
-      ${canal ? `Canal: <strong>${esc(canal)}</strong> &nbsp;·&nbsp; ` : ""}
-      ${total} vídeo${total !== 1 ? "s" : ""}
-    </div>
-  </div>
-  </div>`;
-}
-
-function docFooter() {
-  return `
-  <div class="doc-footer" data-pdf-footer>
-    <div><span class="footer-brand">NEXT.</span> Documento gerado pelo <span class="footer-accent">Assistente de Roteiros IA</span></div>
-    <div>${todayBR()}</div>
-  </div>`;
-}
-
 function renderPlanSummary(videos) {
   if (!videos?.length || videos.length < 2) return "";
   const rows = videos.map((v) => `
