@@ -1371,9 +1371,16 @@ export async function handleRequest(
       const isVisibleMonth = (item: any) => {
         const competency = financialCompetency(item, financialById, monthRef, cycleMonths, contract);
         const linkedMonth = cycleMonths.get(String(item.ciclo_mensal_id || "")) || "";
+        const dueMonth = safeText(item.data_vencimento, 30).slice(0, 7);
+        const postpaidContractPeriod = String(item.origem_lancamento || "") === "contrato"
+          && Boolean(contract?.id)
+          && String(item.contrato_id || "") === String(contract.id)
+          && Number(item.recorrencia_indice || 0) > 0
+          && competency === visibleThroughMonth;
         return Boolean(visibleThroughMonth)
           && /^\d{4}-\d{2}$/.test(competency) && competency <= visibleThroughMonth
-          && (!/^\d{4}-\d{2}$/.test(linkedMonth) || linkedMonth <= visibleThroughMonth);
+          && (!/^\d{4}-\d{2}$/.test(linkedMonth) || linkedMonth <= visibleThroughMonth)
+          && (!/^\d{4}-\d{2}$/.test(dueMonth) || dueMonth <= visibleThroughMonth || postpaidContractPeriod);
       };
       const financialItems = billingItems
         .filter((item: any) => isVisibleMonth(item) && (isOpen(item) || belongsToSelectedCycle(item)))
