@@ -131,6 +131,19 @@ describe("OSDashboard", () => {
     expect(screen.getAllByText(/^≥/).length).toBeGreaterThan(0);
   });
 
+  it("falha de apontamentos não derruba os demais indicadores", () => {
+    mocks.state = baseState({
+      timeError: new Error("horas indisponíveis"),
+      partialError: true,
+      timeEntries: [],
+    });
+    renderPage();
+    expect(screen.getByText(/Não foi possível confirmar os apontamentos desta competência/)).toBeTruthy();
+    expect(screen.getByTestId("deadline-chart")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Ciclos:/ })).toBeTruthy();
+    expect(screen.queryByText("Não foi possível carregar o painel de gestão.")).toBeNull();
+  });
+
   it("cobre ausência de ciclos e erro de consulta", () => {
     mocks.state = baseState({ ciclos: [], tarefas: [], pecas: [] });
     const { rerender } = renderPage();
