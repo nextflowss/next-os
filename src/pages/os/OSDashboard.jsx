@@ -48,6 +48,7 @@ export default function OSDashboard() {
     pecas,
     timeEntries = [],
     timeScope = { limit: 1000, potentiallyTruncated: false },
+    timeError = null,
     responsibleDirectory = [],
     scope,
     isLoading,
@@ -120,7 +121,11 @@ export default function OSDashboard() {
             description="Tempo efetivamente apontado na competência, comparado com a estimativa das tarefas que já receberam horas."
             action={<Link to="/os/tarefas" className="text-xs font-semibold text-next-pink hover:text-foreground">Registrar horas →</Link>}
           >
-            <TimePerformancePanel data={timePerformance} truncated={timeScope.potentiallyTruncated === true} />
+            {timeError ? (
+              <div className="rounded-xl border border-yellow-500/20 bg-yellow-500/5 px-3 py-3 text-xs text-yellow-300">
+                Não foi possível confirmar os apontamentos desta competência agora. Os demais indicadores do Dashboard continuam disponíveis.
+              </div>
+            ) : <TimePerformancePanel data={timePerformance} truncated={timeScope.potentiallyTruncated === true} />}
           </DashboardSection>
 
           <DashboardSection
