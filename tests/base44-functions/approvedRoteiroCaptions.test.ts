@@ -38,7 +38,7 @@ function fixture(options: {
     ...options.newerDraft ? [{ id: "assistant-2", empresa_id: empresaId, conversa_id: conversationId,
       role: "assistant", ordem: 4, conteudo: "Roteiros revisados ainda não aprovados" }] : [],
   ];
-  const entities = {
+  const entities: any = {
     CicloMensal: { get: async (id: string) => id === cycleId
       ? { id: cycleId, empresa_id: empresaId, cliente_id: clientId, produto_id: "product-1",
         prazo_do_mes: "2026-10-31", responsavel_id: "editor-1", arquivado: false } : null },
