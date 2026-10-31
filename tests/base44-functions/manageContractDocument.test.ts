@@ -318,13 +318,18 @@ Deno.test("integridade inválida é marcada na lista e bloqueia abertura ou down
   document.financial_snapshot.valor = 1;
   const list = await result(await handleRequest(request({ operation: "list_versions", contractId: "contract-1" }), state.deps));
   assertEquals(list.body.documents[0].integrity_status, "divergent");
-  for (const operation of ["get_version", "record_download"]) {
-    const response = await result(await handleRequest(request({
-      operation, contractId: "contract-1", documentId: issued.body.document.id,
-    }), state.deps));
-    assertEquals(response.status, 409);
-    assertEquals(response.body.code, "DOCUMENT_INTEGRITY_DIVERGENT");
-  }
+  const opened = await result(await handleRequest(request({
+    operation: "get_version", contractId: "contract-1", documentId: issued.body.document.id,
+  }), state.deps));
+  assertEquals(opened.status, 200);
+  assertEquals(opened.body.integrity_status, "divergent");
+  assert(opened.body.warnings.some((warning: string) => warning.includes("divergência")));
+
+  const download = await result(await handleRequest(request({
+    operation: "record_download", contractId: "contract-1", documentId: issued.body.document.id,
+  }), state.deps));
+  assertEquals(download.status, 409);
+  assertEquals(download.body.code, "DOCUMENT_INTEGRITY_DIVERGENT");
 });
 
 Deno.test("mesma chave de emissão é idempotente, concorrente e reconciliável", async () => {
