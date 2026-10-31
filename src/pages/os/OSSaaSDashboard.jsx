@@ -18,7 +18,7 @@ import {
 import { tenantService } from "@/services/tenants/tenant.service";
 import { useAuth } from "@/lib/AuthContext";
 
-const PLAN_LABELS = { start: "Start", business: "Business", pro: "Pro" };
+const PLAN_LABELS = { start: "Start", business: "Business", pro: "Pro", pro_max: "Pro Max" };
 const STATUS_LABELS = {
   ativa: "Ativa",
   inadimplente: "Inadimplente",
