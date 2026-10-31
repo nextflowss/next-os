@@ -55,6 +55,42 @@ function request(operation: string, body: Record<string, unknown> = {}) {
 }
 async function result(response: Response) { return { status: response.status, body: await response.json() as Record<string, any> }; }
 
+Deno.test("Start não habilita notificações integradas de WhatsApp", async () => {
+  const state = setup({ plan: "start" });
+  const response = await result(await handleRequest(request("update_access_profile", {
+    id: "access-2",
+    whatsapp_numero_autorizado: "5598988887777",
+    whatsapp_notificacoes_habilitadas: true,
+  }), state.deps));
+  assertEquals(response.status, 403);
+  assertEquals(response.body.code, "WHATSAPP_PLAN_REQUIRED");
+});
+
+Deno.test("Business usa WhatsApp integrado mas não habilita agente de IA", async () => {
+  const state = setup({ plan: "business" });
+  const response = await result(await handleRequest(request("update_access_profile", {
+    id: "access-2",
+    whatsapp_numero_autorizado: "5598988887777",
+    whatsapp_agente_habilitado: true,
+  }), state.deps));
+  assertEquals(response.status, 403);
+  assertEquals(response.body.code, "WHATSAPP_AGENT_PLAN_REQUIRED");
+});
+
+Deno.test("Pro habilita notificações e agente de IA no WhatsApp", async () => {
+  const state = setup({ plan: "pro" });
+  const response = await result(await handleRequest(request("update_access_profile", {
+    id: "access-2",
+    whatsapp_numero_autorizado: "5598988887777",
+    whatsapp_agente_habilitado: true,
+    whatsapp_notificacoes_habilitadas: true,
+    whatsapp_notificacoes_tipos: ["tarefas"],
+  }), state.deps));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.profile.whatsapp_agente_habilitado, true);
+  assertEquals(response.body.profile.whatsapp_notificacoes_habilitadas, true);
+});
+
 Deno.test("convite nativo pode ser solicitado pelo admin do Next OS e e idempotente", async () => {
   const appAdmin = setup({ nativeRole: "user", users: [{ id: "user-1", email: "admin@next.test", role: "user" }] });
   const allowed = await result(await handleRequest(request("invite_native_user", { id: "access-2" }), appAdmin.deps));
