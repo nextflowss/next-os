@@ -448,7 +448,7 @@ function normalizeContractScheduleInstallments(raw: unknown, profile: any, contr
     if (!key.startsWith(`contrato:${contractId}:`)) {
       throw new SafeDataError(400, "A cobrança não pertence ao cronograma informado.", "CONTRACT_FINANCIAL_SCHEDULE_INVALID");
     }
-    return {
+    const normalized = {
       ...data,
       empresa_id: empresaId,
       tipo_movimento: "entrada",
@@ -466,21 +466,22 @@ function normalizeContractScheduleInstallments(raw: unknown, profile: any, contr
       data_pagamento: "",
       ultima_baixa_em: "",
       baixa_id: "",
-      baixa_tipo: undefined,
       baixa_estorno_de_id: "",
       financeiro_origem_id: "",
       metodo_pagamento: "",
       comprovante_url: "",
-      cancelamento_origem: undefined,
       cancelamento_operacao_id: "",
       cancelamento_reversivel: false,
-      status_antes_cancelamento: undefined,
       cancelado_em: "",
       restaurado_em: "",
       total_previsto: total,
       valor_mensal: Math.max(0, roundFinancialAmount(data.valor_mensal)),
       verba_anuncio: Math.max(0, roundFinancialAmount(data.verba_anuncio)),
     };
+    delete normalized.baixa_tipo;
+    delete normalized.cancelamento_origem;
+    delete normalized.status_antes_cancelamento;
+    return normalized;
   });
 }
 
