@@ -148,6 +148,7 @@ Se algo falhar, corrija na mesma resposta antes de entregar.`;
 const MAX_PROMPT = 80_000;
 const MAX_MESSAGES = 50;
 const TIMEOUT_MS = 90_000;
+const DEFAULT_AI_MODEL = "gpt-6.1-sol";
 const STRUCTURED_SCHEMAS: Record<string, object> = {
   organizar_briefing: { type: "object", additionalProperties: false, properties: { tipo_demanda: { type: "string" }, objetivo: { type: "string" }, mensagem_principal: { type: "string" }, publico_alvo: { type: "string" }, oferta: { type: "string" }, prazo: { type: "string" }, formato_peca: { type: "string" }, materiais: { type: "string" }, referencias: { type: "string" }, cta_sugerido: { type: "string" }, observacoes: { type: "string" }, tarefas_sugeridas: { type: "string" } }, required: ["tipo_demanda", "objetivo", "mensagem_principal", "publico_alvo", "oferta", "prazo", "formato_peca", "materiais", "referencias", "cta_sugerido", "observacoes", "tarefas_sugeridas"] },
   organizar_briefing_mensal: { type: "object", additionalProperties: false, properties: { resumo_cliente: { type: "string" }, objetivos_mes: { type: "string" }, ofertas_campanhas: { type: "string" }, temas_prioritarios: { type: "string" }, sinais_publico: { type: "string" }, provas_diferenciais: { type: "string" }, referencias: { type: "string" }, restricoes: { type: "string" }, estrategia_mes: { type: "string" }, pautas_sugeridas: { type: "string" }, observacoes: { type: "string" } }, required: ["resumo_cliente", "objetivos_mes", "ofertas_campanhas", "temas_prioritarios", "sinais_publico", "provas_diferenciais", "referencias", "restricoes", "estrategia_mes", "pautas_sugeridas", "observacoes"] },
@@ -463,7 +464,7 @@ export type NextosAIDependencies = {
   setTimeout?: (callback: () => void, milliseconds: number) => unknown;
   clearTimeout?: (timer: unknown) => void;
   log?: (event: Record<string, unknown>) => void;
-  onUsage?: (usage: { operation: string; provider: string; model: string; inputTokens: number; outputTokens: number; totalTokens: number }) => Promise<void> | void;
+  onUsage?: (usage: { operation: string; provider: string; model: string; inputTokens: number; cachedInputTokens: number; outputTokens: number; reasoningTokens: number; totalTokens: number }) => Promise<void> | void;
 };
 
 const defaultDependencies: NextosAIDependencies = {
@@ -485,7 +486,7 @@ function resolveProvider(envGet: (name: string) => string | undefined) {
 function resolveModel(operation: string, envGet: (name: string) => string | undefined) {
   const config = AGENT_CONFIG[operation] || AGENT_CONFIG.resumo_dia;
   const legacyRoteiroModel = config.agent === "roteiros" ? envGet("OPENAI_ROTEIRO_MODEL") : undefined;
-  return envGet(config.modelEnv) || legacyRoteiroModel || envGet("NEXTOS_AI_MODEL") || "gpt-5.5";
+  return envGet(config.modelEnv) || legacyRoteiroModel || envGet("NEXTOS_AI_MODEL") || DEFAULT_AI_MODEL;
 }
 
 function parseStructuredContent(content: string) {
@@ -554,7 +555,9 @@ async function runOpenAI(request: AIGatewayRequest, deps: NextosAIDependencies) 
         provider: "openai",
         model: String((data as any)?.model || model),
         inputTokens: Number(usage?.prompt_tokens || 0),
+        cachedInputTokens: Number(usage?.prompt_tokens_details?.cached_tokens || 0),
         outputTokens: Number(usage?.completion_tokens || 0),
+        reasoningTokens: Number(usage?.completion_tokens_details?.reasoning_tokens || 0),
         totalTokens: Number(usage?.total_tokens || 0),
       })).catch(() => undefined);
     }
