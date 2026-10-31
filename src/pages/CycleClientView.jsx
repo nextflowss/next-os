@@ -205,10 +205,6 @@ export default function CycleClientView() {
     return () => { document.title = previousTitle; };
   }, []);
 
-  useEffect(() => {
-    setPortalLogoFailed(false);
-  }, [query.data?.company?.logoUrl]);
-
   const portalQueryKey = ["cycle-client-view", token, portalSession, selectedCycleId];
 
   const query = useQuery({
@@ -218,6 +214,10 @@ export default function CycleClientView() {
     staleTime: 15_000,
     retry: 1,
   });
+
+  useEffect(() => {
+    setPortalLogoFailed(false);
+  }, [query.data?.company?.logoUrl]);
 
   const filesQuery = useQuery({
     queryKey: ["cycle-client-files", token, portalSession, query.data?.cycle?.id || selectedCycleId],
