@@ -1,4 +1,4 @@
-import { base44 } from "@/api/base44Client";
+import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 import { appParams } from "@/lib/app-params";
 import { captureOperationalError } from "@/services/diagnostics/diagnostic-events.service";
 
@@ -415,7 +415,7 @@ async function uploadDriveFileWithProgress({ files, bundle = false, clienteId, c
 
 async function invokeDriveFunction(functionName, payload, fallbackMessage) {
   try {
-    return functionResult(await base44.functions.invoke(functionName, payload), fallbackMessage);
+    return functionResult(await invokeNextOSBackendFunction(functionName, payload), fallbackMessage);
   } catch (caught) {
     const data = caught?.response?.data;
     if (data?.error) {
