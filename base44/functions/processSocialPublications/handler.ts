@@ -1,4 +1,5 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
+import { planHasCapability } from "../../shared/nextos-access.ts";
 import {
   SocialPublishingError,
   decryptSecretWithFallback,
@@ -77,6 +78,15 @@ async function completePublicationTask(base44: any, entities: any, publication: 
 
 async function processOne(base44: any, entities: any, publication: any, fetchImpl: typeof fetch, primarySecret: string, legacySecret: string, now: Date) {
   const empresaId = safeText(publication.empresa_id, 120);
+  const company = await entities.Empresa.get(empresaId).catch(() => null);
+  if (!company || company.arquivado === true || company.status !== "ativa" || !planHasCapability(company.plano, "social")) {
+    await entities.SocialPublication.update(publication.id, {
+      status: "scheduled",
+      last_attempt_at: now.toISOString(),
+      last_error: "O plano atual não inclui publicação integrada em redes sociais.",
+    }).catch(() => undefined);
+    return { id: publication.id, status: "plan_not_available" };
+  }
   const channel = await entities.SocialChannel.get(safeText(publication.social_channel_id, 120)).catch(() => null);
   if (!channel || channel.arquivado === true || channel.status !== "active" || safeText(channel.empresa_id, 120) !== empresaId) {
     await entities.SocialPublication.update(publication.id, {
