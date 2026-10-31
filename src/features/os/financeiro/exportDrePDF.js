@@ -25,8 +25,9 @@ function detailRows(map, sign = "-") {
 export function exportDrePDF({ dre, period, mode = "realizado", itemCount = 0, company = {} }) {
   const title = "DRE Gerencial";
   const modeLabel = mode === "previsto" ? "Previsto" : "Realizado";
-  const companyName = String(company?.nome_fantasia || company?.razao_social || company?.nome || "Empresa").trim();
-  const companyLogoUrl = String(company?.logo_url || "").trim();
+  const companyData = /** @type {any} */ (company || {});
+  const companyName = String(companyData.nome_fantasia || companyData.razao_social || companyData.nome || "Empresa").trim();
+  const companyLogoUrl = String(companyData.logo_url || "").trim();
   const companyBrand = companyLogoUrl
     ? `<img src="${esc(companyLogoUrl)}" class="logo" alt="${esc(companyName)}"/>`
     : `<div class="company-wordmark">${esc(companyName)}</div>`;
