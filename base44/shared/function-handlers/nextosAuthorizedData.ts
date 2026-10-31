@@ -448,7 +448,7 @@ function normalizeContractScheduleInstallments(raw: unknown, profile: any, contr
     if (!key.startsWith(`contrato:${contractId}:`)) {
       throw new SafeDataError(400, "A cobrança não pertence ao cronograma informado.", "CONTRACT_FINANCIAL_SCHEDULE_INVALID");
     }
-    const normalized = {
+    const normalized: Record<string, any> = {
       ...data,
       empresa_id: empresaId,
       tipo_movimento: "entrada",
