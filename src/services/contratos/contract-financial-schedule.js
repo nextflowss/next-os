@@ -1,5 +1,6 @@
 import { clientDisplayName } from "@/lib/client-display";
 import { humanizeFinancialScheduleLabel } from "@/lib/financial-display";
+import { contractCyclePeriods, paymentDueDateAfterPeriod } from "@/services/contratos/contract-cycle-period";
 
 export const MONTHLY_PAYMENT_CONDITION = "Pagamento mensal conforme o vencimento cadastrado.";
 export const UPFRONT_PAYMENT_CONDITION = "Pagamento integral no início.";
@@ -146,11 +147,15 @@ export function buildContractFinancialSchedule({ contract, client }) {
     if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 31) {
       return manual("Informe no contrato um dia de vencimento entre 1 e 31.");
     }
-    const firstDue = firstDueDate(contract.data_inicio, dueDay);
-    schedule = Array.from({ length: duration }, (_, index) => ({
+    const periods = contractCyclePeriods(contract, duration);
+    if (periods.length < duration) {
+      return manual("Revise a vigência do contrato antes de gerar o cronograma mensal.");
+    }
+    schedule = periods.slice(0, duration).map((period, index) => ({
       value,
-      date: addMonths(firstDue, index, dueDay),
+      date: paymentDueDateAfterPeriod(period.endDate, dueDay),
       label: `mensalidade ${String(index + 1).padStart(2, "0")}/${String(duration).padStart(2, "0")}`,
+      competency: period.monthRef,
     }));
   } else if (contract.tipo_valor === "total" && count === 1 && condition === UPFRONT_PAYMENT_CONDITION) {
     schedule = [{ value, date: contract.data_inicio, label: "pagamento 01/01" }];
