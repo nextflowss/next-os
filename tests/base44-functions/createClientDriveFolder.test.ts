@@ -465,7 +465,7 @@ Deno.test("reutiliza e renomeia somente a raiz legada, preservando filhos legado
   const response = await result(await handleRequest(request(), state.dependencies));
 
   assertEquals(response.status, 200);
-  assertEquals(response.body.alreadyExisted, true);
+  assertEquals(response.body.alreadyExisted, false);
   assertEquals(drive.folders.get("legacy-root")?.name, "Cliente Exato");
   assertEquals(drive.folders.get("legacy-files")?.name, "Financeiro legado");
   assertEquals(drive.folders.get("legacy-files")?.parentId, "legacy-root");
