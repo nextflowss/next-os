@@ -31,7 +31,7 @@ describe("desempenho da equipe", () => {
         { id: "t1", responsavel_id: "u1", responsavel: "Ana", status: "concluida", concluida: true, prazo: "2026-10-10", data_conclusao: "" },
       ],
     });
-    expect(result.rows[0]).toMatchObject({ completedTasks: 1, unverifiedCompleted: 1, evaluatedDeadlines: 0, deadlineRate: null, sampleLabel: "Sem amostra" });
+    expect(result.rows[0]).toMatchObject({ completedTasks: 1, unverifiedCompleted: 1, evaluatedDeadlines: 0, deadlineRate: null, rank: null, sampleLabel: "Sem amostra" });
   });
 
   it("marca amostra baixa e tarefas compartilhadas", () => {
