@@ -45,6 +45,7 @@ const policy = {
     financeiro: ["financeiro"],
   },
   categories: ["gravacao", "edicao", "trafego_pago"],
+  planCapabilities: ["social", "whatsapp", "whatsapp_agent", "mcp"],
 };
 
 function profile(overrides = {}) {
