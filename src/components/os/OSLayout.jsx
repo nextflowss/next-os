@@ -34,13 +34,13 @@ import UploadStatusPanel from "./UploadStatusPanel";
 import { installNextOSWheelScrollFallback } from "@/lib/nextos-wheel-scroll";
 
 export const PRIMARY_FLOW_NAV_ITEMS = [
-  { icon: Users, label: "CRM", to: "/os/clientes", module: "clientes" },
+  { icon: Users, label: "Clientes", to: "/os/clientes", module: "clientes" },
   { icon: FileSignature, label: "Propostas", to: "/os/propostas", module: "propostas_ia" },
   { icon: FileText, label: "Contratos", to: "/os/contratos", module: "contratos" },
   { icon: WalletCards, label: "Caixa", to: "/os/financeiro/caixa", module: "financeiro_caixa" },
-  { icon: RefreshCw, label: "Ciclos", to: "/os/ciclos", module: "ciclos" },
+  { icon: RefreshCw, label: "Produção", to: "/os/ciclos", module: "ciclos" },
   { icon: CheckSquare, label: "Tarefas", to: "/os/tarefas", module: "tarefas" },
-  { icon: Film, label: "Entregáveis", to: "/os/pecas", module: "pecas" },
+  { icon: Film, label: "Entregas", to: "/os/pecas", module: "pecas" },
 ];
 
 export const PRODUCTION_NAV_ITEMS = PRIMARY_FLOW_NAV_ITEMS.filter((item) => ["ciclos", "tarefas", "pecas"].includes(item.module));
@@ -48,7 +48,7 @@ export const PRODUCTION_NAV_ITEMS = PRIMARY_FLOW_NAV_ITEMS.filter((item) => ["ci
 const OS_PAGE_TITLES = [
   ["/os/financeiro/simulador", "Simulador de Divisão"],
   ["/os/financeiro/relatorios", "Relatórios Financeiros"],
-  ["/os/financeiro/receber", "Contas a Receber"],
+  ["/os/financeiro/receber", "Cobranças"],
   ["/os/financeiro/pagar", "Contas a Pagar"],
   ["/os/financeiro/caixa", "Caixa"],
   ["/os/saas", "Dashboard SaaS"],
@@ -57,14 +57,14 @@ const OS_PAGE_TITLES = [
   ["/os/config/empresas", "Empresas"],
   ["/os/config/assinatura", "Minha assinatura"],
   ["/os/config", "Configurações"],
-  ["/os/clientes", "CRM"],
+  ["/os/clientes", "Clientes"],
   ["/os/propostas", "Propostas"],
   ["/os/contratos", "Contratos"],
   ["/os/projetos", "Projetos"],
-  ["/os/ciclos", "Ciclos"],
+  ["/os/ciclos", "Produção do mês"],
   ["/os/tarefas", "Tarefas"],
-  ["/os/pecas", "Entregáveis"],
-  ["/os/mensuracao", "Mensuração"],
+  ["/os/pecas", "Entregas"],
+  ["/os/mensuracao", "Resultados"],
   ["/os/roteiros", "Roteiros IA"],
   ["/os/catalogo", "Catálogo"],
   ["/os/trabalhos", "Portfólio"],
@@ -86,8 +86,8 @@ const quickNavItems = [
 
 // A reorganizacao afeta apenas a navegacao: rotas e permissoes nao mudam.
 const navGroups = [
-  { label: "Comercial", icon: Users, items: [
-    { icon: Users, label: "CRM", to: "/os/clientes", module: "clientes" },
+  { label: "Clientes e vendas", icon: Users, items: [
+    { icon: Users, label: "Clientes", to: "/os/clientes", module: "clientes" },
     { icon: FileSignature, label: "Propostas", to: "/os/propostas", module: "propostas_ia" },
     { icon: FileText, label: "Contratos", to: "/os/contratos", module: "contratos" },
     { icon: BookOpen, label: "Catálogo", to: "/os/catalogo", module: "catalogo" },
@@ -95,17 +95,17 @@ const navGroups = [
   ] },
   { label: "Operação", icon: CheckSquare, items: [
     { icon: Briefcase, label: "Projetos", to: "/os/projetos", module: "projetos" },
-    { icon: RefreshCw, label: "Ciclos", to: "/os/ciclos", module: "ciclos" },
+    { icon: RefreshCw, label: "Produção do mês", to: "/os/ciclos", module: "ciclos" },
     { icon: CheckSquare, label: "Tarefas", to: "/os/tarefas", module: "tarefas" },
     { icon: Sparkles, label: "Roteiros IA", to: "/os/roteiros", module: "roteiros_ia" },
-    { icon: Film, label: "Entregáveis", to: "/os/pecas", module: "pecas" },
-    { icon: BarChart3, label: "Mensuração", to: "/os/mensuracao", module: "pecas" },
+    { icon: Film, label: "Entregas", to: "/os/pecas", module: "pecas" },
+    { icon: BarChart3, label: "Resultados", to: "/os/mensuracao", module: "pecas" },
   ] },
   { label: "Financeiro", icon: WalletCards, items: [
     { icon: WalletCards, label: "Caixa", to: "/os/financeiro/caixa", module: "financeiro_caixa" },
-    { icon: HandCoins, label: "Contas a receber", to: "/os/financeiro/receber", module: "financeiro" },
-    { icon: ReceiptText, label: "Contas a pagar", to: "/os/financeiro/pagar", module: "financeiro" },
-    { icon: BarChart3, label: "Relatórios", to: "/os/financeiro/relatorios", module: "financeiro" },
+    { icon: HandCoins, label: "Cobranças", to: "/os/financeiro/receber", module: "financeiro" },
+    { icon: ReceiptText, label: "Despesas", to: "/os/financeiro/pagar", module: "financeiro" },
+    { icon: BarChart3, label: "Resultados", to: "/os/financeiro/relatorios", module: "financeiro" },
     { icon: Calculator, label: "Simulador", to: "/os/financeiro/simulador", module: "financeiro" },
   ] },
   { label: "Sistema", icon: Settings, items: [
