@@ -71,6 +71,9 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
     ? Number(aiUsage?.creditUsagePercent || 0)
     : 0;
   const creditTone = creditProgressTone(creditPercent);
+  const estimatedAICredits = Number(aiUsage?.estimatedAICreditsUsed || 0);
+  const estimatedAICostUsd = Number(aiUsage?.estimatedAICostUsd || 0);
+  const estimatedCreditComplete = aiUsage?.estimatedAICreditMeasurementComplete !== false;
   const creditBarClass = creditTone === "danger"
     ? "bg-red-400"
     : creditTone === "warning"
@@ -195,40 +198,54 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
           </div>
         </div>
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <div className="rounded-xl border border-border bg-background/40 p-3">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Uso de IA neste mês</p>
             <p className="mt-1 text-2xl font-black text-foreground">{aiUsage ? Number(aiUsage.calls || 0).toLocaleString("pt-BR") : "—"}</p>
             <p className="mt-1 text-xs text-muted-foreground">interações registradas</p>
           </div>
-          <div className="rounded-xl border border-border bg-background/40 p-3">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Créditos de IA</p>
-            {aiUsage?.creditUnlimited ? (
-              <>
-                <p className="mt-1 text-sm font-bold text-foreground">{formatCompactCredits(aiUsage?.creditUsedTokens || 0)} usados</p>
-                <p className="mt-1 text-xs leading-5 text-muted-foreground">Workspace interno sem bloqueio comercial de créditos.</p>
-              </>
-            ) : aiUsage?.creditQuotaConfigured ? (
-              <>
-                <div className="mt-1 flex items-end justify-between gap-3">
-                  <p className="text-sm font-bold text-foreground">{formatCompactCredits(aiUsage?.creditUsedTokens || 0)} de {formatCompactCredits(aiUsage?.creditQuotaTokens || 0)}</p>
-                  <span className="text-xs font-semibold text-muted-foreground">{Math.round(creditPercent)}%</span>
-                </div>
-                <div className="mt-2 h-2 overflow-hidden rounded-full bg-secondary">
-                  <div className={`h-full rounded-full transition-all ${creditBarClass}`} style={{ width: `${Math.min(100, creditPercent)}%` }} />
-                </div>
-                <p className="mt-2 text-xs leading-5 text-muted-foreground">{formatCompactCredits(aiUsage?.creditRemainingTokens || 0)} disponíveis neste mês.</p>
-              </>
-            ) : (
-              <>
-                <p className="mt-1 text-sm font-bold text-foreground">{aiUsage ? `${formatCompactCredits(aiUsage.totalTokens || 0)} usados` : "Aguardando dados"}</p>
-                <p className="mt-1 text-xs leading-5 text-muted-foreground">A medição está ativa, mas este plano não possui uma franquia comercial reconhecida.</p>
-              </>
-            )}
+
+          <div className="rounded-xl border border-next-cyan/20 bg-next-cyan/[0.04] p-3">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Créditos de IA consumidos</p>
+            <p className="mt-1 text-2xl font-black text-foreground">{aiUsage ? formatCompactCredits(estimatedAICredits) : "—"}</p>
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">
+              Medição por custo equivalente do modelo. 1 crédito representa US$ 0,005 de consumo padrão.
+            </p>
+            {!estimatedCreditComplete ? (
+              <p className="mt-2 text-xs font-semibold text-amber-400">Medição parcial: existe uso histórico de modelo sem tabela de custo reconhecida.</p>
+            ) : null}
+            {isPlatformAdmin && aiUsage ? (
+              <p className="mt-2 text-[11px] text-muted-foreground">Custo API estimado: US$ {estimatedAICostUsd.toFixed(4)}</p>
+            ) : null}
           </div>
+
+          {isPlatformAdmin ? (
+            <div className="rounded-xl border border-amber-500/20 bg-amber-500/[0.04] p-3">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Proteção técnica provisória</p>
+              {aiUsage?.creditUnlimited ? (
+                <>
+                  <p className="mt-1 text-sm font-bold text-foreground">Sem bloqueio técnico</p>
+                  <p className="mt-1 text-xs leading-5 text-muted-foreground">Workspace interno sem limite comercial.</p>
+                </>
+              ) : aiUsage?.creditQuotaConfigured ? (
+                <>
+                  <div className="mt-1 flex items-end justify-between gap-3">
+                    <p className="text-sm font-bold text-foreground">{formatCompactCredits(aiUsage?.creditUsedTokens || 0)} de {formatCompactCredits(aiUsage?.creditQuotaTokens || 0)} tokens</p>
+                    <span className="text-xs font-semibold text-muted-foreground">{Math.round(creditPercent)}%</span>
+                  </div>
+                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-secondary">
+                    <div className={`h-full rounded-full transition-all ${creditBarClass}`} style={{ width: `${Math.min(100, creditPercent)}%` }} />
+                  </div>
+                  <p className="mt-2 text-xs leading-5 text-muted-foreground">Limite legado por tokens mantido até a aprovação da franquia comercial de Créditos de IA.</p>
+                </>
+              ) : (
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">Nenhuma proteção técnica configurada para este plano.</p>
+              )}
+            </div>
+          ) : null}
         </div>
         <div className="mt-3">
-          <p className="text-xs text-muted-foreground">O consumo é medido pelo uso real retornado pelo provedor de IA. Ao atingir 100% da franquia mensal, novas gerações são bloqueadas no backend.</p>
+          <p className="text-xs text-muted-foreground">Créditos de IA são medidos pelo custo equivalente da API. A franquia comercial de cada plano será aplicada no backend após a definição final dos pacotes.</p>
         </div>
       </div>
     </div>
