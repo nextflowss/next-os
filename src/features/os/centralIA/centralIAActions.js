@@ -29,6 +29,7 @@ const OPERATION_ALIASES = Object.freeze({
   create: "create", criar: "create", adicionar: "create",
   update: "update", atualizar: "update", editar: "update", alterar: "update",
   delete: "delete", excluir: "delete", archive: "archive", arquivar: "archive",
+  settle: "settle", baixar: "settle", baixa: "settle", receber: "settle", pagar: "settle", quitar: "settle",
 });
 
 export const ENTITY_LABELS = Object.freeze({
