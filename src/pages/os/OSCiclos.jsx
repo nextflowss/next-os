@@ -28,8 +28,6 @@ import { ResponsibleStatus } from "@/components/os/ResponsibleUserSelect";
 import { responsibleIdentity, responsibleNamesForRecord } from "@/lib/responsible-users";
 import { formatDateBR } from "@/lib/date-format";
 import { cycleDeliverablesHref } from "@/features/os/pecas/deliverablesNavigation";
-import { base44 } from "@/api/base44Client";
-import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
 import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 import { CompactActionsMenu } from "@/components/os/CompactActionsMenu";
 import { FilterDisclosure } from "@/components/os/FilterDisclosure";
