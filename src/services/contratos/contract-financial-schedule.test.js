@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   buildContractFinancialSchedule,
+  contractFinancialScheduleChanged,
+  contractFinancialSchedulePatch,
   equalInstallmentsCondition,
   isSameContractScheduleInstallment,
   FORTNIGHT_PAYMENT_CONDITION,
