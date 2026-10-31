@@ -7,6 +7,7 @@ import {
   canAccessModule,
   canPerform,
   normalizeRole,
+  planHasCapability,
   resolveAccessProfile,
 } from "../nextos-access.ts";
 import {
@@ -1067,8 +1068,8 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
 
     if (operation === "get_mcp_access_context") {
       const plan = String(profile?.empresa_plano || "business").trim().toLowerCase();
-      const mcpAllowed = ["business", "pro", "pro_max", "interno"].includes(plan);
-      if (!mcpAllowed) throw new SafeDataError(403, "O MCP está disponível a partir do plano Business.", "MCP_PLAN_REQUIRED");
+      const mcpAllowed = planHasCapability(plan, "mcp");
+      if (!mcpAllowed) throw new SafeDataError(403, "A integração com o ChatGPT está disponível a partir do plano Pro.", "MCP_PLAN_REQUIRED");
       return Response.json({ mcpAllowed: true, plan, empresaId });
     }
 
