@@ -10,7 +10,7 @@ Este checklist é pré-condição operacional. A presente revisão não executou
 - [ ] Configurar nas Base44 Functions:
   - [ ] `OPENAI_API_KEY`.
   - [ ] `NEXTOS_AI_PROVIDER=openai`, opcional enquanto OpenAI for o padrão.
-  - [ ] `NEXTOS_AI_MODEL`, se for necessário sobrescrever o modelo padrão do Gateway.
+  - [ ] `NEXTOS_AI_MODEL=gpt-6.1-sol`, quando houver override explícito; o fallback do Gateway também é `gpt-6.1-sol`.
   - [ ] `NEXTOS_AI_CENTRAL_MODEL`, `NEXTOS_AI_PROPOSTAS_MODEL`, `NEXTOS_AI_ROTEIROS_MODEL` e `NEXTOS_AI_OPERACIONAL_MODEL`, somente quando um agente precisar de modelo específico.
   - [ ] `OPENAI_TRANSCRIPTION_MODEL`, se for necessário sobrescrever o modelo de transcrição.
   - [ ] `OPENAI_ROTEIRO_MODEL` somente como compatibilidade temporária com a configuração legada.
