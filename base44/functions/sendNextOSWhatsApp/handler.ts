@@ -1,5 +1,5 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
-import { canReadResource, resolveAccessProfile } from "../../shared/nextos-access.ts";
+import { canReadResource, planHasCapability, resolveAccessProfile } from "../../shared/nextos-access.ts";
 import {
   WhatsAppUazapiError,
   activeWhatsAppConnection,
@@ -340,6 +340,10 @@ async function handleUazapiWebhook(
     }
 
     const empresaId = context.empresaId;
+    const company = await entities.Empresa.get(empresaId).catch(() => null);
+    if (!company || company.arquivado === true || company.status !== "ativa" || !planHasCapability(company.plano, "whatsapp")) {
+      return Response.json({ ok: true, ignored: true, reason: "plan_not_available" });
+    }
     const now = deps.now?.() || new Date();
     const fetchImpl = deps.fetchImpl || fetch;
 
@@ -484,6 +488,9 @@ export async function handleRequest(request: Request, deps: WhatsAppRelayDepende
       const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: false });
       const empresaId = text(access?.rawProfile?.empresa_id, 120);
       if (!access.allowed || !access.rawProfile) throw new WhatsAppRelayError(403, "Acesso negado.", "FORBIDDEN");
+      if (!planHasCapability(access.company?.plano, "whatsapp")) {
+        throw new WhatsAppRelayError(403, "A integração com WhatsApp está disponível a partir do plano Business.", "WHATSAPP_PLAN_REQUIRED");
+      }
 
       const envGet = deps.envGet || Deno.env.get;
       const fetchImpl = deps.fetchImpl || fetch;
