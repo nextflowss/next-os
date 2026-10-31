@@ -16,6 +16,7 @@ import {
   OperationalAlerts,
   PiecePipeline,
   ProductionKpiGrid,
+  TeamPerformancePanel,
   TimePerformancePanel,
   WeeklyDeliveries,
   WorkloadByOwner,
@@ -27,6 +28,8 @@ import { useDashboardPageData } from "@/hooks/next-os/useNextOS";
 import { ListToolbar } from "@/components/os/ListToolbar";
 import { selectDashboardMonth, compactMonthLabel } from "@/features/os/dashboard/monthly-dashboard";
 import { buildTimePerformance } from "@/features/os/dashboard/time-performance";
+import { buildTeamPerformance } from "@/features/os/dashboard/team-performance";
+import { useAuth } from "@/lib/AuthContext";
 
 function useCurrentDateKey() {
   const [today, setToday] = useState(() => localDateKey());
@@ -38,6 +41,7 @@ function useCurrentDateKey() {
 }
 
 export default function OSDashboard() {
+  const { isAdmin } = useAuth();
   const today = useCurrentDateKey();
   const [month, setMonth] = useState(() => today.slice(0, 7));
   const {
@@ -62,6 +66,7 @@ export default function OSDashboard() {
   const overview = useMemo(() => buildProductionOverview({ clientes, ciclos: monthData.ciclos, tarefas: monthData.tarefas, pecas: monthData.pecas, responsibleDirectory, today }), [clientes, monthData, responsibleDirectory, today]);
   const charts = useMemo(() => buildManagementCharts({ overview, pecas: monthData.pecas, today, month }), [overview, monthData.pecas, today, month]);
   const timePerformance = useMemo(() => buildTimePerformance({ entries: timeEntries, tasks: tarefas, projects: projetos, responsibleDirectory }), [timeEntries, tarefas, projetos, responsibleDirectory]);
+  const teamPerformance = useMemo(() => buildTeamPerformance({ tasks: monthData.tarefas, entries: timeEntries, responsibleDirectory, today }), [monthData.tarefas, timeEntries, responsibleDirectory, today]);
   const partialByEntity = {
     clientes: scope.truncated.includes("clientes"),
     ciclos: scope.truncated.includes("ciclos"),
@@ -127,6 +132,14 @@ export default function OSDashboard() {
               </div>
             ) : <TimePerformancePanel data={timePerformance} truncated={timeScope.potentiallyTruncated === true} />}
           </DashboardSection>
+
+          {isAdmin ? <DashboardSection
+            title="Desempenho da equipe"
+            description="Ranking transparente por cumprimento de prazo, com volume concluído, atrasos e horas reais como contexto."
+            action={<Link to="/os/tarefas" className="text-xs font-semibold text-next-pink hover:text-foreground">Abrir tarefas →</Link>}
+          >
+            <TeamPerformancePanel data={teamPerformance} timeUnavailable={Boolean(timeError)} />
+          </DashboardSection> : null}
 
           <DashboardSection
             title="Saúde da operação"
