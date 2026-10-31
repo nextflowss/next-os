@@ -1429,6 +1429,213 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       return Response.json({ records: records.map((record: any) => projectRecord(resource, record, profile)) });
     }
 
+    if (operation === "reconcile_contract_financial") {
+      requestedResource = "Financeiro";
+      if (!canPerform(profile, "update", "Financeiro") || !canPerform(profile, "create", "Financeiro")) {
+        throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
+      }
+
+      const contractId = String(body?.contractId || body?.contract_id || "").trim();
+      if (!contractId) throw new SafeDataError(400, "Contrato não informado.", "CONTRACT_REQUIRED");
+      const contract = await entities.Contrato.get(contractId).catch(() => null);
+      requireTenantRecord(profile, contract);
+
+      const installments = normalizeContractScheduleInstallments(body?.installments, profile, contract, empresaId);
+      const expectedTotal = expectedContractScheduleTotal(contract);
+      const requestedTotal = roundFinancialAmount(installments.reduce(
+        (sum: number, item: any) => sum + Number(item?.total_previsto || 0),
+        0,
+      ));
+      if (expectedTotal === null || Math.abs(requestedTotal - expectedTotal) > 0.009) {
+        throw new SafeDataError(
+          409,
+          "O cronograma não fecha com o valor registrado no contrato.",
+          "CONTRACT_FINANCIAL_TOTAL_MISMATCH",
+        );
+      }
+
+      const existingRaw = await entities.Financeiro.filter(
+        { contrato_id: contractId, empresa_id: empresaId },
+        "created_date",
+        500,
+      ).catch(() => []);
+      const existingRows = Array.isArray(existingRaw) ? existingRaw : [];
+      if (existingRows.length >= 500) {
+        throw new SafeDataError(
+          409,
+          "O contrato possui muitos lançamentos para uma substituição automática segura.",
+          "CONTRACT_FINANCIAL_SCOPE_LIMIT",
+        );
+      }
+      const scheduleSources = existingRows.filter((item: any) => isContractScheduleSource(item, contractId));
+      const sourceStates = await Promise.all(scheduleSources.map(async (source: any) => ({
+        source,
+        settled: await settledAmountForContractSource(entities, source, empresaId),
+      })));
+      const settledAmount = roundFinancialAmount(sourceStates.reduce(
+        (sum: number, item: any) => sum + Number(item.settled || 0),
+        0,
+      ));
+      if (settledAmount - requestedTotal > 0.009) {
+        throw new SafeDataError(
+          409,
+          "O valor já recebido é maior que o novo total do contrato. Revise o contrato antes de substituir as cobranças.",
+          "CONTRACT_FINANCIAL_SETTLED_EXCEEDS_TOTAL",
+        );
+      }
+
+      const targetSchedule = remainingScheduleAfterSettlements(installments, settledAmount);
+      const settledSources = sourceStates.filter((item: any) => item.settled > 0.009);
+      const disposableSources = sourceStates.filter((item: any) => item.settled <= 0.009).map((item: any) => item.source);
+      const keptSourceIds = new Set<string>();
+      const matchedTargetIndexes = new Set<number>();
+
+      for (const source of disposableSources) {
+        const targetIndex = targetSchedule.findIndex((target: any, index: number) => (
+          !matchedTargetIndexes.has(index) && sameOpenContractInstallment(source, target)
+        ));
+        if (targetIndex >= 0) {
+          keptSourceIds.add(String(source.id));
+          matchedTargetIndexes.add(targetIndex);
+        }
+      }
+
+      const staleSources = disposableSources.filter((source: any) => !keptSourceIds.has(String(source.id)));
+      const missingTargets = targetSchedule.filter((_: any, index: number) => !matchedTargetIndexes.has(index));
+      const commandId = String(
+        body?.commandId
+          || `contract-financial-${contractId}-${now().getTime()}`,
+      ).slice(0, 120);
+      const actor = actorIdentifier(user);
+      const createdRows: any[] = [];
+      const partialSnapshots: any[] = [];
+      const deletedSnapshots: any[] = [];
+
+      try {
+        for (const target of missingTargets) {
+          const today = now().toISOString().slice(0, 10);
+          const state = financialSettlementStateServer(target, 0, today);
+          const payload = {
+            ...target,
+            empresa_id: empresaId,
+            status_pagamento: state.status,
+            saude_financeira: state.health,
+            dias_para_vencer: state.days,
+            total_baixado: 0,
+            saldo_aberto: state.balance,
+            lancado_por_id: String(profile?.id || actor),
+            lancado_por_nome: String(profile?.nome || user?.full_name || user?.email || "Usuário"),
+          };
+          await requireTenantReferences(entities, profile, payload);
+          const created = await entities.Financeiro.create(payload);
+          createdRows.push(created);
+          await appendEvent(entities, {
+            empresaId,
+            resource: "Financeiro",
+            id: String(created.id),
+            action: "create",
+            actor,
+            commandId: `${commandId}:create:${String(created.id)}`.slice(0, 120),
+            origin: normalizeCommandOrigin(body?.origin),
+          }, now).catch(() => undefined);
+        }
+
+        for (const item of settledSources) {
+          const source = item.source;
+          const sourceTotal = Math.max(0, roundFinancialAmount(source?.total_previsto));
+          if (item.settled >= sourceTotal - 0.009) continue;
+
+          partialSnapshots.push({ ...source });
+          const paidOnly = scaleInstallmentToTotal(source, item.settled);
+          const currentNotes = String(source?.observacoes || "");
+          const marker = "[CRONOGRAMA_RECONCILIADO]";
+          const note = "O saldo em aberto foi transferido para o novo cronograma do contrato.";
+          const updatedNotes = currentNotes.includes(marker)
+            ? currentNotes
+            : `${currentNotes}${currentNotes ? "\n" : ""}${marker} ${note}`;
+          await entities.Financeiro.update(String(source.id), {
+            total_previsto: item.settled,
+            valor_mensal: paidOnly.valor_mensal,
+            verba_anuncio: paidOnly.verba_anuncio,
+            total_baixado: item.settled,
+            saldo_aberto: 0,
+            status_pagamento: "pago",
+            saude_financeira: "em_dia",
+            dias_para_vencer: 0,
+            observacoes: updatedNotes,
+          });
+          await appendEvent(entities, {
+            empresaId,
+            resource: "Financeiro",
+            id: String(source.id),
+            action: "update",
+            actor,
+            commandId: `${commandId}:preserve:${String(source.id)}`.slice(0, 120),
+            origin: normalizeCommandOrigin(body?.origin),
+          }, now).catch(() => undefined);
+        }
+
+        for (const source of staleSources) {
+          deletedSnapshots.push({ ...source });
+          await entities.Financeiro.delete(String(source.id));
+          await appendEvent(entities, {
+            empresaId,
+            resource: "Financeiro",
+            id: String(source.id),
+            action: "delete",
+            actor,
+            commandId: `${commandId}:delete:${String(source.id)}`.slice(0, 120),
+            origin: normalizeCommandOrigin(body?.origin),
+          }, now).catch(() => undefined);
+        }
+      } catch (error) {
+        for (const created of createdRows) {
+          await entities.Financeiro.delete(String(created?.id || "")).catch(() => undefined);
+        }
+        for (const snapshot of partialSnapshots) {
+          const restore = Object.fromEntries(
+            WRITE_FIELDS.Financeiro
+              .filter((field) => snapshot[field] !== undefined)
+              .map((field) => [field, snapshot[field]]),
+          );
+          await entities.Financeiro.update(String(snapshot.id), restore).catch(() => undefined);
+        }
+        for (const snapshot of deletedSnapshots) {
+          const restore = Object.fromEntries(
+            WRITE_FIELDS.Financeiro
+              .filter((field) => snapshot[field] !== undefined)
+              .map((field) => [field, snapshot[field]]),
+          );
+          await entities.Financeiro.create({
+            ...restore,
+            empresa_id: empresaId,
+            lancado_por_id: String(snapshot?.lancado_por_id || profile?.id || actor),
+            lancado_por_nome: String(snapshot?.lancado_por_nome || profile?.nome || user?.full_name || user?.email || "Usuário"),
+          }).catch(() => undefined);
+        }
+        throw error;
+      }
+
+      const remainingAmount = roundFinancialAmount(targetSchedule.reduce(
+        (sum: number, item: any) => sum + Number(item?.total_previsto || 0),
+        0,
+      ));
+      return Response.json({
+        reconciled: true,
+        contractId,
+        summary: {
+          expectedTotal,
+          settledAmount,
+          remainingAmount,
+          preservedPaid: settledSources.length,
+          closedPartial: partialSnapshots.length,
+          kept: keptSourceIds.size,
+          deleted: staleSources.length,
+          created: createdRows.length,
+        },
+      });
+    }
+
     if (operation === "settle_financial") {
       requestedResource = "Financeiro";
       if (!canPerform(profile, "update", "Financeiro")) throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
