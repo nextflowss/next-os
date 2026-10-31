@@ -75,7 +75,7 @@ export async function handleRequest(request: Request, deps: { fetchImpl?: typeof
     const body = await request.json().catch(() => ({}));
     const operation = googleText(body?.operation, 80);
     const entities = base44.asServiceRole.entities;
-    const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: false });
+    const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: false, empresaId: String(body?.empresaId || "") });
     if (!access.allowed || !access.rawProfile) throw new GoogleWorkspaceError(403, "Acesso negado.", "FORBIDDEN");
     const profile = access.rawProfile;
     const empresaId = googleText(profile.empresa_id, 120);

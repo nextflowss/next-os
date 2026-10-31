@@ -212,7 +212,7 @@ export async function handleRequest(request: Request, deps: Dependencies = {}) {
     const body = await request.json().catch(() => ({})) as Record<string, any>;
     const operation = waText(body?.operation, 80);
     const entities = base44.asServiceRole.entities;
-    const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: false });
+    const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: false, empresaId: String(body?.empresaId || "") });
     if (!access.allowed || !access.rawProfile) throw new WhatsAppUazapiError(403, "Acesso negado.", "FORBIDDEN");
     const profile = access.rawProfile;
     const empresaId = waText(profile.empresa_id, 120);

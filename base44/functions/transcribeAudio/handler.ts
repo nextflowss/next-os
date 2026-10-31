@@ -133,7 +133,7 @@ export async function handleRequest(
       }
       profile = delegated;
     } else {
-      const access = await resolveAccessProfile(user, base44.asServiceRole.entities, { allowBootstrap: true, touchLastAccess: false });
+      const access = await resolveAccessProfile(user, base44.asServiceRole.entities, { allowBootstrap: true, touchLastAccess: false, empresaId: String(body?.empresaId || "") });
       if (!access.allowed || !access.rawProfile) return error(403, "Acesso negado.", "FORBIDDEN");
       profile = access.rawProfile;
     }

@@ -25,7 +25,7 @@ export async function handleRequest(request: Request, deps: FinanceProofDependen
     if (!financeId) throw new FinanceProofError(400, "Lançamento financeiro não informado.", "FINANCE_ID_REQUIRED");
 
     const entities = base44.asServiceRole.entities;
-    const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: false });
+    const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: false, empresaId: String(body?.empresaId || "") });
     if (!access.allowed || !access.rawProfile || !canReadResource(access.rawProfile, "Financeiro")) {
       throw new FinanceProofError(403, "Acesso negado.", "FORBIDDEN");
     }

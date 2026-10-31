@@ -25,7 +25,7 @@ export async function handleRequest(request: Request) {
     if (!user) return Response.json({ error: "Authentication required." }, { status: 401 });
 
     const entities = base44.asServiceRole.entities;
-    const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: false });
+    const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: false, empresaId: String(body?.empresaId || "") });
     if (!access.allowed || !access.rawProfile) return Response.json({ error: "Access denied." }, { status: 403 });
 
     const body = await request.json().catch(() => ({}));

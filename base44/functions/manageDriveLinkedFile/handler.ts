@@ -119,7 +119,7 @@ export async function handleRequest(request: Request, dependencies: ManageDriveL
     if (!OPERATIONS.has(operation) || !pecaId) throw new SafeFunctionError(400, "Operação e entregável são obrigatórios.", "INVALID_REQUEST");
 
     const entities = base44.asServiceRole.entities;
-    const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: false });
+    const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: false, empresaId: String(body?.empresaId || "") });
     user.nextos_profile = access.rawProfile;
     const empresaId = String(access.rawProfile?.empresa_id || "").trim();
     if (!access.allowed || !empresaId || !canManage(user)) throw new SafeFunctionError(403, "Você não tem permissão para gerenciar o arquivo deste entregável.", "FORBIDDEN");

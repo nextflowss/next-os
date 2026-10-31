@@ -165,7 +165,7 @@ export async function handleRequest(
     const body = await request.json().catch(() => ({}));
     const operation = safeText(body?.operation, 80);
     const entities = base44.asServiceRole.entities;
-    const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: false });
+    const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: false, empresaId: String(body?.empresaId || "") });
     if (!access.allowed || !access.rawProfile) throw new SocialPublishingError(403, "Acesso negado.", "FORBIDDEN");
     const profile = access.rawProfile;
     const empresaId = safeText(profile.empresa_id, 120);

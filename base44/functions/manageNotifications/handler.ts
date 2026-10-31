@@ -172,7 +172,7 @@ export async function handleRequest(request: Request) {
     const body = await request.json().catch(() => ({}));
     const operation = safeText(body?.operation, 80);
     const entities = base44.asServiceRole.entities;
-    const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: false });
+    const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: false, empresaId: String(body?.empresaId || "") });
     if (!access.allowed || !access.rawProfile) return Response.json({ error: "Acesso negado." }, { status: 403 });
     const profile = access.rawProfile;
     const empresaId = safeText(profile.empresa_id, 120);

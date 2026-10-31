@@ -52,7 +52,7 @@ export async function handleRequest(request: Request, deps: { fetchImpl?: typeof
     if (!agendaId) throw new CalendarSyncError(400, "Agendamento não informado.", "AGENDA_REQUIRED");
 
     const entities = base44.asServiceRole.entities;
-    const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: false });
+    const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: false, empresaId: String(body?.empresaId || "") });
     if (!access.allowed || !access.rawProfile || !canPerform(access.rawProfile, "read", "Agenda")) {
       throw new CalendarSyncError(403, "Acesso negado.", "FORBIDDEN");
     }

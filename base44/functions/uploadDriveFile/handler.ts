@@ -758,7 +758,7 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
   try {
     const user = await base44.auth.me();
     if (!user) throw new SafeFunctionError(401, "Sua sessão expirou. Entre novamente.", "UNAUTHORIZED");
-    const access = await resolveAccessProfile(user, base44.asServiceRole.entities, { allowBootstrap: true, touchLastAccess: false });
+    const access = await resolveAccessProfile(user, base44.asServiceRole.entities, { allowBootstrap: true, touchLastAccess: false, empresaId: String(body?.empresaId || "") });
     user.nextos_profile = access.rawProfile;
     const empresaId = String(access.rawProfile?.empresa_id || "").trim();
     if (!access.allowed || !empresaId || !canUpload(user)) throw new SafeFunctionError(403, "Você não tem permissão para enviar arquivos ao Drive.", "FORBIDDEN");

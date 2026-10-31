@@ -922,7 +922,7 @@ export async function handleRequest(req: Request, deps: SyncInstagramPortfolioDe
     }
     const user = await base44.auth.me().catch(() => null);
     const entities = base44.asServiceRole.entities;
-    const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: true });
+    const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: true, empresaId: String(body?.empresaId || "") });
     if (!access.allowed || !access.profile) throw new InstagramPortfolioError(403, "Acesso negado.", "FORBIDDEN");
     const empresaId = String(access.rawProfile?.empresa_id || "").trim();
     if (!empresaId || access.company?.is_plataforma !== true) {

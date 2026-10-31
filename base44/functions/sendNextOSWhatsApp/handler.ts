@@ -485,7 +485,7 @@ export async function handleRequest(request: Request, deps: WhatsAppRelayDepende
       const user = await base44.auth.me();
       if (!user) throw new WhatsAppRelayError(401, "Sua sessão expirou. Entre novamente.", "UNAUTHENTICATED");
       const entities = base44.asServiceRole.entities;
-      const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: false });
+      const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: false, empresaId: String(body?.empresaId || "") });
       const empresaId = text(access?.rawProfile?.empresa_id, 120);
       if (!access.allowed || !access.rawProfile) throw new WhatsAppRelayError(403, "Acesso negado.", "FORBIDDEN");
       if (!planHasCapability(access.company?.plano, "whatsapp")) {
