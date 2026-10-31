@@ -205,6 +205,10 @@ export default function CycleClientView() {
     return () => { document.title = previousTitle; };
   }, []);
 
+  useEffect(() => {
+    setPortalLogoFailed(false);
+  }, [query.data?.company?.logoUrl]);
+
   const portalQueryKey = ["cycle-client-view", token, portalSession, selectedCycleId];
 
   const query = useQuery({
