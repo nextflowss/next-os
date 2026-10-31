@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { billingService } from "@/services/billing/billing.service";
 import { useAuth } from "@/lib/AuthContext";
 
-const PLAN_LABELS = { start: "Start", business: "Business", pro: "Pro", interno: "Interno" };
+const PLAN_LABELS = { start: "Start", business: "Business", pro: "Pro", pro_max: "Pro Max", interno: "Interno" };
 
 const STATUS = {
   checkout_criado: { label: "Checkout iniciado", className: "border-amber-500/25 bg-amber-500/10 text-amber-300" },
