@@ -5,6 +5,7 @@ import { generatePortalPin, hashPortalPin, issuePortalSession, portalPinSecret, 
 import { ensureCycleDeliverablesOnServer, isRecordingHandoffTask } from "../../shared/recording-deliverables.ts";
 import { syncSelectiveApprovedRoteiros } from "../../shared/selective-script-sync.ts";
 import { nextOSPublicOrigin, sendPortalAccessOnce } from "../../shared/whatsapp-notification-delivery.ts";
+import { contractPeriodAtIndex } from "../../shared/contract-period.ts";
 
 function safeText(value: unknown, max = 500) {
   return String(value ?? "").trim().slice(0, max);
@@ -477,14 +478,25 @@ function portalFinanceCutoff(context: any) {
     || lastCompleted?.mes_referencia, 20);
 }
 
-function financialCompetency(item: any, byId: Map<string, any>, cycleMonth: string, cycleMonths: Map<string, string>) {
+function financialCompetency(item: any, byId: Map<string, any>, cycleMonth: string, cycleMonths: Map<string, string>, contract?: any) {
+  const contractCompetency = (record: any) => {
+    const sameContract = contract?.id && String(record?.contrato_id || "") === String(contract.id);
+    const index = Number(record?.recorrencia_indice || 0);
+    if (!sameContract || !Number.isInteger(index) || index < 1) return "";
+    return safeText(contractPeriodAtIndex(contract, index - 1)?.monthRef, 20);
+  };
+
   const referenceId = referencedFinancialId(item);
   const source = referenceId ? byId.get(referenceId) : null;
+  const sourceContractMonth = contractCompetency(source);
+  if (/^\d{4}-\d{2}$/.test(sourceContractMonth)) return sourceContractMonth;
   const sourceMonth = safeText(source?.data_vencimento, 30).slice(0, 7);
   if (/^\d{4}-\d{2}$/.test(sourceMonth)) return sourceMonth;
 
   const linkedCycleMonth = cycleMonths.get(String(item?.ciclo_mensal_id || "")) || "";
   if (/^\d{4}-\d{2}$/.test(linkedCycleMonth)) return linkedCycleMonth;
+  const directContractMonth = contractCompetency(item);
+  if (/^\d{4}-\d{2}$/.test(directContractMonth)) return directContractMonth;
   const dueMonth = safeText(item?.data_vencimento, 30).slice(0, 7);
   if (/^\d{4}-\d{2}$/.test(dueMonth)) return dueMonth;
   return cycleMonth;
@@ -1349,7 +1361,7 @@ export async function handleRequest(
           && Boolean(cycle.contrato_id)
           && String(item.contrato_id || "") === String(cycle.contrato_id || "")
           && Boolean(monthRef)
-          && String(item.data_vencimento || "").slice(0, 7) === monthRef;
+          && financialCompetency(item, financialById, monthRef, cycleMonths, contract) === monthRef;
         return sameCycle || sameContractMonth;
       };
       const currentCycleFinancialItems = billingItems.filter(belongsToSelectedCycle);
@@ -1357,13 +1369,11 @@ export async function handleRequest(
       // Apenas meses do ciclo ativo ou anteriores no Portal do Cliente.
       // A cobranca futura permanece registrada no Financeiro administrativo.
       const isVisibleMonth = (item: any) => {
-        const competency = financialCompetency(item, financialById, monthRef, cycleMonths);
+        const competency = financialCompetency(item, financialById, monthRef, cycleMonths, contract);
         const linkedMonth = cycleMonths.get(String(item.ciclo_mensal_id || "")) || "";
-        const dueMonth = safeText(item.data_vencimento, 30).slice(0, 7);
         return Boolean(visibleThroughMonth)
           && /^\d{4}-\d{2}$/.test(competency) && competency <= visibleThroughMonth
-          && (!/^\d{4}-\d{2}$/.test(linkedMonth) || linkedMonth <= visibleThroughMonth)
-          && (!/^\d{4}-\d{2}$/.test(dueMonth) || dueMonth <= visibleThroughMonth);
+          && (!/^\d{4}-\d{2}$/.test(linkedMonth) || linkedMonth <= visibleThroughMonth);
       };
       const financialItems = billingItems
         .filter((item: any) => isVisibleMonth(item) && (isOpen(item) || belongsToSelectedCycle(item)))
@@ -1433,6 +1443,7 @@ export async function handleRequest(
           cycles: (Array.isArray(cycles) ? cycles : []).map((item: any) => ({
             id: safeText(item.id, 120),
             month: safeText(item.mes_referencia, 20),
+            dueDate: safeText(item.prazo_do_mes, 30),
             name: safeText(item.nome_ciclo, 240),
             archived: item.arquivado === true,
             status: cycleStatus(item.status_do_ciclo),
@@ -1476,7 +1487,7 @@ export async function handleRequest(
             openBalance: openAmountFor(item),
             dueDate: safeText(item.data_vencimento, 30),
             paidDate: safeText(item.data_pagamento, 30),
-            competency: financialCompetency(item, financialById, monthRef, cycleMonths),
+            competency: financialCompetency(item, financialById, monthRef, cycleMonths, contract),
             statusKey: safeText(item.status_pagamento, 40),
             status: financialStatus(item.status_pagamento),
           })),
