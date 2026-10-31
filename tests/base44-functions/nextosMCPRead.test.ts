@@ -170,6 +170,58 @@ Deno.test("MCP sensível só encaminha ação confirmada", async () => {
   assertEquals(confirmed.body.mcp.confirmed, true);
 });
 
+Deno.test("MCP recorrência exige confirmação e usa o mesmo backend da Central IA", async () => {
+  const unconfirmed = await result(await handleRequest(request({
+    mode: "sensitive",
+    resource: "Tarefa",
+    action: "repeat",
+    id: "task-source-1",
+    data: { frequency: "weekly", interval: 1, weekdays: [1], start_date: "2026-11-02", end_date: "2026-12-28" },
+    command_id: "mcp-repeat-001",
+    confirmed: false,
+  }), { delegate: authorizedAccessDelegate }));
+  assertEquals(unconfirmed.status, 409);
+  assertEquals(unconfirmed.body.code, "MCP_CONFIRMATION_REQUIRED");
+
+  let delegatedBody: any = null;
+  const confirmed = await result(await handleRequest(request({
+    mode: "sensitive",
+    resource: "Tarefa",
+    action: "repeat",
+    id: "task-source-1",
+    data: { frequency: "weekly", interval: 1, weekdays: [1], start_date: "2026-11-02", end_date: "2026-12-28" },
+    command_id: "mcp-repeat-002",
+    confirmed: true,
+  }), {
+    delegate: async (req) => {
+      const body = await req.json();
+      if (body.operation === "get_mcp_access_context") return Response.json({ access: { allowed: true, role: "admin" } });
+      delegatedBody = body;
+      return Response.json({ records: [{ id: "task-2" }], summary: { created: 1 }, auditRecorded: true });
+    },
+  }));
+  assertEquals(confirmed.status, 200);
+  assertEquals(delegatedBody.operation, "create_recurring_tasks");
+  assertEquals(delegatedBody.sourceTaskId, "task-source-1");
+  assertEquals(delegatedBody.origin, "mcp");
+  assertEquals(delegatedBody.commandId, "mcp-repeat-002");
+  assertEquals(confirmed.body.mcp.confirmed, true);
+});
+
+Deno.test("MCP não aceita repeat fora de Tarefa", async () => {
+  const response = await result(await handleRequest(request({
+    mode: "sensitive",
+    resource: "Cliente",
+    action: "repeat",
+    id: "client-1",
+    data: { frequency: "weekly" },
+    command_id: "mcp-repeat-invalid-001",
+    confirmed: true,
+  }), { delegate: authorizedAccessDelegate }));
+  assertEquals(response.status, 400);
+  assertEquals(response.body.code, "MCP_ACTION_NOT_ALLOWED");
+});
+
 Deno.test("MCP bloqueia exclusão permanente inclusive no modo sensível", async () => {
   const response = await result(await handleRequest(request({
     mode: "sensitive",
