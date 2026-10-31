@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { executeAction, isDestructiveAction, normalizeCentralAction, normalizeCentralAgentResponse, parseActionBlocks, requiresResponsibleConfirmation } from "./centralIAActions";
+import { executeAction, isDestructiveAction, isFinancialSettlementAction, normalizeCentralAction, normalizeCentralAgentResponse, parseActionBlocks, requiresResponsibleConfirmation } from "./centralIAActions";
 
 describe("Central IA destructive action boundary", () => {
   it("moves a delete disguised as immediate action to human confirmation", () => {
@@ -72,6 +72,39 @@ describe("Central IA destructive action boundary", () => {
       operation: "update", entity: "PecaConteudo", id: "piece-1", data: { tema_titulo: "Novo título" },
     });
     expect(parsed.actions[0].commandId).toBeTruthy();
+  });
+
+  it("baixa financeira sempre exige confirmação humana mesmo se o modelo disser que não", () => {
+    const parsed = normalizeCentralAgentResponse({
+      content: "Encontrei a cobrança do cliente.",
+      actions: [{
+        operation: "settle", entity: "Financeiro", id: "finance-1",
+        data_json: JSON.stringify({ valor: 1500, data_pagamento: "2026-10-31", metodo_pagamento: "pix", comprovante_url: "" }),
+        requires_confirmation: false, confirm_message: "",
+      }],
+    });
+    expect(parsed.actions).toEqual([]);
+    expect(parsed.confirms).toHaveLength(1);
+    expect(isFinancialSettlementAction(parsed.confirms[0])).toBe(true);
+    expect(parsed.confirms[0].actionLabel).toBe("Confirmar baixa");
+    expect(parsed.confirms[0].confirmMessage).toContain("R$");
+    expect(parsed.confirms[0].confirmMessage.toLowerCase()).toContain("pix");
+  });
+
+  it("não executa baixa financeira diretamente sem clique humano", async () => {
+    await expect(executeAction({
+      operation: "settle", entity: "Financeiro", id: "finance-1",
+      data: { valor: 100, data_pagamento: "2026-10-31", metodo_pagamento: "pix" },
+    })).rejects.toMatchObject({ code: "HUMAN_CONFIRMATION_REQUIRED" });
+  });
+
+  it("ignora settle fora do recurso Financeiro", () => {
+    const parsed = normalizeCentralAgentResponse({
+      content: "Ação inválida.",
+      actions: [{ operation: "settle", entity: "Cliente", id: "client-1", data_json: "{}", requires_confirmation: true, confirm_message: "" }],
+    });
+    expect(parsed.actions).toEqual([]);
+    expect(parsed.confirms).toEqual([]);
   });
 
   it("não confia no modelo para dispensar confirmação sensível", () => {
