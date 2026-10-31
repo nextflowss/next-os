@@ -1,12 +1,7 @@
-import { base44 } from "@/api/base44Client";
-import { normalizeBase44FunctionError, unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
+import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 
 async function invoke(payload) {
-  try {
-    return unwrapBase44FunctionResponse(await base44.functions.invoke("manageSocialPublishing", payload));
-  } catch (error) {
-    throw normalizeBase44FunctionError(error);
-  }
+  return invokeNextOSBackendFunction("manageSocialPublishing", payload);
 }
 
 export const socialPublishingService = {
