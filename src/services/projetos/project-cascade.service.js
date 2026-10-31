@@ -1,4 +1,4 @@
-import { base44 } from "@/api/base44Client";
+import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 
 function payload(response) {
   return response?.data ?? response;
@@ -6,7 +6,7 @@ function payload(response) {
 
 async function invoke(operation, data) {
   try {
-    const result = payload(await base44.functions.invoke("projectCascade", { operation, ...data }));
+    const result = payload(await invokeNextOSBackendFunction("projectCascade", { operation, ...data }));
     if (result?.error) throw Object.assign(new Error(result.error), { code: result.code });
     return result;
   } catch (caught) {
