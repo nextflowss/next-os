@@ -55,6 +55,38 @@ function request(operation: string, body: Record<string, unknown> = {}) {
 }
 async function result(response: Response) { return { status: response.status, body: await response.json() as Record<string, any> }; }
 
+Deno.test("lista workspaces autorizados da mesma identidade sem escolher tenant arbitrariamente", async () => {
+  const profiles = [
+    profile("access-1", "admin@next.test", { user_id: "user-1", empresa_id: "empresa-a" }),
+    profile("access-2", "admin@next.test", { user_id: "user-1", empresa_id: "empresa-b", papel: "producao", modulos_habilitados: ROLE_MAX_MODULES.producao }),
+    profile("access-3", "admin@next.test", { user_id: "user-1", empresa_id: "empresa-c", status: "revogado" }),
+  ];
+  const entities = {
+    UsuarioAcesso: {
+      filter: async (query: Record<string, unknown>) => profiles.filter((row) => Object.entries(query).every(([key, value]) => row[key] === value)),
+    },
+    Empresa: {
+      get: async (id: string) => ({
+        id,
+        nome: id === "empresa-a" ? "Empresa A" : id === "empresa-b" ? "Empresa B" : "Empresa C",
+        status: "ativa",
+        plano: id === "empresa-a" ? "pro" : "business",
+        arquivado: false,
+      }),
+    },
+  };
+  const response = await result(await handleRequest(request("list_my_workspaces"), {
+    createClient: () => ({
+      auth: { me: async () => ({ id: "user-1", email: "admin@next.test", role: "user" }) },
+      asServiceRole: { entities },
+      cleanup: () => undefined,
+    }),
+  }));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.workspaces.map((item: any) => item.empresaId), ["empresa-a", "empresa-b"]);
+  assertEquals(response.body.workspaces[0].nome, "Empresa A");
+});
+
 Deno.test("Start não habilita notificações integradas de WhatsApp", async () => {
   const state = setup({ plan: "start" });
   const response = await result(await handleRequest(request("update_access_profile", {
