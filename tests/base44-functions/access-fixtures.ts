@@ -50,7 +50,8 @@ export function withAccessEntities(
         const matchesUser = query.user_id !== undefined && String(query.user_id) === profile.user_id;
         const matchesEmail = query.email_normalizado !== undefined && String(query.email_normalizado) === profile.email_normalizado;
         const matchesRole = query.papel !== undefined && String(query.papel) === profile.papel;
-        return matchesUser || matchesEmail || matchesRole ? [profile] : [];
+        const matchesEmpresa = query.empresa_id !== undefined && String(query.empresa_id) === String(profile.empresa_id || "");
+        return matchesUser || matchesEmail || matchesRole || matchesEmpresa ? [profile] : [];
       },
       list: async () => [profile],
       get: async (id: string) => id === profile.id ? profile : null,
