@@ -1,0 +1,100 @@
+{
+  "name": "SolicitacaoSaaS",
+  "type": "object",
+  "properties": {
+    "empresa_id": {
+      "type": "string",
+      "title": "Empresa / Workspace ID"
+    },
+    "protocolo": {
+      "type": "string",
+      "title": "Protocolo"
+    },
+    "tipo": {
+      "type": "string",
+      "title": "Tipo",
+      "enum": [
+        "suporte",
+        "encerramento_workspace"
+      ]
+    },
+    "assunto": {
+      "type": "string",
+      "title": "Assunto"
+    },
+    "mensagem": {
+      "type": "string",
+      "title": "Mensagem"
+    },
+    "status": {
+      "type": "string",
+      "title": "Status",
+      "enum": [
+        "aberto",
+        "em_andamento",
+        "resolvido",
+        "cancelado"
+      ],
+      "default": "aberto"
+    },
+    "prioridade": {
+      "type": "string",
+      "title": "Prioridade",
+      "enum": [
+        "normal",
+        "alta"
+      ],
+      "default": "normal"
+    },
+    "solicitante_usuario_id": {
+      "type": "string",
+      "title": "Usu\u00e1rio solicitante"
+    },
+    "solicitante_nome": {
+      "type": "string",
+      "title": "Nome do solicitante"
+    },
+    "solicitante_email": {
+      "type": "string",
+      "title": "E-mail do solicitante"
+    },
+    "resposta": {
+      "type": "string",
+      "title": "Resposta da plataforma"
+    },
+    "criado_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Criado em"
+    },
+    "atualizado_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Atualizado em"
+    },
+    "resolvido_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Resolvido em"
+    },
+    "arquivado": {
+      "type": "boolean",
+      "title": "Arquivado",
+      "default": false
+    }
+  },
+  "required": [
+    "empresa_id",
+    "protocolo",
+    "tipo",
+    "status",
+    "solicitante_usuario_id",
+    "criado_em"
+  ],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}
