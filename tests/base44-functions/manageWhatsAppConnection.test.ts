@@ -12,12 +12,12 @@ function assertEquals(actual: unknown, expected: unknown, message?: string) {
 
 const user = { id: "user-1", email: "admin@next.test", role: "admin" };
 
-function setup(options: { platform?: boolean; legacy?: boolean } = {}) {
+function setup(options: { platform?: boolean; legacy?: boolean; plan?: string } = {}) {
   const company = {
     id: options.platform === false ? "tenant-b" : "empresa-next",
     nome: options.platform === false ? "Empresa B" : "Next",
     status: "ativa",
-    plano: "business",
+    plano: options.plan || "business",
     is_plataforma: options.platform !== false,
     arquivado: false,
   };
@@ -78,6 +78,13 @@ function request(operation: string, extra: Record<string, unknown> = {}) {
 async function json(response: Response) {
   return { status: response.status, body: await response.json() as Record<string, any> };
 }
+
+Deno.test("Start não pode configurar integração de WhatsApp", async () => {
+  const state = setup({ platform: false, plan: "start" });
+  const response = await json(await handleRequest(request("status"), state.deps));
+  assertEquals(response.status, 403);
+  assertEquals(response.body.code, "WHATSAPP_PLAN_REQUIRED");
+});
 
 Deno.test("migra a instância legada da Next para conexão multi-tenant criptografada", async () => {
   const state = setup({ platform: true, legacy: true });
