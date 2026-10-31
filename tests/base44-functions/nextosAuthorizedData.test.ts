@@ -277,6 +277,114 @@ Deno.test("troca de condição com baixa preserva recebimento e redistribui some
   assertEquals(replacements.map((row: any) => row.data_vencimento), ["2027-02-10", "2027-03-10"]);
 });
 
+Deno.test("baixa estornada preserva o histórico e substitui a obrigação antiga sem apagar a trilha", async () => {
+  const state = setup({ role: "admin" });
+  Object.assign(state.stores.Contrato[0], {
+    codigo_contrato: "C-1",
+    data_inicio: "2027-02-10",
+    tipo_valor: "total",
+    condicoes_pagamento: "Pagamento integral no início.",
+    numero_parcelas: 1,
+    dia_vencimento: 10,
+    duracao_minima_meses: 1,
+    verba_anuncio: 0,
+    valor_mensal: 500,
+  });
+  state.stores.Financeiro.push(
+    storedContractInstallment({
+      id: "old-reversed",
+      total_previsto: 500,
+      valor_mensal: 500,
+      saldo_aberto: 500,
+      total_baixado: 0,
+      status_pagamento: "pendente",
+      data_vencimento: "2027-01-10",
+      chave_idempotencia: "contrato:contract-1:old",
+    }),
+    {
+      id: "payment-reversed",
+      empresa_id: "empresa-a",
+      financeiro_origem_id: "old-reversed",
+      baixa_id: "baixa-1",
+      baixa_tipo: "total",
+      status_pagamento: "pago",
+      total_previsto: 200,
+      data_pagamento: "2027-01-08",
+    },
+    {
+      id: "reversal-1",
+      empresa_id: "empresa-a",
+      financeiro_origem_id: "old-reversed",
+      baixa_id: "estorno-1",
+      baixa_tipo: "estorno",
+      baixa_estorno_de_id: "payment-reversed",
+      status_pagamento: "pago",
+      total_previsto: -200,
+      data_pagamento: "2027-01-09",
+    },
+  );
+  const target = contractInstallment({
+    total_previsto: 500,
+    valor_mensal: 500,
+    saldo_aberto: 500,
+    data_vencimento: "2027-02-10",
+    chave_idempotencia: "contrato:contract-1:pagamento 01/01",
+  });
+  const response = await result(await handleRequest(request({
+    operation: "reconcile_contract_financial",
+    contractId: "contract-1",
+    installments: [target],
+  }), state.deps));
+
+  assertEquals(response.status, 200);
+  assertEquals(response.body.summary.settledAmount, 0);
+  assertEquals(response.body.summary.preservedHistorical, 1);
+  assertEquals(response.body.summary.created, 1);
+  assert(state.stores.Financeiro.some((row: any) => row.id === "payment-reversed"));
+  assert(state.stores.Financeiro.some((row: any) => row.id === "reversal-1"));
+  const old = state.stores.Financeiro.find((row: any) => row.id === "old-reversed");
+  assert(old);
+  assertEquals(old.status_pagamento, "cancelado");
+  assertEquals(old.saldo_aberto, 0);
+});
+
+Deno.test("comercial pode reconciliar cobrança pelo contrato sem ganhar acesso direto ao Financeiro", async () => {
+  const state = setup({ role: "comercial" });
+  Object.assign(state.stores.Contrato[0], {
+    codigo_contrato: "C-1",
+    data_inicio: "2027-02-10",
+    tipo_valor: "total",
+    condicoes_pagamento: "Pagamento integral no início.",
+    numero_parcelas: 1,
+    dia_vencimento: 10,
+    duracao_minima_meses: 1,
+    verba_anuncio: 0,
+    valor_mensal: 500,
+  });
+  const target = contractInstallment({
+    total_previsto: 500,
+    valor_mensal: 500,
+    saldo_aberto: 500,
+    data_vencimento: "2027-02-10",
+    chave_idempotencia: "contrato:contract-1:pagamento 01/01",
+  });
+  const response = await result(await handleRequest(request({
+    operation: "reconcile_contract_financial",
+    contractId: "contract-1",
+    installments: [target],
+  }), state.deps));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.summary.created, 1);
+
+  const directFinance = await result(await handleRequest(request({
+    operation: "command",
+    resource: "Financeiro",
+    action: "create",
+    data: target,
+  }), state.deps));
+  assertEquals(directFinance.status, 403);
+});
+
 Deno.test("condição personalizada remove cobranças automáticas abertas e preserva o saldo para lançamento manual", async () => {
   const state = setup({ role: "admin" });
   Object.assign(state.stores.Contrato[0], {
