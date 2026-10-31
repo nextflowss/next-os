@@ -182,6 +182,35 @@ describe("dados autorizados pela ponte de compatibilidade", () => {
     expect(errors.CicloMensal).toMatchObject({ status: 503, code: "INVALID_DATA_RESPONSE" });
   });
 
+  it("encaminha apontamentos de horas pelo backend autorizado", async () => {
+    mocks.fetch
+      .mockResolvedValueOnce(Response.json({ records: [{ id: "time-1", duracao_minutos: 90 }], scope: { limit: 1000, potentiallyTruncated: false } }))
+      .mockResolvedValueOnce(Response.json({ record: { id: "time-2", duracao_minutos: 60 } }))
+      .mockResolvedValueOnce(Response.json({ record: { id: "time-2", arquivado: true } }));
+
+    await expect(authorizedDataService.listTimeEntries({ taskId: "task-1", month: "2027-01" }))
+      .resolves.toEqual({
+        records: [{ id: "time-1", duracao_minutos: 90 }],
+        scope: { limit: 1000, potentiallyTruncated: false },
+      });
+    await expect(authorizedDataService.saveTimeEntry({
+      data: {
+        tarefa_id: "task-1",
+        data_referencia: "2027-01-10",
+        inicio_em: "2027-01-10T12:00:00.000Z",
+        fim_em: "2027-01-10T13:00:00.000Z",
+        observacao: "",
+      },
+      commandId: "time-entry-client-test-0001",
+    })).resolves.toMatchObject({ id: "time-2" });
+    await expect(authorizedDataService.archiveTimeEntry("time-2")).resolves.toMatchObject({ id: "time-2", arquivado: true });
+
+    const payloads = mocks.fetch.mock.calls.map(([, options]) => JSON.parse(options.body));
+    expect(payloads[0]).toMatchObject({ operation: "list_time_entries", taskId: "task-1", month: "2027-01" });
+    expect(payloads[1]).toMatchObject({ operation: "save_time_entry", commandId: "time-entry-client-test-0001" });
+    expect(payloads[2]).toMatchObject({ operation: "archive_time_entry", id: "time-2" });
+  });
+
   it("encaminha leituras relacionadas e identidade juridica pelo mesmo host", async () => {
     mocks.fetch
       .mockResolvedValueOnce(Response.json({ records: [{ id: "task-1" }] }))
