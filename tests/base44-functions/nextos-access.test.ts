@@ -4,6 +4,7 @@ import {
   canReadResource,
   getEffectiveModules,
   NEXTOS_MODULES,
+  planHasCapability,
   resolveAccessProfile,
   ROLE_MAX_MODULES,
 } from "../../base44/shared/nextos-access.ts";
@@ -14,6 +15,18 @@ function assert(condition: unknown, message = "Assertion failed"): asserts condi
 function assertEquals(actual: unknown, expected: unknown) {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`Expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`);
 }
+
+Deno.test("capacidades comerciais respeitam a matriz Start Business Pro Pro Max", () => {
+  assertEquals(planHasCapability("start", "whatsapp"), false);
+  assertEquals(planHasCapability("start", "social"), false);
+  assertEquals(planHasCapability("business", "whatsapp"), true);
+  assertEquals(planHasCapability("business", "social"), true);
+  assertEquals(planHasCapability("business", "whatsapp_agent"), false);
+  assertEquals(planHasCapability("business", "mcp"), false);
+  assertEquals(planHasCapability("pro", "whatsapp_agent"), true);
+  assertEquals(planHasCapability("pro", "mcp"), true);
+  assertEquals(planHasCapability("pro_max", "mcp"), true);
+});
 
 function entities(seed: any[] = [], options: {
   listError?: boolean;
