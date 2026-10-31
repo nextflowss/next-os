@@ -1,7 +1,7 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { PLAN_MAX_MODULES, PLAN_USER_LIMITS, normalizeEmail, normalizeRole, resolveAccessProfile } from "../../shared/nextos-access.ts";
 
-const OPS = new Set(["list_companies", "platform_dashboard", "create_company", "suspend_company", "reactivate_company", "update_company_plan"]);
+const OPS = new Set(["list_companies", "platform_dashboard", "list_saas_requests", "update_saas_request", "create_company", "suspend_company", "reactivate_company", "update_company_plan"]);
 
 export type ManageTenantsDependencies = {
   createClient?: typeof createClientFromRequest;
@@ -268,6 +268,74 @@ export async function handleRequest(request: Request, dependencies: ManageTenant
           attention: attentionItems,
         },
       });
+    }
+
+    if (operation === "list_saas_requests") {
+      const [requestRows, companyRows] = await Promise.all([
+        entities.SolicitacaoSaaS.list("-criado_em", 500),
+        entities.Empresa.list("-created_date", 500),
+      ]);
+      const companyById = new Map((Array.isArray(companyRows) ? companyRows : [])
+        .map((company: any) => [String(company.id || ""), company]));
+      const requestedStatus = text(body?.status, 40);
+      const requests = (Array.isArray(requestRows) ? requestRows : [])
+        .filter((item: any) => item?.arquivado !== true)
+        .filter((item: any) => !requestedStatus || String(item?.status || "") === requestedStatus)
+        .map((item: any) => {
+          const company = companyById.get(String(item?.empresa_id || ""));
+          return {
+            id: String(item.id || ""),
+            empresaId: String(item.empresa_id || ""),
+            empresaNome: text(company?.nome_fantasia || company?.nome || "Empresa", 180),
+            protocolo: text(item.protocolo, 80),
+            tipo: text(item.tipo, 60),
+            assunto: text(item.assunto, 180),
+            mensagem: text(item.mensagem, 5000),
+            status: text(item.status, 40),
+            prioridade: text(item.prioridade, 40),
+            solicitanteNome: text(item.solicitante_nome, 160),
+            solicitanteEmail: text(item.solicitante_email, 254),
+            resposta: text(item.resposta, 5000),
+            criadoEm: text(item.criado_em || item.created_date, 80),
+            atualizadoEm: text(item.atualizado_em || item.updated_date, 80),
+            resolvidoEm: text(item.resolvido_em, 80),
+          };
+        });
+      return Response.json({ requests, scopePartial: requests.length >= 500 });
+    }
+
+    if (operation === "update_saas_request") {
+      const id = text(body?.id, 120);
+      if (!id) throw new TenantError(400, "Solicitação inválida.", "INVALID_SAAS_REQUEST");
+      const current = await entities.SolicitacaoSaaS.get(id).catch(() => null);
+      if (!current || current?.arquivado === true) throw new TenantError(404, "Solicitação não encontrada.", "SAAS_REQUEST_NOT_FOUND");
+      const status = text(body?.status, 40);
+      if (!["aberto", "em_andamento", "resolvido", "cancelado"].includes(status)) {
+        throw new TenantError(400, "Status inválido.", "INVALID_SAAS_REQUEST_STATUS");
+      }
+      const timestamp = now().toISOString();
+      const updated = await entities.SolicitacaoSaaS.update(id, {
+        status,
+        resposta: text(body?.resposta, 5000),
+        atualizado_em: timestamp,
+        resolvido_em: status === "resolvido" ? timestamp : "",
+      });
+      await entities.EventoSistema.create({
+        empresa_id: String(current.empresa_id || platformEmpresaId),
+        entidade: "SolicitacaoSaaS",
+        registro_id: id,
+        acao: "saas_request_updated",
+        dados_anteriores: JSON.stringify({ status: current.status || "", resposta: current.resposta || "" }),
+        dados_posteriores: JSON.stringify({ status, resposta: text(body?.resposta, 5000) }),
+        usuario_id: String(user.id || ""),
+        origem: "funcao_backend",
+        comando: operation,
+        correlation_id: crypto.randomUUID(),
+        status_processamento: "nao_aplicavel",
+        processado_pelo_agente: false,
+        data_evento: timestamp,
+      }).catch(() => undefined);
+      return Response.json({ request: updated });
     }
 
     if (operation === "list_companies") {
