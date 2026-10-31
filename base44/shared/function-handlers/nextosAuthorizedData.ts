@@ -17,7 +17,7 @@ import {
 
 const OPERATIONS = new Set([
   "list_resources", "list_related_records", "list_financial_settlements", "get_proposal_company_identity", "get_company_branding",
-  "get_mcp_access_context", "get_record", "command", "settle_financial", "commit_financial_split",
+  "get_mcp_access_context", "get_record", "command", "settle_financial", "reconcile_contract_financial", "commit_financial_split",
 ]);
 const RESOURCE_NAMES = [
   "Cliente", "Contrato", "Catalogo", "Trabalho", "MidiaPortfolio", "Patrimonio", "Projeto", "CicloMensal", "Tarefa", "Agenda",
@@ -404,6 +404,161 @@ function activeFinancialSettlements(rows: any[]) {
     ["parcial", "total"].includes(String(item?.baixa_tipo || ""))
     && !reversed.has(String(item?.id || ""))
   ));
+}
+
+function isContractScheduleSource(record: any, contractId: string) {
+  if (!record || record?.arquivado === true) return false;
+  if (String(record?.contrato_id || "") !== contractId) return false;
+  if (String(record?.natureza || "") !== "conta_receber") return false;
+  if (String(record?.origem_lancamento || "") !== "contrato") return false;
+  if (hasText(record?.financeiro_origem_id)) return false;
+
+  const key = String(record?.chave_idempotencia || "");
+  const note = String(record?.observacoes || "");
+  return String(record?.recorrencia_grupo_id || "") === contractId
+    || key.startsWith(`contrato:${contractId}:`)
+    || note.includes("Cronograma derivado do contrato");
+}
+
+function expectedContractScheduleTotal(contract: any) {
+  const base = Math.max(0, roundFinancialAmount(contract?.valor_mensal));
+  const advertising = Math.max(0, roundFinancialAmount(contract?.verba_anuncio));
+  if (String(contract?.tipo_valor || "") === "mensal") {
+    const duration = Number(contract?.duracao_minima_meses || 0);
+    if (!Number.isInteger(duration) || duration < 1) return null;
+    return roundFinancialAmount(base * duration + advertising);
+  }
+  return roundFinancialAmount(base + advertising);
+}
+
+function normalizeContractScheduleInstallments(raw: unknown, profile: any, contract: any, empresaId: string) {
+  if (!Array.isArray(raw) || raw.length > 120) {
+    throw new SafeDataError(400, "Cronograma financeiro inválido.", "CONTRACT_FINANCIAL_SCHEDULE_INVALID");
+  }
+  const contractId = String(contract?.id || "");
+  const clientId = String(contract?.cliente_id || "");
+  return raw.map((entry, index) => {
+    const data = normalizePayload("Financeiro", entry, profile, "create") as Record<string, any>;
+    const total = roundFinancialAmount(data.total_previsto);
+    const dueDate = String(data.data_vencimento || "").slice(0, 10);
+    const key = String(data.chave_idempotencia || "");
+    if (!(total > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
+      throw new SafeDataError(400, `Cobrança ${index + 1} inválida.`, "CONTRACT_FINANCIAL_SCHEDULE_INVALID");
+    }
+    if (!key.startsWith(`contrato:${contractId}:`)) {
+      throw new SafeDataError(400, "A cobrança não pertence ao cronograma informado.", "CONTRACT_FINANCIAL_SCHEDULE_INVALID");
+    }
+    return {
+      ...data,
+      empresa_id: empresaId,
+      tipo_movimento: "entrada",
+      natureza: "conta_receber",
+      origem_lancamento: "contrato",
+      contrato_id: contractId,
+      cliente_id: clientId,
+      projeto_id: "",
+      ciclo_mensal_id: "",
+      recorrencia_grupo_id: contractId,
+      data_vencimento: dueDate,
+      status_pagamento: "pendente",
+      total_baixado: 0,
+      saldo_aberto: total,
+      data_pagamento: "",
+      ultima_baixa_em: "",
+      baixa_id: "",
+      baixa_tipo: undefined,
+      baixa_estorno_de_id: "",
+      financeiro_origem_id: "",
+      metodo_pagamento: "",
+      comprovante_url: "",
+      cancelamento_origem: undefined,
+      cancelamento_operacao_id: "",
+      cancelamento_reversivel: false,
+      status_antes_cancelamento: undefined,
+      cancelado_em: "",
+      restaurado_em: "",
+      total_previsto: total,
+      valor_mensal: Math.max(0, roundFinancialAmount(data.valor_mensal)),
+      verba_anuncio: Math.max(0, roundFinancialAmount(data.verba_anuncio)),
+    };
+  });
+}
+
+function scaleInstallmentToTotal(installment: any, totalValue: number) {
+  const originalTotal = Math.max(0, roundFinancialAmount(installment?.total_previsto));
+  const nextTotal = Math.max(0, roundFinancialAmount(totalValue));
+  if (!(originalTotal > 0) || nextTotal >= originalTotal - 0.009) {
+    return { ...installment, total_previsto: nextTotal, saldo_aberto: nextTotal };
+  }
+  const ratio = nextTotal / originalTotal;
+  const originalBase = Math.max(0, roundFinancialAmount(installment?.valor_mensal));
+  const originalAd = Math.max(0, roundFinancialAmount(installment?.verba_anuncio));
+  let nextBase = roundFinancialAmount(originalBase * ratio);
+  let nextAd = roundFinancialAmount(nextTotal - nextBase);
+  if (nextAd < 0) {
+    nextAd = 0;
+    nextBase = nextTotal;
+  }
+  if (nextAd > originalAd && originalAd >= 0) {
+    nextAd = Math.min(originalAd, nextTotal);
+    nextBase = roundFinancialAmount(nextTotal - nextAd);
+  }
+  return {
+    ...installment,
+    total_previsto: nextTotal,
+    valor_mensal: nextBase,
+    verba_anuncio: nextAd,
+    saldo_aberto: nextTotal,
+  };
+}
+
+function remainingScheduleAfterSettlements(installments: any[], settledAmount: number) {
+  let credit = Math.max(0, roundFinancialAmount(settledAmount));
+  const remaining: any[] = [];
+  for (const installment of installments) {
+    const total = Math.max(0, roundFinancialAmount(installment?.total_previsto));
+    if (credit >= total - 0.009) {
+      credit = roundFinancialAmount(Math.max(0, credit - total));
+      continue;
+    }
+    if (credit > 0.009) {
+      const nextTotal = roundFinancialAmount(total - credit);
+      remaining.push(scaleInstallmentToTotal(installment, nextTotal));
+      credit = 0;
+    } else {
+      remaining.push({ ...installment });
+    }
+  }
+  return remaining;
+}
+
+function sameOpenContractInstallment(existing: any, target: any) {
+  if (!existing || !target) return false;
+  if (["pago", "parcial", "cancelado"].includes(String(existing?.status_pagamento || ""))) return false;
+  return String(existing?.chave_idempotencia || "") === String(target?.chave_idempotencia || "")
+    && String(existing?.data_vencimento || "").slice(0, 10) === String(target?.data_vencimento || "").slice(0, 10)
+    && Math.abs(roundFinancialAmount(existing?.total_previsto) - roundFinancialAmount(target?.total_previsto)) <= 0.009
+    && Math.abs(roundFinancialAmount(existing?.valor_mensal) - roundFinancialAmount(target?.valor_mensal)) <= 0.009
+    && Math.abs(roundFinancialAmount(existing?.verba_anuncio) - roundFinancialAmount(target?.verba_anuncio)) <= 0.009;
+}
+
+async function settledAmountForContractSource(entities: any, source: any, empresaId: string) {
+  const movements = await entities.Financeiro.filter(
+    { financeiro_origem_id: String(source?.id || ""), empresa_id: empresaId },
+    "created_date",
+    500,
+  ).catch(() => []);
+  const active = activeFinancialSettlements(Array.isArray(movements) ? movements : []);
+  const byHistory = roundFinancialAmount(active.reduce(
+    (sum: number, item: any) => sum + Math.max(0, Number(item?.total_previsto || 0)),
+    0,
+  ));
+  const sourceTotal = Math.max(0, roundFinancialAmount(source?.total_previsto));
+  const fallback = Math.max(
+    0,
+    roundFinancialAmount(source?.total_baixado || (String(source?.status_pagamento || "") === "pago" ? sourceTotal : 0)),
+  );
+  return Math.min(sourceTotal, active.length ? byHistory : fallback);
 }
 
 function requireFinancialRecordVisible(profile: any, record: any) {
