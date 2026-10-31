@@ -1,4 +1,5 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
+import { planHasCapability } from "../../shared/nextos-access.ts";
 import { handleRequest as handleNextosAI } from "../../shared/function-handlers/nextosAI.ts";
 import { handleRequest as handleMCP } from "../../shared/function-handlers/nextosMCPRead.ts";
 import { handleRequest as handleAuthorizedData } from "../../shared/function-handlers/nextosAuthorizedData.ts";
@@ -1089,6 +1090,16 @@ async function processOne(
       erro_processamento: "Autorização do WhatsApp não está mais ativa.",
     });
     return { id: sourceEvent.id, status: "ignored" };
+  }
+
+  const company = await entities.Empresa.get(empresaId).catch(() => null);
+  if (!company || company.arquivado === true || company.status !== "ativa" || !planHasCapability(company.plano, "whatsapp_agent")) {
+    await entities.EventoSistema.update(sourceEvent.id, {
+      status_processamento: "ignorado",
+      processado_pelo_agente: false,
+      erro_processamento: "O plano atual não inclui o agente de IA no WhatsApp.",
+    });
+    return { id: sourceEvent.id, status: "plan_not_available" };
   }
 
   const pending = await pendingCommand(entities, empresaId, profileId, chatPhone, now);
