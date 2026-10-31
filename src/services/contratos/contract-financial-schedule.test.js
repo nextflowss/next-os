@@ -3,6 +3,7 @@ import {
   buildContractFinancialSchedule,
   contractFinancialScheduleChanged,
   contractFinancialSchedulePatch,
+  shouldReconcileContractFinancialSchedule,
   equalInstallmentsCondition,
   isSameContractScheduleInstallment,
   FORTNIGHT_PAYMENT_CONDITION,
@@ -117,6 +118,9 @@ describe("buildContractFinancialSchedule", () => {
     expect(contractFinancialScheduleChanged(before, { ...before, condicoes_pagamento: UPFRONT_PAYMENT_CONDITION })).toBe(true);
     expect(contractFinancialScheduleChanged(before, { ...before, dia_vencimento: 15 })).toBe(true);
     expect(contractFinancialScheduleChanged(before, { ...before, valor_mensal: 2600 })).toBe(true);
+    expect(shouldReconcileContractFinancialSchedule({ ...before, status_contrato: "proposta" }, { ...before, status_contrato: "proposta", valor_mensal: 2600 })).toBe(false);
+    expect(shouldReconcileContractFinancialSchedule({ ...before, status_contrato: "ativo" }, { ...before, status_contrato: "ativo", valor_mensal: 2600 })).toBe(true);
+    expect(shouldReconcileContractFinancialSchedule({ ...before, status_contrato: "pausado" }, { ...before, status_contrato: "pausado", dia_vencimento: 15 })).toBe(true);
   });
 
   it("rollback financeiro copia somente campos que definem as cobranças", () => {
