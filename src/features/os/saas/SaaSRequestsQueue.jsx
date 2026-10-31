@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, LifeBuoy, Loader2, RefreshCw, ShieldAlert } from "lucide-react";
+import { CheckCircle2, Download, LifeBuoy, Loader2, RefreshCw, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 import { tenantService } from "@/services/tenants/tenant.service";
 
@@ -72,10 +72,10 @@ export function SaaSRequestsQueue() {
               <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    {item.tipo === "encerramento_workspace" ? <ShieldAlert className="h-4 w-4 text-red-300" /> : <LifeBuoy className="h-4 w-4 text-next-cyan" />}
+                    {item.tipo === "encerramento_workspace" ? <ShieldAlert className="h-4 w-4 text-red-300" /> : item.tipo === "exportacao_dados" ? <Download className="h-4 w-4 text-next-cyan" /> : <LifeBuoy className="h-4 w-4 text-next-cyan" />}
                     <strong className="text-sm text-foreground">{item.empresaNome}</strong>
                     <span className="rounded-full border border-border px-2 py-0.5 text-[10px] font-semibold">{item.protocolo}</span>
-                    <span className="text-[10px] uppercase text-muted-foreground">{item.tipo === "encerramento_workspace" ? "Encerramento" : "Suporte"}</span>
+                    <span className="text-[10px] uppercase text-muted-foreground">{item.tipo === "encerramento_workspace" ? "Encerramento" : item.tipo === "exportacao_dados" ? "Exportação integral" : "Suporte"}</span>
                   </div>
                   <p className="mt-2 text-sm font-semibold text-foreground">{item.assunto || "Solicitação administrativa"}</p>
                   <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-muted-foreground">{item.mensagem}</p>
