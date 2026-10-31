@@ -543,13 +543,14 @@ function sameOpenContractInstallment(existing: any, target: any) {
     && Math.abs(roundFinancialAmount(existing?.verba_anuncio) - roundFinancialAmount(target?.verba_anuncio)) <= 0.009;
 }
 
-async function settledAmountForContractSource(entities: any, source: any, empresaId: string) {
+async function settlementStateForContractSource(entities: any, source: any, empresaId: string) {
   const movements = await entities.Financeiro.filter(
     { financeiro_origem_id: String(source?.id || ""), empresa_id: empresaId },
     "created_date",
     500,
   ).catch(() => []);
-  const active = activeFinancialSettlements(Array.isArray(movements) ? movements : []);
+  const rows = Array.isArray(movements) ? movements : [];
+  const active = activeFinancialSettlements(rows);
   const byHistory = roundFinancialAmount(active.reduce(
     (sum: number, item: any) => sum + Math.max(0, Number(item?.total_previsto || 0)),
     0,
@@ -559,7 +560,13 @@ async function settledAmountForContractSource(entities: any, source: any, empres
     0,
     roundFinancialAmount(source?.total_baixado || (String(source?.status_pagamento || "") === "pago" ? sourceTotal : 0)),
   );
-  return Math.min(sourceTotal, active.length ? byHistory : fallback);
+  const settled = Math.min(sourceTotal, active.length ? byHistory : fallback);
+  const hasHistory = rows.some((item: any) => ["parcial", "total", "estorno"].includes(String(item?.baixa_tipo || "")))
+    || Number(source?.total_baixado || 0) > 0.009
+    || hasText(source?.data_pagamento)
+    || hasText(source?.baixa_id)
+    || hasText(source?.comprovante_url);
+  return { settled, hasHistory };
 }
 
 function requireFinancialRecordVisible(profile: any, record: any) {
@@ -1479,7 +1486,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       const scheduleSources = existingRows.filter((item: any) => isContractScheduleSource(item, contractId));
       const sourceStates = await Promise.all(scheduleSources.map(async (source: any) => ({
         source,
-        settled: await settledAmountForContractSource(entities, source, empresaId),
+        ...(await settlementStateForContractSource(entities, source, empresaId)),
       })));
       const settledAmount = roundFinancialAmount(sourceStates.reduce(
         (sum: number, item: any) => sum + Number(item.settled || 0),
@@ -1495,7 +1502,10 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
 
       const targetSchedule = manualMode ? [] : remainingScheduleAfterSettlements(installments, settledAmount);
       const settledSources = sourceStates.filter((item: any) => item.settled > 0.009);
-      const disposableSources = sourceStates.filter((item: any) => item.settled <= 0.009).map((item: any) => item.source);
+      const historyOnlySources = sourceStates.filter((item: any) => item.settled <= 0.009 && item.hasHistory === true);
+      const disposableSources = sourceStates
+        .filter((item: any) => item.settled <= 0.009 && item.hasHistory !== true)
+        .map((item: any) => item.source);
       const keptSourceIds = new Set<string>();
       const matchedTargetIndexes = new Set<number>();
 
@@ -1518,6 +1528,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       const actor = actorIdentifier(user);
       const createdRows: any[] = [];
       const partialSnapshots: any[] = [];
+      const historySnapshots: any[] = [];
       const deletedSnapshots: any[] = [];
 
       try {
@@ -1584,6 +1595,32 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
           }, now).catch(() => undefined);
         }
 
+        for (const item of historyOnlySources) {
+          const source = item.source;
+          historySnapshots.push({ ...source });
+          const currentNotes = String(source?.observacoes || "");
+          const marker = "[CRONOGRAMA_RECONCILIADO_HISTORICO]";
+          const updatedNotes = currentNotes.includes(marker)
+            ? currentNotes
+            : `${currentNotes}${currentNotes ? "\n" : ""}${marker} A cobrança antiga foi encerrada porque o contrato recebeu um novo cronograma; o histórico de baixa/estorno foi preservado.`;
+          await entities.Financeiro.update(String(source.id), {
+            status_pagamento: "cancelado",
+            saldo_aberto: 0,
+            saude_financeira: "em_dia",
+            dias_para_vencer: 0,
+            observacoes: updatedNotes,
+          });
+          await appendEvent(entities, {
+            empresaId,
+            resource: "Financeiro",
+            id: String(source.id),
+            action: "update",
+            actor,
+            commandId: `${commandId}:history:${String(source.id)}`.slice(0, 120),
+            origin: normalizeCommandOrigin(body?.origin),
+          }, now).catch(() => undefined);
+        }
+
         for (const source of staleSources) {
           deletedSnapshots.push({ ...source });
           await entities.Financeiro.delete(String(source.id));
@@ -1601,7 +1638,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         for (const created of createdRows) {
           await entities.Financeiro.delete(String(created?.id || "")).catch(() => undefined);
         }
-        for (const snapshot of partialSnapshots) {
+        for (const snapshot of [...partialSnapshots, ...historySnapshots]) {
           const restore = Object.fromEntries(
             WRITE_FIELDS.Financeiro
               .filter((field) => snapshot[field] !== undefined)
@@ -1639,6 +1676,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
           settledAmount,
           remainingAmount,
           preservedPaid: settledSources.length,
+          preservedHistorical: historyOnlySources.length,
           closedPartial: partialSnapshots.length,
           kept: keptSourceIds.size,
           deleted: staleSources.length,
