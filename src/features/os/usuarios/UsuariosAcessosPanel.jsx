@@ -58,39 +58,46 @@ function CheckList({ values, options, labels, onChange, disabled = false }) {
 function ProfileForm({ initial, policy, onCancel, onSave, saving, includeEmail = false }) {
   const [draft, setDraft] = useState(initial);
   const maximum = policy?.roleMaxModules?.[draft.papel] || [];
+  const planCapabilities = new Set(policy?.planCapabilities || []);
+  const whatsappAvailable = planCapabilities.has("whatsapp");
+  const whatsappAgentAvailable = planCapabilities.has("whatsapp_agent");
   const setRole = (papel) => setDraft((current) => ({ ...current, papel, modulos_habilitados: [...(policy?.roleMaxModules?.[papel] || [])] }));
   return (
     <div className="os-config-card space-y-4 rounded-2xl border border-next-pink/20 bg-next-pink/5 p-4">
       <div className="grid gap-3 lg:grid-cols-4">
         <input value={draft.nome} onChange={(event) => setDraft({ ...draft, nome: event.target.value })} placeholder="Nome" className="rounded-xl border border-border bg-background px-3 py-2 text-sm" />
         {includeEmail ? <input type="email" value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} placeholder="E-mail" className="rounded-xl border border-border bg-background px-3 py-2 text-sm" /> : null}
-        <input type="tel" value={draft.whatsapp_numero_autorizado || ""} onChange={(event) => setDraft({ ...draft, whatsapp_numero_autorizado: event.target.value })} placeholder="WhatsApp autorizado" className="rounded-xl border border-border bg-background px-3 py-2 text-sm" />
+        {whatsappAvailable ? <input type="tel" value={draft.whatsapp_numero_autorizado || ""} onChange={(event) => setDraft({ ...draft, whatsapp_numero_autorizado: event.target.value })} placeholder="WhatsApp autorizado" className="rounded-xl border border-border bg-background px-3 py-2 text-sm" /> : null}
         <select value={draft.papel} onChange={(event) => setRole(event.target.value)} className="rounded-xl border border-border bg-background px-3 py-2 text-sm">
           {Object.entries(ROLE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </div>
-      <div className="grid gap-3 md:grid-cols-2">
-        <label className="flex items-start gap-3 rounded-xl border border-border bg-background/40 p-3 text-sm">
-          <input type="checkbox" className="mt-0.5" checked={draft.whatsapp_agente_habilitado === true} onChange={(event) => setDraft({ ...draft, whatsapp_agente_habilitado: event.target.checked })} />
-          <span><strong className="block text-foreground">Autorizar agente no WhatsApp</strong><span className="mt-0.5 block text-xs text-muted-foreground">Permite conversar com o Nex usando as permissões deste usuário.</span></span>
-        </label>
-        <label className="flex items-start gap-3 rounded-xl border border-border bg-background/40 p-3 text-sm">
-          <input
-            type="checkbox"
-            className="mt-0.5"
-            checked={draft.whatsapp_notificacoes_habilitadas === true}
-            onChange={(event) => setDraft((current) => ({
-              ...current,
-              whatsapp_notificacoes_habilitadas: event.target.checked,
-              whatsapp_notificacoes_tipos: event.target.checked
-                ? (current.whatsapp_notificacoes_tipos?.length ? current.whatsapp_notificacoes_tipos : [...WHATSAPP_NOTIFICATION_TYPES])
-                : current.whatsapp_notificacoes_tipos,
-            }))}
-          />
-          <span><strong className="block text-foreground">Receber notificações no WhatsApp</strong><span className="mt-0.5 block text-xs text-muted-foreground">Envia alertas operacionais para este número, separado do uso do agente.</span></span>
-        </label>
-      </div>
-      {draft.whatsapp_notificacoes_habilitadas ? (
+      {whatsappAvailable ? (
+        <div className="grid gap-3 md:grid-cols-2">
+          {whatsappAgentAvailable ? (
+            <label className="flex items-start gap-3 rounded-xl border border-border bg-background/40 p-3 text-sm">
+              <input type="checkbox" className="mt-0.5" checked={draft.whatsapp_agente_habilitado === true} onChange={(event) => setDraft({ ...draft, whatsapp_agente_habilitado: event.target.checked })} />
+              <span><strong className="block text-foreground">Autorizar agente no WhatsApp</strong><span className="mt-0.5 block text-xs text-muted-foreground">Permite conversar com o Nex usando as permissões deste usuário.</span></span>
+            </label>
+          ) : null}
+          <label className="flex items-start gap-3 rounded-xl border border-border bg-background/40 p-3 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={draft.whatsapp_notificacoes_habilitadas === true}
+              onChange={(event) => setDraft((current) => ({
+                ...current,
+                whatsapp_notificacoes_habilitadas: event.target.checked,
+                whatsapp_notificacoes_tipos: event.target.checked
+                  ? (current.whatsapp_notificacoes_tipos?.length ? current.whatsapp_notificacoes_tipos : [...WHATSAPP_NOTIFICATION_TYPES])
+                  : current.whatsapp_notificacoes_tipos,
+              }))}
+            />
+            <span><strong className="block text-foreground">Receber notificações no WhatsApp</strong><span className="mt-0.5 block text-xs text-muted-foreground">Envia alertas operacionais para este número.</span></span>
+          </label>
+        </div>
+      ) : null}
+      {whatsappAvailable && draft.whatsapp_notificacoes_habilitadas ? (
         <div>
           <p className="mb-2 text-xs font-semibold text-muted-foreground">Notificações recebidas no WhatsApp</p>
           <CheckList
