@@ -184,7 +184,7 @@ const BASE_GUIDES = [
     summary: "Libere somente os módulos necessários e mantenha acesso separado por papel.",
     steps: [
       "Abra Sistema → Usuários e crie o perfil com nome, e-mail e papel correto.",
-      "Revise os módulos habilitados: o papel e o plano limitam o acesso. Start permite até 5 usuários, Business até 20 e Pro não define limite de usuários nessa regra.",
+      "Revise os módulos habilitados: o papel e o plano limitam o acesso. Start permite até 2 usuários, Business até 5, Pro até 15 e Pro Max até 30.",
       "Envie o convite Base44 e aguarde o primeiro acesso para ativação do perfil quando aplicável.",
       "Use suspensão para bloquear temporariamente e revogação quando o acesso não deve continuar.",
       "Nunca compartilhe uma única conta entre operadores para contornar a gestão de acesso.",
