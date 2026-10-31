@@ -15,6 +15,7 @@ const PLAN_CONFIG = {
     label: "Next OS Start",
     stripeMonthlyLookupKey: "next_os_start_monthly",
     stripeSetupLookupKey: "next_os_start_setup",
+    stripeProductId: "",
   },
   business: {
     mensal: 29700,
@@ -22,6 +23,7 @@ const PLAN_CONFIG = {
     label: "Next OS Business",
     stripeMonthlyLookupKey: "next_os_business_monthly",
     stripeSetupLookupKey: "next_os_business_setup",
+    stripeProductId: "",
   },
   pro: {
     mensal: 59700,
