@@ -1,8 +1,9 @@
 import { Link } from "react-router-dom";
-import { AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, CircleAlert, Info, UserRound } from "lucide-react";
+import { AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, CircleAlert, Clock3, Info, UserRound } from "lucide-react";
 import { humanMonthRef } from "@/lib/nextos";
 import { formatCycleOperationalIssues } from "@/services/producao/production-state";
 import { clientDisplayName } from "@/lib/client-display";
+import { formatTrackedMinutes } from "@/features/os/dashboard/time-performance";
 
 const KPI_TONES = {
   cyan: "border-next-cyan/20 bg-next-cyan/5 text-next-cyan",
