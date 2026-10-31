@@ -14,8 +14,7 @@ const TIPO_BADGE = {
 
 export function GerarCobrancasDialog({ contrato, produto, cliente, onClose, onSuccess }) {
   const [step, setStep] = useState("preview"); // "preview" | "saving" | "success"
-  const [created, setCreated] = useState(0);
-  const [skipped, setSkipped] = useState(0);
+  const [summary, setSummary] = useState(null);
 
   const schedule = useMemo(() => buildContractFinancialSchedule({ contract: contrato, client: cliente }), [contrato, cliente]);
   const cobrancas = schedule.installments;
@@ -25,9 +24,7 @@ export function GerarCobrancasDialog({ contrato, produto, cliente, onClose, onSu
     setStep("saving");
     try {
       const result = await createFinancialScheduleForContract({ contract: contrato, client: cliente, product: produto });
-      if (!result.automatic) throw new Error(result.reason);
-      setCreated(result.created);
-      setSkipped(result.updated);
+      setSummary(result);
       setStep("success");
       if (onSuccess) onSuccess();
     } catch (err) {
@@ -47,7 +44,7 @@ export function GerarCobrancasDialog({ contrato, produto, cliente, onClose, onSu
       >
         {/* Header */}
         <div className="mb-5 flex items-center justify-between">
-          <h2 className="text-xl font-black text-foreground">Gerar cobranças</h2>
+          <h2 className="text-xl font-black text-foreground">Atualizar cobranças</h2>
           {step !== "saving" && (
             <button onClick={onClose} className="text-foreground/40 hover:text-foreground">
               <X className="h-5 w-5" />
@@ -60,12 +57,19 @@ export function GerarCobrancasDialog({ contrato, produto, cliente, onClose, onSu
           <div className="space-y-4">
             <div className="flex flex-col items-center gap-3 py-6 text-center">
               <CheckCircle2 className="h-12 w-12 text-green-400" />
-              <p className="text-lg font-bold text-foreground">Cobranças geradas!</p>
-              <p className="text-sm text-muted-foreground">
-                {created} {created === 1 ? "registro criado" : "registros criados"}.
-                {skipped > 0 && ` ${skipped} já existia${skipped > 1 ? "m" : ""} e foi${skipped > 1 ? "ram" : ""} mantido${skipped > 1 ? "s" : ""}.`}
-              </p>
-              <p className="text-xs text-muted-foreground">Acesse a aba Financeiro para ver e gerenciar os pagamentos.</p>
+              <p className="text-lg font-bold text-foreground">{summary?.manualRequired ? "Cobranças automáticas atualizadas" : "Cobranças atualizadas!"}</p>
+              {summary?.manualRequired ? (
+                <p className="text-sm leading-6 text-muted-foreground">
+                  As cobranças automáticas antigas em aberto foram removidas. O saldo de {formatCurrencyBRL(summary?.remainingAmount || 0)} continua pendente e deve ser lançado conforme a condição personalizada do contrato.
+                </p>
+              ) : (
+                <p className="text-sm leading-6 text-muted-foreground">
+                  {Number(summary?.created || 0)} nova(s) cobrança(s) criada(s)
+                  {Number(summary?.deleted || 0) > 0 ? ` · ${summary.deleted} cobrança(s) antiga(s) substituída(s)` : ""}
+                  {Number(summary?.preservedPaid || 0) > 0 ? ` · ${summary.preservedPaid} cobrança(s) com recebimento preservada(s)` : ""}.
+                </p>
+              )}
+              <p className="text-xs text-muted-foreground">Acesse o Financeiro para conferir o cronograma atualizado.</p>
             </div>
             <button onClick={onClose} className="w-full rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white">
               Fechar
@@ -93,9 +97,13 @@ export function GerarCobrancasDialog({ contrato, produto, cliente, onClose, onSu
               </div>
             )}
 
-            <p className="mb-3 text-sm font-semibold text-foreground">{cobrancas.length} {cobrancas.length === 1 ? "cobrança" : "cobranças"} serão criadas:</p>
+            <p className="mb-3 text-sm font-semibold text-foreground">
+              {schedule.automatic
+                ? `${cobrancas.length} ${cobrancas.length === 1 ? "cobrança" : "cobranças"} formarão o novo cronograma:`
+                : "A condição informada não possui um cronograma automático."}
+            </p>
 
-            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+            {schedule.automatic ? <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
               {cobrancas.map((c, idx) => (
                 <div key={idx} className="rounded-xl border border-border bg-secondary p-3">
                   <div className="flex items-start justify-between gap-2">
@@ -113,14 +121,18 @@ export function GerarCobrancasDialog({ contrato, produto, cliente, onClose, onSu
                   </div>
                 </div>
               ))}
-            </div>
+            </div> : null}
 
-            <div className="mt-3 flex items-center justify-between rounded-xl border border-border bg-secondary px-4 py-3">
-              <span className="text-sm text-muted-foreground">Total previsto</span>
-              <span className="text-base font-black text-foreground">{formatCurrencyBRL(totalPrevisto)}</span>
-            </div>
+            {schedule.automatic ? (
+              <div className="mt-3 flex items-center justify-between rounded-xl border border-border bg-secondary px-4 py-3">
+                <span className="text-sm text-muted-foreground">Total previsto</span>
+                <span className="text-base font-black text-foreground">{formatCurrencyBRL(totalPrevisto)}</span>
+              </div>
+            ) : null}
 
-            <p className="mt-2 text-xs text-muted-foreground">Cobranças com mesmo nome já existentes não serão duplicadas. Nenhum registro será marcado como pago.</p>
+            <p className="mt-2 text-xs leading-5 text-muted-foreground">
+              O Next preserva qualquer valor já recebido. Cobranças automáticas sem baixa que não fizerem parte da nova condição serão substituídas.
+            </p>
 
             <div className="mt-5 flex gap-3">
               <button onClick={onClose} disabled={step === "saving"} className="flex-1 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60 disabled:opacity-50">
@@ -128,10 +140,10 @@ export function GerarCobrancasDialog({ contrato, produto, cliente, onClose, onSu
               </button>
               <button
                 onClick={() => void handleConfirm()}
-                disabled={step === "saving" || cobrancas.length === 0}
+                disabled={step === "saving" || (schedule.automatic && cobrancas.length === 0)}
                 className="flex-1 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
               >
-                {step === "saving" ? "Gerando..." : "Confirmar e gerar"}
+                {step === "saving" ? "Atualizando..." : "Confirmar atualização"}
               </button>
             </div>
           </>
