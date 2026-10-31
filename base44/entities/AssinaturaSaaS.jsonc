@@ -12,7 +12,8 @@
       "enum": [
         "start",
         "business",
-        "pro"
+        "pro",
+        "pro_max"
       ]
     },
     "status": {
