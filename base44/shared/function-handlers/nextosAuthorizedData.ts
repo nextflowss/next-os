@@ -1432,7 +1432,10 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
 
     if (operation === "reconcile_contract_financial") {
       requestedResource = "Financeiro";
-      if (!canPerform(profile, "update", "Financeiro") || !canPerform(profile, "create", "Financeiro")) {
+      // A reconciliação é um efeito controlado da edição contratual. Ela não amplia
+      // acesso ao Financeiro: o usuário só pode substituir o cronograma derivado
+      // do próprio contrato quando já tem permissão para editar esse contrato.
+      if (!canPerform(profile, "update", "Contrato")) {
         throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
       }
 
