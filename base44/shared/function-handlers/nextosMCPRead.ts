@@ -9,6 +9,7 @@ const READ_OPERATIONS = new Set([
   "get_contract",
   "list_cycles",
   "list_agenda",
+  "list_tasks",
   "list_overdue_tasks",
   "list_pending_deliverables",
   "financial_summary",
@@ -326,6 +327,7 @@ export async function handleRequest(request: Request, dependencies: MCPGatewayDe
     list_contracts: "Contrato",
     list_cycles: "CicloMensal",
     list_agenda: "Agenda",
+    list_tasks: "Tarefa",
     list_overdue_tasks: "Tarefa",
     list_pending_deliverables: "PecaConteudo",
     financial_summary: "Financeiro",
@@ -454,6 +456,12 @@ export async function handleRequest(request: Request, dependencies: MCPGatewayDe
   if (operation === "list_cycles") {
     if (body?.status) rows = rows.filter((item) => String(item?.status_do_ciclo || "") === String(body.status));
     return Response.json({ cycles: limited(rows, body?.limit), total: rows.length });
+  }
+  if (operation === "list_tasks") {
+    const query = queryText(body?.query);
+    if (query) rows = rows.filter((item) => contains(item?.titulo, query) || contains(item?.descricao, query));
+    if (body?.status) rows = rows.filter((item) => String(item?.status || "") === String(body.status));
+    return Response.json({ tasks: limited(rows, body?.limit), total: rows.length });
   }
   if (operation === "list_agenda") {
     const requestedDate = String(body?.date || "").trim();
