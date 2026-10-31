@@ -30,6 +30,7 @@ const OPERATION_ALIASES = Object.freeze({
   update: "update", atualizar: "update", editar: "update", alterar: "update",
   delete: "delete", excluir: "delete", archive: "archive", arquivar: "archive",
   settle: "settle", baixar: "settle", baixa: "settle", receber: "settle", pagar: "settle", quitar: "settle",
+  repeat: "repeat", repetir: "repeat", recorrente: "repeat", recorrencia: "repeat",
 });
 
 export const ENTITY_LABELS = Object.freeze({
@@ -101,6 +102,28 @@ export function isFinancialSettlementAction(action) {
     && String(action?.entity || "") === "Financeiro";
 }
 
+export function isRecurringTaskAction(action) {
+  return String(action?.operation || "").toLowerCase() === "repeat"
+    && String(action?.entity || "") === "Tarefa";
+}
+
+function recurringTaskConfirmation(action) {
+  const frequency = String(action?.data?.frequency || "");
+  const startDate = String(action?.data?.start_date || "");
+  const endDate = String(action?.data?.end_date || "");
+  const frequencyLabel = {
+    daily: "diária",
+    weekly: "semanal",
+    monthly: "mensal",
+  }[frequency] || "recorrente";
+  const range = startDate && endDate ? ` de ${startDate} até ${endDate}` : "";
+  return {
+    ...action,
+    confirmMessage: action?.confirmMessage || `Confirme a criação da série ${frequencyLabel}${range}.`,
+    actionLabel: action?.actionLabel || "Confirmar recorrência",
+  };
+}
+
 function financialSettlementConfirmation(action) {
   const amount = Number(action?.data?.valor || 0);
   const method = String(action?.data?.metodo_pagamento || "").replaceAll("_", " ").trim();
@@ -147,10 +170,12 @@ function separateActions(inputActions) {
   const confirms = [];
   for (const input of inputActions) {
     const action = normalizeCentralAction(input);
-    if (!action?.entity || !["create", "update", "delete", "archive", "settle"].includes(action.operation)) continue;
+    if (!action?.entity || !["create", "update", "delete", "archive", "settle", "repeat"].includes(action.operation)) continue;
     if (action.operation === "settle" && !isFinancialSettlementAction(action)) continue;
+    if (action.operation === "repeat" && !isRecurringTaskAction(action)) continue;
     const modelRequiresConfirmation = input?.requires_confirmation === true;
-    if (isFinancialSettlementAction(action)) confirms.push(financialSettlementConfirmation(action));
+    if (isRecurringTaskAction(action)) confirms.push(recurringTaskConfirmation(action));
+    else if (isFinancialSettlementAction(action)) confirms.push(financialSettlementConfirmation(action));
     else if (isDestructiveAction(action)) confirms.push(destructiveConfirmation(action));
     else if (requiresResponsibleConfirmation(action)) confirms.push(responsibleConfirmation(action));
     else if (modelRequiresConfirmation) confirms.push(guidedConfirmation(action));
@@ -161,7 +186,7 @@ function separateActions(inputActions) {
 
 export async function executeAction(inputAction, { humanConfirmed = false } = {}) {
   const action = normalizeCentralAction(inputAction);
-  if ((isDestructiveAction(action) || requiresResponsibleConfirmation(action) || isFinancialSettlementAction(action)) && !humanConfirmed) {
+  if ((isDestructiveAction(action) || requiresResponsibleConfirmation(action) || isFinancialSettlementAction(action) || isRecurringTaskAction(action)) && !humanConfirmed) {
     throw Object.assign(new Error("Confirmação humana obrigatória para esta operação."), {
       code: "HUMAN_CONFIRMATION_REQUIRED",
     });
@@ -199,9 +224,11 @@ export function parseActionBlocks(text) {
     cleanText,
     actions: separated.actions,
     confirms: [...separated.confirms, ...forcedConfirms.map((item) =>
-      isFinancialSettlementAction(item)
-        ? financialSettlementConfirmation(item)
-        : isDestructiveAction(item)
+      isRecurringTaskAction(item)
+        ? recurringTaskConfirmation(item)
+        : isFinancialSettlementAction(item)
+          ? financialSettlementConfirmation(item)
+          : isDestructiveAction(item)
           ? destructiveConfirmation(item)
           : responsibleConfirmation(item))],
   };
@@ -221,6 +248,12 @@ export function buildActionResultMessage(results) {
   return results.map((result) => {
     const label = ENTITY_LABELS[result.entity] || result.entity || "Registro";
     if (!result.success) return `❌ ${label}: ${result.error}`;
+    if (result.operation === "repeat") {
+      const created = Number(result?.recurrence?.created || 0);
+      const skipped = Number(result?.recurrence?.skipped || 0);
+      const replay = result.idempotentReplay ? " (solicitação já processada)" : "";
+      return `✅ Série de tarefas criada: ${created} nova(s)${skipped ? ` · ${skipped} já existente(s)` : ""}.${replay}`;
+    }
     const opLabel = { create: "criado", update: "atualizado", delete: "arquivado", archive: "arquivado", settle: "baixado" }[result.operation] || result.operation;
     const replay = result.idempotentReplay ? " (solicitação já processada)" : "";
     return `✅ ${label} ${opLabel} com sucesso.${replay}`;
