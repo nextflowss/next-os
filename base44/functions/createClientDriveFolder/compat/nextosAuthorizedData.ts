@@ -1628,26 +1628,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
           ))
           .map((event: any) => String(event.registro_id)),
       )];
-      if (previousTaskIds.length) {
-        const previousRecords = (await Promise.all(
-          previousTaskIds.map((id) => entities.Tarefa.get(id).catch(() => null)),
-        )).filter((record: any) => record && String(record?.empresa_id || "") === empresaId);
-        return Response.json({
-          records: previousRecords.map((record: any) => projectRecord("Tarefa", record, profile)),
-          summary: {
-            requested: recurrence.dates.length,
-            created: previousRecords.length,
-            skipped: Math.max(0, recurrence.dates.length - previousRecords.length),
-            frequency: recurrence.frequency,
-            interval: recurrence.interval,
-            startDate: recurrence.startDate,
-            endDate: recurrence.endDate,
-          },
-          auditRecorded: true,
-          commandId,
-          idempotentReplay: true,
-        });
-      }
+      const replayDetected = previousTaskIds.length > 0;
 
       const scopeQuery = hasText(sourceTask?.ciclo_mensal_id)
         ? { empresa_id: empresaId, ciclo_mensal_id: String(sourceTask.ciclo_mensal_id) }
@@ -1656,15 +1637,27 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
           : hasText(sourceTask?.cliente_id)
             ? { empresa_id: empresaId, cliente_id: String(sourceTask.cliente_id) }
             : { empresa_id: empresaId };
-      const existingRaw = await entities.Tarefa.filter(scopeQuery, "-created_date", 1000).catch(() => []);
+      // Esta leitura é a barreira real contra duplicidade. Falha de rede precisa
+      // interromper a operação; nunca pode ser convertida em lista vazia.
+      const existingRaw = await entities.Tarefa.filter(scopeQuery, "-created_date", 1000);
       const existingTasks = Array.isArray(existingRaw) ? existingRaw : [];
+      if (existingTasks.length >= 1000) {
+        throw new SafeDataError(
+          409,
+          "Há muitas tarefas neste escopo para confirmar a recorrência sem risco de duplicidade. Refine a tarefa para um cliente, projeto ou ciclo menor.",
+          "TASK_RECURRENCE_SCOPE_LIMIT",
+        );
+      }
+      const matchingExisting = existingTasks.filter((record: any) => (
+        recurrence.dates.some((date) => sameRecurringTaskOccurrence(record, sourceTask, date))
+      ));
       const missingDates = recurrence.dates.filter((date) => (
-        !existingTasks.some((record: any) => sameRecurringTaskOccurrence(record, sourceTask, date))
+        !matchingExisting.some((record: any) => sameRecurringTaskOccurrence(record, sourceTask, date))
       ));
 
       if (!missingDates.length) {
         return Response.json({
-          records: [],
+          records: matchingExisting.map((record: any) => projectRecord("Tarefa", record, profile)),
           summary: {
             requested: recurrence.dates.length,
             created: 0,
@@ -1676,7 +1669,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
           },
           auditRecorded: true,
           commandId,
-          idempotentReplay: false,
+          idempotentReplay: replayDetected,
         });
       }
 
@@ -1760,7 +1753,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         },
         auditRecorded,
         commandId,
-        idempotentReplay: false,
+        idempotentReplay: replayDetected,
       });
     }
 
