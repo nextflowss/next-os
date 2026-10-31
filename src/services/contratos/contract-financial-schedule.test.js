@@ -110,4 +110,23 @@ describe("buildContractFinancialSchedule", () => {
     expect(result.automatic).toBe(false);
     expect(result.installments).toEqual([]);
   });
+
+  it("detecta mudança financeira sem reagir a campos operacionais", () => {
+    const before = contract({ observacoes: "Antes" });
+    expect(contractFinancialScheduleChanged(before, { ...before, observacoes: "Depois" })).toBe(false);
+    expect(contractFinancialScheduleChanged(before, { ...before, condicoes_pagamento: UPFRONT_PAYMENT_CONDITION })).toBe(true);
+    expect(contractFinancialScheduleChanged(before, { ...before, dia_vencimento: 15 })).toBe(true);
+    expect(contractFinancialScheduleChanged(before, { ...before, valor_mensal: 2600 })).toBe(true);
+  });
+
+  it("rollback financeiro copia somente campos que definem as cobranças", () => {
+    const before = contract({ observacoes: "não deve entrar", status_contrato: "ativo" });
+    const patch = contractFinancialSchedulePatch(before);
+    expect(patch.valor_mensal).toBe(2500);
+    expect(patch.condicoes_pagamento).toBe(MONTHLY_PAYMENT_CONDITION);
+    expect(patch.dia_vencimento).toBe(10);
+    expect(patch).not.toHaveProperty("observacoes");
+    expect(patch).not.toHaveProperty("status_contrato");
+  });
+
 });
