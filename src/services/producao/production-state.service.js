@@ -1,4 +1,4 @@
-import { base44 } from "@/api/base44Client";
+import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 import { ServiceError } from "@/services/core/service-error";
 import { invalidateProductionCaches, getOperationalAccessScope } from "@/services/access/operational-cache";
 import { queryClientInstance } from "@/lib/query-client";
@@ -98,7 +98,7 @@ async function invoke(operation, payload = {}) {
   const started = performance.now();
   const writeAccessScope = getOperationalAccessScope();
   try {
-    const data = backendPayload(await base44.functions.invoke("syncProductionState", {
+    const data = backendPayload(await invokeNextOSBackendFunction("syncProductionState", {
       operation,
       requestId: requestId(),
       ...payload,
