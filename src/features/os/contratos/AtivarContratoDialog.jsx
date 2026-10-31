@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import { CheckCircle2, Loader2, X } from "lucide-react";
 import { CycleResponsibilityFields } from "@/components/os/CycleResponsibilityFields";
 import { useActivateContractMutation } from "@/hooks/next-os/useNextOS";
-import { formatCurrencyBRL, getCurrentMonthRef, getLastDayOfMonth, humanMonthRef } from "@/lib/nextos";
+import { formatCurrencyBRL } from "@/lib/nextos";
+import { contractCyclePeriodForDate } from "@/services/contratos/contract-cycle-period";
 
 function isRecurring(product, contract) {
   if (product) {
@@ -14,7 +15,7 @@ function isRecurring(product, contract) {
 
 export function AtivarContratoDialog({ contrato, cliente, produto, onClose, onSuccess }) {
   const recurring = useMemo(() => isRecurring(produto, contrato), [produto, contrato]);
-  const monthRef = getCurrentMonthRef();
+  const period = useMemo(() => contractCyclePeriodForDate(contrato), [contrato]);
   const [responsaveisIds, setResponsaveisIds] = useState(() => contrato?.responsavel_id ? [contrato.responsavel_id] : []);
   const activation = useActivateContractMutation();
   const [result, setResult] = useState(null);
@@ -22,8 +23,8 @@ export function AtivarContratoDialog({ contrato, cliente, produto, onClose, onSu
   const handleActivate = async () => {
     const activated = await activation.mutateAsync({
       contractId: contrato.id,
-      monthRef,
-      dueDate: getLastDayOfMonth(monthRef),
+      monthRef: period?.monthRef || "",
+      dueDate: period?.endDate || "",
       responsavelId: responsaveisIds[0] || "",
       responsaveisIds,
     });
@@ -70,7 +71,7 @@ export function AtivarContratoDialog({ contrato, cliente, produto, onClose, onSu
                 <p>✓ Validar que o cliente está ativo e apto para contratação</p>
                 <p>✓ Gerar o cronograma financeiro do contrato</p>
                 {recurring ? (
-                  <p>✓ Criar o Ciclo de {humanMonthRef(monthRef)} e preparar o Drive</p>
+                  <p>✓ Criar o ciclo {period?.label || "do período contratual"} e preparar o Drive</p>
                 ) : (
                   <p>✓ Criar o Projeto vinculado ao contrato e preparar o Drive</p>
                 )}
