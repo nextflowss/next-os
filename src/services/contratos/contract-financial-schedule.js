@@ -39,6 +39,11 @@ export function contractFinancialScheduleChanged(before = {}, after = {}) {
   ));
 }
 
+export function shouldReconcileContractFinancialSchedule(before = {}, after = {}) {
+  return ["ativo", "pausado"].includes(String(before?.status_contrato || ""))
+    && contractFinancialScheduleChanged(before, after);
+}
+
 function normalized(value) {
   return String(value || "").trim();
 }
