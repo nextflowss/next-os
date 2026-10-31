@@ -25,10 +25,14 @@ function setup(options: { emailFailure?: boolean } = {}) {
     createClient: () => ({
       asServiceRole: {
         entities: {
+          Empresa: {
+            filter: async () => [{ id: "empresa-plataforma", is_plataforma: true, status: "ativa", arquivado: false }],
+          },
           Catalogo: {
-            list: async () => [
+            filter: async (query: Record<string, unknown>) => [
               {
                 id: "visible",
+                empresa_id: "empresa-plataforma",
                 nome_produto: "Plano Authority",
                 visivel_no_site: true,
                 status: "ativo",
@@ -36,14 +40,15 @@ function setup(options: { emailFailure?: boolean } = {}) {
                 preco: 1500,
                 internal_secret: "private",
               },
-              { id: "hidden", nome_produto: "Interno", visivel_no_site: false, status: "ativo" },
-            ],
+              { id: "hidden", empresa_id: "empresa-plataforma", nome_produto: "Interno", visivel_no_site: false, status: "ativo" },
+            ].filter((item) => !query.empresa_id || item.empresa_id === query.empresa_id),
           },
           AppConfig: {
-            list: async () => [{
+            filter: async (query: Record<string, unknown>) => [{
+              empresa_id: "empresa-plataforma",
               config_key: "next_legal_contracting_party",
               email: "next@example.com",
-            }],
+            }].filter((item) => !query.empresa_id || item.empresa_id === query.empresa_id),
           },
         },
       },
