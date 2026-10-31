@@ -18,7 +18,7 @@ import {
 import { publicResponsibleProfile } from "../responsible-users.ts";
 
 const OPERATIONS = new Set([
-  "resolve_current_access", "list_my_workspaces", "list_my_saas_requests", "create_saas_request", "list_access_profiles", "list_responsible_directory", "create_access_profile",
+  "resolve_current_access", "list_my_workspaces", "list_my_saas_requests", "create_saas_request", "append_client_audit_event", "list_access_profiles", "list_responsible_directory", "create_access_profile",
   "update_access_profile", "suspend", "reactivate", "revoke",
   "record_native_invite", "invite_native_user", "retry_native_invite", "remove_native_user",
 ]);
@@ -339,6 +339,56 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
         nativeInviteSupported: true, nativeInviteRequiresNativeAdmin: false,
         nativeResendSupported: true, nativeRemovalSupported: true,
       });
+    }
+
+    if (operation === "append_client_audit_event") {
+      const allowedEntities = new Set([
+        "Catalogo", "Cliente", "Contrato", "CicloMensal", "Tarefa", "PecaConteudo",
+        "SimulacaoDivisao", "Financeiro", "ConversaIA", "MensagemIA", "RoteiroGeracao", "Trabalho",
+      ]);
+      const entity = String(body?.entity || "").trim();
+      const action = String(body?.action || "").trim();
+      const recordId = String(body?.recordId || "").trim().slice(0, 180);
+      const origin = String(body?.origin || "usuario").trim();
+      const command = String(body?.command || "").trim().slice(0, 180);
+      const correlationId = String(body?.correlationId || "").trim().slice(0, 180);
+      const causationId = String(body?.causationId || "").trim().slice(0, 180);
+      if (!access.allowed || access.rawProfile?.status !== "ativo") {
+        throw new SafeAccessError(403, "Acesso negado.", "FORBIDDEN");
+      }
+      if (!allowedEntities.has(entity)) {
+        throw new SafeAccessError(400, "Entidade de auditoria inválida.", "INVALID_AUDIT_ENTITY");
+      }
+      if (!["create", "update", "delete"].includes(action)) {
+        throw new SafeAccessError(400, "Ação de auditoria inválida.", "INVALID_AUDIT_ACTION");
+      }
+      if (!recordId || !command || !correlationId) {
+        throw new SafeAccessError(400, "Evento de auditoria incompleto.", "INVALID_AUDIT_EVENT");
+      }
+      if (!["usuario", "central_ia", "automacao", "agente", "funcao_backend"].includes(origin)) {
+        throw new SafeAccessError(400, "Origem de auditoria inválida.", "INVALID_AUDIT_ORIGIN");
+      }
+      const beforeSnapshot = String(body?.beforeSnapshot || "").slice(0, 60000);
+      const afterSnapshot = String(body?.afterSnapshot || "").slice(0, 60000);
+      const timestamp = now().toISOString();
+      const event = await entities.EventoSistema.create({
+        empresa_id: empresaId,
+        entidade: entity,
+        registro_id: recordId,
+        acao: action,
+        dados_anteriores: beforeSnapshot,
+        dados_posteriores: afterSnapshot,
+        usuario_id: String(user.id || ""),
+        origem: origin,
+        comando: command,
+        correlation_id: correlationId,
+        causation_id: causationId,
+        status_processamento: "nao_aplicavel",
+        processado_pelo_agente: false,
+        erro_processamento: "",
+        data_evento: timestamp,
+      });
+      return Response.json({ event });
     }
 
     if (["list_my_saas_requests", "create_saas_request"].includes(operation)) {
