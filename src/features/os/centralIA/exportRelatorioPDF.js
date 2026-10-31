@@ -129,7 +129,7 @@ const CSS = `
 
 // ─── Export ───────────────────────────────────────────────────────────────────
 
-export async function exportRelatorioPDF(content, titulo = "Relatório Central IA", subtitulo = "") {
+export async function exportRelatorioPDF(content, titulo = "Relatório Central IA", subtitulo = "", branding = {}) {
   const normalizedContent = normalizeAIContent(content);
   if (typeof normalizedContent !== "string" || normalizedContent.trim().length < 10) {
     alert("Não há conteúdo suficiente para gerar o relatório.");
@@ -140,6 +140,13 @@ export async function exportRelatorioPDF(content, titulo = "Relatório Central I
   const htmlContent = markdownToHTML(normalizedContent);
   const safeTitle = String(titulo).replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" })[character]);
   const safeSubtitle = String(subtitulo || "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" })[character]);
+  const companyName = String(branding?.nome_fantasia || branding?.razao_social || branding?.nome || "Empresa").trim();
+  const companyLogoUrl = String(branding?.logo_url || "").trim();
+  const safeCompanyName = companyName.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" })[character]);
+  const safeLogoUrl = companyLogoUrl.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" })[character]);
+  const companyBrand = safeLogoUrl
+    ? `<img src="${safeLogoUrl}" alt="${safeCompanyName}" style="height: 32px; max-width: 160px; object-fit: contain; object-position: left center; margin-bottom: 8px;">`
+    : `<div style="font-size:18px;font-weight:800;line-height:1.1;margin-bottom:8px">${safeCompanyName}</div>`;
 
   return previewPdfHtml({ title: titulo, html: `
 <html lang="pt-BR">
@@ -153,8 +160,8 @@ export async function exportRelatorioPDF(content, titulo = "Relatório Central I
   <!-- Cabeçalho compacto (NÃO ocupa página inteira) -->
   <div class="doc-header" data-pdf-block>
     <div class="brand-block">
-      <img src="/next-logo-black.webp" alt="Next" style="height: 32px; object-fit: contain; margin-bottom: 8px;">
-      <div style="font-size: 11px; color: #555555; letter-spacing: 2px; text-transform: uppercase; margin-top: 4px;">Central IA · Next OS</div>
+      ${companyBrand}
+      <div style="font-size: 11px; color: #555555; letter-spacing: 2px; text-transform: uppercase; margin-top: 4px;">Central IA · ${safeCompanyName}</div>
     </div>
     <div class="doc-date">Gerado em: ${today}</div>
   </div>
@@ -174,7 +181,7 @@ export async function exportRelatorioPDF(content, titulo = "Relatório Central I
 
   <!-- Rodapé -->
   <div class="doc-footer" data-pdf-footer>
-    <div><span class="footer-brand">NEXT.</span> Relatório gerado automaticamente pela <span class="footer-accent">Central IA</span></div>
+    <div><span class="footer-brand">${safeCompanyName}</span> · Relatório gerado automaticamente pela <span class="footer-accent">Central IA</span></div>
     <div>${today}</div>
   </div>
 
