@@ -21,6 +21,7 @@ function setup(options: { nativeRole?: string; profiles?: any[]; users?: any[]; 
       return profiles;
     },
     filter: async (query: Record<string, unknown>) => {
+      if (options.listError) throw new Error("private-database-detail");
       return profiles.filter((row) => Object.entries(query).every(([key, value]) => row[key] === value));
     },
     get: async (id: string) => profiles.find((row) => row.id === id) || null,
@@ -54,10 +55,11 @@ function request(operation: string, body: Record<string, unknown> = {}) {
 }
 async function result(response: Response) { return { status: response.status, body: await response.json() as Record<string, any> }; }
 
-Deno.test("convite nativo exige admin Base44 e e idempotente", async () => {
-  const forbidden = setup({ nativeRole: "user" });
-  const denied = await result(await handleRequest(request("invite_native_user", { id: "access-2" }), forbidden.deps));
-  assertEquals(denied.status, 403);
+Deno.test("convite nativo pode ser solicitado pelo admin do Next OS e e idempotente", async () => {
+  const appAdmin = setup({ nativeRole: "user", users: [{ id: "user-1", email: "admin@next.test", role: "user" }] });
+  const allowed = await result(await handleRequest(request("invite_native_user", { id: "access-2" }), appAdmin.deps));
+  assertEquals(allowed.status, 200);
+  assertEquals(appAdmin.invitations.length, 1);
 
   const state = setup({ users: [{ id: "user-1", email: "admin@next.test", role: "admin" }] });
   const first = await result(await handleRequest(request("invite_native_user", { id: "access-2" }), state.deps));
@@ -176,7 +178,17 @@ Deno.test("ultimo administrador nativo nao pode ser removido", async () => {
     profiles: [profile("access-1", "operator@next.test", { user_id: "operator", papel: "admin" }), profile("access-2", "last@next.test", { user_id: "last", papel: "producao", status: "revogado", modulos_habilitados: ROLE_MAX_MODULES.producao })],
     users: [{ id: "operator", email: "operator@next.test", role: "user" }, { id: "last", email: "last@next.test", role: "admin" }],
   });
-  (state.deps as any).createClient = () => ({ auth: { me: async () => ({ id: "operator", email: "operator@next.test", role: "admin" }), inviteUser: async () => undefined }, asServiceRole: { entities: { UsuarioAcesso: { list: async () => state.profiles, filter: async (query: any) => state.profiles.filter((row) => Object.entries(query).every(([key, value]) => row[key] === value)), get: async (id: string) => state.profiles.find((row) => row.id === id), update: async (id: string, patch: any) => { const row = state.profiles.find((item) => item.id === id); Object.assign(row, patch); return row; } }, User: { list: async () => state.users, delete: async () => undefined }, EventoSistema: { create: async () => undefined } } } });
+  (state.deps as any).createClient = () => ({
+    auth: { me: async () => ({ id: "operator", email: "operator@next.test", role: "admin" }) },
+    users: { inviteUser: async () => undefined },
+    asServiceRole: { entities: {
+      Empresa: { get: async (id: string) => id === "empresa-teste" ? { id, nome: "Empresa Teste", status: "ativa", plano: "interno", is_plataforma: true, arquivado: false } : null },
+      UsuarioAcesso: { list: async () => state.profiles, filter: async (query: any) => state.profiles.filter((row) => Object.entries(query).every(([key, value]) => row[key] === value)), get: async (id: string) => state.profiles.find((row) => row.id === id), update: async (id: string, patch: any) => { const row = state.profiles.find((item) => item.id === id); Object.assign(row, patch); return row; } },
+      User: { list: async () => state.users, delete: async () => undefined },
+      EventoSistema: { create: async () => undefined },
+    } },
+    cleanup: () => undefined,
+  });
   const response = await result(await handleRequest(request("remove_native_user", { id: "access-2", confirmation: "REMOVER last@next.test" }), state.deps));
   assertEquals(response.status, 409);
   assertEquals(response.body.code, "LAST_NATIVE_ADMIN");
@@ -200,7 +212,7 @@ Deno.test("diretório de responsáveis expõe somente identidade operacional mí
   assertEquals(response.body.profiles.map((item: any) => item.nome), ["admin@next.test", "Editor", "Suspenso"]);
   const editor = response.body.profiles.find((item: any) => item.id === "access-2");
   assert(editor.eligibleResources.includes("Tarefa"));
-  assert(editor.eligibleResources.includes("Contrato"));
+  assert(!editor.eligibleResources.includes("Contrato"));
   assert(!("email_normalizado" in editor));
   assert(!("observacoes" in editor));
 });
