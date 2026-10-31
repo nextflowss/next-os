@@ -1249,6 +1249,10 @@ function normalizeTimeEntryInput(raw: unknown) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(referenceDate)) {
     throw new SafeDataError(400, "Data do apontamento inválida.", "TIME_ENTRY_DATE_INVALID");
   }
+  const parsedReferenceDate = new Date(`${referenceDate}T00:00:00.000Z`);
+  if (!Number.isFinite(parsedReferenceDate.getTime()) || parsedReferenceDate.toISOString().slice(0, 10) !== referenceDate) {
+    throw new SafeDataError(400, "Data do apontamento inválida.", "TIME_ENTRY_DATE_INVALID");
+  }
   const startMs = Date.parse(startRaw);
   const endMs = Date.parse(endRaw);
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {
@@ -1507,6 +1511,9 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         if (!canManageTimeEntry(profile, current)) {
           throw new SafeDataError(403, "Você só pode alterar seus próprios apontamentos.", "TIME_ENTRY_OWNER_FORBIDDEN");
         }
+        if (current?.arquivado === true) {
+          throw new SafeDataError(409, "O apontamento está arquivado e não pode ser alterado.", "TIME_ENTRY_ARCHIVED");
+        }
         if (String(current?.tarefa_id || "") !== input.taskId) {
           throw new SafeDataError(400, "A tarefa do apontamento não pode ser trocada.", "TIME_ENTRY_TASK_IMMUTABLE");
         }
@@ -1546,6 +1553,13 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         "-inicio_em",
         200,
       );
+      if (Array.isArray(dayEntries) && dayEntries.length >= 200) {
+        throw new SafeDataError(
+          409,
+          "Há apontamentos demais neste dia para confirmar sobreposição com segurança.",
+          "TIME_ENTRY_DAY_LIMIT",
+        );
+      }
       const overlapping = (Array.isArray(dayEntries) ? dayEntries : []).some((record: any) => (
         String(record?.id || "") !== id && timeEntriesOverlap(record, input.startMs, input.endMs)
       ));
