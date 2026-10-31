@@ -3,7 +3,7 @@ import { base44 } from "@/api/base44Client";
 import { appParams } from "@/lib/app-params";
 import { accessService } from "@/services/access/access.service";
 import { canAccessModule as profileCanAccessModule, canPerform as profileCanPerform, getEffectiveModules, normalizeAccessProfile } from "@/security/access-control";
-import { setCurrentAccessProfile } from "@/security/access-session";
+import { getSelectedNextOSEmpresaId, setCurrentAccessProfile, setSelectedNextOSEmpresaId } from "@/security/access-session";
 import { clearAIHistorySession } from "@/features/os/roteiros/aiHistoryCache";
 
 const AuthContext = createContext(undefined);
@@ -42,12 +42,12 @@ function isTransientAccessError(error) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function resolveAccessWithResumeRetry() {
+async function resolveAccessWithResumeRetry(empresaId = "") {
   let lastError;
   for (const delay of [0, 450, 1200]) {
     if (delay) await sleep(delay);
     try {
-      return await accessService.resolveCurrentAccess();
+      return await accessService.resolveCurrentAccess(empresaId);
     } catch (error) {
       lastError = error;
       if (error?.retryHandled) throw error;
@@ -67,6 +67,8 @@ export const AuthProvider = ({ children }) => {
   const [policy, setPolicy] = useState(null);
   const [nativeAdmin, setNativeAdmin] = useState(false);
   const [nativeCapabilities, setNativeCapabilities] = useState({ invite: false, resend: false, removal: false });
+  const [workspaces, setWorkspaces] = useState([]);
+  const [switchingWorkspace, setSwitchingWorkspace] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoadingAuth, setIsLoadingAuth] = useState(true);
   const [authChecked, setAuthChecked] = useState(false);
@@ -120,7 +122,14 @@ export const AuthProvider = ({ children }) => {
       setUser(currentUser);
       setIsAuthenticated(true);
       try {
-        applyAccessResolution(await resolveAccessWithResumeRetry());
+        const availableWorkspaces = await accessService.listMyWorkspaces();
+        setWorkspaces(availableWorkspaces);
+        const savedEmpresaId = getSelectedNextOSEmpresaId();
+        const selected = availableWorkspaces.find((item) => item.empresaId === savedEmpresaId)?.empresaId
+          || availableWorkspaces[0]?.empresaId
+          || "";
+        if (selected) setSelectedNextOSEmpresaId(selected);
+        applyAccessResolution(await resolveAccessWithResumeRetry(selected));
       } catch (error) {
         applyAccessFailure(error);
       }
@@ -172,7 +181,7 @@ export const AuthProvider = ({ children }) => {
     if (accessResolutionStatus !== "allowed") setAccessResolutionStatus("loading");
     setAccessResolutionError(null);
     try {
-      return applyAccessResolution(await resolveAccessWithResumeRetry());
+      return applyAccessResolution(await resolveAccessWithResumeRetry(accessProfile?.empresa_id || getSelectedNextOSEmpresaId()));
     } catch (error) {
       const resumeAuthRace = [401, 403].includes(accessErrorStatus(error));
       if (accessProfile?.status === "ativo" && (isTransientAccessError(error) || resumeAuthRace)) {
@@ -186,6 +195,27 @@ export const AuthProvider = ({ children }) => {
       accessRefreshPendingRef.current = false;
     }
   }, [accessProfile, accessResolutionStatus, applyAccessFailure, applyAccessResolution, isAuthenticated]);
+
+  const switchWorkspace = useCallback(async (empresaId) => {
+    const target = workspaces.find((item) => item.empresaId === String(empresaId || ""));
+    if (!target || target.empresaId === accessProfile?.empresa_id || switchingWorkspace) return accessProfile;
+    setSwitchingWorkspace(true);
+    setAccessResolutionStatus("loading");
+    setAccessResolutionError(null);
+    setCurrentAccessProfile(null);
+    setAccessProfile(null);
+    clearAIHistorySession();
+    setSelectedNextOSEmpresaId(target.empresaId);
+    try {
+      const resolved = await resolveAccessWithResumeRetry(target.empresaId);
+      return applyAccessResolution(resolved);
+    } catch (error) {
+      applyAccessFailure(error);
+      return null;
+    } finally {
+      setSwitchingWorkspace(false);
+    }
+  }, [accessProfile, applyAccessFailure, applyAccessResolution, switchingWorkspace, workspaces]);
 
   // Após 500/rede no carregamento inicial, recuperar sem exigir logout ou
   // repetidos cliques no iPhone. O limite evita carga infinita num backend em
@@ -221,7 +251,7 @@ export const AuthProvider = ({ children }) => {
   }, [isAuthenticated, accessResolutionStatus, refreshAccess]);
 
   const value = useMemo(() => ({
-    user, accessProfile, accessReason, policy, nativeAdmin, nativeCapabilities,
+    user, accessProfile, accessReason, policy, nativeAdmin, nativeCapabilities, workspaces, switchingWorkspace, switchWorkspace,
     papel: accessProfile?.papel || null,
     empresaId: accessProfile?.empresa_id || "",
     empresaNome: accessProfile?.empresa_nome || "",
@@ -240,7 +270,7 @@ export const AuthProvider = ({ children }) => {
     logout, navigateToLogin, checkUserAuth, checkAppState: checkUserAuth, refreshAccess,
     canAccessModule: (module) => profileCanAccessModule(accessProfile, module),
     canPerform: (action, resource) => profileCanPerform(accessProfile, action, resource),
-  }), [user, accessProfile, accessReason, policy, nativeAdmin, nativeCapabilities, isAuthenticated, isLoadingAuth, authChecked, authError, accessResolutionStatus, accessResolutionError, logout, navigateToLogin, checkUserAuth, refreshAccess]);
+  }), [user, accessProfile, accessReason, policy, nativeAdmin, nativeCapabilities, workspaces, switchingWorkspace, switchWorkspace, isAuthenticated, isLoadingAuth, authChecked, authError, accessResolutionStatus, accessResolutionError, logout, navigateToLogin, checkUserAuth, refreshAccess]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
