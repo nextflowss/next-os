@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { executeAction, isDestructiveAction, isFinancialSettlementAction, normalizeCentralAction, normalizeCentralAgentResponse, parseActionBlocks, requiresResponsibleConfirmation } from "./centralIAActions";
+import { executeAction, isDestructiveAction, isFinancialSettlementAction, isRecurringTaskAction, normalizeCentralAction, normalizeCentralAgentResponse, parseActionBlocks, requiresResponsibleConfirmation } from "./centralIAActions";
 
 describe("Central IA destructive action boundary", () => {
   it("moves a delete disguised as immediate action to human confirmation", () => {
@@ -102,6 +102,47 @@ describe("Central IA destructive action boundary", () => {
     const parsed = normalizeCentralAgentResponse({
       content: "Ação inválida.",
       actions: [{ operation: "settle", entity: "Cliente", id: "client-1", data_json: "{}", requires_confirmation: true, confirm_message: "" }],
+    });
+    expect(parsed.actions).toEqual([]);
+    expect(parsed.confirms).toEqual([]);
+  });
+
+  it("recorrência de tarefa sempre vira confirmação humana", () => {
+    const parsed = normalizeCentralAgentResponse({
+      content: "Preparei a recorrência.",
+      actions: [{
+        operation: "repeat", entity: "Tarefa", id: "task-1",
+        data_json: JSON.stringify({
+          frequency: "weekly", interval: 1, weekdays: [1],
+          start_date: "2026-11-02", end_date: "2026-12-28",
+        }),
+        requires_confirmation: false, confirm_message: "",
+      }],
+    });
+    expect(parsed.actions).toEqual([]);
+    expect(parsed.confirms).toHaveLength(1);
+    expect(isRecurringTaskAction(parsed.confirms[0])).toBe(true);
+    expect(parsed.confirms[0].actionLabel).toBe("Confirmar recorrência");
+    expect(parsed.confirms[0].confirmMessage).toContain("semanal");
+  });
+
+  it("não executa recorrência sem confirmação humana", async () => {
+    await expect(executeAction({
+      operation: "repeat", entity: "Tarefa", id: "task-1",
+      data: {
+        frequency: "weekly", interval: 1, weekdays: [1],
+        start_date: "2026-11-02", end_date: "2026-12-28",
+      },
+    })).rejects.toMatchObject({ code: "HUMAN_CONFIRMATION_REQUIRED" });
+  });
+
+  it("ignora repeat fora de Tarefa", () => {
+    const parsed = normalizeCentralAgentResponse({
+      content: "Ação inválida.",
+      actions: [{
+        operation: "repeat", entity: "Cliente", id: "client-1", data_json: "{}",
+        requires_confirmation: true, confirm_message: "",
+      }],
     });
     expect(parsed.actions).toEqual([]);
     expect(parsed.confirms).toEqual([]);
