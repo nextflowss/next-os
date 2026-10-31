@@ -60,9 +60,7 @@ async function invokeFunction(functionName, payload) {
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
-      const response = functionName === "nextosAI"
-        ? await invokeNextOSBackendFunction(functionName, durablePayload)
-        : await base44.functions.invoke(functionName, durablePayload);
+      const response = await invokeNextOSBackendFunction(functionName, durablePayload);
       return unwrapBase44FunctionResponse(response);
     } catch (rawError) {
       const error = normalizeBase44FunctionError(rawError);
