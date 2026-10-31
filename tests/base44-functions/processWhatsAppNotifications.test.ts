@@ -45,6 +45,7 @@ Deno.test("espelha Central e Portal no WhatsApp sem duplicar notificações", as
   const deliveries: any[] = [];
   const sentMessages: any[] = [];
   const entities: Record<string, any> = {
+    Empresa: memoryEntity([{ id: empresaId, nome: "Empresa Teste", status: "ativa", plano: "business", arquivado: false }]),
     WhatsAppConnection: memoryEntity([{
       id: "wa-1",
       empresa_id: empresaId,
@@ -234,6 +235,7 @@ Deno.test("primeira notificação do Portal cria acesso e envia link + PIN autom
   const credentials: any[] = [];
   const sentMessages: any[] = [];
   const entities: Record<string, any> = {
+    Empresa: memoryEntity([{ id: empresaId, nome: "Empresa Teste", status: "ativa", plano: "business", arquivado: false }]),
     WhatsAppConnection: memoryEntity([{
       id: "wa-pin",
       empresa_id: empresaId,
@@ -338,6 +340,7 @@ Deno.test("não envia notificações nem Portal para o próprio número conectad
   let fetchCalls = 0;
 
   const entities: Record<string, any> = {
+    Empresa: memoryEntity([{ id: empresaId, nome: "Empresa Teste", status: "ativa", plano: "business", arquivado: false }]),
     WhatsAppConnection: memoryEntity([{
       id: "wa-self",
       empresa_id: empresaId,
@@ -464,6 +467,7 @@ Deno.test("respeita preferências e envia nova tarefa somente ao responsável ha
   const now = new Date("2026-10-29T18:00:00.000Z");
   const sentMessages: any[] = [];
   const entities: Record<string, any> = {
+    Empresa: memoryEntity([{ id: empresaId, nome: "Empresa Teste", status: "ativa", plano: "business", arquivado: false }]),
     WhatsAppConnection: memoryEntity([{
       id: "wa-task", empresa_id: empresaId, status: "connected", arquivado: false, primary: true,
       notificacoes_habilitadas: true, numero_conectado: "5598000000000", server_url: "https://uazapi.test",
