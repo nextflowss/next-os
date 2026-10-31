@@ -113,7 +113,7 @@ async function nativeUserByEmail(entities: any, email: string) {
 
 async function provisionWorkspace(base44: any, record: any, stripe: { customerId?: string; subscriptionId?: string; invoiceId?: string }) {
   const entities = base44.asServiceRole.entities;
-  const plan = ["start", "business"].includes(String(record?.plano || "")) ? String(record.plano) : "";
+  const plan = ["start", "business", "pro", "pro_max"].includes(String(record?.plano || "")) ? String(record.plano) : "";
   if (!plan) throw new StripeWebhookError(409, "Plano da assinatura inválido.", "INVALID_SUBSCRIPTION_PLAN");
   const adminEmail = normalizeEmail(record?.admin_email);
   const adminNome = text(record?.admin_nome || adminEmail, 160);
@@ -130,7 +130,7 @@ async function provisionWorkspace(base44: any, record: any, stripe: { customerId
       slug,
       status: "suspensa",
       plano: plan,
-      limite_usuarios: PLAN_USER_LIMITS[plan] || 5,
+      limite_usuarios: PLAN_USER_LIMITS[plan] || PLAN_USER_LIMITS.business,
       email: adminEmail,
       is_plataforma: false,
       criado_em: companyCreatedAt,
@@ -207,7 +207,7 @@ async function provisionWorkspace(base44: any, record: any, stripe: { customerId
   await entities.Empresa.update(String(company.id), {
     ...(canReactivateWorkspace ? { status: "ativa", suspensao_motivo: "" } : {}),
     plano: plan,
-    limite_usuarios: PLAN_USER_LIMITS[plan] || 5,
+    limite_usuarios: PLAN_USER_LIMITS[plan] || PLAN_USER_LIMITS.business,
   });
   const updated = await entities.AssinaturaSaaS.update(String(record.id), {
     empresa_id: String(company.id),
