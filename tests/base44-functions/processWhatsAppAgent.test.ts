@@ -464,6 +464,117 @@ Deno.test("confirmação interativa faz fallback para texto se botão não estiv
   assert(String(state.sent[0].text).includes("CANCELAR"));
 });
 
+Deno.test("WhatsApp preserva repeat e pede confirmação antes de criar recorrência", async () => {
+  const state = setup("Nex, repete a tarefa toda segunda até dezembro");
+  let mcpWrites = 0;
+  const response = await handleRequest(request(), {
+    createClient: state.createClient,
+    envGet: state.envGet,
+    decryptToken: async () => "instance-token",
+    now: () => state.now,
+    runMCP: async (req: Request) => {
+      const body = await req.json();
+      if (body.operation === "health") return Response.json({ status: "ready" });
+      mcpWrites += 1;
+      return Response.json({});
+    },
+    runAI: async () => Response.json({
+      content: "Preparei a recorrência semanal.",
+      actions: [{
+        operation: "repeat",
+        entity: "Tarefa",
+        id: "task-source-1",
+        data_json: JSON.stringify({
+          frequency: "weekly",
+          interval: 1,
+          weekdays: [1],
+          start_date: "2026-11-02",
+          end_date: "2026-12-28",
+        }),
+        requires_confirmation: true,
+        confirm_message: "Confirma repetir esta tarefa toda segunda até 28/12/2026?",
+      }],
+    }),
+    fetchImpl: async (input, init) => {
+      if (String(input).endsWith("/send/menu")) {
+        state.sent.push(JSON.parse(String(init?.body || "{}")));
+        return Response.json({ messageid: "reply-repeat-menu" });
+      }
+      throw new Error("unexpected fetch");
+    },
+  });
+
+  assertEquals(response.status, 200);
+  assertEquals(mcpWrites, 0);
+  assertEquals(state.commands.length, 1);
+  const actions = JSON.parse(state.commands[0].actions_json);
+  assertEquals(actions[0].operation, "repeat");
+  assertEquals(actions[0].entity, "Tarefa");
+  assertEquals(actions[0].id, "task-source-1");
+  assertEquals(state.commands[0].status, "pending_confirmation");
+  assert(String(state.sent[0].text).includes("Confirma repetir"));
+});
+
+Deno.test("CONFIRMAR recorrência envia repeat sensível pelo mesmo gateway MCP", async () => {
+  const state = setup("CONFIRMAR");
+  state.commands.push({
+    id: "cmd-repeat-1",
+    empresa_id: "empresa-1",
+    usuario_acesso_id: "access-1",
+    user_id: "user-1",
+    connection_id: "wa-1",
+    chat_phone: "5598988887777",
+    command_id: "original-repeat-command",
+    actions_json: JSON.stringify([{
+      operation: "repeat",
+      entity: "Tarefa",
+      id: "task-source-1",
+      data: {
+        frequency: "weekly",
+        interval: 1,
+        weekdays: [1],
+        start_date: "2026-11-02",
+        end_date: "2026-12-28",
+      },
+    }]),
+    prompt: "repete a tarefa toda segunda",
+    status: "pending_confirmation",
+    created_at: new Date(state.now.getTime() - 60_000).toISOString(),
+    expires_at: new Date(state.now.getTime() + 9 * 60_000).toISOString(),
+  });
+
+  const writes: any[] = [];
+  const response = await handleRequest(request(), {
+    createClient: state.createClient,
+    envGet: state.envGet,
+    decryptToken: async () => "instance-token",
+    now: () => state.now,
+    runMCP: async (req) => {
+      const body = await req.json();
+      if (body.operation === "health") return Response.json({ status: "ready" });
+      writes.push(body);
+      return Response.json({ records: [{ id: "task-2" }], summary: { created: 1 }, auditRecorded: true });
+    },
+    runAI: async () => Response.json({ content: "", actions: [] }),
+    fetchImpl: async (input, init) => {
+      if (String(input).endsWith("/send/text")) {
+        state.sent.push(JSON.parse(String(init?.body || "{}")));
+        return Response.json({ messageid: "reply-repeat-confirm" });
+      }
+      throw new Error("unexpected fetch");
+    },
+  });
+
+  assertEquals(response.status, 200);
+  assertEquals(writes.length, 1);
+  assertEquals(writes[0].mode, "sensitive");
+  assertEquals(writes[0].resource, "Tarefa");
+  assertEquals(writes[0].action, "repeat");
+  assertEquals(writes[0].confirmed, true);
+  assertEquals(state.commands[0].status, "executed");
+  assert(String(state.sent[0].text).includes("repetido em série"));
+});
+
 Deno.test("CONFIRMAR executa ação pendente pelo gateway MCP", async () => {
   const state = setup("CONFIRMAR");
   state.commands.push({
