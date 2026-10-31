@@ -96,6 +96,25 @@ export function requiresResponsibleConfirmation(action) {
   return Object.keys(action?.data || {}).some((field) => RESPONSIBLE_FIELDS.has(field));
 }
 
+export function isFinancialSettlementAction(action) {
+  return String(action?.operation || "").toLowerCase() === "settle"
+    && String(action?.entity || "") === "Financeiro";
+}
+
+function financialSettlementConfirmation(action) {
+  const amount = Number(action?.data?.valor || 0);
+  const method = String(action?.data?.metodo_pagamento || "").replaceAll("_", " ").trim();
+  const details = [
+    amount > 0 ? amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : "",
+    method ? "via " + method : "",
+  ].filter(Boolean).join(" ");
+  return {
+    ...action,
+    confirmMessage: action?.confirmMessage || ("Confirme a baixa financeira" + (details ? " de " + details : "") + "."),
+    actionLabel: action?.actionLabel || "Confirmar baixa",
+  };
+}
+
 function destructiveConfirmation(action) {
   const entity = String(action?.entity || "registro");
   const id = action?.id ? ` ${action.id}` : "";
