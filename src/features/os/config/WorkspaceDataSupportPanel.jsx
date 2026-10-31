@@ -47,9 +47,19 @@ export function WorkspaceDataSupportPanel() {
     try {
       const payload = await buildWorkspaceExport({ empresaId, empresaNome });
       downloadWorkspaceExport(payload, empresaNome);
-      if (payload.scope.complete) toast.success("Exportação concluída.");
-      else if (payload.scope.potentiallyTruncated.length) {
-        toast.warning("Exportação gerada com aviso: alguns recursos atingiram o limite operacional. Abra um chamado para exportação integral.");
+      if (payload.scope.complete) {
+        toast.success("Exportação concluída.");
+      } else if (payload.scope.potentiallyTruncated.length) {
+        const result = await workspaceSaaSService.createRequest({
+          tipo: "exportacao_dados",
+          mensagem: `A exportação self-service atingiu o limite operacional nos recursos: ${payload.scope.potentiallyTruncated.join(", ")}. Solicito a exportação integral do workspace.`,
+        }).catch(() => null);
+        if (result?.request?.protocolo) {
+          toast.warning(`Exportação parcial gerada. Exportação integral solicitada no protocolo ${result.request.protocolo}.`);
+          await load();
+        } else {
+          toast.warning("Exportação parcial gerada. Alguns recursos atingiram o limite operacional; abra um chamado para exportação integral.");
+        }
       } else {
         toast.warning("Exportação gerada com alguns módulos indisponíveis para este plano/perfil.");
       }
@@ -156,7 +166,7 @@ export function WorkspaceDataSupportPanel() {
                   <div className="flex items-center gap-2">
                     {item.status === "resolvido" ? <CheckCircle2 className="h-4 w-4 text-emerald-400" /> : <LifeBuoy className="h-4 w-4 text-next-cyan" />}
                     <strong className="text-xs text-foreground">{item.protocolo}</strong>
-                    <span className="text-[10px] uppercase text-muted-foreground">{item.tipo === "encerramento_workspace" ? "Encerramento" : "Suporte"}</span>
+                    <span className="text-[10px] uppercase text-muted-foreground">{item.tipo === "encerramento_workspace" ? "Encerramento" : item.tipo === "exportacao_dados" ? "Exportação integral" : "Suporte"}</span>
                   </div>
                   <span className="rounded-full border border-border px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">{STATUS_LABELS[item.status] || item.status}</span>
                 </div>
