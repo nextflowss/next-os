@@ -1,9 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 
-const mocks = vi.hoisted(() => ({ state: {} }));
+const mocks = vi.hoisted(() => ({ state: {}, isAdmin: true }));
 vi.mock("@/hooks/next-os/useNextOS", () => ({ useDashboardPageData: () => mocks.state }));
+vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ isAdmin: mocks.isAdmin }) }));
 
 vi.mock("@/features/os/dashboard/ManagementCharts", () => ({
   DeadlineTrendChart: () => <div data-testid="deadline-chart" />,
@@ -39,7 +40,7 @@ function baseState(overrides = {}) {
   };
 }
 
-beforeEach(() => { mocks.state = baseState(); });
+beforeEach(() => { mocks.state = baseState(); mocks.isAdmin = true; });
 afterEach(cleanup);
 
 function renderPage() {
@@ -53,6 +54,7 @@ describe("OSDashboard", () => {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     }
     expect(screen.getByText("Saúde da operação")).toBeTruthy();
+    expect(screen.getByText("Desempenho da equipe")).toBeTruthy();
     expect(screen.getByTestId("deadline-chart")).toBeTruthy();
     expect(screen.getByTestId("health-chart")).toBeTruthy();
     expect(screen.getByTestId("pipeline-chart")).toBeTruthy();
@@ -129,6 +131,41 @@ describe("OSDashboard", () => {
     renderPage();
     expect(screen.getByText(/Dados parciais/)).toBeTruthy();
     expect(screen.getAllByText(/^≥/).length).toBeGreaterThan(0);
+  });
+
+  it("ranking usa prazo e mostra horas apenas como contexto", () => {
+    const month = today.slice(0, 7);
+    mocks.state = baseState({
+      responsibleDirectory: [
+        { id: "u1", nome: "Ana", status: "ativo" },
+        { id: "u2", nome: "Bruno", status: "ativo" },
+      ],
+      tarefas: [
+        { id: "t1", responsavel_id: "u1", status: "concluida", concluida: true, prazo: `${month}-10`, data_conclusao: `${month}-09` },
+        { id: "t2", responsavel_id: "u1", status: "concluida", concluida: true, prazo: `${month}-20`, data_conclusao: `${month}-20` },
+        { id: "t3", responsavel_id: "u2", status: "concluida", concluida: true, prazo: `${month}-10`, data_conclusao: `${month}-12` },
+        { id: "t4", responsavel_id: "u2", status: "pendente", prazo: "2000-01-01" },
+      ],
+      timeEntries: [
+        { usuario_acesso_id: "u1", usuario_nome_snapshot: "Ana", duracao_minutos: 60 },
+        { usuario_acesso_id: "u2", usuario_nome_snapshot: "Bruno", duracao_minutos: 600 },
+      ],
+    });
+    renderPage();
+    const section = screen.getByText("Desempenho da equipe").closest("section");
+    const scope = within(section);
+    expect(scope.getByText("Ana")).toBeTruthy();
+    expect(scope.getByText("Bruno")).toBeTruthy();
+    expect(scope.getByText("1h")).toBeTruthy();
+    expect(scope.getByText("10h")).toBeTruthy();
+    const names = [...section.querySelectorAll("p")].map((node) => node.textContent);
+    expect(names.indexOf("Ana")).toBeLessThan(names.indexOf("Bruno"));
+  });
+
+  it("produção não vê ranking gerencial da equipe", () => {
+    mocks.isAdmin = false;
+    renderPage();
+    expect(screen.queryByText("Desempenho da equipe")).toBeNull();
   });
 
   it("falha de apontamentos não derruba os demais indicadores", () => {
