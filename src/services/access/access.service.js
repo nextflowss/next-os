@@ -90,8 +90,12 @@ async function invoke(functionName, payload) {
 }
 
 export const accessService = {
-  resolveCurrentAccess() {
-    return invoke("manageNextOSAccess", { operation: "resolve_current_access" });
+  resolveCurrentAccess(empresaId = "") {
+    return invoke("manageNextOSAccess", { operation: "resolve_current_access", ...(empresaId ? { empresaId } : {}) });
+  },
+  async listMyWorkspaces() {
+    const result = await invoke("manageNextOSAccess", { operation: "list_my_workspaces" });
+    return Array.isArray(result?.workspaces) ? result.workspaces : [];
   },
   listProfiles() {
     return invoke("manageNextOSAccess", { operation: "list_access_profiles" });
