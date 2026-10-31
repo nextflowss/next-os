@@ -42,10 +42,10 @@ export const ADDITIONAL_MANUAL_GUIDES = [
   },
   {
     id: "cobrancas", category: "Administração", icon: WalletCards,
-    title: "Gerar cobranças e registrar recebimentos",
+    title: "Atualizar cobranças e registrar recebimentos",
     summary: "Acompanhe vencimentos, baixas parciais e quitações confirmadas.",
     steps: [
-      "Em Contratos, use Gerar cobranças quando a ação estiver disponível.",
+      "Em Contratos, use Atualizar cobranças para conferir ou reaplicar o cronograma financeiro.",
       "Confira as parcelas e os vencimentos antes de confirmar.",
       "Abra Contas a receber e procure pelo nome, CPF ou CNPJ do cliente.",
       "Registre baixa parcial ou quitação somente quando o recebimento estiver confirmado.",
