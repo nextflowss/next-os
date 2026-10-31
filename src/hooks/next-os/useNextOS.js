@@ -861,6 +861,7 @@ export function useClientesPageData() {
 export function useDashboardPageData(month = "") {
     const clientesQuery = useClientes();
     const ciclosQuery = useCiclosMensais();
+    const projetosQuery = useProjetos();
     const tarefasQuery = useTarefas();
     const pecasQuery = usePecas();
     const agendaQuery = useAgenda();
@@ -868,13 +869,14 @@ export function useDashboardPageData(month = "") {
     const responsibleDirectoryQuery = useResponsibleDirectory("Tarefa");
     const clientes = clientesQuery.data ?? [];
     const ciclos = ciclosQuery.data ?? [];
+    const projetos = projetosQuery.data ?? [];
     const tarefas = tarefasQuery.data ?? [];
     const pecas = pecasQuery.data ?? [];
     const agenda = agendaQuery.data ?? [];
     const timeEntries = timeEntriesQuery.data?.records ?? [];
     const timeScope = timeEntriesQuery.data?.scope ?? { limit: 1000, potentiallyTruncated: false };
     const responsibleDirectory = responsibleDirectoryQuery.data ?? [];
-    const queries = [clientesQuery, ciclosQuery, tarefasQuery, pecasQuery, agendaQuery, timeEntriesQuery, responsibleDirectoryQuery];
+    const queries = [clientesQuery, ciclosQuery, projetosQuery, tarefasQuery, pecasQuery, agendaQuery, timeEntriesQuery, responsibleDirectoryQuery];
     const clientesById = useMemo(() => new Map(clientes.map((cliente) => [cliente.id, cliente])), [clientes]);
     const ciclosById = useMemo(() => new Map(ciclos.map((ciclo) => [ciclo.id, ciclo])), [ciclos]);
     const pecasById = useMemo(() => new Map(pecas.map((peca) => [peca.id, peca])), [pecas]);
@@ -884,6 +886,7 @@ export function useDashboardPageData(month = "") {
     return {
         clientes,
         ciclos,
+        projetos,
         tarefas,
         pecas,
         agenda,
