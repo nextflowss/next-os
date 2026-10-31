@@ -1,6 +1,7 @@
 import { base44 } from "@/api/base44Client";
 import { captureOperationalError } from "@/services/diagnostics/diagnostic-events.service";
 import { recordPerformanceMetric } from "@/services/diagnostics/performance-metrics.service";
+import { getSelectedNextOSEmpresaId } from "@/security/access-session";
 import {
   Base44FunctionError,
   normalizeBase44FunctionError,
@@ -270,6 +271,8 @@ export function invokeNextOSCompatibilityFunction(functionName, payload = {}) {
 }
 
 export function invokeNextOSBackendFunction(functionName, payload = {}) {
+  const selectedEmpresaId = getSelectedNextOSEmpresaId();
+  payload = selectedEmpresaId && !payload?.empresaId ? { ...payload, empresaId: selectedEmpresaId } : payload;
   const started = typeof performance !== "undefined" ? performance.now() : Date.now();
   const perfStats = { attempts: 0, rateLimits: 0 };
   const record = (failed = false, status = 0) => {
