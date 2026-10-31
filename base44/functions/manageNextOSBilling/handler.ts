@@ -123,7 +123,7 @@ export async function handleRequest(
     if (!OPERATIONS.has(operation)) throw new BillingError(400, "Operação de cobrança inválida.", "INVALID_OPERATION");
 
     const entities = base44.asServiceRole.entities;
-    const access = await resolveAccess(user, entities, { allowBootstrap: false, touchLastAccess: false });
+    const access = await resolveAccess(user, entities, { allowBootstrap: false, touchLastAccess: false, empresaId: text(body?.empresaId, 160) });
     requireAdmin(access);
 
     const company = access.company;
