@@ -313,7 +313,7 @@ export default function OSContratos() {
                       disabled={vigenciaEncerrada}
                       className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-xs font-semibold text-yellow-400 disabled:opacity-50"
                     >
-                      <DollarSign className="h-3.5 w-3.5" /> Corrigir financeiro
+                      <DollarSign className="h-3.5 w-3.5" /> Atualizar cobranças
                     </button> : null}
                     {contrato.status_contrato === "ativo" && recorrente && canCreateCycle && cycleDataAvailable && catalogDataAvailable && !currentCycle ? <button
                       type="button"
@@ -447,7 +447,7 @@ export default function OSContratos() {
                             title="Recuperação: o cronograma financeiro esperado não está completo"
                             className="inline-flex min-w-[142px] items-center justify-center gap-2 rounded-xl border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-xs font-semibold text-yellow-400 disabled:opacity-50"
                           >
-                            <DollarSign className="h-3.5 w-3.5" /> Corrigir financeiro
+                            <DollarSign className="h-3.5 w-3.5" /> Atualizar cobranças
                           </button> : null}
                           {contrato.status_contrato === "ativo" && recorrente && canCreateCycle && cycleDataAvailable && catalogDataAvailable && !currentCycle ? <button
                             type="button"
