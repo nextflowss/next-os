@@ -46,9 +46,9 @@ export const GUIDE_CONTEXT = {
   },
   "visao-geral": {
     when: "Ao revisar o desempenho e o andamento do mês.",
-    screen: "Indicadores, gráficos, horas reais versus estimadas e itens que precisam de atenção.",
-    after: "O gestor consegue abrir o módulo de origem para conferir os detalhes, inclusive a carga real apontada por pessoa, tarefa e projeto.",
-    example: "Selecione outubro e compare as horas realizadas com a estimativa das tarefas que receberam apontamento.",
+    screen: "Indicadores, gráficos, horas reais versus estimadas, itens que precisam de atenção e, para Admin, desempenho da equipe.",
+    after: "O gestor consegue conferir carga real, tarefas concluídas, atrasos e índice de prazo por responsável sem transformar horas trabalhadas em pontuação.",
+    example: "Selecione outubro e veja quem manteve maior índice de prazo; use horas reais apenas como contexto de carga e esforço.",
   },
   "primeiros-passos": {
     when: "Ao entrar no Next OS pela primeira vez ou iniciar um novo atendimento.",
@@ -178,6 +178,12 @@ export const MANUAL_FAQ = [
     question: "Como registro horas reais em uma tarefa?",
     answer: "Abra a tarefa e use Tempo trabalhado. Informe data, início, fim e, se quiser, uma observação. A duração é calculada no servidor. Produção vê e altera apenas os próprios apontamentos; o administrador pode acompanhar a equipe no Dashboard.",
     guideId: "tarefas",
+  },
+  {
+    id: "desempenho-equipe",
+    question: "Como é calculado o desempenho da equipe?",
+    answer: "Na Visão Geral, apenas o Admin vê o ranking. A posição usa o índice de prazo: tarefas concluídas no prazo dividido pelos prazos avaliados, incluindo conclusões atrasadas e tarefas ainda abertas com prazo vencido. Horas reais não aumentam a posição. Empates consideram menos atrasos abertos e depois maior volume concluído. Com menos de 3 prazos avaliados, o Next mostra Amostra baixa.",
+    guideId: "visao-geral",
   },
   {
     id: "entregaveis-geracao",
