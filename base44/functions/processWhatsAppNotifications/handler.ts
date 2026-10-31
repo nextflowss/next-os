@@ -1,5 +1,5 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
-import { canAccessModule, normalizeRole } from "../../shared/nextos-access.ts";
+import { canAccessModule, normalizeRole, planHasCapability } from "../../shared/nextos-access.ts";
 import {
   ensureClientPortalAccess,
   nextOSPublicOrigin,
@@ -519,6 +519,10 @@ async function processTenant(
   deps: ProcessWhatsAppNotificationsDependencies,
   now: Date,
 ) {
+  const company = await entities.Empresa.get(empresaId).catch(() => null);
+  if (!company || company.arquivado === true || company.status !== "ativa" || !planHasCapability(company.plano, "whatsapp")) {
+    return { empresaId, internalSent: 0, portalSent: 0, skipped: "plan_not_available" };
+  }
   const data = await loadTenantData(entities, empresaId);
   const envGet = deps.envGet || Deno.env.get;
   const fetchImpl = deps.fetchImpl || fetch;
