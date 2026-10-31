@@ -1,4 +1,4 @@
-import { base44 } from "@/api/base44Client";
+import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 import { ServiceError } from "@/services/core/service-error";
 
 function backendPayload(response) {
@@ -27,7 +27,7 @@ export function normalizeCycleCascadeError(caught, operation) {
 
 async function invoke(operation, payload) {
   try {
-    const data = backendPayload(await base44.functions.invoke("cycleCascade", { operation, ...payload }));
+    const data = backendPayload(await invokeNextOSBackendFunction("cycleCascade", { operation, ...payload }));
     if (data?.error) throw normalizeCycleCascadeError({ data }, operation);
     return data;
   } catch (caught) {
