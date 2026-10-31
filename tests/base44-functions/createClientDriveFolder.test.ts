@@ -7,6 +7,7 @@ import {
   type CompatibilityRouteHandlers,
 } from "../../base44/functions/createClientDriveFolder/router.ts";
 import { withAccessEntities } from "./access-fixtures.ts";
+import { GoogleWorkspaceError } from "../../base44/functions/createClientDriveFolder/lib/google-workspace.ts";
 
 function assert(condition: unknown, message = "Assertion failed"): asserts condition {
   if (!condition) throw new Error(message);
@@ -132,6 +133,15 @@ function setup(options: {
     ...(options.ciclo || {}),
   };
   const drive = options.drive || driveMock();
+  const configuredParentId = options.parentId === undefined ? "parent-root" : options.parentId;
+  if (configuredParentId && !drive.folders.has(configuredParentId)) {
+    drive.folders.set(configuredParentId, {
+      id: configuredParentId,
+      name: "NEXT_OS",
+      parentId: "drive-root",
+      appProperties: {},
+    });
+  }
   const user = options.user === undefined ? { id: "admin-1", email: "admin@next.test", role: "admin" } : options.user;
   const accessRole = options.accessRole || (String(user?.role || "").toLowerCase() === "admin" ? "admin" : "producao");
   const client = {
@@ -173,7 +183,16 @@ function setup(options: {
   const dependencies: DriveStructureDependencies = {
     createClient: () => client,
     fetch: drive.fetch as typeof fetch,
-    envGet: (name) => name === "GOOGLE_DRIVE_PARENT_FOLDER_ID" ? (options.parentId === undefined ? "parent-root" : options.parentId) : undefined,
+    envGet: () => undefined,
+    getGoogleAccess: async () => {
+      if (options.connector === "missing") {
+        throw new GoogleWorkspaceError(409, "Conecte o Google Workspace desta empresa.", "GOOGLE_NOT_CONNECTED");
+      }
+      return {
+        accessToken: "token-drive-mock",
+        connection: { id: "google-1", drive_parent_folder_id: configuredParentId, drive_enabled: true, status: "active" },
+      };
+    },
     now: () => new Date("2027-03-10T12:00:00.000Z"),
     log: () => undefined,
   };
@@ -485,7 +504,7 @@ Deno.test("bloqueia usuário sem permissão antes de acessar o Drive", async () 
   assertEquals(state.drive.creates.length, 0);
 });
 
-Deno.test("informa Secret de pasta pai ausente sem expor detalhes", async () => {
+Deno.test("informa pasta raiz Google ausente sem expor detalhes", async () => {
   const state = setup({ parentId: "" });
   const response = await result(await handleRequest(request(), state.dependencies));
 
@@ -494,12 +513,12 @@ Deno.test("informa Secret de pasta pai ausente sem expor detalhes", async () => 
   assert(!JSON.stringify(response.body).includes("token-drive-mock"));
 });
 
-Deno.test("informa conector indisponível com erro sanitizado", async () => {
+Deno.test("informa Google Workspace desconectado com erro sanitizado", async () => {
   const state = setup({ connector: "missing" });
   const response = await result(await handleRequest(request(), state.dependencies));
 
-  assertEquals(response.status, 503);
-  assertEquals(response.body.code, "DRIVE_CONNECTOR_UNAVAILABLE");
+  assertEquals(response.status, 409);
+  assertEquals(response.body.code, "GOOGLE_NOT_CONNECTED");
   assert(!JSON.stringify(response.body).includes("token-interno"));
 });
 
