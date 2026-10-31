@@ -22,6 +22,7 @@ export type DriveStructureDependencies = {
   envGet?: (name: string) => string | undefined;
   now?: () => Date;
   log?: (event: Record<string, unknown>) => void;
+  getGoogleAccess?: typeof getCompanyGoogleAccess;
 };
 
 const defaultDependencies: DriveStructureDependencies = {
@@ -549,7 +550,8 @@ export async function ensureClientDriveStructure(
 
     let googleAccess;
     try {
-      googleAccess = await getCompanyGoogleAccess({ entities: base44.asServiceRole.entities, empresaId, envGet, fetchImpl, requireService: "drive" });
+      const getGoogleAccess = dependencies.getGoogleAccess || getCompanyGoogleAccess;
+      googleAccess = await getGoogleAccess({ entities: base44.asServiceRole.entities, empresaId, envGet, fetchImpl, requireService: "drive" });
     } catch (error) {
       if (error instanceof GoogleWorkspaceError) throw new SafeFunctionError(error.status, error.message, error.code);
       throw error;
