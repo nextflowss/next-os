@@ -113,6 +113,7 @@ export async function exportFinanceiroPDF({
   contratos = [],
   projetos = [],
   filterLabel = "Todos",
+  company = {},
 }) {
   const title = viewTitle(view);
   const generatedAt = new Date().toLocaleString("pt-BR", {
@@ -120,6 +121,11 @@ export async function exportFinanceiroPDF({
     timeStyle: "short",
   });
   const summary = buildSummary(view, items);
+  const companyName = String(company?.nome_fantasia || company?.razao_social || company?.nome || "Empresa").trim();
+  const companyLogoUrl = String(company?.logo_url || "").trim();
+  const companyBrand = companyLogoUrl
+    ? `<img src="${escapeHtml(companyLogoUrl)}" alt="${escapeHtml(companyName)}" class="logo" />`
+    : `<div class="company-wordmark">${escapeHtml(companyName)}</div>`;
 
   const rows = items.map((item) => {
     const label = splitFinancialLabel(item.registro_financeiro);
@@ -164,7 +170,7 @@ export async function exportFinanceiroPDF({
 <style>
   *{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#111827;background:#fff;margin:0;padding:30px;font-size:11px}
   .top{display:flex;align-items:flex-start;justify-content:space-between;border-bottom:2px solid #0f172a;padding-bottom:16px;margin-bottom:18px}
-  .logo{height:34px;max-width:140px;object-fit:contain;object-position:left center}.meta{text-align:right;color:#6b7280;font-size:10px;line-height:1.5}
+  .logo{height:34px;max-width:140px;object-fit:contain;object-position:left center}.company-wordmark{max-width:230px;font-size:18px;font-weight:800;line-height:1.1}.meta{text-align:right;color:#6b7280;font-size:10px;line-height:1.5}
   h1{font-size:22px;margin:0 0 4px}.subtitle{color:#6b7280;font-size:11px}.filter{display:inline-block;margin-top:8px;padding:5px 9px;border:1px solid #d1d5db;border-radius:999px;font-weight:700}
   .summary{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:16px 0}.summary-card{border:1px solid #e5e7eb;border-radius:10px;padding:10px}.summary-card span{display:block;color:#6b7280;font-size:9px;text-transform:uppercase;letter-spacing:.06em}.summary-card strong{display:block;margin-top:4px;font-size:14px}
   table{width:100%;border-collapse:collapse;margin-top:14px}thead{display:table-header-group}th{background:#f3f4f6;text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.05em;color:#4b5563;padding:8px;border-bottom:1px solid #d1d5db}td{padding:8px;border-bottom:1px solid #e5e7eb;vertical-align:top;line-height:1.35}.money{font-weight:700}.nowrap{white-space:nowrap}.muted{color:#6b7280;font-size:9px}.empty{text-align:center;padding:28px;color:#6b7280}.footer{margin-top:18px;padding-top:10px;border-top:1px solid #e5e7eb;color:#9ca3af;font-size:9px;text-align:center}
@@ -173,9 +179,9 @@ export async function exportFinanceiroPDF({
 <body>
   <div class="top" data-pdf-block>
     <div>
-      <img src="/next-logo-black.webp" alt="Next" class="logo" />
+      ${companyBrand}
       <h1>${escapeHtml(title)}</h1>
-      <div class="subtitle">Histórico financeiro conforme o filtro aplicado no Next OS</div>
+      <div class="subtitle">Histórico financeiro de ${escapeHtml(companyName)}</div>
       <div class="filter">Filtro: ${escapeHtml(filterLabel)}</div>
     </div>
     <div class="meta">Gerado em<br/><strong>${escapeHtml(generatedAt)}</strong></div>
@@ -185,7 +191,7 @@ export async function exportFinanceiroPDF({
     <thead><tr>${headers}</tr></thead>
     <tbody>${rows || `<tr><td class="empty" colspan="${view === "caixa" ? 5 : 5}">Nenhum lançamento encontrado para este filtro.</td></tr>`}</tbody>
   </table>
-  <div class="footer" data-pdf-footer>Next OS · Relatório financeiro gerado a partir dos registros do sistema.</div>
+  <div class="footer" data-pdf-footer>${escapeHtml(companyName)} · Relatório financeiro gerado a partir dos registros do sistema.</div>
 </body>
 </html>`,
   });
