@@ -147,9 +147,11 @@ function separateActions(inputActions) {
   const confirms = [];
   for (const input of inputActions) {
     const action = normalizeCentralAction(input);
-    if (!action?.entity || !["create", "update", "delete", "archive"].includes(action.operation)) continue;
+    if (!action?.entity || !["create", "update", "delete", "archive", "settle"].includes(action.operation)) continue;
+    if (action.operation === "settle" && !isFinancialSettlementAction(action)) continue;
     const modelRequiresConfirmation = input?.requires_confirmation === true;
-    if (isDestructiveAction(action)) confirms.push(destructiveConfirmation(action));
+    if (isFinancialSettlementAction(action)) confirms.push(financialSettlementConfirmation(action));
+    else if (isDestructiveAction(action)) confirms.push(destructiveConfirmation(action));
     else if (requiresResponsibleConfirmation(action)) confirms.push(responsibleConfirmation(action));
     else if (modelRequiresConfirmation) confirms.push(guidedConfirmation(action));
     else actions.push(action);
@@ -159,7 +161,7 @@ function separateActions(inputActions) {
 
 export async function executeAction(inputAction, { humanConfirmed = false } = {}) {
   const action = normalizeCentralAction(inputAction);
-  if ((isDestructiveAction(action) || requiresResponsibleConfirmation(action)) && !humanConfirmed) {
+  if ((isDestructiveAction(action) || requiresResponsibleConfirmation(action) || isFinancialSettlementAction(action)) && !humanConfirmed) {
     throw Object.assign(new Error("Confirmação humana obrigatória para esta operação."), {
       code: "HUMAN_CONFIRMATION_REQUIRED",
     });
@@ -197,7 +199,11 @@ export function parseActionBlocks(text) {
     cleanText,
     actions: separated.actions,
     confirms: [...separated.confirms, ...forcedConfirms.map((item) =>
-      isDestructiveAction(item) ? destructiveConfirmation(item) : responsibleConfirmation(item))],
+      isFinancialSettlementAction(item)
+        ? financialSettlementConfirmation(item)
+        : isDestructiveAction(item)
+          ? destructiveConfirmation(item)
+          : responsibleConfirmation(item))],
   };
 }
 
@@ -215,7 +221,7 @@ export function buildActionResultMessage(results) {
   return results.map((result) => {
     const label = ENTITY_LABELS[result.entity] || result.entity || "Registro";
     if (!result.success) return `❌ ${label}: ${result.error}`;
-    const opLabel = { create: "criado", update: "atualizado", delete: "arquivado", archive: "arquivado" }[result.operation] || result.operation;
+    const opLabel = { create: "criado", update: "atualizado", delete: "arquivado", archive: "arquivado", settle: "baixado" }[result.operation] || result.operation;
     const replay = result.idempotentReplay ? " (solicitação já processada)" : "";
     return `✅ ${label} ${opLabel} com sucesso.${replay}`;
   }).join("\n");
