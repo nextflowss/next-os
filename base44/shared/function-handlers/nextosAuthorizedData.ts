@@ -1440,13 +1440,18 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       const contract = await entities.Contrato.get(contractId).catch(() => null);
       requireTenantRecord(profile, contract);
 
-      const installments = normalizeContractScheduleInstallments(body?.installments, profile, contract, empresaId);
+      const manualMode = body?.manual === true;
+      const installments = manualMode
+        ? []
+        : normalizeContractScheduleInstallments(body?.installments, profile, contract, empresaId);
       const expectedTotal = expectedContractScheduleTotal(contract);
-      const requestedTotal = roundFinancialAmount(installments.reduce(
-        (sum: number, item: any) => sum + Number(item?.total_previsto || 0),
-        0,
-      ));
-      if (expectedTotal === null || Math.abs(requestedTotal - expectedTotal) > 0.009) {
+      const requestedTotal = manualMode
+        ? expectedTotal
+        : roundFinancialAmount(installments.reduce(
+            (sum: number, item: any) => sum + Number(item?.total_previsto || 0),
+            0,
+          ));
+      if (expectedTotal === null || (!manualMode && Math.abs(Number(requestedTotal) - expectedTotal) > 0.009)) {
         throw new SafeDataError(
           409,
           "O cronograma não fecha com o valor registrado no contrato.",
@@ -1476,7 +1481,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         (sum: number, item: any) => sum + Number(item.settled || 0),
         0,
       ));
-      if (settledAmount - requestedTotal > 0.009) {
+      if (settledAmount - expectedTotal > 0.009) {
         throw new SafeDataError(
           409,
           "O valor já recebido é maior que o novo total do contrato. Revise o contrato antes de substituir as cobranças.",
@@ -1484,7 +1489,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         );
       }
 
-      const targetSchedule = remainingScheduleAfterSettlements(installments, settledAmount);
+      const targetSchedule = manualMode ? [] : remainingScheduleAfterSettlements(installments, settledAmount);
       const settledSources = sourceStates.filter((item: any) => item.settled > 0.009);
       const disposableSources = sourceStates.filter((item: any) => item.settled <= 0.009).map((item: any) => item.source);
       const keptSourceIds = new Set<string>();
@@ -1616,10 +1621,12 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         throw error;
       }
 
-      const remainingAmount = roundFinancialAmount(targetSchedule.reduce(
-        (sum: number, item: any) => sum + Number(item?.total_previsto || 0),
-        0,
-      ));
+      const remainingAmount = manualMode
+        ? roundFinancialAmount(Math.max(0, expectedTotal - settledAmount))
+        : roundFinancialAmount(targetSchedule.reduce(
+            (sum: number, item: any) => sum + Number(item?.total_previsto || 0),
+            0,
+          ));
       return Response.json({
         reconciled: true,
         contractId,
@@ -1632,6 +1639,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
           kept: keptSourceIds.size,
           deleted: staleSources.length,
           created: createdRows.length,
+          manualRequired: manualMode,
         },
       });
     }
