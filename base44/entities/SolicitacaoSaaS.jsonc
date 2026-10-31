@@ -15,6 +15,7 @@
       "title": "Tipo",
       "enum": [
         "suporte",
+        "exportacao_dados",
         "encerramento_workspace"
       ]
     },
