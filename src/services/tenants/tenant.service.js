@@ -1,17 +1,14 @@
-import { base44 } from "@/api/base44Client";
-import { normalizeBase44FunctionError, unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
+import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 
 async function invoke(payload) {
-  try {
-    return unwrapBase44FunctionResponse(await base44.functions.invoke("manageNextOSTenants", payload));
-  } catch (error) {
-    throw normalizeBase44FunctionError(error);
-  }
+  return invokeNextOSBackendFunction("manageNextOSTenants", payload);
 }
 
 export const tenantService = {
   list() { return invoke({ operation: "list_companies" }); },
   dashboard(month) { return invoke({ operation: "platform_dashboard", month }); },
+  listRequests(status = "") { return invoke({ operation: "list_saas_requests", ...(status ? { status } : {}) }); },
+  updateRequest(id, status, resposta = "") { return invoke({ operation: "update_saas_request", id, status, resposta }); },
   create(data) { return invoke({ operation: "create_company", ...data }); },
   suspend(companyId) { return invoke({ operation: "suspend_company", companyId }); },
   reactivate(companyId) { return invoke({ operation: "reactivate_company", companyId }); },
