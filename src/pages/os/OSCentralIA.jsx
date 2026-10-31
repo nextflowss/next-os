@@ -67,6 +67,7 @@ const SUGESTOES = [
   "Analisar gargalos da operação",
   "Sugerir prioridades da semana",
   "Cobranças em atraso",
+  "Registrar um recebimento por PIX",
   "Quais clientes precisam de atenção?",
   "Gerar relatório financeiro do mês",
 ];
@@ -74,7 +75,7 @@ const SUGESTOES = [
 const WELCOME_MSG = {
   id: "welcome",
   role: "assistant",
-  content: "Olá! 👋 Posso ajudar com:\n- **análises** de tarefas, clientes, ciclos e cobranças\n- **criação e edição** de registros\n- **relatórios** em PDF\n- **ações operacionais** com confirmação quando necessário\n\nDigite o que precisa ou escolha uma sugestão.",
+  content: "Olá! 👋 Posso ajudar com:\n- **análises** de tarefas, clientes, ciclos e cobranças\n- **criação e edição** de registros\n- **registro de recebimentos** com sua confirmação\n- **relatórios** em PDF\n- **ações operacionais** com confirmação quando necessário\n\nDigite do seu jeito o que precisa ou escolha uma sugestão.",
   ts: null,
 };
 
