@@ -439,6 +439,7 @@ function MessageBubble({ msg, onCopy, onDownloadPDF, copied, onConfirm }) {
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function OSCentralIA() {
+  const { empresaId = "" } = useAuth();
   const [activeConversaId, setActiveConversaId] = useState(() => getRememberedAIConversation("central_ia"));
   const [chatKey, setChatKey] = useState(0);
   const [sidebarRefresh, setSidebarRefresh] = useState(0);
@@ -454,7 +455,7 @@ export default function OSCentralIA() {
       .then((branding) => { if (active) setCompanyBranding(branding || {}); })
       .catch(() => { if (active) setCompanyBranding({}); });
     return () => { active = false; };
-  }, []);
+  }, [empresaId]);
 
   const handleConversaChange = (id) => {
     if (id) rememberAIConversation("central_ia", id);
