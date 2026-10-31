@@ -391,6 +391,7 @@ Deno.test("somente ADMIN altera a competencia de um ciclo existente", async () =
   assertEquals(productionState.stores.CicloMensal[0].mes_referencia, "2027-01");
 
   const adminState = setup({ role: "admin" });
+  adminState.stores.CicloMensal[0].responsavel_id = "access-1";
   const allowed = await result(await handleRequest(request({
     operation: "command", resource: "CicloMensal", action: "update", id: "cycle-1", data: { mes_referencia: "2027-02" },
   }), adminState.deps));
