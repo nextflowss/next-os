@@ -235,6 +235,7 @@ Deno.test("COMERCIAL le somente a identidade juridica projetada para propostas",
   const state = setup({ role: "comercial" });
   state.stores.AppConfig.push({
     id: "config-1",
+    empresa_id: "empresa-a",
     config_key: "next_legal_contracting_party",
     razao_social: "Next Teste Ltda",
     nome_fantasia: "Next Teste",
@@ -257,8 +258,8 @@ Deno.test("identidade juridica de propostas falha fechada por permissao e duplic
 
   const commercialState = setup({ role: "comercial" });
   commercialState.stores.AppConfig.push(
-    { id: "config-1", config_key: "next_legal_contracting_party" },
-    { id: "config-2", config_key: "next_legal_contracting_party" },
+    { id: "config-1", empresa_id: "empresa-a", config_key: "next_legal_contracting_party" },
+    { id: "config-2", empresa_id: "empresa-a", config_key: "next_legal_contracting_party" },
   );
   const duplicate = await result(await handleRequest(request({ operation: "get_proposal_company_identity" }), commercialState.deps));
   assertEquals(duplicate.status, 409);
@@ -268,8 +269,8 @@ Deno.test("identidade juridica de propostas falha fechada por permissao e duplic
 Deno.test("leitura relacionada filtra no backend e bloqueia campo ou conjunto inseguros", async () => {
   const state = setup();
   state.stores.Tarefa.push(
-    { id: "task-related", titulo: "Relacionada", ciclo_mensal_id: "cycle-1" },
-    { id: "task-other", titulo: "Outra", ciclo_mensal_id: "cycle-2" },
+    { id: "task-related", empresa_id: "empresa-a", titulo: "Relacionada", ciclo_mensal_id: "cycle-1" },
+    { id: "task-other", empresa_id: "empresa-a", titulo: "Outra", ciclo_mensal_id: "cycle-2" },
   );
   const related = await result(await handleRequest(request({
     operation: "list_related_records", resource: "Tarefa", field: "ciclo_mensal_id", value: "cycle-1",
@@ -285,6 +286,7 @@ Deno.test("leitura relacionada filtra no backend e bloqueia campo ou conjunto in
 
   state.stores.Tarefa.splice(0, state.stores.Tarefa.length, ...Array.from({ length: 500 }, (_, index) => ({
     id: `task-${index}`,
+    empresa_id: "empresa-a",
     titulo: `Tarefa ${index}`,
     ciclo_mensal_id: "cycle-1",
   })));
@@ -339,6 +341,7 @@ Deno.test("ADMIN não troca cliente de contrato com documento emitido", async ()
 
 Deno.test("ADMIN pode corrigir cliente antes de qualquer documento emitido", async () => {
   const state = setup({ role: "admin" });
+  state.stores.Cliente.push({ id: "client-2", empresa_id: "empresa-a", nome: "Cliente corrigido", arquivado: false });
   const response = await result(await handleRequest(request({
     operation: "command", resource: "Contrato", action: "update", id: "contract-1", data: { cliente_id: "client-2" },
   }), state.deps));
@@ -368,6 +371,7 @@ Deno.test("Contrato não aceita nova atribuição individual antes do ciclo", as
 
 Deno.test("producao nao altera campos financeiros ou relacionais do ciclo", async () => {
   const state = setup();
+  state.stores.CicloMensal[0].responsavel_id = "access-1";
   const response = await result(await handleRequest(request({ operation: "command", resource: "CicloMensal", action: "update", id: "cycle-1", data: { orcamento: 1 } }), state.deps));
   const createResponse = await result(await handleRequest(request({ operation: "command", resource: "CicloMensal", action: "create", data: { contrato_id: "contract-1", cliente_id: "forged-client" } }), state.deps));
   assertEquals(response.status, 403);
@@ -378,6 +382,7 @@ Deno.test("producao nao altera campos financeiros ou relacionais do ciclo", asyn
 
 Deno.test("somente ADMIN altera a competencia de um ciclo existente", async () => {
   const productionState = setup({ role: "producao" });
+  productionState.stores.CicloMensal[0].responsavel_id = "access-1";
   const forbidden = await result(await handleRequest(request({
     operation: "command", resource: "CicloMensal", action: "update", id: "cycle-1", data: { mes_referencia: "2027-02" },
   }), productionState.deps));
@@ -420,13 +425,12 @@ Deno.test("somente ADMIN altera o vencimento de uma conta existente", async () =
   assertEquals(adminState.stores.Financeiro[0].data_vencimento, "2027-01-25");
 });
 
-Deno.test("criacao operacional de ciclo deriva cliente e produto do contrato", async () => {
+Deno.test("criacao de ciclo fica no handoff do ADMIN e Produção só atua após atribuição", async () => {
   const state = setup();
   const response = await result(await handleRequest(request({ operation: "command", resource: "CicloMensal", action: "create", data: { nome_ciclo: "Novo", contrato_id: "contract-1", mes_referencia: "2027-02", responsavel_id: "access-1" } }), state.deps));
-  assertEquals(response.status, 200);
-  assertEquals(response.body.record.cliente_id, "client-1");
-  assertEquals(response.body.record.produto_id, "product-1");
-  assert(!("orcamento" in response.body.record));
+  assertEquals(response.status, 403);
+  assertEquals(response.body.code, "PRODUCTION_HANDOFF_REQUIRED");
+  assertEquals(state.stores.CicloMensal.length, 1);
 });
 
 Deno.test("conversas e mensagens ficam limitadas ao proprietario autenticado", async () => {
@@ -496,7 +500,7 @@ Deno.test("campos desconhecidos sao rejeitados mesmo quando undefined no cliente
 Deno.test("COMERCIAL tem delete, archive, restore e purge de Cliente negados no backend", async () => {
   const state = setup({ role: "comercial" });
   const attempts = [
-    { action: "delete", expectedStatus: 400, expectedCode: "ACTION_NOT_ALLOWED" },
+    { action: "delete", expectedStatus: 403, expectedCode: "FORBIDDEN" },
     { action: "archive", expectedStatus: 403, expectedCode: "FORBIDDEN" },
     { action: "restore", expectedStatus: 403, expectedCode: "FORBIDDEN" },
     { action: "purge", expectedStatus: 400, expectedCode: "ACTION_NOT_ALLOWED" },
@@ -521,7 +525,7 @@ Deno.test("perfil suspenso e bloqueado antes de qualquer leitura de negocio", as
 });
 
 Deno.test("falha de auditoria nao reporta mutacao ja concluida como falha", async () => {
-  const state = setup({ auditFail: true });
+  const state = setup({ role: "admin", auditFail: true });
   const response = await result(await handleRequest(request({ operation: "command", resource: "CicloMensal", action: "create", data: { nome_ciclo: "Novo", contrato_id: "contract-1", mes_referencia: "2027-02", responsavel_id: "access-1" } }), state.deps));
   assertEquals(response.status, 200);
   assertEquals(response.body.auditRecorded, false);
@@ -535,6 +539,7 @@ Deno.test("tarefa operacional exige UsuarioAcesso ativo e grava snapshot canôni
     categorias_responsabilidade: ["gravacao"], arquivado: false,
   };
   const state = setup({ extraProfiles: [responsible] });
+  state.stores.CicloMensal[0].responsavel_id = "access-1";
   const response = await result(await handleRequest(request({
     operation: "command", resource: "Tarefa", action: "create", data: {
       titulo: "Gravar", ciclo_mensal_id: "cycle-1", tipo: "gravacao", status: "pendente",
@@ -653,16 +658,15 @@ function splitPayload() {
     cliente_id: "client-1",
     contrato_id: "contract-1",
     valor_bruto: 1000,
-    reserva_percentual: 30,
+    reserva_percentual: 14.5,
     aliquota_imposto: 15.5,
     custo_ferramentas: 60,
     outras_despesas: 0,
     data_vencimento: "2027-01-20",
     linhas: [
       { id: "gravacao", cargo: "Videomaker", profissional: "Joao", percentual: 25 },
-      { id: "edicao", cargo: "Editor de vídeo", profissional: "Maria", percentual: 25 },
-      { id: "estrategia", cargo: "Estratégia e operação", profissional: "Pedro", percentual: 15 },
-      { id: "drone", cargo: "Piloto de drone", profissional: "Pedro", percentual: 15 },
+      { id: "edicao", cargo: "Editor de vídeo", profissional: "Maria", percentual: 28 },
+      { id: "estrategia", cargo: "Estratégia e operação", profissional: "Pedro", percentual: 17 },
     ],
   };
 }
@@ -680,8 +684,8 @@ Deno.test("simulação salva não gera contas; confirmação lança despesas do 
   const launched = await result(await handleRequest(request({ operation: "commit_financial_split", id }), state.deps));
   assertEquals(launched.status, 200);
   assertEquals(launched.body.simulation.status, "lancada");
-  assertEquals(state.stores.Financeiro.length, 4);
-  assertEquals(state.stores.Financeiro.map((row: any) => row.total_previsto), [175, 175, 105, 105]);
+  assertEquals(state.stores.Financeiro.length, 3);
+  assertEquals(state.stores.Financeiro.map((row: any) => row.total_previsto), [250, 280, 170]);
   for (const row of state.stores.Financeiro) {
     assertEquals(row.natureza, "conta_pagar");
     assertEquals(row.ciclo_mensal_id, "cycle-1");
@@ -693,7 +697,7 @@ Deno.test("simulação salva não gera contas; confirmação lança despesas do 
   const replay = await result(await handleRequest(request({ operation: "commit_financial_split", id }), state.deps));
   assertEquals(replay.status, 200);
   assertEquals(replay.body.alreadyLaunched, true);
-  assertEquals(state.stores.Financeiro.length, 4);
+  assertEquals(state.stores.Financeiro.length, 3);
 
   const mutation = await result(await handleRequest(request({
     operation: "command", resource: "SimulacaoDivisao", action: "update", id, data: { valor_bruto: 9999 },
@@ -744,7 +748,7 @@ Deno.test("lançamento parcial recupera contas anteriores e cria só funções f
   const id = draft.body.record.id;
   const previous = {
     id: "payable-existing", empresa_id: "empresa-a", chave_idempotencia: `simulacao-divisao:${id}:gravacao`,
-    natureza: "conta_pagar", total_previsto: 175, status_pagamento: "pendente",
+    natureza: "conta_pagar", total_previsto: 250, status_pagamento: "pendente",
   };
   state.stores.Financeiro.push(previous);
   state.stores.SimulacaoDivisao[0].status = "parcial";
@@ -754,7 +758,7 @@ Deno.test("lançamento parcial recupera contas anteriores e cria só funções f
   }), state.deps));
   assertEquals(recovered.status, 200);
   assertEquals(recovered.body.simulation.status, "lancada");
-  assertEquals(state.stores.Financeiro.length, 4);
+  assertEquals(state.stores.Financeiro.length, 3);
   assertEquals(state.stores.Financeiro.filter((row: any) => row.chave_idempotencia === previous.chave_idempotencia).length, 1);
 });
 
