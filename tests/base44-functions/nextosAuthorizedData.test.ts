@@ -46,6 +46,7 @@ async function result(response: Response) { return { status: response.status, bo
 
 function contractInstallment(overrides: Record<string, unknown> = {}) {
   return {
+    empresa_id: "empresa-a",
     registro_financeiro: "Cliente protegido | Contrato operacional • cobrança",
     tipo_movimento: "entrada",
     natureza: "conta_receber",
