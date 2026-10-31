@@ -77,13 +77,19 @@ function activeProfile(papel: "admin" | "producao" | "comercial" | "financeiro",
   return { status: "ativo", papel, modulos_habilitados: [...modules] };
 }
 
-Deno.test("matriz ADMIN acessa todos os modulos, administra usuarios e executa operacoes destrutivas autorizadas", () => {
+Deno.test("matriz ADMIN de tenant acessa modulos comerciais sem receber Trabalhos da plataforma", () => {
   const profile = activeProfile("admin");
-  assertEquals(getEffectiveModules(profile), [...NEXTOS_MODULES]);
-  assert(NEXTOS_MODULES.every((module) => canAccessModule(profile, module)));
+  const expected = NEXTOS_MODULES.filter((module) => module !== "trabalhos");
+  assertEquals(getEffectiveModules(profile), expected);
+  assert(expected.every((module) => canAccessModule(profile, module)));
+  assert(!canAccessModule(profile, "trabalhos"));
   assert(canPerform(profile, "manage_users", "UsuarioAcesso"));
   assert(canPerform(profile, "delete", "Cliente"));
   assert(canPerform(profile, "purge", "Cliente"));
+
+  const platformProfile = { ...profile, empresa_is_plataforma: true };
+  assertEquals(getEffectiveModules(platformProfile), [...NEXTOS_MODULES]);
+  assert(canAccessModule(platformProfile, "trabalhos"));
 });
 
 Deno.test("matriz PRODUCAO permite somente modulos operacionais e bloqueia areas comerciais, sensiveis e configuracoes", () => {
@@ -120,8 +126,9 @@ Deno.test("matriz COMERCIAL permite clientes, propostas, contratos e catalogo se
 
 Deno.test("matriz FINANCEIRO acessa somente financeiro e contexto de leitura necessario", () => {
   const profile = activeProfile("financeiro");
-  assertEquals(getEffectiveModules(profile), ["financeiro"]);
+  assertEquals(getEffectiveModules(profile), ["financeiro", "financeiro_caixa"]);
   assert(canAccessModule(profile, "financeiro"));
+  assert(canAccessModule(profile, "financeiro_caixa"));
   assert(canReadResource(profile, "Financeiro"));
   assert(canReadResource(profile, "Cliente"));
   assert(canReadResource(profile, "Contrato"));
@@ -144,8 +151,9 @@ Deno.test("modulos efetivos respeitam papel, habilitacao e plano com Projetos ob
   const startAdmin = { ...activeProfile("admin"), empresa_plano: "start" };
   assert(canAccessModule(startAdmin, "clientes"));
   assert(canAccessModule(startAdmin, "contratos"));
-  assert(!canAccessModule(startAdmin, "financeiro"));
-  assert(!canAccessModule(startAdmin, "roteiros_ia"));
+  assert(canAccessModule(startAdmin, "financeiro"));
+  assert(canAccessModule(startAdmin, "roteiros_ia"));
+  assert(!canAccessModule(startAdmin, "financeiro_caixa"));
   assert(!canAccessModule(startAdmin, "trabalhos"));
 
   const businessAdmin = { ...activeProfile("admin"), empresa_plano: "business" };
@@ -324,11 +332,11 @@ Deno.test("consulta de perfil recupera 429 transitório sem liberar por fallback
 
   const result = await resolveAccessProfile(user, store, { now: () => new Date("2027-01-01T00:01:00Z") });
   assertEquals(result.allowed, true);
-  assertEquals(store.listAttempts, 3);
+  assertEquals(store.listAttempts, 4);
 });
 
 Deno.test("consulta de perfil falha fechada quando 429 persiste", async () => {
-  const store = entities([], { list429Failures: 3 });
+  const store = entities([], { list429Failures: 6 });
   let failed = false;
   try { await resolveAccessProfile(user, store); } catch { failed = true; }
   assert(failed);
