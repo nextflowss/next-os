@@ -255,7 +255,7 @@ export function TeamPerformancePanel({ data, timeUnavailable = false }) {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex min-w-0 items-start gap-3">
                 <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-xs font-black ${item.rank === 1 ? "border-next-pink/30 bg-next-pink/10 text-next-pink" : "border-border bg-card text-muted-foreground"}`}>
-                  {item.rank === 1 ? <Trophy className="h-3.5 w-3.5" /> : item.rank}
+                  {item.rank === 1 ? <Trophy className="h-3.5 w-3.5" /> : item.rank ?? "—"}
                 </div>
                 <div className="min-w-0">
                   <p className={`truncate text-sm font-bold ${item.inactive ? "text-orange-400" : "text-foreground"}`}>
