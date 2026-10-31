@@ -76,6 +76,14 @@ export function usePecas(enabled = true) {
 export function useTarefas(enabled = true) {
     return useQuery({ queryKey: nextOsKeys.tarefas(), enabled, queryFn: async () => (await authorizedDataService.listResource("Tarefa", "ordem")).filter((item) => item.arquivado !== true) });
 }
+export function useTimeEntries(month = "", enabled = true) {
+    return useQuery({
+        queryKey: nextOsKeys.apontamentosHora(month || "todos"),
+        enabled,
+        queryFn: () => authorizedDataService.listTimeEntries({ month }),
+        staleTime: 60_000,
+    });
+}
 export function useAgenda() {
     return useQuery({ queryKey: nextOsKeys.agenda(), queryFn: async () => (await authorizedDataService.listResource("Agenda", "data")).filter((item) => item.arquivado !== true && item.status !== "cancelado") });
 }
@@ -850,20 +858,23 @@ export function useClientesPageData() {
         getContractCount: (clientId) => contractCountByClientId.get(clientId) ?? 0,
     };
 }
-export function useDashboardPageData() {
+export function useDashboardPageData(month = "") {
     const clientesQuery = useClientes();
     const ciclosQuery = useCiclosMensais();
     const tarefasQuery = useTarefas();
     const pecasQuery = usePecas();
     const agendaQuery = useAgenda();
+    const timeEntriesQuery = useTimeEntries(month, Boolean(month));
     const responsibleDirectoryQuery = useResponsibleDirectory("Tarefa");
     const clientes = clientesQuery.data ?? [];
     const ciclos = ciclosQuery.data ?? [];
     const tarefas = tarefasQuery.data ?? [];
     const pecas = pecasQuery.data ?? [];
     const agenda = agendaQuery.data ?? [];
+    const timeEntries = timeEntriesQuery.data?.records ?? [];
+    const timeScope = timeEntriesQuery.data?.scope ?? { limit: 1000, potentiallyTruncated: false };
     const responsibleDirectory = responsibleDirectoryQuery.data ?? [];
-    const queries = [clientesQuery, ciclosQuery, tarefasQuery, pecasQuery, agendaQuery, responsibleDirectoryQuery];
+    const queries = [clientesQuery, ciclosQuery, tarefasQuery, pecasQuery, agendaQuery, timeEntriesQuery, responsibleDirectoryQuery];
     const clientesById = useMemo(() => new Map(clientes.map((cliente) => [cliente.id, cliente])), [clientes]);
     const ciclosById = useMemo(() => new Map(ciclos.map((ciclo) => [ciclo.id, ciclo])), [ciclos]);
     const pecasById = useMemo(() => new Map(pecas.map((peca) => [peca.id, peca])), [pecas]);
@@ -876,6 +887,8 @@ export function useDashboardPageData() {
         tarefas,
         pecas,
         agenda,
+        timeEntries,
+        timeScope,
         responsibleDirectory,
         scope,
         isLoading: !hasLoadedData && queries.some((query) => query.isPending),
