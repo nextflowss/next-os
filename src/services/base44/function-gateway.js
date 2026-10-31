@@ -18,7 +18,7 @@ const COMPATIBLE_FUNCTIONS = new Set([
   "initializeCycleTasks",
 ]);
 let compatibilityQueue = Promise.resolve();
-let currentAccessInFlight = null;
+const currentAccessInFlight = new Map();
 // Leituras de telas diferentes compartilham o mesmo limite. Uma Function pode
 // disparar outras consultas no backend; writes não entram nesta fila.
 // Uma unica leitura autorizada ativa por sessao evita que dois lotes
@@ -313,13 +313,14 @@ export function invokeNextOSBackendFunction(functionName, payload = {}) {
   });
   if (!resolvesCurrentAccess) return invokeWithRetryBudget();
 
-  if (!currentAccessInFlight) {
+  const accessKey = String(payload?.empresaId || "");
+  if (!currentAccessInFlight.has(accessKey)) {
     const request = invokeWithRetryBudget();
-    currentAccessInFlight = request;
+    currentAccessInFlight.set(accessKey, request);
     const clear = () => {
-      if (currentAccessInFlight === request) currentAccessInFlight = null;
+      if (currentAccessInFlight.get(accessKey) === request) currentAccessInFlight.delete(accessKey);
     };
     request.then(clear, clear);
   }
-  return currentAccessInFlight;
+  return currentAccessInFlight.get(accessKey);
 }
