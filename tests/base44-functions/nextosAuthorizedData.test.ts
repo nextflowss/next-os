@@ -44,6 +44,20 @@ function request(body: Record<string, unknown>) {
 }
 async function result(response: Response) { return { status: response.status, body: await response.json() as Record<string, any> }; }
 
+Deno.test("integração ChatGPT fica restrita ao Pro e Pro Max", async () => {
+  const state = setup({ role: "admin" });
+  state.stores.Empresa[0].plano = "business";
+  const business = await result(await handleRequest(request({ operation: "get_mcp_access_context" }), state.deps));
+  assertEquals(business.status, 403);
+  assertEquals(business.body.code, "MCP_PLAN_REQUIRED");
+
+  state.stores.Empresa[0].plano = "pro";
+  const pro = await result(await handleRequest(request({ operation: "get_mcp_access_context" }), state.deps));
+  assertEquals(pro.status, 200);
+  assertEquals(pro.body.mcpAllowed, true);
+  assertEquals(pro.body.plan, "pro");
+});
+
 Deno.test("iniciar captacao libera entregaveis individuais sem concluir a etapa e sem duplicar", async () => {
   const state = setup({ role: "admin" });
   state.stores.Catalogo.push({
