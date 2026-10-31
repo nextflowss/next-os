@@ -271,6 +271,7 @@ Deno.test("Central IA ADMIN recebe dados suficientes para ranking de prazo", asy
           filter: async () => [profile],
           list: async () => [profile],
           get: async (id: string) => id === profile.id ? profile : null,
+          create: async (data: Record<string, unknown>) => Object.assign(profile, data),
           update: async (_id: string, patch: Record<string, unknown>) => Object.assign(profile, patch),
         };
         return sdk;
