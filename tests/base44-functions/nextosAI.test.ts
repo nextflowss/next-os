@@ -203,6 +203,38 @@ Deno.test("Central IA usa o Gateway OpenAI", async () => {
   assertEquals((received?.response_format as { type?: string })?.type, "json_schema");
 });
 
+Deno.test("Central IA recebe data local e contrato estruturado de recorrência", async () => {
+  let received: Record<string, any> = {};
+  const response = await result(await handleRequest(
+    request({
+      operation: "central_operacional",
+      clientLocalDate: "2026-10-31",
+      messages: [{ role: "user", content: "Repete a tarefa de revisão toda segunda até dezembro." }],
+    }),
+    dependencies({
+      fetch: async (_input, init) => {
+        received = JSON.parse(String(init?.body));
+        return new Response(JSON.stringify({
+          choices: [{ message: { content: JSON.stringify({ content: "Preparei a recorrência.", actions: [] }) } }],
+        }));
+      },
+    }),
+  ));
+
+  assertEquals(response.status, 200);
+  const systemPrompt = String(received?.messages?.[0]?.content || "");
+  assert(systemPrompt.includes("DATA LOCAL INFORMADA PELA INTERFACE: 2026-10-31"));
+  assert(systemPrompt.includes('operation="repeat"'));
+  assert(systemPrompt.includes('"frequency":"daily|weekly|monthly"'));
+  assert(systemPrompt.includes("Toda operation=\"repeat\" exige requires_confirmation=true"));
+
+  const schema = received?.response_format?.json_schema?.schema;
+  const operationEnum = schema?.properties?.actions?.items?.properties?.operation?.enum || [];
+  assert(Array.isArray(operationEnum));
+  assert(operationEnum.includes("repeat"));
+  assert(operationEnum.includes("settle"));
+});
+
 Deno.test("Central IA reduz contexto por intenção e não carrega produção em consulta financeira", async () => {
   let receivedPrompt = "";
   let productionReads = 0;
