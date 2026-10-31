@@ -245,11 +245,12 @@ Deno.test("Central IA ADMIN recebe dados suficientes para ranking de prazo", asy
       messages: [{ role: "user", content: "Quem mais entregou no prazo esse mês?" }],
     }),
     dependencies({
-      createClient: () => client({
-        accessRole: "admin",
-        accessOverrides: { id: "u1", nome: "Ana" },
-        entities: {
-          Tarefa: scoped([
+      createClient: () => {
+        const sdk = client({
+          accessRole: "admin",
+          accessOverrides: { id: "u1", nome: "Ana" },
+          entities: {
+            Tarefa: scoped([
             {
               id: "task-1", empresa_id: "empresa-teste", titulo: "Editar vídeo",
               ciclo_mensal_id: "cycle-1", status: "concluida", concluida: true,
@@ -257,11 +258,23 @@ Deno.test("Central IA ADMIN recebe dados suficientes para ranking de prazo", asy
               responsavel_id: "u1", responsaveis_ids: ["u1"],
             },
           ]),
-          CicloMensal: scoped([
-            { id: "cycle-1", empresa_id: "empresa-teste", mes_referencia: "2026-10", status_do_ciclo: "em_andamento" },
-          ]),
-        },
-      }),
+            CicloMensal: scoped([
+              { id: "cycle-1", empresa_id: "empresa-teste", mes_referencia: "2026-10", status_do_ciclo: "em_andamento" },
+            ]),
+          },
+        });
+        const profile = {
+          id: "u1", empresa_id: "empresa-teste", user_id: "user-1", email_normalizado: "user@next.test",
+          nome: "Ana", papel: "admin", status: "ativo", modulos_habilitados: [], categorias_responsabilidade: [], arquivado: false,
+        };
+        sdk.asServiceRole.entities.UsuarioAcesso = {
+          filter: async () => [profile],
+          list: async () => [profile],
+          get: async (id: string) => id === profile.id ? profile : null,
+          update: async (_id: string, patch: Record<string, unknown>) => Object.assign(profile, patch),
+        };
+        return sdk;
+      },
       fetch: async (_input, init) => {
         const payload = JSON.parse(String(init?.body));
         receivedPrompt = String(payload.messages?.[0]?.content || "");
