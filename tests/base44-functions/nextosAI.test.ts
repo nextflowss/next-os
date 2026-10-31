@@ -224,6 +224,9 @@ Deno.test("Central IA recebe data local e contrato estruturado de recorrência",
   assertEquals(response.status, 200);
   const systemPrompt = String(received?.messages?.[0]?.content || "");
   assert(systemPrompt.includes("DATA LOCAL INFORMADA PELA INTERFACE: 2026-10-31"));
+  assert(systemPrompt.includes("IDENTIDADE DO NEX"));
+  assert(systemPrompt.includes("Você é o Nex, assistente operacional do Next OS"));
+  assert(systemPrompt.includes("ações sensíveis exigem confirmação"));
   assert(systemPrompt.includes('operation="repeat"'));
   assert(systemPrompt.includes('"frequency":"daily|weekly|monthly"'));
   assert(systemPrompt.includes("Toda operation=\"repeat\" exige requires_confirmation=true"));
