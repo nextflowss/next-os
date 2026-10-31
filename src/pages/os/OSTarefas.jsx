@@ -856,7 +856,7 @@ export default function OSTarefas() {
 
       <div className="mb-4 flex w-fit rounded-lg border border-border bg-card p-1">
         <button type="button" onClick={() => setViewMode("tarefas")} className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-[11px] font-semibold ${viewMode === "tarefas" ? "bg-next-pink text-white" : "text-muted-foreground hover:text-foreground"}`}><CheckSquare className="h-4 w-4" /> Lista</button>
-        <button type="button" onClick={() => setViewMode("agenda")} className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-[11px] font-semibold ${viewMode === "agenda" ? "bg-next-pink text-white" : "text-muted-foreground hover:text-foreground"}`}><CalendarDays className="h-4 w-4" /> Agenda</button>
+        <button type="button" onClick={() => setViewMode("agenda")} className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-[11px] font-semibold ${viewMode === "agenda" ? "bg-next-cyan text-black" : "text-muted-foreground hover:text-foreground"}`}><CalendarDays className="h-4 w-4" /> Agenda</button>
       </div>
 
       {viewMode === "tarefas" ? <>
@@ -1021,7 +1021,7 @@ export default function OSTarefas() {
                                 ) : null}
                                 {taskSupportsAgenda(tarefa) ? (
                                   <>
-                                    <button type="button" onClick={() => setAgendaModal({ task: tarefa, event: null })} className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-next-pink/20 bg-next-pink/10 px-2 text-[10px] font-semibold text-next-pink hover:bg-next-pink/15"><CalendarDays className="h-3 w-3" /> Agendar</button>
+                                    <button type="button" onClick={() => setAgendaModal({ task: tarefa, event: null })} className="os-action-agenda inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-[10px] font-semibold"><CalendarDays className="h-3 w-3" /> Agendar</button>
                                     {schedulingEvents.map((agendaEvent) => (
                                       <button key={agendaEvent.id} type="button" onClick={() => setAgendaModal({ task: tarefa, event: agendaEvent })} title="Editar este agendamento" className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-next-cyan/20 bg-next-cyan/10 px-2 text-[10px] font-semibold text-next-cyan hover:bg-next-cyan/15">
                                         <CalendarDays className="h-3 w-3" /> {agendaSummary(agendaEvent)}
@@ -1371,14 +1371,14 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
               {isBriefingContactTask(form) ? <button
                 type="button"
                 onClick={() => setBriefingModalOpen(true)}
-                className="flex items-center gap-2 rounded-xl border border-next-purple/30 bg-next-purple/10 px-4 py-2 text-sm font-semibold text-next-purple hover:bg-next-purple/20 transition-colors"
+                className="os-action-ai-soft flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors"
               >
                 <Wand2 className="h-4 w-4" /> Organizar briefing e pautas com IA
               </button> : null}
               <button
                 type="button"
                 onClick={() => setRevisarModalOpen(true)}
-                className="flex items-center gap-2 rounded-xl border border-next-cyan/30 bg-next-cyan/10 px-4 py-2 text-sm font-semibold text-next-cyan hover:bg-next-cyan/20 transition-colors"
+                className="os-action-ai-soft flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors"
               >
                 <Bot className="h-4 w-4" /> Revisar tarefa com IA
               </button>
