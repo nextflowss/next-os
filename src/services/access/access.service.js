@@ -182,7 +182,7 @@ export const authorizedDataService = {
       scope: result?.scope || { limit: 1000, potentiallyTruncated: false },
     };
   },
-  async saveTimeEntry({ id = "", data, commandId = "" } = {}) {
+  async saveTimeEntry({ id = "", data = {}, commandId = "" } = {}) {
     const stableCommandId = commandId || `time-entry:${globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
     const result = await invoke("nextosAuthorizedData", {
       operation: "save_time_entry",
