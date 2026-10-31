@@ -236,7 +236,7 @@ Deno.test("gate de aprovaÃ§Ã£o e publicaÃ§Ã£o exige evento humano do com
   await handleRequest(request("recalculate_from_task", { taskId: "approval", correlationId: "correlation-1" }), state.dependencies);
   assertEquals(state.stores.PecaConteudo.get("piece-1").status_da_peca, "aprovado");
 
-  state.stores.Tarefa.set("publication", { id: "publication", ciclo_mensal_id: "cycle-1", peca_conteudo_id: "piece-1", cliente_id: "client-1", tipo: "publicacao", status: "concluida", arquivado: false });
+  state.stores.Tarefa.set("publication", { id: "publication", empresa_id: "empresa-teste", ciclo_mensal_id: "cycle-1", peca_conteudo_id: "piece-1", cliente_id: "client-1", tipo: "publicacao", status: "concluida", arquivado: false });
   state.stores.EventoSistema.set("event-2", { id: "event-2", empresa_id: "empresa-teste", entidade: "Tarefa", registro_id: "publication", comando: "ConcluirTarefa", origem: "usuario", correlation_id: "correlation-2", data_evento: "2027-04-10T12:01:00.000Z" });
   await handleRequest(request("recalculate_from_task", { taskId: "publication", correlationId: "correlation-2" }), state.dependencies);
   assertEquals(state.stores.PecaConteudo.get("piece-1").status_da_peca, "publicado");
