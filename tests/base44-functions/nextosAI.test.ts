@@ -265,7 +265,7 @@ Deno.test("Central IA ADMIN recebe dados suficientes para ranking de prazo", asy
         });
         const profile = {
           id: "u1", empresa_id: "empresa-teste", user_id: "user-1", email_normalizado: "user@next.test",
-          nome: "Ana", papel: "admin", status: "ativo", modulos_habilitados: [], categorias_responsabilidade: [], arquivado: false,
+          nome: "Ana", papel: "admin", status: "ativo", modulos_habilitados: ["visao_geral", "tarefas", "ciclos", "pecas", "central_ia_producao"], categorias_responsabilidade: [], arquivado: false,
         };
         sdk.asServiceRole.entities.UsuarioAcesso = {
           filter: async () => [profile],
