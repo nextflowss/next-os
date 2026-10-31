@@ -189,6 +189,13 @@ export const authorizedDataService = {
   async commitFinancialSplit(id) {
     return invoke("nextosAuthorizedData", { operation: "commit_financial_split", id });
   },
+  async reconcileContractFinancialSchedule(contractId, installments) {
+    return invoke("nextosAuthorizedData", {
+      operation: "reconcile_contract_financial",
+      contractId,
+      installments,
+    });
+  },
   async command(resource, action, options = {}) {
     const writeAccessScope = getOperationalAccessScope();
     const result = await invoke("nextosAuthorizedData", {
