@@ -138,7 +138,7 @@ Deno.test("prévia PF usa somente dados estruturados e registra template version
   assertEquals(response.body.snapshot.financial_snapshot.valor, 2500);
   assertEquals(response.body.snapshot.status_documento, "rascunho");
   assert(response.body.snapshot.document_hash.length === 64);
-  assertEquals(response.body.snapshot.contratada_snapshot.logo_asset_snapshot, { strategy: "wordmark_v1", label: "NEXT." });
+  assertEquals(response.body.snapshot.contratada_snapshot.logo_asset_snapshot, { strategy: "company_name_v1", label: "Next Teste" });
   assert(!("logo_url" in response.body.snapshot.contratada_snapshot));
 });
 
@@ -206,7 +206,7 @@ Deno.test("COMERCIAL, PRODUCAO e perfil suspenso/revogado não acessam snapshot 
 Deno.test("ID de versão arbitrário precisa pertencer ao Contrato reconsultado", async () => {
   const state = setup();
   state.stores.ContratoDocumento.push({
-    id: "foreign-doc", contrato_id: "other-contract", cliente_id: "client-1", status_documento: "emitido",
+    id: "foreign-doc", empresa_id: "empresa-teste", contrato_id: "other-contract", cliente_id: "client-1", status_documento: "emitido",
   });
   const response = await result(await handleRequest(request({
     operation: "get_version", contractId: "contract-1", documentId: "foreign-doc",
@@ -317,13 +317,13 @@ Deno.test("integridade inválida é marcada na lista e bloqueia abertura ou down
   const document = state.stores.ContratoDocumento[0];
   document.financial_snapshot.valor = 1;
   const list = await result(await handleRequest(request({ operation: "list_versions", contractId: "contract-1" }), state.deps));
-  assertEquals(list.body.documents[0].integrity_status, "invalid");
+  assertEquals(list.body.documents[0].integrity_status, "divergent");
   for (const operation of ["get_version", "record_download"]) {
     const response = await result(await handleRequest(request({
       operation, contractId: "contract-1", documentId: issued.body.document.id,
     }), state.deps));
     assertEquals(response.status, 409);
-    assertEquals(response.body.code, "DOCUMENT_INTEGRITY_INVALID");
+    assertEquals(response.body.code, "DOCUMENT_INTEGRITY_DIVERGENT");
   }
 });
 
@@ -450,7 +450,7 @@ Deno.test("bridge falha fechada para IDs arbitrários, PRODUCAO, FINANCEIRO e ac
 
   const foreignDocument = setup();
   foreignDocument.stores.ContratoDocumento.push({
-    id: "document-arbitrario", contrato_id: "outro-contrato", status_documento: "emitido",
+    id: "document-arbitrario", empresa_id: "empresa-teste", contrato_id: "outro-contrato", status_documento: "emitido",
   });
   const deniedDocument = await result(await viaCompatibilityBridge(foreignDocument, {
     operation: "get_version", contractId: "contract-1", documentId: "document-arbitrario",
