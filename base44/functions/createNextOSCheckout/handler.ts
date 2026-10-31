@@ -11,34 +11,26 @@ import {
 const PLAN_CONFIG = {
   start: {
     mensal: 12700,
-    implantacao: 69000,
     label: "Next OS Start",
     stripeMonthlyLookupKey: "next_os_start_monthly",
-    stripeSetupLookupKey: "next_os_start_setup",
     stripeProductId: "",
   },
   business: {
     mensal: 29700,
-    implantacao: 129000,
     label: "Next OS Business",
     stripeMonthlyLookupKey: "next_os_business_monthly",
-    stripeSetupLookupKey: "next_os_business_setup",
     stripeProductId: "",
   },
   pro: {
     mensal: 59700,
-    implantacao: 199000,
     label: "Next OS Pro",
     stripeMonthlyLookupKey: "next_os_pro_monthly",
-    stripeSetupLookupKey: "next_os_pro_setup",
     stripeProductId: "prod_VXYld6glzt1xO2",
   },
   pro_max: {
     mensal: 99700,
-    implantacao: 299000,
     label: "Next OS Pro Max",
     stripeMonthlyLookupKey: "next_os_pro_max_monthly",
-    stripeSetupLookupKey: "next_os_pro_max_setup",
     stripeProductId: "prod_VXYlkQHgIbcoNf",
   },
 } as const;
@@ -202,7 +194,7 @@ export async function handleRequest(req: Request) {
       admin_email: adminEmail,
       empresa_nome: empresaNome,
       valor_mensal_centavos: plan.mensal,
-      valor_implantacao_centavos: plan.implantacao,
+      valor_implantacao_centavos: 0,
       moeda: "brl",
       request_fingerprint: fingerprint,
       activation_token_hash: activationTokenHash,
@@ -225,19 +217,16 @@ export async function handleRequest(req: Request) {
     params.append("subscription_data[metadata][assinatura_saas_id]", String(assinatura.id));
     params.append("subscription_data[metadata][plano]", plano);
     params.append("subscription_data[metadata][admin_email]", adminEmail);
-    const [setupPriceId, monthlyPriceId] = await Promise.all([
-      stripePriceByLookupKey(plan.stripeSetupLookupKey, { amount: plan.implantacao, recurring: false }),
-      stripePriceByLookupKey(plan.stripeMonthlyLookupKey, { amount: plan.mensal, recurring: true }),
-    ]);
+    const monthlyPriceId = await stripePriceByLookupKey(
+      plan.stripeMonthlyLookupKey,
+      { amount: plan.mensal, recurring: true },
+    );
     const allowInlinePriceFallback = plano === "pro" || plano === "pro_max";
     if (allowInlinePriceFallback) {
-      if (setupPriceId) addStoredPrice(params, 0, setupPriceId);
-      else addInlinePrice(params, 0, { amount: plan.implantacao, label: `${plan.label} · Implantação`, recurring: false, productId: plan.stripeProductId });
-      if (monthlyPriceId) addStoredPrice(params, 1, monthlyPriceId);
-      else addInlinePrice(params, 1, { amount: plan.mensal, label: plan.label, recurring: true, productId: plan.stripeProductId });
+      if (monthlyPriceId) addStoredPrice(params, 0, monthlyPriceId);
+      else addInlinePrice(params, 0, { amount: plan.mensal, label: plan.label, recurring: true, productId: plan.stripeProductId });
     } else {
-      addStoredPrice(params, 0, requireStoredPrice(setupPriceId, plan.stripeSetupLookupKey));
-      addStoredPrice(params, 1, requireStoredPrice(monthlyPriceId, plan.stripeMonthlyLookupKey));
+      addStoredPrice(params, 0, requireStoredPrice(monthlyPriceId, plan.stripeMonthlyLookupKey));
     }
 
     const session = await stripePost("checkout/sessions", params);
