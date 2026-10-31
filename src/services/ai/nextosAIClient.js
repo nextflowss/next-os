@@ -87,7 +87,14 @@ async function invokeFunction(functionName, payload) {
 
 export async function invokeNextosAI(operation, payload = {}) {
   const mapped = OPERATION_MAP[operation] || operation;
-  const result = await invokeFunction("nextosAI", { operation: mapped, ...payload });
+  const clientLocalDate = mapped === "central_operacional"
+    ? new Intl.DateTimeFormat("en-CA").format(new Date())
+    : "";
+  const result = await invokeFunction("nextosAI", {
+    operation: mapped,
+    ...payload,
+    ...(clientLocalDate ? { clientLocalDate } : {}),
+  });
 
   if (mapped === "central_operacional") {
     if (!result || typeof result !== "object" || Array.isArray(result)
