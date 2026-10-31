@@ -428,6 +428,62 @@ function normalizeIntent(value: unknown) {
     .toLowerCase().trim();
 }
 
+function isNexIntroductionIntent(message: string) {
+  const text = normalizeIntent(message).replace(/[?!.,;:]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!text) return false;
+  return [
+    /^(?:oi\s+)?(?:pra|para) que (?:voce|vc) serve\b/,
+    /^(?:oi\s+)?o que (?:voce|vc) faz\b/,
+    /^(?:oi\s+)?como (?:voce|vc) funciona\b/,
+    /^(?:oi\s+)?como funciona (?:o )?(?:nex|next os|sistema)\b/,
+    /^(?:oi\s+)?(?:pra|para) que serve (?:o )?(?:nex|next os|sistema)\b/,
+    /^(?:oi\s+)?o que (?:e|eh) (?:o )?(?:nex|next os)\b/,
+    /^(?:oi\s+)?como (?:voce|vc) pode me ajudar\b/,
+    /^(?:oi\s+)?quais (?:sao )?(?:suas|as) (?:funcoes|atribuicoes|capacidades)\b/,
+    /^(?:oi\s+)?me (?:explica|explique|orienta|oriente) (?:sobre )?(?:o )?(?:nex|next os|sistema)\b/,
+  ].some((pattern) => pattern.test(text));
+}
+
+function nexIntroduction(profile: any) {
+  const role = normalizeIntent(profile?.papel);
+  const roleExamples = role === "producao"
+    ? [
+      "• tarefas, entregáveis, ciclos e agenda;",
+      "• atrasos, prioridades e responsáveis da produção;",
+      "• orientações sobre o fluxo operacional do Next OS.",
+    ]
+    : role === "comercial"
+      ? [
+        "• clientes e informações comerciais permitidas pelo seu perfil;",
+        "• orientação sobre cadastro e organização do atendimento;",
+        "• consultas e ajustes comerciais autorizados no Next OS.",
+      ]
+      : role === "financeiro"
+        ? [
+          "• contas, vencimentos e situação financeira visível para o seu perfil;",
+          "• pendências e lançamentos que precisam de atenção;",
+          "• orientação sobre os fluxos financeiros do Next OS.",
+        ]
+        : [
+          "• visão geral da operação, clientes, ciclos, tarefas, entregáveis e agenda;",
+          "• financeiro e contratos, além de atrasos, prioridades e responsáveis;",
+          "• orientação sobre como usar e organizar o Next OS.",
+        ];
+
+  return [
+    "👋 *Eu sou o Nex, assistente do Next OS.*",
+    "O Next OS centraliza a operação da empresa, e eu te ajudo a consultar e operar o que o seu perfil tem permissão para acessar — direto pelo WhatsApp.",
+    "",
+    "📌 *Posso te ajudar com:*",
+    ...roleExamples,
+    "• preparar alterações no sistema; ações sensíveis só são executadas depois da sua confirmação.",
+    "",
+    "Você pode falar normalmente. Ex.: *“Nex, o que está atrasado?”*, *“Nex, tenho algo na agenda amanhã?”* ou *“Nex, me dá um resumo da operação.”*",
+    "",
+    "*O que você quer ver primeiro?*",
+  ].join("\n");
+}
+
 function readIntent(message: string, now: Date) {
   const text = normalizeIntent(message);
   const mutationIntent = /\b(crie|criar|agende|agendar|reagende|reagendar|mude|mudar|altere|alterar|atualize|atualizar|cancele|cancelar|arquive|arquivar|marque|remarque|baixar|baixa|registre|registrar|lance|lancar|recebi|paguei)\b/.test(text)
@@ -1158,6 +1214,16 @@ async function processOne(
       erro_processamento: "",
     });
     return { id: sourceEvent.id, status: "wake_word_only" };
+  }
+
+  if (snapshot?.has_media !== true && isNexIntroductionIntent(message)) {
+    await sendReply(entities, empresaId, connectionId, chatPhone, nexIntroduction(profile), deps);
+    await entities.EventoSistema.update(sourceEvent.id, {
+      status_processamento: "processado",
+      processado_pelo_agente: true,
+      erro_processamento: "",
+    });
+    return { id: sourceEvent.id, status: "introduction" };
   }
 
   // Só depois de "Nex" (ou de uma continuação pendente) mostramos atividade e tocamos no MCP/IA.
