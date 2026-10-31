@@ -72,7 +72,7 @@ export const GUIDE_CONTEXT = {
     when: "Após alinhar o escopo comercial com o cliente.",
     screen: "Lista de contratos, edição, ativação, cobranças e documentos disponíveis por permissão.",
     after: "Salvar, ativar, atualizar cobranças e emitir documento são ações distintas. Alterações financeiras do contrato atualizam automaticamente o saldo em aberto.",
-    example: "Salve a assinatura, revise o PDF, ative quando for o momento e gere as cobranças separadamente.",
+    example: "Salve o contrato, revise o PDF e ative quando for o momento. Depois, qualquer mudança financeira do contrato atualiza somente o saldo que ainda está em aberto.",
   },
   cobrancas: {
     when: "Ao registrar valores previstos e acompanhar a cobrança do cliente.",
