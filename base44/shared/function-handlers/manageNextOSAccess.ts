@@ -18,7 +18,7 @@ import {
 import { publicResponsibleProfile } from "../responsible-users.ts";
 
 const OPERATIONS = new Set([
-  "resolve_current_access", "list_my_workspaces", "list_my_saas_requests", "create_saas_request", "append_client_audit_event", "append_ai_history_event", "list_access_profiles", "list_responsible_directory", "create_access_profile",
+  "resolve_current_access", "list_my_workspaces", "export_workspace_page", "list_my_saas_requests", "create_saas_request", "append_client_audit_event", "append_ai_history_event", "list_access_profiles", "list_responsible_directory", "create_access_profile",
   "update_access_profile", "suspend", "reactivate", "revoke",
   "record_native_invite", "invite_native_user", "retry_native_invite", "remove_native_user",
 ]);
@@ -338,6 +338,68 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
         policy: policyMetadata(access.company?.plano), nativeAdmin: String(user.role || "").toLowerCase() === "admin",
         nativeInviteSupported: true, nativeInviteRequiresNativeAdmin: false,
         nativeResendSupported: true, nativeRemovalSupported: true,
+      });
+    }
+
+    if (operation === "export_workspace_page") {
+      const adminAllowed = (access.allowed === true || access.reason === "billing_recovery")
+        && normalizeRole(access.rawProfile?.papel) === "admin";
+      if (!adminAllowed) throw new SafeAccessError(403, "Apenas o administrador pode exportar os dados do workspace.", "FORBIDDEN");
+
+      const allowedResources = new Set([
+        "Empresa", "UsuarioAcesso", "Cliente", "Catalogo", "Contrato", "ContratoDocumento",
+        "ContratoAceiteEletronico", "Projeto", "CicloMensal", "Tarefa", "ApontamentoHora",
+        "Agenda", "PecaConteudo", "Financeiro", "Patrimonio", "SimulacaoDivisao", "Trabalho",
+        "MidiaPortfolio", "ConversaIA", "MensagemIA", "RoteiroGeracao", "SocialChannel",
+        "SocialPublication", "EventoSistema", "RegistroIA", "SolicitacaoSaaS",
+      ]);
+      const resource = String(body?.resource || "").trim();
+      if (!allowedResources.has(resource)) {
+        throw new SafeAccessError(400, "Recurso não disponível para exportação.", "INVALID_EXPORT_RESOURCE");
+      }
+      if (resource === "Empresa") {
+        return Response.json({
+          resource,
+          items: access.company ? [access.company] : [],
+          hasMore: false,
+          nextCursor: "",
+          legacyTruncated: false,
+        });
+      }
+
+      const limitRaw = Number(body?.limit || 200);
+      const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(500, Math.floor(limitRaw))) : 200;
+      const cursor = String(body?.cursor || "").trim().slice(0, 1000);
+      const entity = entities[resource];
+      if (!entity?.filter) throw new SafeAccessError(500, "Recurso de exportação indisponível.", "EXPORT_RESOURCE_UNAVAILABLE");
+
+      const page = await entity.filter(
+        { empresa_id: empresaId },
+        {
+          sort: "created_date",
+          limit,
+          ...(cursor ? { cursor } : {}),
+        },
+      );
+
+      if (Array.isArray(page)) {
+        return Response.json({
+          resource,
+          items: page,
+          hasMore: false,
+          nextCursor: "",
+          legacyTruncated: page.length >= limit,
+        });
+      }
+
+      const items = Array.isArray(page?.items) ? page.items : null;
+      if (!items) throw new SafeAccessError(502, "Resposta de exportação inválida.", "EXPORT_READ_INVALID");
+      return Response.json({
+        resource,
+        items,
+        hasMore: page?.has_more === true,
+        nextCursor: String(page?.next_cursor || ""),
+        legacyTruncated: false,
       });
     }
 
