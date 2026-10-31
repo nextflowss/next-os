@@ -9,8 +9,10 @@ describe("formatCompactCredits", () => {
     expect(formatCompactCredits(2_500_000)).toBe("2,5M");
   });
 
-  it("mantem numeros pequenos legiveis", () => {
+  it("mantem numeros pequenos e fracionados legiveis", () => {
     expect(formatCompactCredits(999)).toBe("999");
+    expect(formatCompactCredits(0.4)).toBe("0,4");
+    expect(formatCompactCredits(12.46)).toBe("12,5");
     expect(formatCompactCredits(null)).toBe("0");
   });
 });
