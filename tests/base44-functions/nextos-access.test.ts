@@ -117,6 +117,10 @@ Deno.test("matriz PRODUCAO permite somente modulos operacionais e bloqueia areas
     assert(!canAccessModule(profile, module), `PRODUCAO nao deveria acessar ${module}`);
   }
   assert(!canReadResource(profile, "Financeiro"));
+  assert(canReadResource(profile, "ApontamentoHora"));
+  assert(canPerform(profile, "create", "ApontamentoHora"));
+  assert(canPerform(profile, "update", "ApontamentoHora"));
+  assert(canPerform(profile, "archive", "ApontamentoHora"));
   assert(!canPerform(profile, "manage_users", "UsuarioAcesso"));
 });
 
@@ -132,6 +136,8 @@ Deno.test("matriz COMERCIAL permite clientes, propostas, contratos e catalogo se
   assert(canPerform(profile, "update", "Contrato"));
   assert(!canPerform(profile, "delete", "Cliente"));
   assert(!canPerform(profile, "archive", "Cliente"));
+  assert(!canReadResource(profile, "ApontamentoHora"));
+  assert(!canPerform(profile, "create", "ApontamentoHora"));
   for (const module of ["hoje", "visao_geral", "projetos", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao", "financeiro", "configuracoes"]) {
     assert(!canAccessModule(profile, module), `COMERCIAL nao deveria acessar ${module}`);
   }
