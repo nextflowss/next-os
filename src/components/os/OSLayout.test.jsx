@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, useLocation } from "react-router-dom";
-const layoutAuthState = vi.hoisted(() => ({ isPlatformAdmin: false }));
-vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ user: { full_name: "Pessoa Teste", role: "admin" }, canAccessModule: () => true, isPlatformAdmin: layoutAuthState.isPlatformAdmin }) }));
+const layoutAuthState = vi.hoisted(() => ({ isPlatformAdmin: false, getCompanyBranding: vi.fn() }));
+vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ user: { full_name: "Pessoa Teste", role: "admin" }, canAccessModule: () => true, isPlatformAdmin: layoutAuthState.isPlatformAdmin, empresaId: "empresa-teste", empresaNome: "Empresa Teste" }) }));
+vi.mock("@/services/access/access.service", () => ({ authorizedDataService: { getCompanyBranding: layoutAuthState.getCompanyBranding } }));
 vi.mock("@/api/base44Client", () => ({ base44: { auth: { logout: vi.fn() } } }));
 vi.mock("../NextLogo", () => ({ default: () => <span>Next OS</span> }));
 vi.mock("../ThemeToggle", () => ({ default: () => <button type="button">Tema</button> }));
@@ -12,8 +13,13 @@ const baseRoutes = ["/os/clientes", "/os/propostas", "/os/contratos", "/os/finan
 const productionRoutes = ["/os/ciclos", "/os/tarefas", "/os/pecas"];
 function Probe() { const { pathname } = useLocation(); return <output data-testid="pathname">{pathname}</output>; }
 function setup(path = "/os/tarefas") { return render(<MemoryRouter initialEntries={[path]}><Probe/><OSLayout/></MemoryRouter>); }
-afterEach(() => { layoutAuthState.isPlatformAdmin = false; cleanup(); });
+afterEach(() => { layoutAuthState.isPlatformAdmin = false; layoutAuthState.getCompanyBranding.mockReset(); cleanup(); });
 describe("menu de navegacao compacto", () => {
+  it("usa o logotipo cadastrado da empresa no shell", async () => {
+    layoutAuthState.getCompanyBranding.mockResolvedValue({ nome_fantasia: "Empresa Teste", logo_url: "https://cdn.test/logo.png" });
+    setup();
+    expect(await screen.findByAltText("Logo Empresa Teste")).toBeTruthy();
+  });
   it("preserva as rotas centrais do fluxo", () => {
     expect(PRIMARY_FLOW_NAV_ITEMS.map(item => item.to)).toEqual(baseRoutes);
     expect(PRODUCTION_NAV_ITEMS.map(item => item.to)).toEqual(productionRoutes);
