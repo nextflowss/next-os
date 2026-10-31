@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { presentConfirmedReceipt } from "./receiptFlow";
+import { paymentReceiptData } from "./paymentReceipt";
 
 const confirmed = { id: "cash-1", baixa_id: "operation-1", baixa_tipo: "parcial", total_previsto: 250 };
 
@@ -11,6 +12,16 @@ function deferred() {
 }
 
 describe("recibo apos baixa financeira confirmada", () => {
+  it("carrega a identidade visual da empresa para o recibo", () => {
+    const data = paymentReceiptData({
+      account: { registro_financeiro: "Mensalidade", total_previsto: 100 },
+      entry: { id: "baixa-1", total_previsto: 100, data_pagamento: "2026-10-31" },
+      company: { nome_fantasia: "Agência Cliente", logo_url: "https://cdn.test/agencia.png", cpf_cnpj: "00.000.000/0001-00" },
+    });
+    expect(data.companyName).toBe("Agência Cliente");
+    expect(data.companyLogoUrl).toBe("https://cdn.test/agencia.png");
+    expect(data.companyDocument).toContain("00.000.000/0001-00");
+  });
   it("mostra o recibo sem aguardar a atualizacao lenta da listagem", async () => {
     const refresh = deferred();
     const loadHistory = vi.fn().mockResolvedValue([confirmed]);
