@@ -87,8 +87,9 @@ Deno.test("Pro habilita notificações e agente de IA no WhatsApp", async () => 
     whatsapp_notificacoes_tipos: ["tarefas"],
   }), state.deps));
   assertEquals(response.status, 200);
-  assertEquals(response.body.profile.whatsapp_agente_habilitado, true);
-  assertEquals(response.body.profile.whatsapp_notificacoes_habilitadas, true);
+  const persisted = state.profiles.find((item) => item.id === "access-2");
+  assertEquals(persisted.whatsapp_agente_habilitado, true);
+  assertEquals(persisted.whatsapp_notificacoes_habilitadas, true);
 });
 
 Deno.test("convite nativo pode ser solicitado pelo admin do Next OS e e idempotente", async () => {
