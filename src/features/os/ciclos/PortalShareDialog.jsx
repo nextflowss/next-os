@@ -177,7 +177,7 @@ export function PortalShareDialog({ share, onClose }) {
             </a>
           ) : (
             <button type="button" disabled aria-label="Compartilhar com PIN"
-              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-green-500/20 bg-green-500/20 px-3 py-2.5 text-xs font-bold text-green-100 opacity-45">
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-green-500/20 bg-green-500/20 px-3 py-2.5 text-xs font-bold text-green-400 opacity-45">
               <MessageCircle className="h-3.5 w-3.5" /> Compartilhar com PIN
             </button>
           )}
