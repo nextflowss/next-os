@@ -366,8 +366,14 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       }
 
       const tipo = String(body?.tipo || "").trim();
-      if (!["suporte", "encerramento_workspace"].includes(tipo)) {
+      if (!["suporte", "exportacao_dados", "encerramento_workspace"].includes(tipo)) {
         throw new SafeAccessError(400, "Tipo de solicitação inválido.", "INVALID_SAAS_REQUEST_TYPE");
+      }
+      if (tipo === "exportacao_dados") {
+        const existingRows = await entities.SolicitacaoSaaS.filter({ empresa_id: empresaId, tipo: "exportacao_dados" }, "-criado_em", 20);
+        const existing = (Array.isArray(existingRows) ? existingRows : []).find((item: any) =>
+          item?.arquivado !== true && ["aberto", "em_andamento"].includes(String(item?.status || "")));
+        if (existing) return Response.json({ request: existing, alreadyOpen: true });
       }
       if (tipo === "encerramento_workspace") {
         const expected = `ENCERRAR ${String(access.company?.nome || "").trim()}`;
@@ -382,7 +388,9 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
 
       const assunto = tipo === "encerramento_workspace"
         ? "Solicitação de encerramento do workspace"
-        : String(body?.assunto || "").trim().slice(0, 180);
+        : tipo === "exportacao_dados"
+          ? "Solicitação de exportação integral de dados"
+          : String(body?.assunto || "").trim().slice(0, 180);
       const mensagem = String(body?.mensagem || "").trim().slice(0, 5000);
       if (tipo === "suporte" && assunto.length < 3) {
         throw new SafeAccessError(400, "Informe o assunto do chamado.", "SUPPORT_SUBJECT_REQUIRED");
@@ -412,7 +420,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       });
       await appendAccessEvent(entities, {
         empresaId,
-        action: tipo === "encerramento_workspace" ? "workspace_closure_requested" : "saas_support_requested",
+        action: tipo === "encerramento_workspace" ? "workspace_closure_requested" : tipo === "exportacao_dados" ? "workspace_full_export_requested" : "saas_support_requested",
         targetId: String(created.id || protocolo),
         actorId: String(user.id || ""),
         command: operation,
