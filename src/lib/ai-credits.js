@@ -11,7 +11,7 @@ export function formatCompactCredits(value) {
 
   if (amount >= 1_000_000) return `${compact(amount / 1_000_000)}M`;
   if (amount >= 1_000) return `${compact(amount / 1_000)}k`;
-  return String(Math.round(amount));
+  return compact(amount);
 }
 
 export function creditProgressTone(percent) {
