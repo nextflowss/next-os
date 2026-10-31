@@ -46,7 +46,6 @@ async function result(response: Response) { return { status: response.status, bo
 
 function contractInstallment(overrides: Record<string, unknown> = {}) {
   return {
-    empresa_id: "empresa-a",
     registro_financeiro: "Cliente protegido | Contrato operacional • cobrança",
     tipo_movimento: "entrada",
     natureza: "conta_receber",
@@ -78,6 +77,10 @@ function contractInstallment(overrides: Record<string, unknown> = {}) {
   };
 }
 
+function storedContractInstallment(overrides: Record<string, unknown> = {}) {
+  return { empresa_id: "empresa-a", ...contractInstallment(overrides) };
+}
+
 Deno.test("troca de condição sem baixa exclui cronograma antigo e cria o substituto", async () => {
   const state = setup({ role: "admin" });
   Object.assign(state.stores.Contrato[0], {
@@ -94,7 +97,7 @@ Deno.test("troca de condição sem baixa exclui cronograma antigo e cria o subst
   });
   state.stores.Financeiro.push(
     {
-      ...contractInstallment({
+      ...storedContractInstallment({
         id: "old-1",
         recorrencia_indice: 1,
         recorrencia_total: 2,
@@ -106,7 +109,7 @@ Deno.test("troca de condição sem baixa exclui cronograma antigo e cria o subst
       }),
     },
     {
-      ...contractInstallment({
+      ...storedContractInstallment({
         id: "old-2",
         recorrencia_indice: 2,
         recorrencia_total: 2,
@@ -178,7 +181,7 @@ Deno.test("troca de condição com baixa preserva recebimento e redistribui some
   });
   state.stores.Financeiro.push(
     {
-      ...contractInstallment({
+      ...storedContractInstallment({
         id: "old-partial",
         recorrencia_indice: 1,
         recorrencia_total: 2,
@@ -192,7 +195,7 @@ Deno.test("troca de condição com baixa preserva recebimento e redistribui some
       }),
     },
     {
-      ...contractInstallment({
+      ...storedContractInstallment({
         id: "old-open",
         recorrencia_indice: 2,
         recorrencia_total: 2,
@@ -287,7 +290,7 @@ Deno.test("condição personalizada remove cobranças automáticas abertas e pre
     valor_mensal: 1000,
   });
   state.stores.Financeiro.push({
-    ...contractInstallment({
+    ...storedContractInstallment({
       id: "old-open",
       total_previsto: 1000,
       valor_mensal: 1000,
