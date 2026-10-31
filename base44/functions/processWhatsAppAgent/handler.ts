@@ -433,12 +433,15 @@ function isNexIntroductionIntent(message: string) {
   if (!text) return false;
   return [
     /^(?:oi\s+)?(?:pra|para) que (?:voce|vc) serve\b/,
+    /^(?:oi\s+)?(?:pra|para) que serve$/,
     /^(?:oi\s+)?o que (?:voce|vc) faz\b/,
-    /^(?:oi\s+)?como (?:voce|vc) funciona\b/,
+    /^(?:oi\s+)?como (?:que )?(?:voce|vc) funciona\b/,
+    /^(?:oi\s+)?como funciona$/,
     /^(?:oi\s+)?como funciona (?:o )?(?:nex|next os|sistema)\b/,
     /^(?:oi\s+)?(?:pra|para) que serve (?:o )?(?:nex|next os|sistema)\b/,
     /^(?:oi\s+)?o que (?:e|eh) (?:o )?(?:nex|next os)\b/,
     /^(?:oi\s+)?como (?:voce|vc) pode me ajudar\b/,
+    /^(?:oi\s+)?(?:(?:voce|vc)\s+)?(?:pode|consegue) me (?:dar|da) (?:uma )?orientacao\b/,
     /^(?:oi\s+)?quais (?:sao )?(?:suas|as) (?:funcoes|atribuicoes|capacidades)\b/,
     /^(?:oi\s+)?me (?:explica|explique|orienta|oriente) (?:sobre )?(?:o )?(?:nex|next os|sistema)\b/,
   ].some((pattern) => pattern.test(text));
