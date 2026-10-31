@@ -1,10 +1,15 @@
-import { accessService, authorizedDataService } from "@/services/access/access.service";
 import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 
 const EXPORT_RESOURCES = [
-  "Cliente", "Contrato", "Catalogo", "Projeto", "CicloMensal", "Tarefa", "Agenda", "PecaConteudo", "Financeiro", "Patrimonio",
-  "SimulacaoDivisao", "Trabalho", "MidiaPortfolio", "ConversaIA", "MensagemIA", "RoteiroGeracao",
+  "Empresa", "UsuarioAcesso", "Cliente", "Catalogo", "Contrato", "ContratoDocumento",
+  "ContratoAceiteEletronico", "Projeto", "CicloMensal", "Tarefa", "ApontamentoHora",
+  "Agenda", "PecaConteudo", "Financeiro", "Patrimonio", "SimulacaoDivisao", "Trabalho",
+  "MidiaPortfolio", "ConversaIA", "MensagemIA", "RoteiroGeracao", "SocialChannel",
+  "SocialPublication", "EventoSistema", "RegistroIA", "SolicitacaoSaaS",
 ];
+
+const EXPORT_PAGE_SIZE = 200;
+const EXPORT_MAX_PAGES_PER_RESOURCE = 100;
 
 function safeExportError(error) {
   return {
@@ -13,36 +18,63 @@ function safeExportError(error) {
   };
 }
 
+async function exportResource(resource) {
+  const rows = [];
+  let cursor = "";
+  for (let pageIndex = 0; pageIndex < EXPORT_MAX_PAGES_PER_RESOURCE; pageIndex += 1) {
+    const page = await invokeNextOSBackendFunction("manageNextOSAccess", {
+      operation: "export_workspace_page",
+      resource,
+      limit: EXPORT_PAGE_SIZE,
+      ...(cursor ? { cursor } : {}),
+    });
+    const items = Array.isArray(page?.items) ? page.items : [];
+    rows.push(...items);
+
+    if (page?.legacyTruncated === true) {
+      return { rows, incomplete: true, reason: "legacy_page_limit" };
+    }
+    if (page?.hasMore !== true) return { rows, incomplete: false, reason: "" };
+    cursor = String(page?.nextCursor || "");
+    if (!cursor) return { rows, incomplete: true, reason: "missing_cursor" };
+  }
+  return { rows, incomplete: true, reason: "page_limit" };
+}
+
 export async function buildWorkspaceExport({ empresaId = "", empresaNome = "" } = {}) {
   const resources = {};
   const errors = {};
-  const potentiallyTruncated = [];
-  for (let offset = 0; offset < EXPORT_RESOURCES.length; offset += 10) {
-    const batch = EXPORT_RESOURCES.slice(offset, offset + 10);
-    const result = await authorizedDataService.listResourcesPartial(batch);
-    Object.assign(resources, result?.resources || {});
-    for (const [resource, error] of Object.entries(result?.errors || {})) errors[resource] = safeExportError(error);
+  const incompleteResources = [];
+
+  for (const resource of EXPORT_RESOURCES) {
+    try {
+      const result = await exportResource(resource);
+      resources[resource] = result.rows;
+      if (result.incomplete) incompleteResources.push({ resource, reason: result.reason });
+    } catch (error) {
+      errors[resource] = safeExportError(error);
+    }
   }
-  try {
-    const access = await accessService.listProfiles();
-    resources.UsuarioAcesso = Array.isArray(access?.profiles) ? access.profiles : [];
-  } catch (error) {
-    errors.UsuarioAcesso = safeExportError(error);
-  }
-  for (const [resource, rows] of Object.entries(resources)) {
-    if (Array.isArray(rows) && rows.length >= 500) potentiallyTruncated.push(resource);
-  }
+
   return {
     format: "nextos-workspace-export",
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     workspace: { empresaId: String(empresaId || ""), nome: String(empresaNome || "") },
+    security: {
+      credentialsExcluded: [
+        "GoogleConnection", "SocialConnection", "WhatsAppConnection", "ClientPortalCredential",
+        "WebPushSubscription", "WhatsAppPendingCommand",
+      ],
+      note: "Credenciais, tokens e segredos de integração não fazem parte da exportação.",
+    },
     scope: {
-      resourcesRequested: [...EXPORT_RESOURCES, "UsuarioAcesso"],
+      resourcesRequested: EXPORT_RESOURCES,
       resourcesExported: Object.keys(resources),
       resourcesUnavailable: Object.keys(errors),
-      potentiallyTruncated,
-      complete: Object.keys(errors).length === 0 && potentiallyTruncated.length === 0,
+      incompleteResources,
+      potentiallyTruncated: incompleteResources.map((item) => item.resource),
+      complete: Object.keys(errors).length === 0 && incompleteResources.length === 0,
     },
     errors,
     resources,
