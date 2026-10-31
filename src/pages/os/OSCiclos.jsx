@@ -12,6 +12,7 @@ import { atualizarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth, humanMonthRef } from "@/lib/nextos";
+import { contractCyclePeriodForDate, contractCyclePeriodForMonth, cycleNameForPeriod, cyclePeriodLabelFromCycle } from "@/services/contratos/contract-cycle-period";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { Archive, AlertTriangle, CheckSquare, Copy, FileText, Layers, MessageCircle, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { GerarTarefasCicloDialog } from "@/features/os/ciclos/GerarTarefasCicloDialog";
@@ -82,7 +83,7 @@ function cycleCardTitle(ciclo, cliente) {
   const cycleName = String(ciclo?.nome_ciclo || "").trim();
   const clientName = clientDisplayName(cliente, "");
   const clientAliases = clientDisplayAliases(cliente);
-  const monthLabel = ciclo?.mes_referencia ? humanMonthRef(ciclo.mes_referencia) : "";
+  const monthLabel = ciclo?.mes_referencia ? cyclePeriodLabelFromCycle(ciclo) : "";
   if (!cycleName) return clientName || "Ciclo";
   const normalizedCycle = cycleName.toLocaleLowerCase("pt-BR");
   const repeatsClient = [...clientAliases, clientName].filter(Boolean).some((name) => normalizedCycle.includes(String(name).toLocaleLowerCase("pt-BR")));
@@ -532,7 +533,7 @@ export default function OSCiclos() {
                     <div className="mt-1 flex items-center gap-2 flex-wrap text-xs text-muted-foreground">
                       {showClientMeta ? <span>{clientLabel}</span> : null}
                       {showClientMeta ? <span>·</span> : null}
-                      <span>{humanMonthRef(ciclo.mes_referencia)} · prazo {formatDateBR(ciclo.prazo_do_mes)}</span>
+                      <span>{cyclePeriodLabelFromCycle(ciclo) || humanMonthRef(ciclo.mes_referencia)} · prazo {formatDateBR(ciclo.prazo_do_mes)}</span>
                     </div>
                     <div className="mt-1 text-xs text-muted-foreground">
                       {hasResponsible
@@ -585,7 +586,7 @@ export default function OSCiclos() {
                 <div className="mt-3">
                   <DriveFolderLink
                     url={ciclo.pasta_drive || (ciclo.driveFolderId ? `https://drive.google.com/drive/folders/${ciclo.driveFolderId}` : "")}
-                    label={`Drive · ${humanMonthRef(ciclo.mes_referencia) || ciclo.mes_referencia || "mês"}`}
+                    label={`Drive · ${cyclePeriodLabelFromCycle(ciclo) || humanMonthRef(ciclo.mes_referencia) || ciclo.mes_referencia || "mês"}`}
                     loading={driveSyncingId === ciclo.id}
                     onCreate={Number(ciclo.driveStructureVersion || 0) < 8 || ciclo.driveStructureStatus === "error" || !ciclo.driveFolderId ? () => void handleEnsureDrive(ciclo) : undefined}
                     createLabel={ciclo.driveStructureStatus === "error" ? "Tentar preparar pasta novamente" : ciclo.driveFolderId ? "Atualizar pasta do Drive" : "Criar pasta no Drive"}
@@ -730,7 +731,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
       : {
           contractId: "",
           monthRef: modal.monthRef || getCurrentMonthRef(),
-          dueDate: modal.dueDate || getLastDayOfMonth(modal.monthRef || getCurrentMonthRef()),
+          dueDate: modal.dueDate || "",
           responsavelId: "",
           responsaveisIds: [],
         },
@@ -742,6 +743,14 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
   const selectedContract = contratos.find((item) => item.id === (form.contractId || form.contrato_id));
   const selectedClient = clientes.find((item) => item.id === (selectedContract?.cliente_id || form.cliente_id));
   const selectedProduct = catalogo.find((item) => item.id === (selectedContract?.produto_catalogo_id || form.produto_id));
+  useEffect(() => {
+    if (modal.mode === "edit" || !selectedContract) return;
+    const period = contractCyclePeriodForDate(selectedContract) || contractCyclePeriodForMonth(selectedContract, form.monthRef);
+    if (!period) return;
+    setForm((current) => current.monthRef === period.monthRef && current.dueDate === period.endDate
+      ? current
+      : { ...current, monthRef: period.monthRef, dueDate: period.endDate });
+  }, [modal.mode, selectedContract?.id, selectedContract?.data_inicio, selectedContract?.data_fim]); // eslint-disable-line react-hooks/exhaustive-deps
   const requestedMonthRef = modal.mode === "edit" ? form.mes_referencia : form.monthRef;
   const contractEndMonth = String(selectedContract?.data_fim || "").slice(0, 7);
   const hasAutomaticRenewal = selectedContract?.renovacao === true || selectedContract?.regra_renovacao === "automatica";
@@ -879,18 +888,15 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
                   onChange={(event) => {
                     const nextMonth = event.target.value;
                     setForm((current) => {
-                      const previousDefaultDeadline = getLastDayOfMonth(current.mes_referencia);
-                      const generatedName = `Ciclo ${humanMonthRef(current.mes_referencia)} - ${selectedClient?.nome || selectedContract?.nome_contrato || "Cliente"}`;
-                      const shouldRefreshName = String(current.nome_ciclo || "").trim() === generatedName;
+                      const period = selectedContract ? contractCyclePeriodForMonth(selectedContract, nextMonth) : null;
+                      const autoName = /^Ciclo .+ - /i.test(String(current.nome_ciclo || "").trim());
                       return {
                         ...current,
                         mes_referencia: nextMonth,
-                        nome_ciclo: shouldRefreshName
-                          ? `Ciclo ${humanMonthRef(nextMonth)} - ${selectedClient?.nome || selectedContract?.nome_contrato || "Cliente"}`
+                        nome_ciclo: autoName && period
+                          ? cycleNameForPeriod(period, selectedClient?.nome || selectedContract?.nome_contrato || "Cliente")
                           : current.nome_ciclo,
-                        prazo_do_mes: current.prazo_do_mes === previousDefaultDeadline
-                          ? (getLastDayOfMonth(nextMonth) || current.prazo_do_mes)
-                          : current.prazo_do_mes,
+                        prazo_do_mes: period?.endDate || getLastDayOfMonth(nextMonth) || current.prazo_do_mes,
                       };
                     });
                   }}
@@ -932,7 +938,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
             </Field>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <Field label="Mês referência">
-                <input type="month" value={form.monthRef || ""} onChange={(event) => setForm((current) => ({ ...current, monthRef: event.target.value, dueDate: getLastDayOfMonth(event.target.value) || current.dueDate }))} className={inputClass} />
+                <input type="month" value={form.monthRef || ""} onChange={(event) => setForm((current) => { const period = selectedContract ? contractCyclePeriodForMonth(selectedContract, event.target.value) : null; return { ...current, monthRef: event.target.value, dueDate: period?.endDate || getLastDayOfMonth(event.target.value) || current.dueDate }; })} className={inputClass} />
               </Field>
               <Field label="Data limite do ciclo">
                 <input type="date" value={form.dueDate || ""} onChange={(event) => setForm((current) => ({ ...current, dueDate: event.target.value }))} className={inputClass} />
@@ -942,7 +948,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
               <p className="text-sm font-semibold text-foreground">Prévia do fluxo que será criado</p>
               <p className="mt-1 text-sm text-muted-foreground">Cliente: <strong className="text-foreground">{selectedClient?.nome || "—"}</strong></p>
               <p className="text-sm text-muted-foreground">Plano: <strong className="text-foreground">{selectedProduct?.nome_produto || "—"}</strong></p>
-              <p className="text-sm text-muted-foreground">Mês: <strong className="text-foreground">{humanMonthRef(form.monthRef)}</strong></p>
+              <p className="text-sm text-muted-foreground">Período: <strong className="text-foreground">{contractCyclePeriodForMonth(selectedContract, form.monthRef)?.label || humanMonthRef(form.monthRef)}</strong></p>
             </div>
           </div>
         )}
