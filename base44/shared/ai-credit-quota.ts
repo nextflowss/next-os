@@ -4,9 +4,29 @@ export const AI_MODEL_STANDARD_PRICING_USD_PER_MILLION: Record<string, {
   input: number;
   cachedInput: number;
   output: number;
+  longContextThreshold: number;
+  longInputMultiplier: number;
+  longCachedInputMultiplier: number;
+  longOutputMultiplier: number;
 }> = {
-  "gpt-6.1-sol": { input: 2, cachedInput: 0.10, output: 10 },
-  "gpt-5.5": { input: 5, cachedInput: 0.50, output: 30 },
+  "gpt-6.1-sol": {
+    input: 2,
+    cachedInput: 0.10,
+    output: 10,
+    longContextThreshold: 272_000,
+    longInputMultiplier: 2,
+    longCachedInputMultiplier: 2,
+    longOutputMultiplier: 1.5,
+  },
+  "gpt-5.5": {
+    input: 5,
+    cachedInput: 0.50,
+    output: 30,
+    longContextThreshold: 272_000,
+    longInputMultiplier: 2,
+    longCachedInputMultiplier: 2,
+    longOutputMultiplier: 1.5,
+  },
 };
 
 export const AI_CREDIT_QUOTA_ENV: Record<string, string> = {
@@ -82,10 +102,14 @@ export function estimateAICostAndCredits(usage: {
   const cachedInputTokens = Math.min(inputTokens, Math.max(0, Number(usage.cachedInputTokens || 0)));
   const uncachedInputTokens = Math.max(0, inputTokens - cachedInputTokens);
   const outputTokens = Math.max(0, Number(usage.outputTokens || 0));
+  const longContext = inputTokens > pricing.longContextThreshold;
+  const inputPrice = pricing.input * (longContext ? pricing.longInputMultiplier : 1);
+  const cachedInputPrice = pricing.cachedInput * (longContext ? pricing.longCachedInputMultiplier : 1);
+  const outputPrice = pricing.output * (longContext ? pricing.longOutputMultiplier : 1);
   const estimatedCostUsd = (
-    uncachedInputTokens * pricing.input
-    + cachedInputTokens * pricing.cachedInput
-    + outputTokens * pricing.output
+    uncachedInputTokens * inputPrice
+    + cachedInputTokens * cachedInputPrice
+    + outputTokens * outputPrice
   ) / 1_000_000;
   const aiCredits = estimatedCostUsd / AI_CREDIT_USD_VALUE;
 
