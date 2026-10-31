@@ -1,6 +1,6 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
-import { canPerform, normalizeRole, resolveAccessProfile } from "../nextos-access.ts";
-import { buildAICreditSummary, readAIMonthlyUsage, resolveAIPlanCreditQuota } from "../ai-credit-quota.ts";
+import { canPerform, normalizeRole, resolveAccessProfile } from "../lib/nextos-access.ts";
+import { buildAICreditSummary, readAIMonthlyUsage, resolveAIPlanCreditQuota } from "../lib/ai-credit-quota.ts";
 
 const ROTEIRO_SYSTEM_PROMPT = `AGENTE DE ROTEIROS IA — NEXT GROWTH CONTENT
 
