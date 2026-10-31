@@ -81,6 +81,22 @@ async function json(response: Response) {
   return { status: response.status, body: await response.json() as Record<string, any> };
 }
 
+Deno.test("Start não usa o relay integrado de WhatsApp", async () => {
+  const previousPlan = company.plano;
+  company.plano = "start";
+  try {
+    const { entities } = testEntities();
+    const response = await json(await handleRequest(
+      new Request("https://next.test/functions/sendNextOSWhatsApp", { method: "POST", body: JSON.stringify({ operation: "status" }) }),
+      { createClient: () => client(entities) as any, envGet: env },
+    ));
+    assertEquals(response.status, 403);
+    assertEquals(response.body.code, "WHATSAPP_PLAN_REQUIRED");
+  } finally {
+    company.plano = previousPlan;
+  }
+});
+
 Deno.test("consulta status da Uazapi sem expor segredo", async () => {
   const { entities } = testEntities();
   let requestedUrl = "";
