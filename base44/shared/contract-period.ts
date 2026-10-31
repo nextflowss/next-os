@@ -40,6 +40,35 @@ function label(startDate: string, endDate: string) {
   return `${MONTH_ABBR[sm - 1]} ${sy}/${MONTH_ABBR[em - 1]} ${ey}`;
 }
 
+export function contractPeriodAtIndex(contract: any, targetIndex: number) {
+  const start = String(contract?.data_inicio || "").slice(0, 10);
+  const end = String(contract?.data_fim || "").slice(0, 10);
+  if (!validIso(start) || !Number.isInteger(targetIndex) || targetIndex < 0) return null;
+
+  const duration = Number(contract?.duracao_minima_meses || 0);
+  const max = Number.isInteger(duration) && duration > 0 ? Math.min(duration, 120) : 120;
+  if (targetIndex >= max) return null;
+
+  let periodStart = start;
+  for (let index = 0; index <= targetIndex; index += 1) {
+    let periodEnd = oneMonthEnd(periodStart);
+    if (!periodEnd) return null;
+    if (validIso(end) && periodEnd > end) periodEnd = end;
+    if (index === targetIndex) {
+      return {
+        index,
+        startDate: periodStart,
+        endDate: periodEnd,
+        monthRef: periodStart.slice(0, 7),
+        label: label(periodStart, periodEnd),
+      };
+    }
+    if (validIso(end) && periodEnd >= end) return null;
+    periodStart = addDays(periodEnd, 1);
+  }
+  return null;
+}
+
 export function contractPeriodForDate(contract: any, targetDate: string) {
   const start = String(contract?.data_inicio || "").slice(0, 10);
   const end = String(contract?.data_fim || "").slice(0, 10);
@@ -50,22 +79,10 @@ export function contractPeriodForDate(contract: any, targetDate: string) {
 
   const duration = Number(contract?.duracao_minima_meses || 0);
   const max = Number.isInteger(duration) && duration > 0 ? Math.min(duration, 120) : 120;
-  let periodStart = start;
   for (let index = 0; index < max; index += 1) {
-    let periodEnd = oneMonthEnd(periodStart);
-    if (!periodEnd) return null;
-    if (validIso(end) && periodEnd > end) periodEnd = end;
-    if (target >= periodStart && target <= periodEnd) {
-      return {
-        index,
-        startDate: periodStart,
-        endDate: periodEnd,
-        monthRef: periodStart.slice(0, 7),
-        label: label(periodStart, periodEnd),
-      };
-    }
-    if (validIso(end) && periodEnd >= end) break;
-    periodStart = addDays(periodEnd, 1);
+    const period = contractPeriodAtIndex(contract, index);
+    if (!period) break;
+    if (target >= period.startDate && target <= period.endDate) return period;
   }
   return null;
 }
