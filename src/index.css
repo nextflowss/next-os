@@ -2057,6 +2057,63 @@ body:has(.os-app-shell) [data-radix-scroll-area-scrollbar]:hover [data-radix-scr
   color: hsl(var(--foreground));
 }
 .os-toolbar-primary { background: hsl(var(--next-pink)); color: white; font-weight: 600; }
+/* P3 UX: cores semanticas por tipo de acao. A logica dos fluxos permanece nos componentes. */
+.os-action-whatsapp {
+  border: 1px solid rgb(34 197 94 / .35);
+  background: #16a34a;
+  color: #fff;
+}
+.os-action-whatsapp:hover { background: #15803d; }
+.os-action-whatsapp-soft {
+  border: 1px solid rgb(34 197 94 / .35);
+  background: rgb(34 197 94 / .10);
+  color: #4ade80;
+}
+.os-action-whatsapp-soft:hover { background: rgb(34 197 94 / .16); }
+.os-action-finance {
+  border-color: rgb(16 185 129 / .35);
+  background: #059669;
+  color: #fff;
+}
+.os-action-finance:hover { background: #047857; }
+.os-action-agenda {
+  border: 1px solid hsl(var(--next-cyan) / .32);
+  background: hsl(var(--next-cyan) / .10);
+  color: hsl(var(--next-cyan));
+}
+.os-action-agenda:hover { background: hsl(var(--next-cyan) / .16); }
+.os-action-ai-soft {
+  border: 1px solid hsl(var(--next-purple) / .32);
+  background: linear-gradient(135deg, hsl(var(--next-pink) / .08), hsl(var(--next-purple) / .12));
+  color: hsl(var(--next-purple));
+}
+.os-action-ai-soft:hover {
+  background: linear-gradient(135deg, hsl(var(--next-pink) / .13), hsl(var(--next-purple) / .18));
+}
+.os-action-document {
+  border: 1px solid hsl(var(--next-purple) / .32);
+  background: hsl(var(--next-purple));
+  color: #fff;
+}
+.os-action-document:hover { filter: brightness(.94); }
+.os-action-drive {
+  border: 1px solid rgb(34 197 94 / .30);
+  background: rgb(34 197 94 / .08);
+  color: #4ade80;
+}
+.os-action-drive:hover { background: rgb(34 197 94 / .14); }
+.os-action-drive-solid {
+  border: 1px solid rgb(34 197 94 / .35);
+  background: #16a34a;
+  color: #fff;
+}
+.os-action-drive-solid:hover { background: #15803d; }
+
+html.light body:has(.os-app-shell) .os-action-whatsapp-soft,
+html.light body:has(.os-app-shell) .os-action-drive { color: #166534; }
+html.light body:has(.os-app-shell) .os-action-agenda { color: #0e7490; }
+html.light body:has(.os-app-shell) .os-action-ai-soft { color: #6d28d9; }
+
 .os-list-toolbar :is(button, a, select):focus-visible { outline: 2px solid hsl(var(--next-pink)); outline-offset: 2px; }
 .os-list-toolbar :is(input, select) { min-width: 0; }
 .os-list-toolbar-controls > .os-filter-trigger { width: auto; flex: 0 0 auto; }
