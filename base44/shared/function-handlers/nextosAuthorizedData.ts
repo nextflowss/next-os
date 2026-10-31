@@ -17,7 +17,7 @@ import {
 
 const OPERATIONS = new Set([
   "list_resources", "list_related_records", "list_financial_settlements", "get_proposal_company_identity", "get_company_branding",
-  "get_mcp_access_context", "get_record", "command", "settle_financial", "reconcile_contract_financial", "commit_financial_split",
+  "get_mcp_access_context", "get_record", "command", "settle_financial", "create_recurring_tasks", "reconcile_contract_financial", "commit_financial_split",
 ]);
 const RESOURCE_NAMES = [
   "Cliente", "Contrato", "Catalogo", "Trabalho", "MidiaPortfolio", "Patrimonio", "Projeto", "CicloMensal", "Tarefa", "Agenda",
@@ -1076,6 +1076,152 @@ function normalizeCommandId(value: unknown) {
 function normalizeCommandOrigin(value: unknown) {
   const origin = String(value || "funcao_backend").trim().toLowerCase();
   return ["central_ia", "mcp", "whatsapp", "funcao_backend"].includes(origin) ? origin : "funcao_backend";
+}
+
+const RECURRING_TASK_MAX_OCCURRENCES = 120;
+const RECURRING_TASK_MAX_HORIZON_DAYS = 730;
+const RECURRING_TASK_BLOCKED_TYPES = new Set([
+  "onboarding", "briefing", "roteiro", "gravacao", "edicao",
+  "aprovacao", "publicacao", "material_fotografico",
+]);
+const RECURRING_TASK_CLONE_FIELDS = [
+  "titulo", "ciclo_mensal_id", "projeto_id", "cliente_id", "template_tarefa_id",
+  "prioridade", "produto", "responsavel", "responsavel_id", "responsaveis_ids",
+  "tipo", "checklist", "estimativa_horas", "descricao", "orcamento",
+] as const;
+
+function strictDateOnly(value: unknown, code: string) {
+  const raw = String(value || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    throw new SafeDataError(400, "Data da recorrência inválida.", code);
+  }
+  const date = new Date(`${raw}T00:00:00.000Z`);
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== raw) {
+    throw new SafeDataError(400, "Data da recorrência inválida.", code);
+  }
+  return date;
+}
+
+function dateOnlyUTC(date: Date) {
+  return date.toISOString().slice(0, 10);
+}
+
+function addDaysUTC(date: Date, days: number) {
+  return new Date(date.getTime() + days * 86_400_000);
+}
+
+function lastDayOfUTCMonth(year: number, month: number) {
+  return new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+}
+
+function buildRecurringTaskDates(raw: unknown) {
+  const input = raw && typeof raw === "object" && !Array.isArray(raw)
+    ? raw as Record<string, any>
+    : {};
+  const frequency = String(input.frequency || input.frequencia || "").trim().toLowerCase();
+  if (!["daily", "weekly", "monthly"].includes(frequency)) {
+    throw new SafeDataError(400, "Frequência recorrente inválida.", "TASK_RECURRENCE_FREQUENCY_INVALID");
+  }
+  const interval = Number(input.interval ?? input.intervalo ?? 1);
+  if (!Number.isInteger(interval) || interval < 1 || interval > 12) {
+    throw new SafeDataError(400, "Intervalo da recorrência inválido.", "TASK_RECURRENCE_INTERVAL_INVALID");
+  }
+  const start = strictDateOnly(input.start_date ?? input.data_inicio, "TASK_RECURRENCE_START_INVALID");
+  const end = strictDateOnly(input.end_date ?? input.data_fim, "TASK_RECURRENCE_END_INVALID");
+  if (end.getTime() < start.getTime()) {
+    throw new SafeDataError(400, "A data final deve ser igual ou posterior à inicial.", "TASK_RECURRENCE_RANGE_INVALID");
+  }
+  const horizonDays = Math.floor((end.getTime() - start.getTime()) / 86_400_000);
+  if (horizonDays > RECURRING_TASK_MAX_HORIZON_DAYS) {
+    throw new SafeDataError(400, "A recorrência pode cobrir no máximo 2 anos.", "TASK_RECURRENCE_HORIZON_EXCEEDED");
+  }
+
+  const dates: string[] = [];
+  const pushDate = (date: Date) => {
+    const value = dateOnlyUTC(date);
+    if (dates[dates.length - 1] !== value) dates.push(value);
+    if (dates.length > RECURRING_TASK_MAX_OCCURRENCES) {
+      throw new SafeDataError(
+        400,
+        `A recorrência ultrapassa o limite de ${RECURRING_TASK_MAX_OCCURRENCES} tarefas por série.`,
+        "TASK_RECURRENCE_LIMIT_EXCEEDED",
+      );
+    }
+  };
+
+  if (frequency === "daily") {
+    for (let cursor = new Date(start); cursor.getTime() <= end.getTime(); cursor = addDaysUTC(cursor, interval)) {
+      pushDate(cursor);
+    }
+  } else if (frequency === "weekly") {
+    const rawWeekdays = Array.isArray(input.weekdays ?? input.dias_semana)
+      ? (input.weekdays ?? input.dias_semana)
+      : [];
+    const weekdays = [...new Set(
+      (rawWeekdays.length ? rawWeekdays : [start.getUTCDay()])
+        .map((value: unknown) => Number(value))
+        .filter((value: number) => Number.isInteger(value) && value >= 0 && value <= 6),
+    )].sort((a, b) => a - b);
+    if (!weekdays.length) {
+      throw new SafeDataError(400, "Dias da semana inválidos.", "TASK_RECURRENCE_WEEKDAYS_INVALID");
+    }
+    for (let cursor = new Date(start); cursor.getTime() <= end.getTime(); cursor = addDaysUTC(cursor, 1)) {
+      const dayOffset = Math.floor((cursor.getTime() - start.getTime()) / 86_400_000);
+      const weekIndex = Math.floor(dayOffset / 7);
+      if (weekIndex % interval === 0 && weekdays.includes(cursor.getUTCDay())) pushDate(cursor);
+    }
+  } else {
+    const dayOfMonth = Number(input.day_of_month ?? input.dia_mes ?? start.getUTCDate());
+    if (!Number.isInteger(dayOfMonth) || dayOfMonth < 1 || dayOfMonth > 31) {
+      throw new SafeDataError(400, "Dia do mês inválido.", "TASK_RECURRENCE_MONTH_DAY_INVALID");
+    }
+    let monthIndex = start.getUTCFullYear() * 12 + start.getUTCMonth();
+    const endMonthIndex = end.getUTCFullYear() * 12 + end.getUTCMonth();
+    while (monthIndex <= endMonthIndex) {
+      const year = Math.floor(monthIndex / 12);
+      const month = monthIndex % 12;
+      const day = Math.min(dayOfMonth, lastDayOfUTCMonth(year, month));
+      const candidate = new Date(Date.UTC(year, month, day));
+      if (candidate.getTime() >= start.getTime() && candidate.getTime() <= end.getTime()) pushDate(candidate);
+      monthIndex += interval;
+    }
+  }
+
+  if (!dates.length) {
+    throw new SafeDataError(400, "A recorrência não gerou nenhuma data.", "TASK_RECURRENCE_EMPTY");
+  }
+  return {
+    frequency,
+    interval,
+    startDate: dateOnlyUTC(start),
+    endDate: dateOnlyUTC(end),
+    dates,
+  };
+}
+
+function recurringTaskBase(source: any) {
+  const base = Object.fromEntries(
+    RECURRING_TASK_CLONE_FIELDS
+      .filter((field) => source?.[field] !== undefined)
+      .map((field) => [field, source[field]]),
+  );
+  return {
+    ...base,
+    concluida: false,
+    status: "pendente",
+    data_conclusao: "",
+    link_arquivo: "",
+  };
+}
+
+function sameRecurringTaskOccurrence(record: any, source: any, date: string) {
+  if (!record || record?.arquivado === true || String(record?.status || "") === "cancelada") return false;
+  return String(record?.prazo || "").slice(0, 10) === date
+    && String(record?.titulo || "").trim() === String(source?.titulo || "").trim()
+    && String(record?.ciclo_mensal_id || "") === String(source?.ciclo_mensal_id || "")
+    && String(record?.projeto_id || "") === String(source?.projeto_id || "")
+    && String(record?.cliente_id || "") === String(source?.cliente_id || "")
+    && String(record?.responsavel_id || "") === String(source?.responsavel_id || "");
 }
 
 async function ensureProjectInternalCostExpense(entities: any, project: any, now: () => Date) {
