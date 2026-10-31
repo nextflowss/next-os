@@ -1,4 +1,4 @@
-import { base44 } from "@/api/base44Client";
+import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 
 const QUEUE_KEY = "nextos:diagnostic-events:pending:v1";
 const MAX_QUEUE = 35;
@@ -98,7 +98,7 @@ export async function flushDiagnosticEvents() {
     for (const row of readPending()) {
       if (row.tenantId !== activeTenantId || diagnosticDeliveryPaused()) break;
       try {
-        const result = await base44.functions.invoke("manageDiagnosticEvents", {
+        const result = await invokeNextOSBackendFunction("manageDiagnosticEvents", {
           operation: "report", event: row.event,
         });
         if (result?.data?.error || result?.error) throw new Error("DIAGNOSTIC_DELIVERY_FAILED");
