@@ -3,7 +3,7 @@ import {
   type NextosAIDependencies,
 } from "../../base44/functions/nextosAI/handler.ts";
 import { withAccessEntities } from "./access-fixtures.ts";
-import { readAIMonthlyUsage, resolveAIPlanCreditQuota } from "../../base44/shared/ai-credit-quota.ts";
+import { estimateAICostAndCredits, readAIMonthlyUsage, resolveAIPlanCreditQuota } from "../../base44/shared/ai-credit-quota.ts";
 
 function assert(condition: unknown, message = "Assertion failed"): asserts condition {
   if (!condition) throw new Error(message);
@@ -12,6 +12,12 @@ function assert(condition: unknown, message = "Assertion failed"): asserts condi
 function assertEquals(actual: unknown, expected: unknown, message?: string) {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
     throw new Error(message || `Expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`);
+  }
+}
+
+function assertAlmost(actual: number, expected: number, tolerance = 1e-9) {
+  if (Math.abs(actual - expected) > tolerance) {
+    throw new Error(`Expected approximately ${expected}, received ${actual}`);
   }
 }
 
@@ -951,6 +957,63 @@ Deno.test("job ja concluido continua idempotente mesmo depois de atingir a franq
   assertEquals(response.body.content, "resultado salvo");
   assertEquals(usageReads, 0);
   assertEquals(providerCalls, 0);
+});
+
+Deno.test("Créditos de IA equivalem a US$ 0,005 de consumo padrão", () => {
+  const inputOnly = estimateAICostAndCredits({
+    model: "gpt-6.1-sol",
+    inputTokens: 2_500,
+    cachedInputTokens: 0,
+    outputTokens: 0,
+  });
+  const outputOnly = estimateAICostAndCredits({
+    model: "gpt-6.1-sol",
+    inputTokens: 0,
+    cachedInputTokens: 0,
+    outputTokens: 500,
+  });
+  const cachedOnly = estimateAICostAndCredits({
+    model: "gpt-6.1-sol",
+    inputTokens: 50_000,
+    cachedInputTokens: 50_000,
+    outputTokens: 0,
+  });
+  const legacy55 = estimateAICostAndCredits({
+    model: "gpt-5.5-2026-04-23",
+    inputTokens: 1_000,
+    cachedInputTokens: 0,
+    outputTokens: 0,
+  });
+
+  assert(inputOnly && outputOnly && cachedOnly && legacy55);
+  assertAlmost(inputOnly.estimatedCostUsd, 0.005);
+  assertAlmost(inputOnly.aiCredits, 1);
+  assertAlmost(outputOnly.estimatedCostUsd, 0.005);
+  assertAlmost(outputOnly.aiCredits, 1);
+  assertAlmost(cachedOnly.estimatedCostUsd, 0.005);
+  assertAlmost(cachedOnly.aiCredits, 1);
+  assertAlmost(legacy55.estimatedCostUsd, 0.005);
+  assertAlmost(legacy55.aiCredits, 1);
+});
+
+Deno.test("Créditos de IA aplicam sobretaxa de contexto longo acima de 272k", () => {
+  const estimate = estimateAICostAndCredits({
+    model: "gpt-6.1-sol",
+    inputTokens: 273_000,
+    cachedInputTokens: 0,
+    outputTokens: 500,
+  });
+  assert(estimate);
+  assertAlmost(estimate.estimatedCostUsd, 1.0995);
+  assertAlmost(estimate.aiCredits, 219.9);
+});
+
+Deno.test("modelo sem tabela comercial nao inventa custo ou Créditos de IA", () => {
+  assertEquals(estimateAICostAndCredits({
+    model: "modelo-desconhecido",
+    inputTokens: 10_000,
+    outputTokens: 1_000,
+  }), null);
 });
 
 Deno.test("franquias padrao dos planos ficam ativas sem depender de Secret", () => {
