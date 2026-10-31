@@ -1658,6 +1658,13 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
             : { empresa_id: empresaId };
       const existingRaw = await entities.Tarefa.filter(scopeQuery, "-created_date", 1000).catch(() => []);
       const existingTasks = Array.isArray(existingRaw) ? existingRaw : [];
+      if (existingTasks.length >= 1000) {
+        throw new SafeDataError(
+          409,
+          "Há muitas tarefas neste escopo para confirmar a recorrência sem risco de duplicidade. Refine a tarefa para um cliente, projeto ou ciclo menor.",
+          "TASK_RECURRENCE_SCOPE_LIMIT",
+        );
+      }
       const missingDates = recurrence.dates.filter((date) => (
         !existingTasks.some((record: any) => sameRecurringTaskOccurrence(record, sourceTask, date))
       ));
