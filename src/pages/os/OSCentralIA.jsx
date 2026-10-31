@@ -145,7 +145,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
       } finally {
         if (mounted) {
           setLoadingHistory(false);
-          setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
+          setTimeout(() => bottomRef.current?.scrollIntoView?.({ behavior: "smooth" }), 100);
         }
       }
     }
@@ -165,7 +165,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
     const userOrder = msgOrder + 1;
     setMsgOrder(userOrder);
     setLoading(true);
-    setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
+    setTimeout(() => bottomRef.current?.scrollIntoView?.({ behavior: "smooth" }), 50);
 
     if (conversaId) {
       saveMessage(conversaId, "user", userText, userOrder).catch(() => {});
@@ -217,7 +217,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
         pendingConfirms: confirms.length > 0 ? confirms : undefined,
       };
       setMessages((prev) => [...prev, aiMsg]);
-      setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
+      setTimeout(() => bottomRef.current?.scrollIntoView?.({ behavior: "smooth" }), 100);
 
       const persistContent = actions.length > 0
         ? `${cleanText}\n\n[AÇÕES EXECUTADAS]\n${buildActionResultMessage(executionResults)}`
@@ -236,7 +236,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
       }]);
     } finally {
       setLoading(false);
-      setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
+      setTimeout(() => bottomRef.current?.scrollIntoView?.({ behavior: "smooth" }), 100);
     }
   };
 
@@ -273,7 +273,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
       ts: new Date(),
     }]);
     setLoading(false);
-    setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
+    setTimeout(() => bottomRef.current?.scrollIntoView?.({ behavior: "smooth" }), 100);
   };
 
   const handleKey = (e) => {
