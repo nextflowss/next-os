@@ -21,7 +21,7 @@ Configuração do backend:
 
 - `OPENAI_API_KEY`: credencial protegida do provedor atual.
 - `NEXTOS_AI_PROVIDER`: provedor do Gateway; padrão atual `openai`.
-- `NEXTOS_AI_MODEL`: modelo padrão compartilhado.
+- `NEXTOS_AI_MODEL`: modelo padrão compartilhado; o fallback do código é `gpt-6.1-sol`.
 - `NEXTOS_AI_CENTRAL_MODEL`, `NEXTOS_AI_PROPOSTAS_MODEL`, `NEXTOS_AI_ROTEIROS_MODEL` e `NEXTOS_AI_OPERACIONAL_MODEL`: substituições opcionais por agente.
 - `OPENAI_ROTEIRO_MODEL`: compatibilidade temporária para a configuração legada de Roteiros.
 - `OPENAI_TRANSCRIPTION_MODEL`: transcrição de áudio, que permanece em função própria.
