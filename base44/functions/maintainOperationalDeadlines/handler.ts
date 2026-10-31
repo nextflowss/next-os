@@ -318,7 +318,7 @@ async function ensureMonthlyContractCycles(base44: any, entities: any, allCycles
   }
 
   return {
-    monthRef,
+    referenceDate: today,
     checkedContracts: contracts.length,
     created,
     alreadyExists,
