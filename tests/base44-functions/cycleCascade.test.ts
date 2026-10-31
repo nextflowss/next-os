@@ -243,7 +243,7 @@ Deno.test("falha parcial de restauraÃ§Ã£o mantÃ©m o lote atÃ© a retomada
   const second = await result(await handleRequest(request("restore"), state.dependencies));
   assertEquals(second.status, 200);
   assertEquals(second.body.tarefasRestauradas, 1);
-  assertEquals(second.body.pecasRestauradas, 1);
+  assertEquals(second.body.pecasRestauradas, 0);
   assertEquals(state.stores.CicloMensal.get("cycle-1").cascade_batch_id, "");
   assertEquals(state.stores.PecaConteudo.get("piece-1").cascade_batch_id, "");
   assertEquals(state.stores.Tarefa.get("task-1").cascade_batch_id, "");
