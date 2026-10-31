@@ -841,11 +841,11 @@ Deno.test("resumo mensal calcula franquia, usado e saldo por plano", async () =>
   const events = [
     {
       data_evento: "2026-10-03T12:00:00.000Z",
-      dados_posteriores: JSON.stringify({ model: "gpt-a", inputTokens: 400, outputTokens: 200, totalTokens: 600 }),
+      dados_posteriores: JSON.stringify({ model: "gpt-6.1-sol", inputTokens: 400, cachedInputTokens: 0, outputTokens: 200, totalTokens: 600 }),
     },
     {
       data_evento: "2026-10-04T12:00:00.000Z",
-      dados_posteriores: JSON.stringify({ model: "gpt-a", inputTokens: 250, outputTokens: 150, totalTokens: 400 }),
+      dados_posteriores: JSON.stringify({ model: "gpt-6.1-sol", inputTokens: 250, cachedInputTokens: 0, outputTokens: 150, totalTokens: 400 }),
     },
     {
       data_evento: "2026-09-30T12:00:00.000Z",
@@ -877,6 +877,9 @@ Deno.test("resumo mensal calcula franquia, usado e saldo por plano", async () =>
   assertEquals(response.body.creditRemainingTokens, 1000);
   assertEquals(response.body.creditUsagePercent, 50);
   assertEquals(response.body.creditLimitReached, false);
+  assertAlmost(Number(response.body.estimatedAICostUsd), 0.0048);
+  assertAlmost(Number(response.body.estimatedAICreditsUsed), 0.96);
+  assertEquals(response.body.estimatedAICreditMeasurementComplete, true);
   assertEquals(response.body.measurementComplete, true);
 });
 
