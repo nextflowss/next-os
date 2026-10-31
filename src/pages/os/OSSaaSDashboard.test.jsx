@@ -4,12 +4,16 @@ import { MemoryRouter } from "react-router-dom";
 
 const mocks = vi.hoisted(() => ({
   dashboard: vi.fn(),
+  listRequests: vi.fn(),
+  updateRequest: vi.fn(),
   isPlatformAdmin: true,
 }));
 
 vi.mock("@/services/tenants/tenant.service", () => ({
   tenantService: {
     dashboard: mocks.dashboard,
+    listRequests: mocks.listRequests,
+    updateRequest: mocks.updateRequest,
   },
 }));
 
@@ -97,6 +101,10 @@ function renderPage() {
 describe("OSSaaSDashboard", () => {
   beforeEach(() => {
     mocks.dashboard.mockReset();
+    mocks.listRequests.mockReset();
+    mocks.updateRequest.mockReset();
+    mocks.listRequests.mockResolvedValue({ requests: [] });
+    mocks.updateRequest.mockResolvedValue({ request: { id: "req-1", status: "resolvido" } });
     mocks.isPlatformAdmin = true;
   });
 
@@ -112,6 +120,27 @@ describe("OSSaaSDashboard", () => {
     expect(screen.getByText("Workspace suspenso por inadimplência")).toBeTruthy();
     expect(screen.getAllByText("D3").length).toBeGreaterThan(0);
     expect(mocks.dashboard).toHaveBeenCalledTimes(1);
+  });
+
+  it("mostra protocolos SaaS do cliente na fila do Super Admin", async () => {
+    mocks.dashboard.mockResolvedValue({ dashboard: fixture() });
+    mocks.listRequests.mockResolvedValue({ requests: [{
+      id: "req-1",
+      empresaNome: "Agência Cliente",
+      protocolo: "NX-20261031-ABC12345",
+      tipo: "suporte",
+      assunto: "Integração",
+      mensagem: "Preciso de ajuda.",
+      status: "aberto",
+      solicitanteNome: "Admin Cliente",
+      criadoEm: "2026-10-31T18:00:00.000Z",
+    }] });
+    renderPage();
+
+    expect(await screen.findByText("NX-20261031-ABC12345")).toBeTruthy();
+    expect(screen.getByText("Agência Cliente")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Resolver" }));
+    await waitFor(() => expect(mocks.updateRequest).toHaveBeenCalledWith("req-1", "resolvido", ""));
   });
 
   it("troca a competência sem perder a proteção de Super Admin", async () => {
