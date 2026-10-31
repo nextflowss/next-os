@@ -1,5 +1,5 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
-import { canPerform, normalizeRole, resolveAccessProfile } from "../../shared/nextos-access.ts";
+import { canPerform, normalizeRole, planHasCapability, resolveAccessProfile } from "../../shared/nextos-access.ts";
 import {
   SocialPublishingError,
   createOauthState,
@@ -170,6 +170,9 @@ export async function handleRequest(
     const profile = access.rawProfile;
     const empresaId = safeText(profile.empresa_id, 120);
     if (!empresaId) throw new SocialPublishingError(403, "Empresa não vinculada ao acesso.", "TENANT_REQUIRED");
+    if (!planHasCapability(profile?.empresa_plano, "social")) {
+      throw new SocialPublishingError(403, "A integração com Facebook e Instagram está disponível a partir do plano Business.", "SOCIAL_PLAN_REQUIRED");
+    }
 
     const envGet = deps.envGet || Deno.env.get;
     const fetchImpl = deps.fetchImpl || fetch;
