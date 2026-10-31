@@ -424,10 +424,10 @@ export default function OSCiclos() {
   return (
     <div className="os-page">
       {/* Header */}
-      <ListToolbar title="Ciclos" search={search} onSearchChange={setSearch} searchLabel="Buscar ciclos ou clientes"
+      <ListToolbar title="Produção do mês" search={search} onSearchChange={setSearch} searchLabel="Buscar mês ou cliente"
         actions={<>{canPerform("create", "CicloMensal") && papel === "admin" ? <button
-          aria-label="Novo ciclo"
-          title="Novo ciclo"
+          aria-label="Novo mês de produção"
+          title="Novo mês de produção"
           onClick={() => setModal({ mode: "create", monthRef: getCurrentMonthRef(), dueDate: getLastDayOfMonth(getCurrentMonthRef()) })}
           className="os-mobile-compact-action flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90"
         >
@@ -488,7 +488,7 @@ export default function OSCiclos() {
       ) : !hasLoadedCycles ? (
         <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">Não foi possível consultar a lista. Tente novamente acima; nenhum ciclo foi removido.</div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">Nenhum ciclo encontrado.</div>
+        <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">Nenhum mês de produção encontrado.</div>
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {filtered.map((ciclo) => {
@@ -531,7 +531,7 @@ export default function OSCiclos() {
                     <div className="mt-1 flex items-center gap-2 flex-wrap text-xs text-muted-foreground">
                       {showClientMeta ? <span>{clientLabel}</span> : null}
                       {showClientMeta ? <span>·</span> : null}
-                      <span>{humanMonthRef(ciclo.mes_referencia)} · limite {formatDateBR(ciclo.prazo_do_mes)}</span>
+                      <span>{humanMonthRef(ciclo.mes_referencia)} · prazo {formatDateBR(ciclo.prazo_do_mes)}</span>
                     </div>
                     <div className="mt-1 text-xs text-muted-foreground">
                       {responsibleNames.length > 1 ? `Responsáveis: ${responsibleNames.join(", ")}` : <>Responsável: <ResponsibleStatus identity={{ ...responsible, name: responsibleNames[0] || responsible.name.replace(/^[a-f0-9]{18,}$/i, "Responsável indisponível") }} compact /></>}
@@ -555,15 +555,15 @@ export default function OSCiclos() {
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-next-pink/20 bg-next-pink/[0.04] px-3 py-2.5 text-xs">
                     <span className="text-muted-foreground">Pronto para organizar a produção.</span>
                     <button type="button" onClick={() => setTarefasDialog({ ciclo, produto })} className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-next-pink px-3 py-2 font-semibold text-white transition hover:bg-next-pink/85">
-                      <CheckSquare className="h-3.5 w-3.5" /> Iniciar ciclo
+                      <CheckSquare className="h-3.5 w-3.5" /> Iniciar produção
                     </button>
                   </div>
                 )}
                 {ciclo.status_override_ativo ? (
                   <div className="mt-3 rounded-xl border border-orange-500/20 bg-orange-500/10 px-3 py-2 text-xs text-orange-300">
-                    Override manual ativo
+                    Status ajustado manualmente
                     {ciclo.status_automatico_calculado && ciclo.status_automatico_calculado !== ciclo.status_do_ciclo
-                      ? ` · Sugestão automática: ${ciclo.status_automatico_calculado.replaceAll("_", " ")}`
+                      ? ` · Status sugerido pelo sistema: ${ciclo.status_automatico_calculado.replaceAll("_", " ")}`
                       : ""}
                   </div>
                 ) : null}
@@ -581,7 +581,7 @@ export default function OSCiclos() {
                 {/* Progress */}
                 <div className="os-cycle-progress mt-4">
                   <div className="mb-1.5 flex justify-between text-xs text-muted-foreground">
-                    <span>Progresso operacional</span>
+                    <span>Andamento da produção</span>
                     <span className="font-medium text-foreground">{ciclo.percentual_do_ciclo || 0}%</span>
                   </div>
                   <div className="h-2 overflow-hidden rounded-full bg-foreground/10">
@@ -611,7 +611,7 @@ export default function OSCiclos() {
                     title="Abrir tarefas deste ciclo"
                   />
                   <Info
-                    label="Entregáveis"
+                    label="Entregas"
                     value={`${summary.pieces.completed}/${summary.pieces.total}`}
                     icon={<Layers className="h-4 w-4 text-next-purple" />}
                     to={!isArchived ? cycleDeliverablesHref(ciclo.id) : ""}
