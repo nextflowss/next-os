@@ -894,14 +894,14 @@ Deno.test("bloqueia nova chamada antes da OpenAI quando franquia mensal acabou",
           EventoSistema: {
             filter: async () => [{
               data_evento: `${month}-01T12:00:00.000Z`,
-              dados_posteriores: JSON.stringify({ model: "gpt-a", inputTokens: 700, outputTokens: 300, totalTokens: 1000 }),
+              dados_posteriores: JSON.stringify({ model: "gpt-6.1-sol", inputTokens: 2_500, cachedInputTokens: 0, outputTokens: 0, totalTokens: 2_500 }),
             }],
             create: async (data: Record<string, unknown>) => ({ id: "event-created", ...data }),
           },
         },
       }),
       envGet: (name) => name === "OPENAI_API_KEY" ? "test-secret"
-        : name === "NEXTOS_AI_CREDIT_QUOTA_BUSINESS" ? "1000"
+        : name === "NEXTOS_AI_CREDIT_QUOTA_BUSINESS" ? "1"
         : undefined,
       fetch: async () => {
         providerCalls += 1;
@@ -1029,6 +1029,9 @@ Deno.test("franquias padrao dos planos ficam ativas sem depender de Secret", () 
   });
   assertEquals(resolveAIPlanCreditQuota("pro", envGet), {
     plan: "pro", configured: true, unlimited: false, limitCredits: 5_000,
+  });
+  assertEquals(resolveAIPlanCreditQuota("pro_max", envGet), {
+    plan: "pro_max", configured: true, unlimited: false, limitCredits: 10_000,
   });
   assertEquals(resolveAIPlanCreditQuota("interno", envGet), {
     plan: "interno", configured: true, unlimited: true, limitCredits: null,
