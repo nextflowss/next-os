@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { tenantService } from "@/services/tenants/tenant.service";
 import { useAuth } from "@/lib/AuthContext";
+import { SaaSRequestsQueue } from "@/features/os/saas/SaaSRequestsQueue";
 
 const PLAN_LABELS = { start: "Start", business: "Business", pro: "Pro", pro_max: "Pro Max" };
 const STATUS_LABELS = {
@@ -289,6 +290,8 @@ export default function OSSaaSDashboard() {
           </table>
         </div>
       </Section>
+
+      <SaaSRequestsQueue />
 
       <Section
         title="Empresas que exigem atenção"
