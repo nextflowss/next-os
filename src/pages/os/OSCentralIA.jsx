@@ -24,6 +24,7 @@ import { normalizeAIContent } from "@/services/ai/aiResponse";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 import { safeErrorLog } from "@/lib/safe-error";
 import { AIAssistantAvatar } from "@/components/os/AIAssistantAvatar";
+import { authorizedDataService } from "@/services/access/access.service";
 import { fetchAICached, getCachedAIMessages, getRememberedAIConversation, rememberAIConversation } from "@/features/os/roteiros/aiHistoryCache";
 
 const ACTION_QUERY_KEYS = {
@@ -86,7 +87,7 @@ function formatCentralMessages(msgs) {
   });
 }
 
-function CentralIAChat({ activeConversaId, onConversaChange, conversationPending = false }) {
+function CentralIAChat({ activeConversaId, onConversaChange, conversationPending = false, companyBranding = {} }) {
   const [messages, setMessages] = useState(() => {
     const cached = activeConversaId ? getCachedAIMessages(activeConversaId) : null;
     return cached?.length ? formatCentralMessages(cached) : [WELCOME_MSG];
@@ -293,7 +294,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
             msg={msg}
             copied={copied === msg.id}
             onCopy={() => handleCopy(msg.content, msg.id)}
-            onDownloadPDF={() => exportRelatorioPDF(normalizeAIContent(msg.content), "Relatório Central IA")}
+            onDownloadPDF={() => exportRelatorioPDF(normalizeAIContent(msg.content), "Relatório Central IA", "", companyBranding)}
             onConfirm={(action) => handleConfirm(action, msg.id)}
           />
         ))}
@@ -445,6 +446,15 @@ export default function OSCentralIA() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [creatingChat, setCreatingChat] = useState(false);
   const [newChatError, setNewChatError] = useState("");
+  const [companyBranding, setCompanyBranding] = useState({});
+
+  useEffect(() => {
+    let active = true;
+    void authorizedDataService.getCompanyBranding()
+      .then((branding) => { if (active) setCompanyBranding(branding || {}); })
+      .catch(() => { if (active) setCompanyBranding({}); });
+    return () => { active = false; };
+  }, []);
 
   const handleConversaChange = (id) => {
     if (id) rememberAIConversation("central_ia", id);
@@ -529,6 +539,7 @@ export default function OSCentralIA() {
           activeConversaId={activeConversaId}
           onConversaChange={handleConversaChange}
           conversationPending={creatingChat}
+          companyBranding={companyBranding}
         />
       </div>
       {newChatError ? <p className="mt-2 text-xs text-red-400">{newChatError}</p> : null}
