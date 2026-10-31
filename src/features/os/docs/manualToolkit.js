@@ -95,8 +95,8 @@ export const GUIDE_CONTEXT = {
   tarefas: {
     when: "Para saber o que produzir, por quem e até quando.",
     screen: "Lista ou Agenda de tarefas, responsáveis, status e prazos.",
-    after: "O avanço das tarefas atualiza a operação; o início da edição pode gerar os entregáveis previstos.",
-    example: "Conclua a gravação de fato antes de marcar a tarefa correspondente como concluída.",
+    after: "O avanço das tarefas atualiza a operação; tarefas operacionais independentes também podem ser repetidas por comando na Central IA. Etapas controladas de produção não entram nessa recorrência.",
+    example: "Para um check-in independente, peça ao Nex: repita esta tarefa toda segunda até dezembro. Para gravação, edição e publicação, mantenha o fluxo normal do ciclo.",
   },
   pecas: {
     when: "Quando começar a produção, revisão, aprovação ou publicação.",
@@ -113,8 +113,8 @@ export const GUIDE_CONTEXT = {
   "central-ia": {
     when: "Para consultar indicadores, receber orientações ou solicitar ações permitidas.",
     screen: "Chat e histórico com relatórios e confirmações quando exigidas.",
-    after: "Consultas retornam respostas; ações sensíveis podem exigir confirmação humana.",
-    example: "Pergunte pelas tarefas atrasadas antes de pedir qualquer alteração operacional.",
+    after: "Consultas retornam respostas; baixas financeiras e séries recorrentes exigem confirmação humana antes da execução.",
+    example: "Você pode pedir: repita esta tarefa toda segunda até dezembro. Confira o período e toque em Confirmar recorrência.",
   },
   financeiro: {
     when: "Para controlar contas a pagar, recebimentos e saúde financeira.",
