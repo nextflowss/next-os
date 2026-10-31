@@ -52,6 +52,25 @@ Deno.test("admin abre suporte e lista protocolo no proprio workspace", async () 
   assertEquals(listed.body.requests[0].assunto, "Preciso de ajuda");
 });
 
+Deno.test("exportacao integral cria um unico protocolo enquanto estiver aberta", async () => {
+  const state = setup();
+  const first = await body(await handleRequest(req("create_saas_request", {
+    tipo: "exportacao_dados",
+    mensagem: "A exportação self-service atingiu o limite em Tarefa.",
+  }), state.deps));
+  assertEquals(first.status, 200);
+  assertEquals(first.body.alreadyOpen, false);
+  assertEquals(first.body.request.tipo, "exportacao_dados");
+
+  const second = await body(await handleRequest(req("create_saas_request", {
+    tipo: "exportacao_dados",
+    mensagem: "Solicitação repetida.",
+  }), state.deps));
+  assertEquals(second.status, 200);
+  assertEquals(second.body.alreadyOpen, true);
+  assertEquals(state.requests.length, 1);
+});
+
 Deno.test("encerramento exige frase exata e nao duplica pedido aberto", async () => {
   const state = setup();
   const denied = await body(await handleRequest(req("create_saas_request", {
