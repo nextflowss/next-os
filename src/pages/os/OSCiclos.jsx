@@ -881,7 +881,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
               <input value={form.nome_ciclo || ""} onChange={(event) => setForm((current) => ({ ...current, nome_ciclo: event.target.value }))} className={inputClass} />
             </Field>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              <Field label="Mês referência">
+              <Field label="Período de referência">
                 <input
                   type="month"
                   value={form.mes_referencia || ""}
@@ -904,7 +904,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
                   className={`${inputClass} ${papel !== "admin" ? "cursor-default opacity-70" : ""}`}
                 />
               </Field>
-              <Field label="Data limite do ciclo">
+              <Field label="Fechamento do período">
                 <input type="date" value={form.prazo_do_mes || ""} onChange={(event) => setForm((current) => ({ ...current, prazo_do_mes: event.target.value }))} className={inputClass} />
               </Field>
               <Field label="Status">
@@ -937,10 +937,10 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
               />
             </Field>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              <Field label="Mês referência">
+              <Field label="Período de referência">
                 <input type="month" value={form.monthRef || ""} onChange={(event) => setForm((current) => { const period = selectedContract ? contractCyclePeriodForMonth(selectedContract, event.target.value) : null; return { ...current, monthRef: event.target.value, dueDate: period?.endDate || getLastDayOfMonth(event.target.value) || current.dueDate }; })} className={inputClass} />
               </Field>
-              <Field label="Data limite do ciclo">
+              <Field label="Fechamento do período">
                 <input type="date" value={form.dueDate || ""} onChange={(event) => setForm((current) => ({ ...current, dueDate: event.target.value }))} className={inputClass} />
               </Field>
             </div>
