@@ -93,7 +93,7 @@ Deno.test("lote controla concorrencia das consultas reais inclusive historico pr
   let active = 0;
   let maximum = 0;
   for (const name of ["Tarefa", "Cliente", "CicloMensal", "PecaConteudo", "ConversaIA", "MensagemIA", "RoteiroGeracao"]) {
-    const original = entities[name].filter;
+    const original = entities[name].filter as (...args: any[]) => Promise<any>;
     entities[name].filter = async (...args: any[]) => {
       active++;
       maximum = Math.max(maximum, active);
