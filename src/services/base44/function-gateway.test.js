@@ -185,6 +185,20 @@ describe("gateway de Functions do Next OS", () => {
     expect(mocks.fetch).toHaveBeenCalledTimes(1);
   });
 
+  it("não coalesce validações de empresas diferentes", async () => {
+    mocks.invoke.mockImplementation((_name, payload) => Promise.resolve({ data: { allowed: true, empresaId: payload.empresaId } }));
+
+    const first = invokeNextOSBackendFunction("manageNextOSAccess", { operation: "resolve_current_access", empresaId: "empresa-a" });
+    const second = invokeNextOSBackendFunction("manageNextOSAccess", { operation: "resolve_current_access", empresaId: "empresa-b" });
+
+    expect(first).not.toBe(second);
+    await expect(Promise.all([first, second])).resolves.toEqual([
+      { allowed: true, empresaId: "empresa-a" },
+      { allowed: true, empresaId: "empresa-b" },
+    ]);
+    expect(mocks.invoke).toHaveBeenCalledTimes(2);
+  });
+
   it("serializa leituras concorrentes no host de compatibilidade para prevenir 429", async () => {
     let releaseFirst;
     const firstResponse = new Promise((resolve) => { releaseFirst = resolve; });
