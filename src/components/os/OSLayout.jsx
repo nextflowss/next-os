@@ -27,7 +27,7 @@ import {
   Users,
   WalletCards,
 } from "lucide-react";
-import NextLogo from "../NextLogo";
+import { authorizedDataService } from "@/services/access/access.service";
 import ThemeToggle from "../ThemeToggle";
 import NotificationBell from "./NotificationBell";
 import UploadStatusPanel from "./UploadStatusPanel";
@@ -118,13 +118,34 @@ const navGroups = [
 export default function OSLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [companyBranding, setCompanyBranding] = useState({});
+  const [companyLogoFailed, setCompanyLogoFailed] = useState(false);
   // Apenas um grupo fica aberto, e todos iniciam recolhidos.
   const [openGroup, setOpenGroup] = useState(null);
   const { pathname } = useLocation();
-  const { user, papel = user?.role, canAccessModule = () => true, logout = () => {}, refreshAccess = async () => null, billingRecoveryOnly = false, isPlatformAdmin = false } = useAuth();
+  const { user, papel = user?.role, canAccessModule = () => true, logout = () => {}, refreshAccess = async () => null, billingRecoveryOnly = false, isPlatformAdmin = false, empresaId = "", empresaNome = "" } = useAuth();
   useEffect(() => {
     document.title = `${pageTitleForPath(pathname)} | Next`;
   }, [pathname]);
+
+  useEffect(() => {
+    let active = true;
+    setCompanyLogoFailed(false);
+    if (!empresaId) {
+      setCompanyBranding({});
+      return () => { active = false; };
+    }
+    void authorizedDataService.getCompanyBranding()
+      .then((branding) => { if (active) setCompanyBranding(branding || {}); })
+      .catch(() => { if (active) setCompanyBranding({}); });
+    return () => { active = false; };
+  }, [empresaId]);
+
+  const companyLogoUrl = String(companyBranding?.logo_url || "").trim();
+  const companyDisplayName = String(companyBranding?.nome_fantasia || companyBranding?.razao_social || empresaNome || "Empresa").trim();
+  const companyBrand = companyLogoUrl && !companyLogoFailed
+    ? <img src={companyLogoUrl} alt={`Logo ${companyDisplayName}`} onError={() => setCompanyLogoFailed(true)} className="h-8 max-w-[9rem] object-contain object-left" />
+    : <span className="max-w-[9rem] truncate text-sm font-black text-foreground" title={companyDisplayName}>{companyDisplayName}</span>;
 
   useEffect(() => {
     const root = document.querySelector(".os-app-shell");
@@ -181,7 +202,7 @@ export default function OSLayout() {
   const renderSidebarContent = ({ navigationLabel, isCollapsed, mobileNotifications = false }) => (
     <div className="flex h-full flex-col">
       <div className="flex items-center justify-between border-b border-border p-4">
-        {!isCollapsed ? <NextLogo size="sm" /> : null}
+        {!isCollapsed ? companyBrand : null}
         <button
           type="button"
           onClick={() => setCollapsed((value) => !value)}
@@ -301,7 +322,7 @@ export default function OSLayout() {
           <button type="button" onClick={() => setMobileOpen(true)} aria-label="Abrir menu" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-secondary/60 text-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-pink/60">
             <Menu className="h-5 w-5" />
           </button>
-          <NextLogo size="sm" />
+          {companyBrand}
           <div className="flex-1" />
           {!billingRecoveryOnly ? <NotificationBell mobile /> : null}
           <ThemeToggle />
