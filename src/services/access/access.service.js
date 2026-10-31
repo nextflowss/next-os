@@ -171,6 +171,43 @@ export const authorizedDataService = {
     });
     return result?.settlements || [];
   },
+  async listTimeEntries({ taskId = "", month = "" } = {}) {
+    const result = await invoke("nextosAuthorizedData", {
+      operation: "list_time_entries",
+      ...(taskId ? { taskId } : {}),
+      ...(month ? { month } : {}),
+    });
+    return {
+      records: requireRecords(result?.records),
+      scope: result?.scope || { limit: 1000, potentiallyTruncated: false },
+    };
+  },
+  async saveTimeEntry({ id = "", data, commandId = "" } = {}) {
+    const stableCommandId = commandId || `time-entry:${globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
+    const result = await invoke("nextosAuthorizedData", {
+      operation: "save_time_entry",
+      ...(id ? { id } : {}),
+      data,
+      commandId: stableCommandId,
+    });
+    if (!result?.record?.id) throw new Base44FunctionError("O servidor não confirmou o apontamento.", {
+      status: 503, code: "MUTATION_UNCONFIRMED",
+    });
+    return result.record;
+  },
+  async archiveTimeEntry(id, reason = "Apontamento removido pelo usuário.") {
+    const commandId = `archive-time:${globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
+    const result = await invoke("nextosAuthorizedData", {
+      operation: "archive_time_entry",
+      id,
+      reason,
+      commandId,
+    });
+    if (!result?.record?.id) throw new Base44FunctionError("O servidor não confirmou a remoção do apontamento.", {
+      status: 503, code: "MUTATION_UNCONFIRMED",
+    });
+    return result.record;
+  },
   async getProposalCompanyIdentity() {
     const result = await invoke("nextosAuthorizedData", { operation: "get_proposal_company_identity" });
     return result?.companyIdentity || {};
