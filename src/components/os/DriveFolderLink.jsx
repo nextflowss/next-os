@@ -24,7 +24,7 @@ export function DriveFolderLink({
   return (
     <div className="rounded-xl border border-border bg-secondary/60 p-3" data-drive-folder-link>
       <div className="flex items-start gap-2">
-        <FolderOpen className="mt-0.5 h-4 w-4 shrink-0 text-next-pink" />
+        <FolderOpen className="mt-0.5 h-4 w-4 shrink-0 text-green-400" />
         <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold text-foreground">{label}</p>
           {!url ? <p className="mt-1 text-xs text-muted-foreground">{emptyMessage}</p> : null}
@@ -47,7 +47,7 @@ export function DriveFolderLink({
               href={url}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-next-pink px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-next-pink/90"
+              className="os-action-drive-solid inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold"
             >
               <ExternalLink className="h-3.5 w-3.5" /> Abrir no Drive
             </a>
@@ -58,7 +58,7 @@ export function DriveFolderLink({
             type="button"
             onClick={onCreate}
             disabled={loading}
-            className="col-span-2 inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-semibold text-foreground hover:border-next-pink/30 disabled:opacity-50"
+            className="os-action-drive col-span-2 inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold disabled:opacity-50"
           >
             {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FolderOpen className="h-3.5 w-3.5" />}
             {loading ? "Sincronizando..." : createLabel}
