@@ -68,6 +68,7 @@ const SUGESTOES = [
   "Sugerir prioridades da semana",
   "Cobranças em atraso",
   "Registrar um recebimento por PIX",
+  "Repetir uma tarefa toda semana",
   "Quais clientes precisam de atenção?",
   "Gerar relatório financeiro do mês",
 ];
@@ -356,6 +357,19 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
 
 // ─── Message bubble ───────────────────────────────────────────────────────────
 
+function confirmationButtonClass(confirm) {
+  if (confirm?.operation === "settle") {
+    return "border-green-500/30 bg-green-500/10 text-green-400 hover:bg-green-500/20";
+  }
+  if (confirm?.operation === "repeat") {
+    return "border-next-pink/30 bg-next-pink/10 text-next-pink hover:bg-next-pink/20";
+  }
+  if (["delete", "archive"].includes(String(confirm?.operation || ""))) {
+    return "border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500/20";
+  }
+  return "border-amber-500/30 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20";
+}
+
 function MessageBubble({ msg, onCopy, onDownloadPDF, copied, onConfirm }) {
   const isUser = msg.role === "user";
   const isError = msg.isError;
@@ -402,7 +416,7 @@ function MessageBubble({ msg, onCopy, onDownloadPDF, copied, onConfirm }) {
                   <p className="text-xs text-amber-300">{confirm.confirmMessage}</p>
                 </div>
                 <button type="button" onClick={() => onConfirm(confirm)}
-                  className="flex items-center gap-1.5 rounded-lg bg-red-500/10 border border-red-500/30 px-3 py-1.5 text-xs font-semibold text-red-400 hover:bg-red-500/20 transition-colors">
+                  className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${confirmationButtonClass(confirm)}`}>
                   {confirm.actionLabel || "Confirmar ação"}
                 </button>
               </div>
