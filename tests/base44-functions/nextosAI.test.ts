@@ -235,6 +235,82 @@ Deno.test("Central IA recebe data local e contrato estruturado de recorrência",
   assert(operationEnum.includes("settle"));
 });
 
+Deno.test("Central IA ADMIN recebe dados suficientes para ranking de prazo", async () => {
+  let receivedPrompt = "";
+  const scoped = (rows: unknown[]) => ({ filter: async () => rows });
+  const response = await result(await handleRequest(
+    request({
+      operation: "central_operacional",
+      clientLocalDate: "2026-10-31",
+      messages: [{ role: "user", content: "Quem mais entregou no prazo esse mês?" }],
+    }),
+    dependencies({
+      createClient: () => client({
+        accessRole: "admin",
+        entities: {
+          UsuarioAcesso: scoped([
+            { id: "u1", empresa_id: "empresa-teste", user_id: "user-1", nome: "Ana", papel: "producao", status: "ativo" },
+          ]),
+          Tarefa: scoped([
+            {
+              id: "task-1", empresa_id: "empresa-teste", titulo: "Editar vídeo",
+              ciclo_mensal_id: "cycle-1", status: "concluida", concluida: true,
+              prazo: "2026-10-20", data_conclusao: "2026-10-19",
+              responsavel_id: "u1", responsaveis_ids: ["u1"],
+            },
+          ]),
+          CicloMensal: scoped([
+            { id: "cycle-1", empresa_id: "empresa-teste", mes_referencia: "2026-10", status_do_ciclo: "em_andamento" },
+          ]),
+        },
+      }),
+      fetch: async (_input, init) => {
+        const payload = JSON.parse(String(init?.body));
+        receivedPrompt = String(payload.messages?.[0]?.content || "");
+        return new Response(JSON.stringify({
+          choices: [{ message: { content: JSON.stringify({ content: "Ana lidera o índice de prazo.", actions: [] }) } }],
+        }));
+      },
+    }),
+  ));
+
+  assertEquals(response.status, 200);
+  assert(receivedPrompt.includes('"data_conclusao":"2026-10-19"'));
+  assert(receivedPrompt.includes('"responsaveis_ids":["u1"]'));
+  assert(receivedPrompt.includes('"mes_referencia":"2026-10"'));
+  assert(receivedPrompt.includes('"nome":"Ana"'));
+  assert(receivedPrompt.includes("índice de prazo = concluídas no prazo"));
+  assert(receivedPrompt.includes("Horas trabalhadas nunca aumentam ranking"));
+  assert(receivedPrompt.includes("menos de 3 prazos avaliados"));
+});
+
+Deno.test("Central IA PRODUCAO bloqueia ranking gerencial de equipe antes do modelo", async () => {
+  let reads = 0;
+  let modelCalls = 0;
+  const sensitive = { filter: async () => { reads += 1; return [{ id: "nao-deve-ler" }]; } };
+  const response = await result(await handleRequest(
+    request({
+      operation: "central_operacional",
+      messages: [{ role: "user", content: "Quem mais entregou no prazo esse mês?" }],
+    }),
+    dependencies({
+      createClient: () => client({
+        accessRole: "producao",
+        entities: { Tarefa: sensitive, UsuarioAcesso: sensitive, CicloMensal: sensitive },
+      }),
+      fetch: async () => {
+        modelCalls += 1;
+        return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ content: "não deveria chamar", actions: [] }) } }] }));
+      },
+    }),
+  ));
+
+  assertEquals(response.status, 403);
+  assertEquals(response.body.code, "CENTRAL_INTENT_FORBIDDEN");
+  assertEquals(reads, 0);
+  assertEquals(modelCalls, 0);
+});
+
 Deno.test("Central IA reduz contexto por intenção e não carrega produção em consulta financeira", async () => {
   let receivedPrompt = "";
   let productionReads = 0;
