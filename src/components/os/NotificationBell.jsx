@@ -2,8 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bell, CalendarClock, Check, CheckCircle2, FileCheck2, FileText, MessageSquareText, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { base44 } from "@/api/base44Client";
-import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
+import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 
 function iconFor(type) {
   if (type === "agenda") return CalendarClock;
@@ -83,7 +82,7 @@ export default function NotificationBell({ mobile = false }) {
   const load = useCallback(async () => {
     const requestId = ++requestRef.current;
     try {
-      const result = unwrapBase44FunctionResponse(await base44.functions.invoke("manageNotifications", { operation: "list" }));
+      const result = await invokeNextOSBackendFunction("manageNotifications", { operation: "list" });
       if (requestId !== requestRef.current || !Array.isArray(result?.items)) return;
 
       const nextItems = result.items;
@@ -142,7 +141,7 @@ export default function NotificationBell({ mobile = false }) {
       setItems(nextItems);
       setUnreadCount(nextUnreadCount);
       saveNotificationSnapshot(nextItems, nextUnreadCount);
-      void base44.functions.invoke("manageNotifications", { operation: "mark_read", key: item.key }).catch(() => undefined);
+      void invokeNextOSBackendFunction("manageNotifications", { operation: "mark_read", key: item.key }).catch(() => undefined);
     }
     setOpen(false);
     if (item?.route) navigate(item.route);
@@ -156,7 +155,7 @@ export default function NotificationBell({ mobile = false }) {
     setItems(nextItems);
     setUnreadCount(0);
     saveNotificationSnapshot(nextItems, 0);
-    await base44.functions.invoke("manageNotifications", { operation: "mark_all_read", keys: unreadKeys }).catch(() => undefined);
+    await invokeNextOSBackendFunction("manageNotifications", { operation: "mark_all_read", keys: unreadKeys }).catch(() => undefined);
   };
 
   return (
