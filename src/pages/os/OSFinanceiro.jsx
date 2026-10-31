@@ -304,7 +304,7 @@ export default function OSFinanceiro() {
     setClientSearch("");
     setSelectedIds([]);
     void load();
-  }, [view]);
+  }, [view, accessProfile?.empresa_id]);
 
   const totals = useMemo(() => {
     const realized = items.filter((item) => hasCashAccess
