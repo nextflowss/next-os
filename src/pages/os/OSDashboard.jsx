@@ -16,6 +16,7 @@ import {
   OperationalAlerts,
   PiecePipeline,
   ProductionKpiGrid,
+  TimePerformancePanel,
   WeeklyDeliveries,
   WorkloadByOwner,
 } from "@/features/os/dashboard/ProductionDashboardComponents";
@@ -25,6 +26,7 @@ import { CycleHealthChart, DeadlineTrendChart, PipelineChart, TeamWorkloadChart 
 import { useDashboardPageData } from "@/hooks/next-os/useNextOS";
 import { ListToolbar } from "@/components/os/ListToolbar";
 import { selectDashboardMonth, compactMonthLabel } from "@/features/os/dashboard/monthly-dashboard";
+import { buildTimePerformance } from "@/features/os/dashboard/time-performance";
 
 function useCurrentDateKey() {
   const [today, setToday] = useState(() => localDateKey());
@@ -41,8 +43,11 @@ export default function OSDashboard() {
   const {
     clientes,
     ciclos,
+    projetos = [],
     tarefas,
     pecas,
+    timeEntries = [],
+    timeScope = { limit: 1000, potentiallyTruncated: false },
     responsibleDirectory = [],
     scope,
     isLoading,
@@ -51,10 +56,11 @@ export default function OSDashboard() {
     partialError,
     partialLoading,
     refetchAll,
-  } = useDashboardPageData();
+  } = useDashboardPageData(month);
   const monthData = useMemo(() => selectDashboardMonth({ ciclos, tarefas, pecas, month }), [ciclos, tarefas, pecas, month]);
   const overview = useMemo(() => buildProductionOverview({ clientes, ciclos: monthData.ciclos, tarefas: monthData.tarefas, pecas: monthData.pecas, responsibleDirectory, today }), [clientes, monthData, responsibleDirectory, today]);
   const charts = useMemo(() => buildManagementCharts({ overview, pecas: monthData.pecas, today, month }), [overview, monthData.pecas, today, month]);
+  const timePerformance = useMemo(() => buildTimePerformance({ entries: timeEntries, tasks: tarefas, projects: projetos, responsibleDirectory }), [timeEntries, tarefas, projetos, responsibleDirectory]);
   const partialByEntity = {
     clientes: scope.truncated.includes("clientes"),
     ciclos: scope.truncated.includes("ciclos"),
@@ -108,6 +114,14 @@ export default function OSDashboard() {
               <TeamWorkloadChart items={charts.workload} />
             </DashboardSection>
           </div>
+
+          <DashboardSection
+            title="Horas reais × estimadas"
+            description="Tempo efetivamente apontado na competência, comparado com a estimativa das tarefas que já receberam horas."
+            action={<Link to="/os/tarefas" className="text-xs font-semibold text-next-pink hover:text-foreground">Registrar horas →</Link>}
+          >
+            <TimePerformancePanel data={timePerformance} truncated={timeScope.potentiallyTruncated === true} />
+          </DashboardSection>
 
           <DashboardSection
             title="Saúde da operação"
