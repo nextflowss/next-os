@@ -1,11 +1,11 @@
 import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 
 const EXPORT_RESOURCES = [
-  "Empresa", "UsuarioAcesso", "Cliente", "Catalogo", "Contrato", "ContratoDocumento",
+  "Empresa", "AppConfig", "UsuarioAcesso", "Cliente", "Catalogo", "Contrato", "ContratoDocumento",
   "ContratoAceiteEletronico", "Projeto", "CicloMensal", "Tarefa", "ApontamentoHora",
   "Agenda", "PecaConteudo", "Financeiro", "Patrimonio", "SimulacaoDivisao", "Trabalho",
   "MidiaPortfolio", "ConversaIA", "MensagemIA", "RoteiroGeracao", "SocialChannel",
-  "SocialPublication", "EventoSistema", "RegistroIA", "SolicitacaoSaaS",
+  "SocialPublication", "SolicitacaoSaaS",
 ];
 
 const EXPORT_PAGE_SIZE = 200;
@@ -64,9 +64,10 @@ export async function buildWorkspaceExport({ empresaId = "", empresaNome = "" } 
     security: {
       credentialsExcluded: [
         "GoogleConnection", "SocialConnection", "WhatsAppConnection", "ClientPortalCredential",
-        "WebPushSubscription", "WhatsAppPendingCommand",
+        "WebPushSubscription", "WhatsAppPendingCommand", "AIJob", "EventoSistema", "RegistroIA",
       ],
-      note: "Credenciais, tokens e segredos de integração não fazem parte da exportação.",
+      redactedFieldClasses: ["token", "secret", "ciphertext", "cipher", "password", "senha", "credential", "session_hash", "ip_hash"],
+      note: "Credenciais, tokens, segredos de integração e logs internos não fazem parte da portabilidade. Campos de segurança presentes em registros de negócio são removidos no servidor.",
     },
     scope: {
       resourcesRequested: EXPORT_RESOURCES,
