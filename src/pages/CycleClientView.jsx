@@ -6,7 +6,6 @@ import { useParams } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
 import { formatDateBR } from "@/lib/date-format";
-import NextLogo from "@/components/NextLogo";
 import { NEXT_OS_WORDMARK } from "@/lib/next-os-brand-assets";
 import { CycleClientFileGallery } from "@/features/client/CycleClientFileGallery";
 import { ClientPortalInstallTip } from "@/features/client/ClientPortalInstallTip";
@@ -196,6 +195,7 @@ export default function CycleClientView() {
   const [contractPdfBusy, setContractPdfBusy] = useState("");
   const [contractActionError, setContractActionError] = useState("");
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [portalLogoFailed, setPortalLogoFailed] = useState(false);
   const replayingApprovalsRef = useRef(false);
 
   useEffect(() => { configureAppInstallManifest(window.location.pathname); }, [token]);
@@ -538,7 +538,7 @@ export default function CycleClientView() {
       <main className="flex min-h-screen items-center justify-center bg-background p-5 text-foreground">
         <div className="w-full max-w-sm rounded-3xl border border-border bg-card p-6 shadow-2xl">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-next-purple/20 bg-next-purple/10 text-next-purple"><LockKeyhole className="h-5 w-5" /></div>
-          <div className="mt-4 text-center"><NextLogo size="lg" className="mx-auto max-w-[9rem]" /><h1 className="mt-5 text-xl font-black">Portal do Cliente</h1><p className="mt-2 text-sm text-muted-foreground">Digite o PIN de 4 números enviado pela Next.</p></div>
+          <div className="mt-4 text-center"><h1 className="mt-5 text-xl font-black">Portal do Cliente</h1><p className="mt-2 text-sm text-muted-foreground">Digite o PIN de 4 números enviado para você.</p></div>
           <form onSubmit={verifyPin} className="mt-5">
             <input value={pin} onChange={(event) => { setPin(event.target.value.replace(/\D/g, "").slice(0, 4)); setPinError(""); }} inputMode="numeric" pattern="[0-9]*" autoComplete="one-time-code" maxLength={4} autoFocus aria-label="PIN de acesso" placeholder="••••" className="h-14 w-full rounded-2xl border border-border bg-background px-4 text-center text-2xl font-black tracking-[0.45em] outline-none focus:border-next-purple/60" />
             {pinError ? <p role="alert" className="mt-2 text-center text-xs text-red-400">{pinError}</p> : null}
@@ -581,7 +581,9 @@ export default function CycleClientView() {
   };
   const files = Array.isArray(filesQuery.data?.files) ? filesQuery.data.files : [];
   const companyDocument = formatBrazilDocument(company.document);
-  document.title = `Portal Cliente | ${company.name || "Next"}`;
+  const companyLogoUrl = String(company.logoUrl || "").trim();
+  const companyName = String(company.name || company.legalName || "Portal do Cliente").trim();
+  document.title = `Portal Cliente | ${companyName}`;
   const hasFinancialData = Array.isArray(finance.items) && finance.items.length > 0;
   const openFinanceItems = hasFinancialData ? finance.items.filter((item) => ["pendente", "parcial", "atrasado"].includes(item.statusKey)) : [];
   const financeCutoffMonth = finance.visibleThroughMonth || "";
@@ -685,7 +687,7 @@ export default function CycleClientView() {
       <div className="cycle-client-portal-content relative mx-auto flex max-w-6xl flex-col px-3 pb-8 pt-3 sm:px-6 sm:pb-10 sm:pt-7 lg:px-8">
         <header className="cycle-client-brandbar relative z-[300] order-1 mb-3 flex items-center justify-between gap-3 overflow-visible rounded-xl border border-border/70 bg-card/75 px-3 py-2.5 backdrop-blur-xl sm:mb-5 sm:rounded-2xl sm:px-5 sm:py-3">
           <div className="min-w-0">
-            <NextLogo size="lg" className="max-w-[7rem] sm:max-w-[10rem]" />
+            {companyLogoUrl && !portalLogoFailed ? <img src={companyLogoUrl} alt={`Logo ${companyName}`} onError={() => setPortalLogoFailed(true)} className="h-10 max-w-[7rem] object-contain object-left sm:h-12 sm:max-w-[10rem]" /> : <p className="max-w-[12rem] truncate text-sm font-black sm:text-base">{companyName}</p>}
             {companyDocument.value ? <p className="mt-1 hidden truncate text-[10px] uppercase tracking-[0.12em] text-muted-foreground/75 sm:block">{companyDocument.label} {companyDocument.value}</p> : null}
           </div>
           <div className="relative flex shrink-0 items-center gap-2">
