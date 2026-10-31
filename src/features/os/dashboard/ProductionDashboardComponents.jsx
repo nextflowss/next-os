@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, CircleAlert, Clock3, Info, UserRound } from "lucide-react";
+import { AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, CircleAlert, Clock3, Info, Trophy, UserRound } from "lucide-react";
 import { humanMonthRef } from "@/lib/nextos";
 import { formatCycleOperationalIssues } from "@/services/producao/production-state";
 import { clientDisplayName } from "@/lib/client-display";
@@ -216,6 +216,84 @@ function EstimateLine({ actualMinutes, estimatedMinutes, status }) {
       <span className="font-semibold text-foreground">{formatTrackedMinutes(actualMinutes)}</span> realizado
       {estimatedMinutes > 0 ? <> · <span className={estimateTone(status)}>{formatTrackedMinutes(estimatedMinutes)} estimado</span></> : " · sem estimativa"}
     </p>
+  );
+}
+
+function deadlineRateTone(rate) {
+  if (rate == null) return "text-muted-foreground";
+  if (rate >= 90) return "text-green-400";
+  if (rate >= 70) return "text-yellow-400";
+  return "text-red-400";
+}
+
+function deadlineRateBar(rate) {
+  if (rate == null) return "bg-muted-foreground/30";
+  if (rate >= 90) return "bg-green-400";
+  if (rate >= 70) return "bg-yellow-400";
+  return "bg-red-400";
+}
+
+export function TeamPerformancePanel({ data, timeUnavailable = false }) {
+  if (!data?.rows?.length) return <CompactEmpty message="Ainda não há tarefas atribuídas suficientes para montar o desempenho da equipe." />;
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+        <MiniMetric label="Concluídas" value={data.summary.completedTasks} />
+        <MiniMetric label="No prazo" value={data.summary.onTimeCompleted} />
+        <MiniMetric label="Atrasadas em aberto" value={data.summary.overdueOpen} danger={data.summary.overdueOpen > 0} />
+        <MiniMetric label="Índice geral de prazo" value={data.summary.deadlineRate == null ? "—" : `${data.summary.deadlineRate}%`} danger={data.summary.deadlineRate != null && data.summary.deadlineRate < 70} />
+      </div>
+
+      <div className="rounded-xl border border-next-cyan/15 bg-next-cyan/[0.035] px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
+        O ranking usa apenas o índice de prazo. Horas trabalhadas aparecem como carga real e não aumentam a posição. Empate: menos atrasos abertos e depois maior volume concluído.
+      </div>
+
+      <div className="space-y-2">
+        {data.rows.slice(0, 10).map((item) => (
+          <div key={item.id} className="rounded-xl border border-border bg-secondary/35 p-3">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex min-w-0 items-start gap-3">
+                <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-xs font-black ${item.rank === 1 ? "border-next-pink/30 bg-next-pink/10 text-next-pink" : "border-border bg-card text-muted-foreground"}`}>
+                  {item.rank === 1 ? <Trophy className="h-3.5 w-3.5" /> : item.rank}
+                </div>
+                <div className="min-w-0">
+                  <p className={`truncate text-sm font-bold ${item.inactive ? "text-orange-400" : "text-foreground"}`}>
+                    {item.name}{item.inactive ? " · sem acesso ativo" : ""}
+                  </p>
+                  <p className="mt-0.5 text-[10px] text-muted-foreground">
+                    {item.sampleLabel}
+                    {item.sharedTasks ? ` · ${item.sharedTasks} compartilhada(s)` : ""}
+                    {item.unverifiedCompleted ? ` · ${item.unverifiedCompleted} concluída(s) sem data` : ""}
+                  </p>
+                </div>
+              </div>
+              <div className="text-right">
+                <p className={`text-lg font-black ${deadlineRateTone(item.deadlineRate)}`}>{item.deadlineRate == null ? "—" : `${item.deadlineRate}%`}</p>
+                <p className="text-[10px] text-muted-foreground">índice de prazo</p>
+              </div>
+            </div>
+
+            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-foreground/10">
+              <div className={`h-full rounded-full ${deadlineRateBar(item.deadlineRate)}`} style={{ width: `${Math.max(0, Math.min(100, item.deadlineRate ?? 0))}%` }} />
+            </div>
+
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <MiniMetric label="Concluídas" value={item.completedTasks} />
+              <MiniMetric label="No prazo" value={item.onTimeCompleted} />
+              <MiniMetric label="Atrasadas" value={item.overdueOpen} danger={item.overdueOpen > 0} />
+              <MiniMetric label="Horas reais" value={timeUnavailable ? "—" : formatTrackedMinutes(item.actualMinutes)} />
+            </div>
+
+            {item.sampleLow ? <p className="mt-2 text-[10px] text-yellow-400">Amostra baixa: evite tirar conclusão de desempenho com menos de 3 prazos avaliados.</p> : null}
+          </div>
+        ))}
+      </div>
+
+      <p className="text-[10px] leading-relaxed text-muted-foreground">
+        Tarefas compartilhadas aparecem para todos os responsáveis envolvidos. Conclusões sem data registrada contam no volume, mas ficam fora do índice de prazo.
+      </p>
+    </div>
   );
 }
 
