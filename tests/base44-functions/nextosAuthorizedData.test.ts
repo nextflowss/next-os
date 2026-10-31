@@ -81,6 +81,162 @@ function storedContractInstallment(overrides: Record<string, unknown> = {}) {
   return { empresa_id: "empresa-a", ...contractInstallment(overrides) };
 }
 
+function recurringSourceTask(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "task-source",
+    empresa_id: "empresa-a",
+    titulo: "Revisão semanal de prioridades",
+    ciclo_mensal_id: "cycle-1",
+    projeto_id: "",
+    cliente_id: "client-1",
+    peca_conteudo_id: "",
+    concluida: false,
+    prazo: "2027-01-11",
+    prioridade: "normal",
+    responsavel: "",
+    responsavel_id: "access-1",
+    responsaveis_ids: ["access-1"],
+    status: "pendente",
+    tipo: "outro",
+    checklist: "Revisar pendências\nDefinir prioridades",
+    estimativa_horas: 1,
+    descricao: "Check-in operacional recorrente.",
+    ...overrides,
+  };
+}
+
+Deno.test("recorrência semanal cria só datas faltantes e retry não duplica", async () => {
+  const state = setup({ role: "producao" });
+  state.stores.Tarefa.push(
+    recurringSourceTask(),
+    recurringSourceTask({ id: "task-existing", prazo: "2027-01-18" }),
+  );
+  const body = {
+    operation: "create_recurring_tasks",
+    sourceTaskId: "task-source",
+    commandId: "repeat-task-source-0001",
+    origin: "central_ia",
+    data: {
+      frequency: "weekly",
+      interval: 1,
+      weekdays: [1],
+      start_date: "2027-01-11",
+      end_date: "2027-02-01",
+    },
+  };
+
+  const first = await result(await handleRequest(request(body), state.deps));
+  assertEquals(first.status, 200);
+  assertEquals(first.body.summary.requested, 4);
+  assertEquals(first.body.summary.created, 2);
+  assertEquals(first.body.summary.skipped, 2);
+  assertEquals(
+    state.stores.Tarefa
+      .filter((item: any) => item.id !== "task-source" && item.id !== "task-existing")
+      .map((item: any) => item.prazo)
+      .sort(),
+    ["2027-01-25", "2027-02-01"],
+  );
+  const created = state.stores.Tarefa.filter((item: any) => ["2027-01-25", "2027-02-01"].includes(item.prazo));
+  assert(created.every((item: any) => item.status === "pendente" && item.concluida === false));
+  assert(created.every((item: any) => item.responsavel_id === "access-1"));
+  assert(created.every((item: any) => item.checklist.includes("Revisar pendências")));
+
+  const retry = await result(await handleRequest(request(body), state.deps));
+  assertEquals(retry.status, 200);
+  assertEquals(retry.body.idempotentReplay, true);
+  assertEquals(state.stores.Tarefa.length, 4);
+});
+
+Deno.test("recorrência mensal respeita fim do mês sem duplicar a tarefa-base", async () => {
+  const state = setup({ role: "admin" });
+  state.stores.Tarefa.push(recurringSourceTask({
+    prazo: "2027-01-31",
+    tipo: "planejamento",
+  }));
+  const response = await result(await handleRequest(request({
+    operation: "create_recurring_tasks",
+    sourceTaskId: "task-source",
+    commandId: "repeat-task-source-0002",
+    data: {
+      frequency: "monthly",
+      interval: 1,
+      day_of_month: 31,
+      start_date: "2027-01-31",
+      end_date: "2027-04-30",
+    },
+  }), state.deps));
+
+  assertEquals(response.status, 200);
+  assertEquals(response.body.summary.created, 3);
+  assertEquals(
+    state.stores.Tarefa
+      .filter((item: any) => item.id !== "task-source")
+      .map((item: any) => item.prazo)
+      .sort(),
+    ["2027-02-28", "2027-03-31", "2027-04-30"],
+  );
+});
+
+Deno.test("recorrência bloqueia tarefas de fluxo controlado", async () => {
+  const state = setup({ role: "admin" });
+  state.stores.Tarefa.push(recurringSourceTask({ tipo: "gravacao" }));
+  const response = await result(await handleRequest(request({
+    operation: "create_recurring_tasks",
+    sourceTaskId: "task-source",
+    commandId: "repeat-task-source-0003",
+    data: {
+      frequency: "weekly",
+      interval: 1,
+      weekdays: [1],
+      start_date: "2027-01-11",
+      end_date: "2027-02-01",
+    },
+  }), state.deps));
+  assertEquals(response.status, 409);
+  assertEquals(response.body.code, "TASK_RECURRENCE_WORKFLOW_BLOCKED");
+  assertEquals(state.stores.Tarefa.length, 1);
+});
+
+Deno.test("recorrência limita séries excessivas", async () => {
+  const state = setup({ role: "admin" });
+  state.stores.Tarefa.push(recurringSourceTask());
+  const response = await result(await handleRequest(request({
+    operation: "create_recurring_tasks",
+    sourceTaskId: "task-source",
+    commandId: "repeat-task-source-0004",
+    data: {
+      frequency: "daily",
+      interval: 1,
+      start_date: "2027-01-10",
+      end_date: "2027-06-10",
+    },
+  }), state.deps));
+  assertEquals(response.status, 400);
+  assertEquals(response.body.code, "TASK_RECURRENCE_LIMIT_EXCEEDED");
+  assertEquals(state.stores.Tarefa.length, 1);
+});
+
+Deno.test("comercial não pode criar série de tarefas operacionais", async () => {
+  const state = setup({ role: "comercial" });
+  state.stores.Tarefa.push(recurringSourceTask());
+  const response = await result(await handleRequest(request({
+    operation: "create_recurring_tasks",
+    sourceTaskId: "task-source",
+    commandId: "repeat-task-source-0005",
+    data: {
+      frequency: "weekly",
+      interval: 1,
+      weekdays: [1],
+      start_date: "2027-01-11",
+      end_date: "2027-02-01",
+    },
+  }), state.deps));
+  assertEquals(response.status, 403);
+  assertEquals(response.body.code, "FORBIDDEN");
+  assertEquals(state.stores.Tarefa.length, 1);
+});
+
 Deno.test("troca de condição sem baixa exclui cronograma antigo e cria o substituto", async () => {
   const state = setup({ role: "admin" });
   Object.assign(state.stores.Contrato[0], {
