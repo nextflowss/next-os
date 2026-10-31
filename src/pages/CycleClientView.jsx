@@ -21,11 +21,21 @@ function humanMonth(value) {
   return `${monthName} ${year}`;
 }
 
-function historyMonth(value) {
-  const [year, month] = String(value || "").split("-");
+function cyclePeriodLabel(value, dueDate = "") {
+  const [year, month] = String(value || "").split("-").map(Number);
   if (!year || !month) return value || "";
-  const date = new Date(Number(year), Number(month) - 1, 1);
-  return date.toLocaleDateString("pt-BR", { month: "long" });
+  const due = /^(\d{4})-(\d{2})/.exec(String(dueDate || ""));
+  if (!due) return humanMonth(value);
+  const dueYear = Number(due[1]);
+  const dueMonth = Number(due[2]);
+  if (dueYear === year && dueMonth === month) return humanMonth(value);
+  const abbreviations = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];
+  if (dueYear === year) return `${abbreviations[month - 1]}/${abbreviations[dueMonth - 1]} ${year}`;
+  return `${abbreviations[month - 1]} ${year}/${abbreviations[dueMonth - 1]} ${dueYear}`;
+}
+
+function historyMonth(value, dueDate = "") {
+  return cyclePeriodLabel(value, dueDate);
 }
 
 function formatCurrency(value) {
@@ -591,7 +601,7 @@ export default function CycleClientView() {
   const hasFinancialData = Array.isArray(finance.items) && finance.items.length > 0;
   const openFinanceItems = hasFinancialData ? finance.items.filter((item) => ["pendente", "parcial", "atrasado"].includes(item.statusKey)) : [];
   const financeCutoffMonth = finance.visibleThroughMonth || "";
-  const financePeriodLabel = financeCutoffMonth ? competencyLabel(financeCutoffMonth) : "Ciclo ainda não iniciado";
+  const financePeriodLabel = financeCutoffMonth ? (financeCutoffMonth === cycle.month ? cyclePeriodLabel(cycle.month, cycle.dueDate) : competencyLabel(financeCutoffMonth)) : "Ciclo ainda não iniciado";
   const previousMonthDebts = openFinanceItems.filter((item) => item.competency && item.competency < financeCutoffMonth);
   const currentMonthDebts = openFinanceItems.filter((item) => item.competency === financeCutoffMonth);
   const paidFinanceItems = hasFinancialData ? finance.items.filter((item) => item.statusKey === "pago") : [];
@@ -798,7 +808,7 @@ export default function CycleClientView() {
             <h1 className="mt-1.5 line-clamp-1 text-[1.3rem] font-black leading-tight tracking-[-0.035em] text-foreground">{cycle.clientName}</h1>
 
             <div className="mt-1.5 flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground">
-              <span className="truncate font-semibold text-next-pink">{humanMonth(cycle.month)}</span>
+              <span className="truncate font-semibold text-next-pink">{cyclePeriodLabel(cycle.month, cycle.dueDate)}</span>
               {cycle.dueDate ? <><span className="text-border">•</span><span className="shrink-0">Prazo {formatDateBR(cycle.dueDate)}</span></> : null}
             </div>
 
@@ -832,7 +842,7 @@ export default function CycleClientView() {
                   aria-label="Histórico"
                 >
                   <option value="__current__">Histórico</option>
-                  {historyCycleOptions.map((item) => <option key={item.id} value={item.id}>{historyMonth(item.month)}</option>)}
+                  {historyCycleOptions.map((item) => <option key={item.id} value={item.id}>{historyMonth(item.month, item.dueDate)}</option>)}
                 </select>
                 <ChevronDown className="pointer-events-none absolute right-1.5 h-3 w-3 text-muted-foreground" />
               </label>
@@ -844,7 +854,7 @@ export default function CycleClientView() {
               <p className="text-[9px] font-black uppercase tracking-[0.2em] text-next-cyan">Acompanhamento</p>
               <h1 className="mt-2 truncate text-3xl font-black leading-none tracking-[-0.04em] text-foreground lg:text-4xl">{cycle.clientName}</h1>
               <div className="mt-3 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-muted-foreground">
-                <span className="rounded-full border border-next-pink/20 bg-next-pink/[0.08] px-2.5 py-1 font-semibold text-next-pink">{humanMonth(cycle.month)}</span>
+                <span className="rounded-full border border-next-pink/20 bg-next-pink/[0.08] px-2.5 py-1 font-semibold text-next-pink">{cyclePeriodLabel(cycle.month, cycle.dueDate)}</span>
                 {cycle.dueDate ? <span>Prazo {formatDateBR(cycle.dueDate)}</span> : null}
               </div>
               {cycle.planName ? <p className="mt-2 truncate text-xs text-muted-foreground/75">{cycle.planName}</p> : null}
@@ -876,7 +886,7 @@ export default function CycleClientView() {
                     aria-label="Histórico"
                   >
                     <option value="__current__">Histórico</option>
-                    {historyCycleOptions.map((item) => <option key={item.id} value={item.id}>{historyMonth(item.month)}</option>)}
+                    {historyCycleOptions.map((item) => <option key={item.id} value={item.id}>{historyMonth(item.month, item.dueDate)}</option>)}
                   </select>
                   <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-muted-foreground" />
                 </label>
@@ -1146,7 +1156,7 @@ export default function CycleClientView() {
                     <p className="mt-1 text-[10px] text-muted-foreground">{finance.nextDueDate ? `Próximo: ${formatDateBR(finance.nextDueDate)}` : "Sem próximos vencimentos"}</p>
                   </div>
                 </div>
-                <p className="mt-2 text-[11px] text-muted-foreground">Pago até aqui: <strong className="text-emerald-300">{formatCurrency(finance.paidTotal)}</strong> · Meses futuros não entram neste saldo.</p>
+                <p className="mt-2 text-[11px] text-muted-foreground">Pago até aqui: <strong className="text-emerald-300">{formatCurrency(finance.paidTotal)}</strong> · Períodos futuros não entram neste saldo.</p>
 
                 <div className="mt-3 overflow-hidden rounded-2xl border border-border bg-background/25">
                   {previousMonthDebts.length ? (
@@ -1165,18 +1175,18 @@ export default function CycleClientView() {
                   ) : null}
                   <div>
                     <div className="flex items-center justify-between gap-2 border-t border-border/60 bg-background/60 px-3.5 py-2.5 sm:px-4">
-                      <p className="text-xs font-bold text-foreground">{financePeriodLabel} · Mês atual</p>
+                      <p className="text-xs font-bold text-foreground">{financePeriodLabel} · Período atual</p>
                       <span className="shrink-0 text-[11px] text-muted-foreground">{currentMonthDebts.length}</span>
                     </div>
                     {currentMonthDebts.length
                       ? currentMonthDebts.map((item) => <PortalFinanceEntry key={item.id} item={item} />)
-                      : <p className="border-t border-border/70 px-3.5 py-4 text-xs text-muted-foreground">Nenhuma cobrança em aberto neste mês.</p>}
+                      : <p className="border-t border-border/70 px-3.5 py-4 text-xs text-muted-foreground">Nenhuma cobrança em aberto neste período.</p>}
                   </div>
                 </div>
                 {paidFinanceItems.length ? (
                   <details className="mt-3 overflow-hidden rounded-xl border border-border/70 bg-background/30">
                     <summary className="cursor-pointer px-3.5 py-3 text-xs font-semibold text-emerald-300">
-                      Pagamentos deste mês ({paidFinanceItems.length})
+                      Pagamentos deste período ({paidFinanceItems.length})
                     </summary>
                     {paidFinanceItems.map((item) => <PortalFinanceEntry key={item.id} item={item} />)}
                   </details>
