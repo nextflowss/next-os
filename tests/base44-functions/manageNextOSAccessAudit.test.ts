@@ -29,7 +29,9 @@ function setup() {
     Empresa: { get: async (id: string) => id === "empresa-1" ? company : null },
     EventoSistema: { create: async (data: any) => { const row = { id: "event-1", ...data }; events.push(row); return row; } },
     RegistroIA: { create: async (data: any) => { const row = { id: "ai-1", ...data }; aiHistory.push(row); return row; } },
-    Tarefa: { filter: async (query: any, options: any) => ({ items: [{ id: "task-1", empresa_id: query.empresa_id }], has_more: false, next_cursor: "", options }) },
+    Tarefa: { filter: async (query: any, options: any) => ({ items: [{ id: "task-1", empresa_id: query.empresa_id, cascade_preview_token: "nao-exportar" }], has_more: false, next_cursor: "", options }) },
+    SocialChannel: { filter: async (query: any) => ({ items: [{ id: "social-1", empresa_id: query.empresa_id, facebook_page_name: "Página Cliente", credential_ciphertext: "segredo", credential_iv: "iv", credential_key_version: "v1" }], has_more: false, next_cursor: "" }) },
+    ContratoAceiteEletronico: { filter: async (query: any) => ({ items: [{ id: "aceite-1", empresa_id: query.empresa_id, document_hash: "hash-documental", portal_token_hash: "hash-token", session_hash: "hash-sessao", ip_hash: "hash-ip", evidence_hash: "hash-evidencia" }], has_more: false, next_cursor: "" }) },
   };
   return {
     events, aiHistory,
@@ -74,7 +76,22 @@ Deno.test("exportacao paginada usa tenant autenticado e bloqueia credenciais", a
   }), state.deps));
   assertEquals(page.status, 200);
   assertEquals(page.body.items[0].empresa_id, "empresa-1");
+  assertEquals(page.body.items[0].cascade_preview_token, undefined);
   assertEquals(page.body.hasMore, false);
+
+  const social = await json(await handleRequest(request("export_workspace_page", { resource: "SocialChannel" }), state.deps));
+  assertEquals(social.status, 200);
+  assertEquals(social.body.items[0].facebook_page_name, "Página Cliente");
+  assertEquals(social.body.items[0].credential_ciphertext, undefined);
+  assertEquals(social.body.items[0].credential_iv, undefined);
+
+  const acceptance = await json(await handleRequest(request("export_workspace_page", { resource: "ContratoAceiteEletronico" }), state.deps));
+  assertEquals(acceptance.status, 200);
+  assertEquals(acceptance.body.items[0].document_hash, "hash-documental");
+  assertEquals(acceptance.body.items[0].evidence_hash, "hash-evidencia");
+  assertEquals(acceptance.body.items[0].portal_token_hash, undefined);
+  assertEquals(acceptance.body.items[0].session_hash, undefined);
+  assertEquals(acceptance.body.items[0].ip_hash, undefined);
 
   const secret = await json(await handleRequest(request("export_workspace_page", {
     resource: "GoogleConnection",
