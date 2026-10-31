@@ -1,0 +1,40 @@
+{
+  "name": "ApontamentoHora",
+  "type": "object",
+  "properties": {
+    "empresa_id": { "type": "string", "title": "Empresa / Workspace ID" },
+    "tarefa_id": { "type": "string", "title": "Tarefa ID" },
+    "projeto_id": { "type": "string", "title": "Projeto ID" },
+    "ciclo_mensal_id": { "type": "string", "title": "Ciclo Mensal ID" },
+    "cliente_id": { "type": "string", "title": "Cliente ID" },
+    "usuario_acesso_id": { "type": "string", "title": "UsuarioAcesso ID" },
+    "usuario_id": { "type": "string", "title": "User ID Base44" },
+    "usuario_nome_snapshot": { "type": "string", "title": "Nome do usuário" },
+    "data_referencia": { "type": "string", "format": "date", "title": "Data de referência" },
+    "competencia": { "type": "string", "title": "Competência (AAAA-MM)" },
+    "inicio_em": { "type": "string", "format": "date-time", "title": "Início" },
+    "fim_em": { "type": "string", "format": "date-time", "title": "Fim" },
+    "duracao_minutos": { "type": "number", "title": "Duração em minutos" },
+    "observacao": { "type": "string", "title": "Observação", "maxLength": 1000 },
+    "origem": {
+      "type": "string",
+      "title": "Origem",
+      "enum": ["manual", "central_ia", "importacao"],
+      "default": "manual"
+    },
+    "arquivado": { "type": "boolean", "title": "Arquivado", "default": false },
+    "arquivado_em": { "type": "string", "format": "date-time", "title": "Arquivado em" },
+    "arquivado_por": { "type": "string", "title": "Arquivado por" },
+    "motivo_arquivamento": { "type": "string", "title": "Motivo do arquivamento" }
+  },
+  "required": [
+    "tarefa_id", "usuario_acesso_id", "usuario_nome_snapshot", "data_referencia",
+    "competencia", "inicio_em", "fim_em", "duracao_minutos", "origem"
+  ],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}
