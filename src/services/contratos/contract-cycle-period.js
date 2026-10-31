@@ -1,0 +1,120 @@
+import { calculateContractEndDate } from "@/services/contratos/contract-term";
+
+const MONTH_ABBR = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];
+
+function validIsoDate(value) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(value || "").slice(0, 10));
+}
+
+function addDaysIso(value, days) {
+  if (!validIsoDate(value)) return "";
+  const [year, month, day] = String(value).slice(0, 10).split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + Number(days || 0))).toISOString().slice(0, 10);
+}
+
+function monthParts(value) {
+  const match = /^(\d{4})-(\d{2})/.exec(String(value || ""));
+  return match ? { year: Number(match[1]), month: Number(match[2]) } : null;
+}
+
+function monthName(monthRef) {
+  const parts = monthParts(monthRef);
+  if (!parts) return monthRef || "";
+  return new Date(Date.UTC(parts.year, parts.month - 1, 1)).toLocaleDateString("pt-BR", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+function periodLabel(startDate, endDate) {
+  const start = monthParts(startDate);
+  const end = monthParts(endDate);
+  if (!start || !end) return "";
+  if (start.year === end.year && start.month === end.month) return monthName(`${start.year}-${String(start.month).padStart(2, "0")}`);
+  const startAbbr = MONTH_ABBR[start.month - 1];
+  const endAbbr = MONTH_ABBR[end.month - 1];
+  if (start.year === end.year) return `${startAbbr}/${endAbbr} ${start.year}`;
+  return `${startAbbr} ${start.year}/${endAbbr} ${end.year}`;
+}
+
+export function contractCyclePeriodAtIndex(contract = {}, index = 0) {
+  let startDate = String(contract?.data_inicio || "").slice(0, 10);
+  if (!validIsoDate(startDate) || !Number.isInteger(index) || index < 0) return null;
+
+  for (let current = 0; current < index; current += 1) {
+    const endDate = calculateContractEndDate(startDate, 1);
+    if (!endDate) return null;
+    startDate = addDaysIso(endDate, 1);
+  }
+
+  let endDate = calculateContractEndDate(startDate, 1);
+  if (!endDate) return null;
+  const contractEnd = String(contract?.data_fim || "").slice(0, 10);
+  if (validIsoDate(contractEnd) && endDate > contractEnd) endDate = contractEnd;
+  if (endDate < startDate) return null;
+
+  return {
+    index,
+    startDate,
+    endDate,
+    monthRef: startDate.slice(0, 7),
+    label: periodLabel(startDate, endDate),
+  };
+}
+
+export function contractCyclePeriods(contract = {}, maxPeriods = 120) {
+  const duration = Number(contract?.duracao_minima_meses || 0);
+  const limit = Number.isInteger(duration) && duration > 0 ? Math.min(duration, maxPeriods) : maxPeriods;
+  const periods = [];
+  for (let index = 0; index < limit; index += 1) {
+    const period = contractCyclePeriodAtIndex(contract, index);
+    if (!period) break;
+    periods.push(period);
+    const contractEnd = String(contract?.data_fim || "").slice(0, 10);
+    if (validIsoDate(contractEnd) && period.endDate >= contractEnd) break;
+  }
+  return periods;
+}
+
+export function contractCyclePeriodForMonth(contract = {}, monthRef = "") {
+  if (!/^\d{4}-\d{2}$/.test(String(monthRef || ""))) return null;
+  return contractCyclePeriods(contract).find((period) => period.monthRef === monthRef) || null;
+}
+
+export function contractCyclePeriodForDate(contract = {}, dateIso = new Date().toISOString().slice(0, 10)) {
+  const target = String(dateIso || "").slice(0, 10);
+  const periods = contractCyclePeriods(contract);
+  if (!periods.length || !validIsoDate(target)) return periods[0] || null;
+  if (target < periods[0].startDate) return periods[0];
+  return periods.find((period) => target >= period.startDate && target <= period.endDate) || null;
+}
+
+export function cyclePeriodLabelFromCycle(cycle = {}) {
+  const startMonth = String(cycle?.mes_referencia || "").slice(0, 7);
+  const dueDate = String(cycle?.prazo_do_mes || "").slice(0, 10);
+  if (!/^\d{4}-\d{2}$/.test(startMonth)) return String(cycle?.nome_ciclo || "");
+  if (!validIsoDate(dueDate)) return monthName(startMonth);
+  const syntheticStart = `${startMonth}-01`;
+  return periodLabel(syntheticStart, dueDate);
+}
+
+export function cycleNameForPeriod(period, clientName = "Cliente") {
+  if (!period) return "";
+  return `Ciclo ${period.label} - ${String(clientName || "Cliente").trim() || "Cliente"}`;
+}
+
+function isoDate(year, monthIndex, day) {
+  const lastDay = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(year, monthIndex, Math.min(day, lastDay))).toISOString().slice(0, 10);
+}
+
+export function paymentDueDateAfterPeriod(periodEnd, dueDay) {
+  if (!validIsoDate(periodEnd)) return "";
+  const day = Number(dueDay);
+  if (!Number.isInteger(day) || day < 1 || day > 31) return "";
+  const [year, month] = String(periodEnd).slice(0, 10).split("-").map(Number);
+  let candidate = isoDate(year, month - 1, day);
+  if (candidate <= periodEnd) candidate = isoDate(year, month, day);
+  return candidate;
+}
