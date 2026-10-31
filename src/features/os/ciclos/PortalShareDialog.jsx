@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Copy, Loader2, MessageCircle, ShieldCheck, X } from "lucide-react";
-import { base44 } from "@/api/base44Client";
-import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
+import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { buildClientPortalMessage } from "./portalShareMessage";
 import { buildPortalWhatsAppUrl, portalShareErrorMessage } from "./portalShareNavigation";
@@ -37,11 +36,11 @@ export function PortalShareDialog({ share, onClose }) {
     const timer = setTimeout(() => {
       void (async () => {
         try {
-          const result = unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", {
+          const result = await invokeNextOSBackendFunction("cycleShare", {
             operation: "verify_share_pin",
             clientId: share.clientId,
             pin: entered,
-          }));
+          });
           if (!active) return;
           setPinCheck(result?.ok && result?.valid
             ? { status: "valid", value: entered, error: "" }
