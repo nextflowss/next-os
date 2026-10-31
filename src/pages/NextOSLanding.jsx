@@ -106,7 +106,7 @@ const FAQS = [
   ["O que a IA realmente faz?", "A IA do Next OS atende propostas, roteiros e assistências operacionais. A franquia mensal é de 600 créditos no Start, 1,5k no Business, 5k no Pro e 10k no Pro Max."],
   ["Posso conectar minha própria API de IA?", "Não é necessário. A IA do Next OS usa a infraestrutura da própria plataforma. A partir do Business, o MCP permite usar o seu ChatGPT conectado ao Next OS sem expor chaves de API no navegador."],
   ["Contrato, financeiro e projeto ficam conectados?", "Sim. O fluxo reaproveita os dados cadastrados e reduz etapas manuais entre venda, contrato, financeiro e execução."],
-  ["O Next OS publica nas redes sociais?", "A publicação no Facebook e Instagram faz parte dos três planos. A implantação começa pela integração oficial com o ecossistema Meta."],
+  ["O Next OS publica nas redes sociais?", "A publicação no Facebook e Instagram faz parte dos quatro planos. A implantação começa pela integração oficial com o ecossistema Meta."],
   ["Posso usar o WhatsApp no processo?", "Sim. O fluxo está sendo preparado para notificações e envio do Portal do Cliente pelo WhatsApp, incluindo avisos de conteúdo aguardando aprovação."],
   ["Como funciona o Google Drive?", "Cada cliente pode ter uma estrutura organizada por ativos fixos e competência, com roteiros, material bruto, seleção para edição e entregáveis finais centralizados no Next OS."],
   ["Posso dividir o trabalho entre videomaker e editor?", "Sim. Você cria usuários, define responsáveis e mantém tarefas, arquivos e etapas vinculados ao mesmo cliente e ciclo."],
@@ -489,7 +489,7 @@ export default function NextOSLanding() {
 
       <section id="planos" className="scroll-mt-24 border-y border-white/8 bg-[#080808] px-5 py-20 sm:px-8 sm:py-28">
         <div className="mx-auto max-w-6xl">
-          <div className="mb-12 text-center"><Kicker cyan>Planos</Kicker><h2 className="mt-4 text-balance text-4xl font-black tracking-[-.045em] sm:text-6xl">Comece pelo nível certo</h2><p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-white/46 sm:text-base">Start para organizar. Business para operar com IA, MCP e financeiro completo. Pro para escalar sem limite de usuários.</p></div>
+          <div className="mb-12 text-center"><Kicker cyan>Planos</Kicker><h2 className="mt-4 text-balance text-4xl font-black tracking-[-.045em] sm:text-6xl">Comece pelo nível certo</h2><p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-white/46 sm:text-base">Start para organizar. Business para operar com IA, MCP e financeiro completo. Pro e Pro Max para escalar equipe, automações e capacidade de IA.</p></div>
           <div className="grid items-stretch gap-5 lg:grid-cols-3">
             {Object.entries(PLANS).map(([key,plan]) => (
               <article key={key} className={`relative flex h-full flex-col overflow-hidden rounded-[2rem] border p-6 sm:p-8 ${plan.featured ? 'border-next-pink/45 bg-[linear-gradient(180deg,rgba(236,36,187,.08),rgba(255,255,255,.015))] shadow-[0_28px_90px_rgba(236,36,187,.10)]' : 'border-white/10 bg-white/[.022]'}`}>
