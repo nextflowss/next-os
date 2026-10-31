@@ -10,8 +10,7 @@ import { useDeleteClienteMutation, useEnsureDriveStructureMutation, useSaveClien
 import { BRAZIL_STATES, CLIENT_ORIGIN_OPTIONS } from "@/lib/next-os-constants";
 import { useAuth } from "@/lib/AuthContext";
 import { ClientSocialChannelsPanel } from "@/features/os/clientes/ClientSocialChannelsPanel";
-import { base44 } from "@/api/base44Client";
-import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
+import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 
 export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) {
     const { canPerform } = useAuth();
@@ -123,9 +122,9 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
         setPortalPinSaving(true);
         setPortalPinMessage("");
         try {
-            await unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", {
+            await invokeNextOSBackendFunction("cycleShare", {
                 operation: "set_client_pin", clientId: cliente.id, pin,
-            }));
+            });
             setPortalPin("");
             setPortalPinMessage("PIN do Portal atualizado. A senha anterior deixou de funcionar.");
         } catch (error) {
