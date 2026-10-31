@@ -30,6 +30,7 @@ import { formatDateBR } from "@/lib/date-format";
 import { cycleDeliverablesHref } from "@/features/os/pecas/deliverablesNavigation";
 import { base44 } from "@/api/base44Client";
 import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
+import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 import { CompactActionsMenu } from "@/components/os/CompactActionsMenu";
 import { FilterDisclosure } from "@/components/os/FilterDisclosure";
 import { clientDisplayAliases, clientDisplayName } from "@/lib/client-display";
@@ -360,10 +361,10 @@ export default function OSCiclos() {
   }, [ciclos, clientes]);
 
   const getPermanentPortalLink = async (ciclo) => {
-    const result = unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", {
+    const result = await invokeNextOSBackendFunction("cycleShare", {
       operation: "get_or_create",
       cycleId: ciclo.id,
-    }));
+    });
     if (!result?.token) throw new Error("Não foi possível gerar o link de acompanhamento.");
     return { result, url: publicUrl(`/acompanhar/${result.token}`) };
   };
