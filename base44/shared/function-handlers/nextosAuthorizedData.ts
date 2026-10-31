@@ -1226,6 +1226,67 @@ function sameRecurringTaskOccurrence(record: any, source: any, date: string) {
     && String(record?.responsavel_id || "") === String(source?.responsavel_id || "");
 }
 
+const TIME_ENTRY_MAX_MINUTES = 24 * 60;
+const TIME_ENTRY_INPUT_FIELDS = new Set(["tarefa_id", "data_referencia", "inicio_em", "fim_em", "observacao"]);
+
+function normalizeTimeEntryInput(raw: unknown) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new SafeDataError(400, "Apontamento de horas inválido.", "TIME_ENTRY_INVALID");
+  }
+  const input = raw as Record<string, unknown>;
+  const forbidden = Object.keys(input).find((field) => !TIME_ENTRY_INPUT_FIELDS.has(field));
+  if (forbidden) throw new SafeDataError(400, `Campo não permitido no apontamento: ${forbidden}.`, "TIME_ENTRY_FIELD_NOT_ALLOWED");
+
+  const taskId = String(input.tarefa_id || "").trim();
+  const referenceDate = String(input.data_referencia || "").trim();
+  const startRaw = String(input.inicio_em || "").trim();
+  const endRaw = String(input.fim_em || "").trim();
+  const observation = String(input.observacao || "").trim();
+
+  if (!/^[A-Za-z0-9_-]{1,120}$/.test(taskId)) {
+    throw new SafeDataError(400, "Tarefa do apontamento inválida.", "TIME_ENTRY_TASK_INVALID");
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(referenceDate)) {
+    throw new SafeDataError(400, "Data do apontamento inválida.", "TIME_ENTRY_DATE_INVALID");
+  }
+  const startMs = Date.parse(startRaw);
+  const endMs = Date.parse(endRaw);
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {
+    throw new SafeDataError(400, "Horário inicial ou final inválido.", "TIME_ENTRY_RANGE_INVALID");
+  }
+  const durationMinutes = Math.round((endMs - startMs) / 60_000);
+  if (!Number.isInteger(durationMinutes) || durationMinutes <= 0 || durationMinutes > TIME_ENTRY_MAX_MINUTES) {
+    throw new SafeDataError(400, "O período precisa ter duração maior que zero e no máximo 24 horas.", "TIME_ENTRY_DURATION_INVALID");
+  }
+  if (observation.length > 1000) {
+    throw new SafeDataError(400, "A observação pode ter no máximo 1000 caracteres.", "TIME_ENTRY_OBSERVATION_TOO_LONG");
+  }
+  return {
+    taskId,
+    referenceDate,
+    month: referenceDate.slice(0, 7),
+    startRaw,
+    endRaw,
+    startMs,
+    endMs,
+    durationMinutes,
+    observation,
+  };
+}
+
+function canManageTimeEntry(profile: any, record: any) {
+  return normalizeRole(profile?.papel) === "admin"
+    || String(record?.usuario_acesso_id || "") === String(profile?.id || "");
+}
+
+function timeEntriesOverlap(existing: any, startMs: number, endMs: number) {
+  if (!existing || existing?.arquivado === true) return false;
+  const existingStart = Date.parse(String(existing?.inicio_em || ""));
+  const existingEnd = Date.parse(String(existing?.fim_em || ""));
+  if (!Number.isFinite(existingStart) || !Number.isFinite(existingEnd)) return false;
+  return startMs < existingEnd && endMs > existingStart;
+}
+
 async function ensureProjectInternalCostExpense(entities: any, project: any, now: () => Date) {
   const cost = Number(project?.custo_interno || 0);
   if (project?.status !== "concluido" || !(cost > 0) || !project?.id) return null;
