@@ -347,13 +347,13 @@ export default function NextOSLanding() {
             Sua operação<br />
             <span className="inline-block px-[0.04em] bg-gradient-to-r from-white via-white to-white/45 bg-clip-text text-transparent">Sem o caos</span>
           </h1>
-          <p className="mx-auto mt-7 max-w-2xl text-base leading-7 text-white/52 sm:text-lg sm:leading-8">O Next OS conecta clientes, propostas, contratos, projetos, produção, financeiro, Drive e IA para você parar de administrar o trabalho no improviso.</p>
+          <p className="mx-auto mt-7 max-w-2xl text-base leading-7 text-white/52 sm:text-lg sm:leading-8">O Next OS conecta cliente, proposta, contrato, cobrança, produção, aprovação e entrega para você parar de administrar o trabalho no improviso.</p>
           <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
             <PrimaryButton onClick={() => goTo("produto")}>Ver o Next OS em ação</PrimaryButton>
             <PrimaryButton secondary onClick={() => goTo("planos")}>Ver planos</PrimaryButton>
           </div>
           <div className="mt-7 flex flex-wrap justify-center gap-x-5 gap-y-2 text-[11px] text-white/36">
-            {['CRM','Contratos','Projetos','Produção','Financeiro','IA'].map((item) => <span key={item} className="inline-flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-next-cyan" />{item}</span>)}
+            {['Clientes','Propostas','Cobranças','Produção','Aprovação','Entregas'].map((item) => <span key={item} className="inline-flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-next-cyan" />{item}</span>)}
           </div>
           <HeroProduct />
         </div>
@@ -378,16 +378,16 @@ export default function NextOSLanding() {
       <section id="fluxo" className="scroll-mt-24 px-5 py-20 sm:px-8 sm:py-28">
         <div className="mx-auto max-w-7xl">
           <div className="max-w-3xl">
-            <Kicker cyan>Um fluxo. Não oito ferramentas soltas.</Kicker>
+            <Kicker cyan>Um fluxo. Do cliente à entrega.</Kicker>
             <h2 className="mt-4 text-balance text-4xl font-black tracking-[-.045em] sm:text-6xl">A venda entra<br />A operação continua</h2>
             <p className="mt-5 max-w-2xl text-sm leading-7 text-white/48 sm:text-base">O Next OS reaproveita contexto para que uma etapa alimente a próxima. Menos copiar, colar, procurar e cobrar.</p>
           </div>
 
           <div className="mt-12 overflow-x-auto pb-3">
-            <div className="flex min-w-[980px] items-stretch gap-2">
+            <div className="flex min-w-[760px] items-stretch gap-2">
               {[
-                { Icon: Sparkles, label: 'Proposta IA' }, { Icon: UserRoundCog, label: 'Cliente' }, { Icon: FileText, label: 'Contrato' }, { Icon: WalletCards, label: 'Financeiro' }, { Icon: Workflow, label: 'Projeto / ciclo' }, { Icon: CalendarDays, label: 'Tarefas' }, { Icon: Video, label: 'Roteiro' }, { Icon: FileCheck2, label: 'Entregáveis' }, { Icon: Send, label: 'Portal' },
-              ].map(({ Icon, label }, index) => <div key={label} className="relative flex min-w-[102px] flex-1 flex-col items-center justify-center rounded-2xl border border-white/9 bg-white/[.022] px-3 py-5 text-center"><div className={`rounded-xl border p-2.5 ${index % 2 === 0 ? 'border-next-pink/18 bg-next-pink/[.06] text-next-pink' : 'border-next-cyan/18 bg-next-cyan/[.06] text-next-cyan'}`}><Icon className="h-4 w-4" /></div><p className="mt-3 text-[10px] font-black text-white/72">{label}</p>{index < 8 ? <ArrowRight className="absolute -right-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-white/18" /> : null}</div>)}
+                { Icon: UserRoundCog, label: 'Cliente' }, { Icon: Sparkles, label: 'Proposta' }, { Icon: FileText, label: 'Contrato' }, { Icon: WalletCards, label: 'Cobrança' }, { Icon: Workflow, label: 'Produção' }, { Icon: FileCheck2, label: 'Aprovação' }, { Icon: Send, label: 'Entrega' },
+              ].map(({ Icon, label }, index) => <div key={label} className="relative flex min-w-[102px] flex-1 flex-col items-center justify-center rounded-2xl border border-white/9 bg-white/[.022] px-3 py-5 text-center"><div className={`rounded-xl border p-2.5 ${index % 2 === 0 ? 'border-next-pink/18 bg-next-pink/[.06] text-next-pink' : 'border-next-cyan/18 bg-next-cyan/[.06] text-next-cyan'}`}><Icon className="h-4 w-4" /></div><p className="mt-3 text-[10px] font-black text-white/72">{label}</p>{index < 6 ? <ArrowRight className="absolute -right-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-white/18" /> : null}</div>)}
             </div>
           </div>
 
@@ -397,8 +397,8 @@ export default function NextOSLanding() {
 
       <section id="produto" className="scroll-mt-24 border-y border-white/8 bg-white/[.012] px-5 py-20 sm:px-8 sm:py-28">
         <div className="mx-auto max-w-7xl space-y-24 sm:space-y-32">
-          <FeatureScene eyebrow="Comercial conectado" title="Da primeira conversa ao contrato, sem recomeçar do zero." text="Cliente entra no CRM, a proposta usa o contexto já cadastrado, o contrato nasce do que foi vendido e o financeiro continua a mesma história.">
-            <ProductWindow title="CRM + Propostas" subtitle="fluxo comercial">
+          <FeatureScene eyebrow="Vendas conectadas" title="Da primeira conversa ao contrato, sem recomeçar do zero." text="O cliente entra uma vez, a proposta usa o contexto já cadastrado, o contrato nasce do que foi vendido e a cobrança continua a mesma história.">
+            <ProductWindow title="Clientes + Propostas" subtitle="fluxo de venda">
               <div className="grid gap-3 sm:grid-cols-[.9fr_1.1fr]">
                 <div className="rounded-xl border border-white/8 bg-white/[.018] p-3">
                   <div className="flex items-center justify-between"><p className="text-[9px] font-black">Clientes</p><StatusPill tone="green">18 ativos</StatusPill></div>
@@ -414,18 +414,18 @@ export default function NextOSLanding() {
             </ProductWindow>
           </FeatureScene>
 
-          <FeatureScene reverse eyebrow="Produção sem ruído" title="Cada entrega sabe onde está, quem faz e o que vem depois." text="Ciclos, tarefas, responsáveis, arquivos e entregáveis ficam conectados ao mesmo cliente. A equipe não precisa perguntar o próximo passo o tempo inteiro.">
-            <ProductWindow title="Ciclo de produção" subtitle="tarefas + entregáveis + drive">
+          <FeatureScene reverse eyebrow="Produção sem ruído" title="Cada entrega sabe onde está, quem faz e o que vem depois." text="O mês de produção reúne tarefas, responsáveis, arquivos, aprovação e entregas do mesmo cliente. A equipe não precisa perguntar o próximo passo o tempo inteiro.">
+            <ProductWindow title="Produção do mês" subtitle="tarefas + aprovação + drive">
               <div className="grid gap-3 sm:grid-cols-[1.05fr_.95fr]">
                 <div className="rounded-2xl border border-white/8 bg-white/[.018] p-3">
-                  <div className="flex items-start justify-between"><div><p className="text-xs font-black">Ciclo agosto · Studio Aurora</p><p className="mt-1 text-[9px] text-white/30">Responsáveis: João, Douglas e Jacob</p></div><StatusPill tone="amber">72%</StatusPill></div>
+                  <div className="flex items-start justify-between"><div><p className="text-xs font-black">Agosto · Studio Aurora</p><p className="mt-1 text-[9px] text-white/30">Responsáveis: João, Douglas e Jacob</p></div><StatusPill tone="amber">72%</StatusPill></div>
                   <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/8"><div className="h-full w-[72%] bg-gradient-to-r from-next-pink to-next-cyan" /></div>
                   <div className="mt-4 space-y-2">{[['Coletar pauta','Concluído','green'],['Gravar conteúdo','Concluído','green'],['Editar entregáveis','Em andamento','cyan'],['Aprovação do cliente','Pendente','amber']].map(([label,status,tone]) => <div key={label} className="flex items-center justify-between rounded-lg border border-white/7 px-2.5 py-2"><span className="text-[9px] font-semibold text-white/62">{label}</span><StatusPill tone={tone}>{status}</StatusPill></div>)}</div>
                 </div>
                 <div className="space-y-3">
-                  <div className="grid grid-cols-2 gap-2"><Metric label="Tarefas" value="7/10" /><Metric label="Entregáveis" value="9/12" tone="pink" /></div>
+                  <div className="grid grid-cols-2 gap-2"><Metric label="Tarefas" value="7/10" /><Metric label="Entregas" value="9/12" tone="pink" /></div>
                   <div className="rounded-xl border border-white/8 bg-white/[.018] p-3"><p className="text-[9px] uppercase tracking-wide text-white/28">Drive do mês</p><div className="mt-2 space-y-1.5 text-[9px] text-white/55"><p>01_ROTEIROS</p><p>02_ROTEIROS_PRODUCAO</p><p>03_SELECIONADOS</p><p className="font-black text-next-cyan">04_ENTREGAVEIS</p></div></div>
-                  <div className="rounded-xl border border-next-pink/15 bg-next-pink/[.035] p-3"><p className="text-[9px] font-black text-next-pink">Próximo passo</p><p className="mt-1 text-[10px] text-white/58">Finalizar 3 peças e enviar para aprovação.</p></div>
+                  <div className="rounded-xl border border-next-pink/15 bg-next-pink/[.035] p-3"><p className="text-[9px] font-black text-next-pink">Próximo passo</p><p className="mt-1 text-[10px] text-white/58">Finalizar 3 entregas e enviar para aprovação.</p></div>
                 </div>
               </div>
             </ProductWindow>
