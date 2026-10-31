@@ -268,7 +268,7 @@ async function ensureMonthlyContractCycles(base44: any, entities: any, allCycles
       }
       const cycle = await entities.CicloMensal.create({
         empresa_id: String(contract.empresa_id || client.empresa_id || ""),
-        nome_ciclo: `Ciclo ${period.label} - ${String(client.nome || contract.nome_contrato || "Cliente")}`,
+        nome_ciclo: `Ciclo ${period.label} - ${String(client.nome_fantasia || client.nome || contract.nome_contrato || "Cliente")}`,
         cliente_id: String(contract.cliente_id || ""),
         contrato_id: String(contract.id || ""),
         produto_id: String(contract.produto_catalogo_id || ""),
