@@ -23,6 +23,20 @@ const PLAN_CONFIG = {
     stripeMonthlyLookupKey: "next_os_business_monthly",
     stripeSetupLookupKey: "next_os_business_setup",
   },
+  pro: {
+    mensal: 59700,
+    implantacao: 199000,
+    label: "Next OS Pro",
+    stripeMonthlyLookupKey: "next_os_pro_monthly",
+    stripeSetupLookupKey: "next_os_pro_setup",
+  },
+  pro_max: {
+    mensal: 99700,
+    implantacao: 299000,
+    label: "Next OS Pro Max",
+    stripeMonthlyLookupKey: "next_os_pro_max_monthly",
+    stripeSetupLookupKey: "next_os_pro_max_setup",
+  },
 } as const;
 
 type PlanKey = keyof typeof PLAN_CONFIG;
