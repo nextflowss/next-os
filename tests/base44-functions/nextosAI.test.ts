@@ -707,6 +707,22 @@ Deno.test("distingue modelo de roteiros indisponível", async () => {
   assert(!JSON.stringify(response.body).includes("modelo interno"));
 });
 
+Deno.test("usa GPT-6.1 Sol como modelo padrao quando nao ha override", async () => {
+  let model: unknown;
+  const response = await result(await handleRequest(
+    request({ operation: "gerar_proposta", prompt: "proposta" }),
+    dependencies({
+      fetch: async (_input, init) => {
+        model = JSON.parse(String(init?.body)).model;
+        return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }));
+      },
+    }),
+  ));
+
+  assertEquals(response.status, 200);
+  assertEquals(model, "gpt-6.1-sol");
+});
+
 Deno.test("seleciona modelos independentes por agente no backend", async () => {
   const captured: Record<string, unknown> = {};
   const cases = [
