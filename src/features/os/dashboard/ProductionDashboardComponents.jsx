@@ -203,6 +203,89 @@ function MiniMetric({ label, value, danger = false }) {
   return <div className="rounded-lg border border-border bg-card/60 px-2 py-2"><p className={`font-bold ${danger ? "text-red-400" : "text-foreground"}`}>{value}</p><p className="text-muted-foreground">{label}</p></div>;
 }
 
+function estimateTone(status) {
+  if (status === "acima") return "text-red-400";
+  if (status === "atencao") return "text-yellow-400";
+  if (status === "dentro") return "text-green-400";
+  return "text-muted-foreground";
+}
+
+function EstimateLine({ actualMinutes, estimatedMinutes, status }) {
+  return (
+    <p className="mt-1 text-[11px] text-muted-foreground">
+      <span className="font-semibold text-foreground">{formatTrackedMinutes(actualMinutes)}</span> realizado
+      {estimatedMinutes > 0 ? <> · <span className={estimateTone(status)}>{formatTrackedMinutes(estimatedMinutes)} estimado</span></> : " · sem estimativa"}
+    </p>
+  );
+}
+
+export function TimePerformancePanel({ data, truncated = false }) {
+  if (!data?.entries) return <CompactEmpty message="Nenhuma hora real apontada nesta competência." />;
+
+  const variance = data.overall?.varianceMinutes;
+  return (
+    <div className="space-y-4">
+      {truncated ? (
+        <div className="rounded-xl border border-yellow-500/20 bg-yellow-500/5 px-3 py-2 text-xs text-yellow-300">
+          O período atingiu o limite de leitura. Os totais abaixo são mínimos do conjunto carregado.
+        </div>
+      ) : null}
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+        <MiniMetric label="Horas reais" value={formatTrackedMinutes(data.totalActualMinutes)} />
+        <MiniMetric label="Estimado nas tarefas apontadas" value={data.totalEstimatedMinutes ? formatTrackedMinutes(data.totalEstimatedMinutes) : "—"} />
+        <MiniMetric
+          label="Diferença realizado × estimado"
+          value={variance == null ? "—" : (variance > 0 ? "+" : variance < 0 ? "−" : "") + formatTrackedMinutes(Math.abs(variance))}
+          danger={variance > 0}
+        />
+        <MiniMetric label="Tarefas com horas" value={data.trackedTasks} />
+      </div>
+
+      <p className="text-[11px] leading-relaxed text-muted-foreground">
+        Comparação operacional de tempo, não nota de funcionário. A estimativa é somada uma vez por tarefa que recebeu apontamento.
+      </p>
+
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
+        <div className="rounded-xl border border-border bg-secondary/30 p-3">
+          <div className="mb-3 flex items-center gap-2"><UserRound className="h-4 w-4 text-next-cyan" /><p className="text-xs font-bold text-foreground">Horas por pessoa</p></div>
+          <div className="space-y-2">
+            {data.byOwner.slice(0, 6).map((item) => (
+              <div key={item.id} className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card/60 px-3 py-2">
+                <div className="min-w-0"><p className="truncate text-xs font-semibold text-foreground">{item.name}</p><p className="text-[10px] text-muted-foreground">{item.entries} apontamento(s)</p></div>
+                <p className="shrink-0 text-sm font-black text-next-cyan">{formatTrackedMinutes(item.actualMinutes)}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-border bg-secondary/30 p-3">
+          <div className="mb-3 flex items-center gap-2"><Clock3 className="h-4 w-4 text-next-pink" /><p className="text-xs font-bold text-foreground">Tarefas com mais tempo</p></div>
+          <div className="space-y-2">
+            {data.byTask.slice(0, 6).map((item) => (
+              <div key={item.id} className="rounded-lg border border-border bg-card/60 px-3 py-2">
+                <p className="truncate text-xs font-semibold text-foreground">{item.title}</p>
+                <EstimateLine {...item} />
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-border bg-secondary/30 p-3">
+          <div className="mb-3 flex items-center gap-2"><Clock3 className="h-4 w-4 text-next-purple" /><p className="text-xs font-bold text-foreground">Projetos</p></div>
+          {data.byProject.length ? <div className="space-y-2">
+            {data.byProject.slice(0, 6).map((item) => (
+              <div key={item.id} className="rounded-lg border border-border bg-card/60 px-3 py-2">
+                <p className="truncate text-xs font-semibold text-foreground">{item.name}</p>
+                <EstimateLine {...item} />
+              </div>
+            ))}
+          </div> : <p className="text-xs text-muted-foreground">Nenhum apontamento vinculado a projeto nesta competência.</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function PiecePipeline({ stages, cancelled = 0 }) {
   return (
     <div>
