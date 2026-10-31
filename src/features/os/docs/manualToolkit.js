@@ -46,9 +46,9 @@ export const GUIDE_CONTEXT = {
   },
   "visao-geral": {
     when: "Ao revisar o desempenho e o andamento do mês.",
-    screen: "Indicadores, gráficos e itens que precisam de atenção.",
-    after: "O gestor consegue abrir o módulo de origem para conferir os detalhes.",
-    example: "Selecione outubro e compare o total de entregáveis com os publicados do período.",
+    screen: "Indicadores, gráficos, horas reais versus estimadas e itens que precisam de atenção.",
+    after: "O gestor consegue abrir o módulo de origem para conferir os detalhes, inclusive a carga real apontada por pessoa, tarefa e projeto.",
+    example: "Selecione outubro e compare as horas realizadas com a estimativa das tarefas que receberam apontamento.",
   },
   "primeiros-passos": {
     when: "Ao entrar no Next OS pela primeira vez ou iniciar um novo atendimento.",
@@ -93,10 +93,10 @@ export const GUIDE_CONTEXT = {
     example: "No ciclo de outubro, confira prazo e responsáveis antes de clicar Iniciar ciclo.",
   },
   tarefas: {
-    when: "Para saber o que produzir, por quem e até quando.",
-    screen: "Lista ou Agenda de tarefas, responsáveis, status e prazos.",
-    after: "O avanço das tarefas atualiza a operação; tarefas operacionais independentes também podem ser repetidas por comando na Central IA. Etapas controladas de produção não entram nessa recorrência.",
-    example: "Para um check-in independente, peça ao Nex: repita esta tarefa toda segunda até dezembro. Para gravação, edição e publicação, mantenha o fluxo normal do ciclo.",
+    when: "Para saber o que produzir, por quem, até quando e quanto tempo o trabalho realmente consumiu.",
+    screen: "Lista ou Agenda de tarefas, responsáveis, status, prazos, estimativa em horas e painel de Tempo trabalhado.",
+    after: "Cada apontamento guarda data, início, fim, duração calculada pelo servidor e usuário. O avanço da tarefa continua independente do registro de horas.",
+    example: "Defina 2,5 horas de estimativa e, ao trabalhar, registre 09:00–10:30. O Dashboard compara 1h30 realizado com a estimativa sem alterar o status da tarefa.",
   },
   pecas: {
     when: "Quando começar a produção, revisão, aprovação ou publicação.",
@@ -172,6 +172,12 @@ export const MANUAL_FAQ = [
     question: "Salvar um contrato gera cobranças automaticamente?",
     answer: "Ao criar o contrato, a ativação prepara as cobranças previstas. Depois disso, mudanças de valor, vencimento ou condição de pagamento preservam os recebimentos já feitos e substituem apenas o saldo em aberto. Use Atualizar cobranças para revisar o cronograma quando necessário.",
     guideId: "contratos",
+  },
+  {
+    id: "horas-reais",
+    question: "Como registro horas reais em uma tarefa?",
+    answer: "Abra a tarefa e use Tempo trabalhado. Informe data, início, fim e, se quiser, uma observação. A duração é calculada no servidor. Produção vê e altera apenas os próprios apontamentos; o administrador pode acompanhar a equipe no Dashboard.",
+    guideId: "tarefas",
   },
   {
     id: "entregaveis-geracao",
