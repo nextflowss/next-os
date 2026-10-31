@@ -17,7 +17,7 @@ import { ChevronRight } from "lucide-react";
 import { creditProgressTone, formatCompactCredits } from "@/lib/ai-credits";
 
 export default function OSConfig({ initialSection = "diagnostico" }) {
-  const { canAccessModule, isAdmin, isPlatformAdmin, empresaNome } = useAuth();
+  const { canAccessModule, isAdmin, isPlatformAdmin, empresaNome, empresaPlano } = useAuth();
   const [diagnostics, setDiagnostics] = useState(null);
   const [openaiConfigured, setOpenaiConfigured] = useState(null);
   const [aiUsage, setAiUsage] = useState(null);
@@ -74,6 +74,7 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
   const estimatedAICredits = Number(aiUsage?.estimatedAICreditsUsed || 0);
   const estimatedAICostUsd = Number(aiUsage?.estimatedAICostUsd || 0);
   const estimatedCreditComplete = aiUsage?.estimatedAICreditMeasurementComplete !== false;
+  const businessIntegrationsAvailable = ["business", "pro", "pro_max", "interno"].includes(String(empresaPlano || "").toLowerCase());
   const creditBarClass = creditTone === "danger"
     ? "bg-red-400"
     : creditTone === "warning"
@@ -168,9 +169,9 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
 
       <GoogleWorkspacePanel />
 
-      <SocialIntegrationsPanel />
+      {businessIntegrationsAvailable ? <SocialIntegrationsPanel /> : null}
 
-      <WhatsAppIntegrationPanel />
+      {businessIntegrationsAvailable ? <WhatsAppIntegrationPanel /> : null}
 
       {/* Status sanitizado da configuração OpenAI no backend. */}
       <div className="os-config-card bg-card border border-border rounded-2xl p-6 mt-6">
