@@ -121,8 +121,9 @@ export async function exportFinanceiroPDF({
     timeStyle: "short",
   });
   const summary = buildSummary(view, items);
-  const companyName = String(company?.nome_fantasia || company?.razao_social || company?.nome || "Empresa").trim();
-  const companyLogoUrl = String(company?.logo_url || "").trim();
+  const companyData = /** @type {any} */ (company || {});
+  const companyName = String(companyData.nome_fantasia || companyData.razao_social || companyData.nome || "Empresa").trim();
+  const companyLogoUrl = String(companyData.logo_url || "").trim();
   const companyBrand = companyLogoUrl
     ? `<img src="${escapeHtml(companyLogoUrl)}" alt="${escapeHtml(companyName)}" class="logo" />`
     : `<div class="company-wordmark">${escapeHtml(companyName)}</div>`;
