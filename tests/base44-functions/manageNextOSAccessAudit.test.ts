@@ -29,6 +29,7 @@ function setup() {
     Empresa: { get: async (id: string) => id === "empresa-1" ? company : null },
     EventoSistema: { create: async (data: any) => { const row = { id: "event-1", ...data }; events.push(row); return row; } },
     RegistroIA: { create: async (data: any) => { const row = { id: "ai-1", ...data }; aiHistory.push(row); return row; } },
+    Tarefa: { filter: async (query: any, options: any) => ({ items: [{ id: "task-1", empresa_id: query.empresa_id }], has_more: false, next_cursor: "", options }) },
   };
   return {
     events, aiHistory,
@@ -62,6 +63,24 @@ Deno.test("auditoria operacional deriva empresa e usuario da sessao autenticada"
   assertEquals(state.events[0].empresa_id, "empresa-1");
   assertEquals(state.events[0].usuario_id, "user-1");
   assertEquals(state.events[0].registro_id, "task-1");
+});
+
+Deno.test("exportacao paginada usa tenant autenticado e bloqueia credenciais", async () => {
+  const state = setup();
+  const page = await json(await handleRequest(request("export_workspace_page", {
+    resource: "Tarefa",
+    cursor: "cursor-anterior",
+    limit: 200,
+  }), state.deps));
+  assertEquals(page.status, 200);
+  assertEquals(page.body.items[0].empresa_id, "empresa-1");
+  assertEquals(page.body.hasMore, false);
+
+  const secret = await json(await handleRequest(request("export_workspace_page", {
+    resource: "GoogleConnection",
+  }), state.deps));
+  assertEquals(secret.status, 400);
+  assertEquals(secret.body.code, "INVALID_EXPORT_RESOURCE");
 });
 
 Deno.test("historico de IA deriva tenant e solicitante no servidor", async () => {
