@@ -1457,6 +1457,9 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
           <Field label="Prazo *">
             <input type="date" value={form.prazo || ""} onChange={(event) => setForm((current) => ({ ...current, prazo: event.target.value }))} className={editableInputClass} />
           </Field>
+          <Field label="Estimativa (horas)">
+            <input type="number" min="0" step="0.25" value={form.estimativa_horas ?? ""} onChange={(event) => setForm((current) => ({ ...current, estimativa_horas: event.target.value }))} placeholder="Ex.: 2,5" className={editableInputClass} />
+          </Field>
           <Field label="Prioridade *">
             <select value={form.prioridade || "normal"} onChange={(event) => setForm((current) => ({ ...current, prioridade: event.target.value }))} className={editableInputClass}>
               {["baixa", "normal", "alta", "urgente"].map((status) => <option key={status} value={status}>{status}</option>)}
@@ -1542,6 +1545,10 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
             <input value={form.link_arquivo || ""} onChange={(event) => setForm((current) => ({ ...current, link_arquivo: event.target.value }))} className={editableInputClass} />
           </Field>
         </div>
+
+        {form.id ? <div className="mt-4"><TaskTimeTrackingPanel task={form} /></div> : (
+          <p className="mt-4 rounded-xl border border-border bg-secondary/30 px-3 py-2 text-xs text-muted-foreground">Salve a tarefa primeiro para registrar horas reais.</p>
+        )}
 
         <div className="os-modal-footer flex items-center justify-between gap-3 mt-6">
           <div>
