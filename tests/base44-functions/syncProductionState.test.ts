@@ -13,7 +13,7 @@ function assertEquals(actual: unknown, expected: unknown, message?: string) {
 
 type Failure = { entity: string; method: string; id?: string; remaining: number };
 
-function setup(options: { user?: any; seed?: Record<string, any[]>; failures?: Failure[] } = {}) {
+function setup(options: { user?: any; accessRole?: string; seed?: Record<string, any[]>; failures?: Failure[] } = {}) {
   const names = ["Tarefa", "PecaConteudo", "CicloMensal", "Agenda", "EventoSistema"];
   const stores: Record<string, Map<string, any>> = {};
   const log: string[] = [];
@@ -56,7 +56,7 @@ function setup(options: { user?: any; seed?: Record<string, any[]>; failures?: F
     }];
   }));
   const user = options.user === undefined ? { id: "admin-1", email: "admin@next.test", role: "admin" } : options.user;
-  const accessRole = String(user?.role || "").toLowerCase() === "admin" ? "admin" : "producao";
+  const accessRole = options.accessRole || (String(user?.role || "").toLowerCase() === "admin" ? "admin" : "producao");
   const client = {
     auth: { me: async () => user },
     asServiceRole: { entities: withAccessEntities(entities, user, accessRole) },
@@ -115,14 +115,14 @@ Deno.test("produção pode recalcular tarefa do workspace mesmo quando outro res
   assertEquals(response.body.ok, true);
 });
 
-Deno.test("peÃ§a sem tarefas permanece em briefing e replay nÃ£o cria nova escrita", async () => {
+Deno.test("peça sem tarefas normaliza fase legada para produção e replay não cria nova escrita", async () => {
   const state = setup({ seed: seed() });
   const first = await result(await handleRequest(request("recalculate_piece", { pieceId: "piece-1" }), state.dependencies));
   const updatesAfterFirst = state.log.filter((item) => item.startsWith("update:")).length;
   const second = await result(await handleRequest(request("recalculate_piece", { pieceId: "piece-1" }), state.dependencies));
   assertEquals(first.status, 200);
   assertEquals(second.status, 200);
-  assertEquals(state.stores.PecaConteudo.get("piece-1").status_da_peca, "briefing");
+  assertEquals(state.stores.PecaConteudo.get("piece-1").status_da_peca, "producao");
   assertEquals(state.log.filter((item) => item.startsWith("update:")).length, updatesAfterFirst);
 });
 
@@ -196,14 +196,14 @@ Deno.test("tarefas pendentes, iniciadas e produÃ§Ã£o concluÃ­da projetam a
   ];
   const state = setup({ seed: data });
   await handleRequest(request("recalculate_piece", { pieceId: "piece-1" }), state.dependencies);
-  assertEquals(state.stores.PecaConteudo.get("piece-1").status_da_peca, "briefing");
+  assertEquals(state.stores.PecaConteudo.get("piece-1").status_da_peca, "producao");
   state.stores.Tarefa.get("edit").status = "em_andamento";
   await handleRequest(request("recalculate_piece", { pieceId: "piece-1" }), state.dependencies);
   assertEquals(state.stores.PecaConteudo.get("piece-1").status_da_peca, "producao");
   state.stores.Tarefa.get("plan").status = "concluida";
   state.stores.Tarefa.get("edit").status = "concluida";
   await handleRequest(request("recalculate_piece", { pieceId: "piece-1" }), state.dependencies);
-  assertEquals(state.stores.PecaConteudo.get("piece-1").status_da_peca, "revisao_interna");
+  assertEquals(state.stores.PecaConteudo.get("piece-1").status_da_peca, "aguardando_aprovacao");
 });
 
 Deno.test("replay apÃ³s mudanÃ§a automÃ¡tica de status tambÃ©m nÃ£o reescreve", async () => {
@@ -237,7 +237,7 @@ Deno.test("gate de aprovaÃ§Ã£o e publicaÃ§Ã£o exige evento humano do com
   assertEquals(state.stores.PecaConteudo.get("piece-1").status_da_peca, "aprovado");
 
   state.stores.Tarefa.set("publication", { id: "publication", ciclo_mensal_id: "cycle-1", peca_conteudo_id: "piece-1", cliente_id: "client-1", tipo: "publicacao", status: "concluida", arquivado: false });
-  state.stores.EventoSistema.set("event-2", { id: "event-2", entidade: "Tarefa", registro_id: "publication", comando: "ConcluirTarefa", origem: "usuario", correlation_id: "correlation-2" });
+  state.stores.EventoSistema.set("event-2", { id: "event-2", empresa_id: "empresa-teste", entidade: "Tarefa", registro_id: "publication", comando: "ConcluirTarefa", origem: "usuario", correlation_id: "correlation-2", data_evento: "2027-04-10T12:01:00.000Z" });
   await handleRequest(request("recalculate_from_task", { taskId: "publication", correlationId: "correlation-2" }), state.dependencies);
   assertEquals(state.stores.PecaConteudo.get("piece-1").status_da_peca, "publicado");
   assertEquals(state.stores.PecaConteudo.get("piece-1").publicado, true);
@@ -309,7 +309,7 @@ Deno.test("ciclo cancelado e registros arquivados nÃ£o sÃ£o reabertos", asyn
 });
 
 Deno.test("autorizaÃ§Ã£o e limite de leitura falham fechados", async () => {
-  const forbidden = setup({ seed: seed(), user: { id: "user-1", email: "other@next.test", role: "user" } });
+  const forbidden = setup({ seed: seed(), user: { id: "user-1", email: "other@next.test", role: "user" }, accessRole: "comercial" });
   const forbiddenResult = await result(await handleRequest(request("recalculate_piece", { pieceId: "piece-1" }), forbidden.dependencies));
   assertEquals(forbiddenResult.status, 403);
 
@@ -321,8 +321,9 @@ Deno.test("autorizaÃ§Ã£o e limite de leitura falham fechados", async () => {
   assertEquals(limitedResult.body.code, "PRODUCTION_SCOPE_LIMIT");
 });
 
-Deno.test("service role nÃ£o atravessa a permissÃ£o dos pais da cascata", async () => {
+Deno.test("service role não atravessa o isolamento de tenant nos pais da cascata", async () => {
   const data = seed();
+  data.PecaConteudo[0].empresa_id = "empresa-outra";
   data.Tarefa = [{
     id: "owned-task",
     created_by: "operator@next.test",
@@ -335,7 +336,7 @@ Deno.test("service role nÃ£o atravessa a permissÃ£o dos pais da cascata", as
   }];
   const state = setup({ seed: data, user: { id: "operator-1", email: "operator@next.test", role: "user" } });
   const response = await result(await handleRequest(request("recalculate_from_task", { taskId: "owned-task" }), state.dependencies));
-  assertEquals(response.status, 403);
+  assertEquals(response.status, 404);
   assertEquals(state.log.filter((item) => item.startsWith("update:")).length, 0);
 });
 
