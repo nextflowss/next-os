@@ -1,5 +1,5 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
-import { normalizeRole, resolveAccessProfile } from "../../shared/nextos-access.ts";
+import { normalizeRole, planHasCapability, resolveAccessProfile } from "../../shared/nextos-access.ts";
 import {
   WhatsAppUazapiError,
   activeWhatsAppConnection,
@@ -217,6 +217,9 @@ export async function handleRequest(request: Request, deps: Dependencies = {}) {
     const profile = access.rawProfile;
     const empresaId = waText(profile.empresa_id, 120);
     if (!empresaId) throw new WhatsAppUazapiError(403, "Empresa não vinculada ao acesso.", "TENANT_REQUIRED");
+    if (!planHasCapability(profile?.empresa_plano, "whatsapp")) {
+      throw new WhatsAppUazapiError(403, "A integração com WhatsApp está disponível a partir do plano Business.", "WHATSAPP_PLAN_REQUIRED");
+    }
 
     const envGet = deps.envGet || Deno.env.get;
     const fetchImpl = deps.fetchImpl || fetch;
