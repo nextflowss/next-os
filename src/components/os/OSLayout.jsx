@@ -8,6 +8,7 @@ import {
   BookOpen,
   Bot,
   Briefcase,
+  Building2,
   ChevronDown,
   CheckSquare,
   ChevronLeft,
@@ -123,7 +124,7 @@ export default function OSLayout() {
   // Apenas um grupo fica aberto, e todos iniciam recolhidos.
   const [openGroup, setOpenGroup] = useState(null);
   const { pathname } = useLocation();
-  const { user, papel = user?.role, canAccessModule = () => true, logout = () => {}, refreshAccess = async () => null, billingRecoveryOnly = false, isPlatformAdmin = false, empresaId = "", empresaNome = "" } = useAuth();
+  const { user, papel = user?.role, canAccessModule = () => true, logout = () => {}, refreshAccess = async () => null, billingRecoveryOnly = false, isPlatformAdmin = false, empresaId = "", empresaNome = "", workspaces = [], switchWorkspace = async () => null, switchingWorkspace = false } = useAuth();
   useEffect(() => {
     document.title = `${pageTitleForPath(pathname)} | Next`;
   }, [pathname]);
@@ -201,8 +202,9 @@ export default function OSLayout() {
   // a cada render e fazia o navegador recriar o menu, zerando o scroll lateral.
   const renderSidebarContent = ({ navigationLabel, isCollapsed, mobileNotifications = false }) => (
     <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between border-b border-border p-4">
-        {!isCollapsed ? companyBrand : null}
+      <div className="border-b border-border p-4">
+        <div className="flex items-center justify-between">
+          {!isCollapsed ? companyBrand : null}
         <button
           type="button"
           onClick={() => setCollapsed((value) => !value)}
@@ -211,6 +213,15 @@ export default function OSLayout() {
         >
           {isCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
         </button>
+        </div>
+        {!isCollapsed && workspaces.length > 1 ? (
+          <label className="mt-3 block">
+            <span className="mb-1 flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider text-muted-foreground"><Building2 className="h-3 w-3" /> Workspace</span>
+            <select aria-label="Trocar workspace" value={empresaId} disabled={switchingWorkspace} onChange={(event) => void switchWorkspace(event.target.value)} className="h-9 w-full rounded-lg border border-border bg-background px-2 text-xs font-semibold text-foreground outline-none focus:border-next-pink/50 disabled:opacity-50">
+              {workspaces.map((workspace) => <option key={workspace.empresaId} value={workspace.empresaId}>{workspace.nome}</option>)}
+            </select>
+          </label>
+        ) : null}
       </div>
 
       <nav aria-label={navigationLabel} className="os-sidebar-nav flex-1 space-y-1 overflow-y-auto p-2">
