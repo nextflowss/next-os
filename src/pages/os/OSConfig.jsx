@@ -221,7 +221,7 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
 
           {isPlatformAdmin ? (
             <div className="rounded-xl border border-amber-500/20 bg-amber-500/[0.04] p-3">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Proteção técnica provisória</p>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Franquia do plano</p>
               {aiUsage?.creditUnlimited ? (
                 <>
                   <p className="mt-1 text-sm font-bold text-foreground">Sem bloqueio técnico</p>
@@ -230,13 +230,13 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
               ) : aiUsage?.creditQuotaConfigured ? (
                 <>
                   <div className="mt-1 flex items-end justify-between gap-3">
-                    <p className="text-sm font-bold text-foreground">{formatCompactCredits(aiUsage?.creditUsedTokens || 0)} de {formatCompactCredits(aiUsage?.creditQuotaTokens || 0)} tokens</p>
+                    <p className="text-sm font-bold text-foreground">{formatCompactCredits(aiUsage?.creditUsedCredits || 0)} de {formatCompactCredits(aiUsage?.creditQuotaCredits || 0)} créditos</p>
                     <span className="text-xs font-semibold text-muted-foreground">{Math.round(creditPercent)}%</span>
                   </div>
                   <div className="mt-2 h-2 overflow-hidden rounded-full bg-secondary">
                     <div className={`h-full rounded-full transition-all ${creditBarClass}`} style={{ width: `${Math.min(100, creditPercent)}%` }} />
                   </div>
-                  <p className="mt-2 text-xs leading-5 text-muted-foreground">Limite legado por tokens mantido até a aprovação da franquia comercial de Créditos de IA.</p>
+                  <p className="mt-2 text-xs leading-5 text-muted-foreground">{formatCompactCredits(aiUsage?.creditRemainingCredits || 0)} créditos disponíveis neste mês.</p>
                 </>
               ) : (
                 <p className="mt-1 text-xs leading-5 text-muted-foreground">Nenhuma proteção técnica configurada para este plano.</p>
@@ -245,7 +245,7 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
           ) : null}
         </div>
         <div className="mt-3">
-          <p className="text-xs text-muted-foreground">Créditos de IA são medidos pelo custo equivalente da API. A franquia comercial de cada plano será aplicada no backend após a definição final dos pacotes.</p>
+          <p className="text-xs text-muted-foreground">Créditos de IA são medidos pelo custo equivalente da API. Ao atingir 100% da franquia mensal, novas gerações são bloqueadas no backend.</p>
         </div>
       </div>
     </div>
