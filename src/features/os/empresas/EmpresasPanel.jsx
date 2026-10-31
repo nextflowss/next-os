@@ -4,13 +4,14 @@ import { toast } from "sonner";
 import { tenantService } from "@/services/tenants/tenant.service";
 
 const PLANS = [
-  { value: "start", label: "Start", users: 5, summary: "Operação + Roteiros/Propostas IA + contas a receber/pagar + DRE e rentabilidade. Sem Caixa, Balanço Patrimonial e Central IA." },
-  { value: "business", label: "Business", users: 20, summary: "Tudo do Start + Caixa completo, Balanço Patrimonial gerencial e Central IA. Portfólio não incluído." },
-  { value: "pro", label: "Pro", users: null, summary: "Plano avançado com usuários ilimitados. Os novos recursos Pro serão liberados por entitlement conforme a implantação." },
+  { value: "start", label: "Start", users: 2, credits: 600, summary: "Operação + Roteiros/Propostas IA + contas a receber/pagar. Sem Caixa completo e Central IA." },
+  { value: "business", label: "Business", users: 5, credits: 1_500, summary: "Tudo do Start + Caixa completo, DRE/rentabilidade, Central IA e MCP." },
+  { value: "pro", label: "Pro", users: 15, credits: 5_000, summary: "Tudo do Business + mais equipe, IA e capacidade para automações avançadas." },
+  { value: "pro_max", label: "Pro Max", users: 30, credits: 10_000, summary: "Maior capacidade do Next OS para equipes amplas e uso intenso de IA." },
 ];
 
 function userLimitLabel(plan) {
-  return plan?.users == null ? "usuários ilimitados" : `até ${plan.users} usuários`;
+  return plan ? `até ${plan.users} usuários` : "limite não identificado";
 }
 
 function emptyForm() {
@@ -139,10 +140,10 @@ export default function EmpresasPanel() {
               </div>
               <div className="mt-4 grid grid-cols-3 gap-2 text-xs">
                 <div className="rounded-xl border border-border bg-background/40 p-3"><p className="text-muted-foreground">Plano</p><p className="mt-1 font-bold capitalize">{company.plano}</p></div>
-                <div className="rounded-xl border border-border bg-background/40 p-3"><p className="text-muted-foreground">Usuários</p><p className="mt-1 font-bold">{company.plano === "pro" || Number(company.limite_usuarios) === 0 ? `${company.usuarios_total}/Ilimitado` : `${company.usuarios_total}/${company.limite_usuarios}`}</p></div>
+                <div className="rounded-xl border border-border bg-background/40 p-3"><p className="text-muted-foreground">Usuários</p><p className="mt-1 font-bold">{`${company.usuarios_total}/${company.limite_usuarios || "—"}`}</p></div>
                 <div className="rounded-xl border border-border bg-background/40 p-3"><p className="text-muted-foreground">Ativos</p><p className="mt-1 font-bold">{company.usuarios_ativos}</p></div>
               </div>
-              {!company.is_plataforma ? <div className="mt-4 flex flex-wrap items-center justify-end gap-2"><select disabled={saving} value={company.plano} onChange={(event) => void changePlan(company, event.target.value)} className="rounded-xl border border-border bg-background px-3 py-2 text-xs font-semibold"><option value="start">Start</option><option value="business">Business</option><option value="pro">Pro</option></select><button type="button" disabled={saving} onClick={() => void changeStatus(company)} className="flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground disabled:opacity-50"><Power className="h-3.5 w-3.5" /> {company.status === "ativa" ? "Suspender" : "Reativar"}</button></div> : <p className="mt-4 text-xs font-semibold text-next-pink">Workspace principal da plataforma</p>}
+              {!company.is_plataforma ? <div className="mt-4 flex flex-wrap items-center justify-end gap-2"><select disabled={saving} value={company.plano} onChange={(event) => void changePlan(company, event.target.value)} className="rounded-xl border border-border bg-background px-3 py-2 text-xs font-semibold"><option value="start">Start</option><option value="business">Business</option><option value="pro">Pro</option><option value="pro_max">Pro Max</option></select><button type="button" disabled={saving} onClick={() => void changeStatus(company)} className="flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground disabled:opacity-50"><Power className="h-3.5 w-3.5" /> {company.status === "ativa" ? "Suspender" : "Reativar"}</button></div> : <p className="mt-4 text-xs font-semibold text-next-pink">Workspace principal da plataforma</p>}
             </article>
           ))}
         </div>
