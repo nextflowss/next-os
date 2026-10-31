@@ -43,7 +43,7 @@ const PLANS = {
       "Entregáveis + calendário editorial",
       "Roteiros de gravação com IA",
       "Publicação no Facebook e Instagram",
-      "100mil créditos de IA por mês",
+      "100k créditos de IA por mês",
       "Drive automatizado por cliente",
       "Contas a receber e pagar",
       "Até 5 usuários",
@@ -59,7 +59,7 @@ const PLANS = {
     features: [
       "Tudo do plano Start",
       "Central de Inteligência Artificial",
-      "500mil créditos de IA por mês",
+      "500k créditos de IA por mês",
       "MCP para conectar o Next OS ao ChatGPT",
       "Leitura de prioridades, atrasos e riscos",
       "Relatórios gerados em PDF",
@@ -79,7 +79,7 @@ const PLANS = {
     features: [
       "Tudo do plano Business",
       "Usuários ilimitados",
-      "2mi créditos de IA por mês",
+      "2M créditos de IA por mês",
       "MCP para conectar o Next OS ao ChatGPT",
       "Publicação no Facebook e Instagram",
       "Automações e integrações avançadas",
@@ -89,7 +89,7 @@ const PLANS = {
 
 const FAQS = [
   ["O Next OS é só para agências?", "Não. Ele atende negócios que vendem e entregam projetos ou produção criativa: agências, videomakers, filmmakers, designers, desenvolvedores, freelancers e equipes de conteúdo."],
-  ["O que a IA realmente faz?", "A IA do Next OS atende propostas, roteiros e assistências operacionais. A franquia mensal é de 100mil créditos no Start, 500mil no Business e 2mi no Pro."],
+  ["O que a IA realmente faz?", "A IA do Next OS atende propostas, roteiros e assistências operacionais. A franquia mensal exibida será convertida para Créditos de IA na nova grade comercial; durante a homologação, os limites técnicos atuais permanecem ativos."],
   ["Posso conectar minha própria API de IA?", "Não é necessário. A IA do Next OS usa a infraestrutura da própria plataforma. A partir do Business, o MCP permite usar o seu ChatGPT conectado ao Next OS sem expor chaves de API no navegador."],
   ["Contrato, financeiro e projeto ficam conectados?", "Sim. O fluxo reaproveita os dados cadastrados e reduz etapas manuais entre venda, contrato, financeiro e execução."],
   ["O Next OS publica nas redes sociais?", "A publicação no Facebook e Instagram faz parte dos três planos. A implantação começa pela integração oficial com o ecossistema Meta."],
