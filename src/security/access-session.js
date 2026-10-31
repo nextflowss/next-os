@@ -2,6 +2,20 @@ import { canPerform } from "@/security/access-control";
 import { resetOperationalCacheForAccess } from "@/services/access/operational-cache";
 
 let currentAccessProfile = null;
+const ACTIVE_EMPRESA_KEY = "nextos_active_empresa_id";
+
+export function getSelectedNextOSEmpresaId() {
+  try { return String(localStorage.getItem(ACTIVE_EMPRESA_KEY) || ""); } catch { return ""; }
+}
+
+export function setSelectedNextOSEmpresaId(empresaId) {
+  const value = String(empresaId || "").trim();
+  try {
+    if (value) localStorage.setItem(ACTIVE_EMPRESA_KEY, value);
+    else localStorage.removeItem(ACTIVE_EMPRESA_KEY);
+  } catch {}
+  return value;
+}
 
 export function setCurrentAccessProfile(profile) {
   resetOperationalCacheForAccess(profile);
