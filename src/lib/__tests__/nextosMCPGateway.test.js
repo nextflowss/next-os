@@ -160,7 +160,7 @@ describe("Next OS MCP controlled gateway", () => {
     const handler = vi.fn(async (request) => {
       const payload = await request.clone().json();
       if (payload?.operation === "get_mcp_access_context") {
-        return Response.json({ error: "O MCP está disponível a partir do plano Business.", code: "MCP_PLAN_REQUIRED" }, { status: 403 });
+        return Response.json({ error: "A integração com o ChatGPT está disponível a partir do plano Pro.", code: "MCP_PLAN_REQUIRED" }, { status: 403 });
       }
       return Response.json({ ok: true });
     });
