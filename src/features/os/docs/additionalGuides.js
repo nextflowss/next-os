@@ -20,8 +20,8 @@ export const ADDITIONAL_MANUAL_GUIDES = [
     summary: "Interprete os indicadores e gráficos do período selecionado.",
     steps: [
       "Abra Visão Geral e confirme o mês no seletor de período.",
-      "Leia os indicadores operacionais e cartões que merecem atenção.",
-      "Confira a legenda e o contexto de cada gráfico antes de comparar resultados.",
+      "Leia os indicadores operacionais, os cartões que merecem atenção e a seção Horas reais × estimadas.",
+      "Confira a carga real por pessoa e compare realizado versus estimado nas tarefas e projetos.",
       "Use o atalho do painel para consultar os registros de origem.",
     ],
     checks: ["Compare sempre períodos equivalentes.", "Um status atual não é necessariamente um evento ocorrido no mês."],
