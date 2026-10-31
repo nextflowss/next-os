@@ -44,6 +44,272 @@ function request(body: Record<string, unknown>) {
 }
 async function result(response: Response) { return { status: response.status, body: await response.json() as Record<string, any> }; }
 
+function contractInstallment(overrides: Record<string, unknown> = {}) {
+  return {
+    registro_financeiro: "Cliente protegido | Contrato operacional • cobrança",
+    tipo_movimento: "entrada",
+    natureza: "conta_receber",
+    origem_lancamento: "contrato",
+    contrato_id: "contract-1",
+    cliente_id: "client-1",
+    projeto_id: "",
+    ciclo_mensal_id: "",
+    plano: "Contrato operacional",
+    favorecido: "Cliente protegido",
+    categoria: "Parcela contratual",
+    renovacao: false,
+    tipo_agendamento: "parcelada",
+    recorrencia_grupo_id: "contract-1",
+    recorrencia_indice: 1,
+    recorrencia_total: 1,
+    recorrencia_periodicidade: "mensal",
+    status_pagamento: "pendente",
+    saude_financeira: "em_dia",
+    total_baixado: 0,
+    saldo_aberto: 1000,
+    valor_mensal: 1000,
+    verba_anuncio: 0,
+    total_previsto: 1000,
+    data_vencimento: "2027-02-10",
+    observacoes: "Cronograma derivado do contrato C-1.",
+    chave_idempotencia: "contrato:contract-1:pagamento 01/01",
+    ...overrides,
+  };
+}
+
+Deno.test("troca de condição sem baixa exclui cronograma antigo e cria o substituto", async () => {
+  const state = setup({ role: "admin" });
+  Object.assign(state.stores.Contrato[0], {
+    codigo_contrato: "C-1",
+    data_inicio: "2027-02-10",
+    tipo_valor: "total",
+    forma_pagamento: "pix",
+    condicoes_pagamento: "Pagamento integral no início.",
+    numero_parcelas: 1,
+    dia_vencimento: 10,
+    duracao_minima_meses: 1,
+    verba_anuncio: 0,
+    valor_mensal: 1000,
+  });
+  state.stores.Financeiro.push(
+    {
+      ...contractInstallment({
+        id: "old-1",
+        recorrencia_indice: 1,
+        recorrencia_total: 2,
+        total_previsto: 500,
+        valor_mensal: 500,
+        saldo_aberto: 500,
+        data_vencimento: "2027-01-10",
+        chave_idempotencia: "contrato:contract-1:parcela 01/02",
+      }),
+    },
+    {
+      ...contractInstallment({
+        id: "old-2",
+        recorrencia_indice: 2,
+        recorrencia_total: 2,
+        total_previsto: 500,
+        valor_mensal: 500,
+        saldo_aberto: 500,
+        data_vencimento: "2027-02-10",
+        chave_idempotencia: "contrato:contract-1:parcela 02/02",
+      }),
+    },
+    {
+      id: "penalty-1",
+      empresa_id: "empresa-a",
+      contrato_id: "contract-1",
+      cliente_id: "client-1",
+      natureza: "conta_receber",
+      origem_lancamento: "contrato",
+      categoria: "Multa rescisória",
+      registro_financeiro: "RESCISAO | contract-1 | multa",
+      total_previsto: 100,
+      valor_mensal: 100,
+      status_pagamento: "pendente",
+      data_vencimento: "2027-03-01",
+    },
+  );
+
+  const target = contractInstallment({
+    recorrencia_indice: 1,
+    recorrencia_total: 1,
+    tipo_agendamento: "unica",
+    data_vencimento: "2027-02-10",
+    total_previsto: 1000,
+    valor_mensal: 1000,
+    saldo_aberto: 1000,
+    chave_idempotencia: "contrato:contract-1:pagamento 01/01",
+  });
+  const response = await result(await handleRequest(request({
+    operation: "reconcile_contract_financial",
+    contractId: "contract-1",
+    installments: [target],
+  }), state.deps));
+
+  assertEquals(response.status, 200);
+  assertEquals(response.body.summary.deleted, 2);
+  assertEquals(response.body.summary.created, 1);
+  assertEquals(response.body.summary.settledAmount, 0);
+  assertEquals(response.body.summary.remainingAmount, 1000);
+  assert(!state.stores.Financeiro.some((row: any) => ["old-1", "old-2"].includes(row.id)));
+  assert(state.stores.Financeiro.some((row: any) => row.id === "penalty-1"), "multa não relacionada ao cronograma deve ser preservada");
+  const replacement = state.stores.Financeiro.find((row: any) => row.chave_idempotencia === "contrato:contract-1:pagamento 01/01");
+  assert(replacement);
+  assertEquals(replacement.total_previsto, 1000);
+  assertEquals(replacement.data_vencimento, "2027-02-10");
+});
+
+Deno.test("troca de condição com baixa preserva recebimento e redistribui somente o saldo", async () => {
+  const state = setup({ role: "admin" });
+  Object.assign(state.stores.Contrato[0], {
+    codigo_contrato: "C-1",
+    data_inicio: "2027-02-10",
+    tipo_valor: "total",
+    forma_pagamento: "boleto",
+    condicoes_pagamento: "2 parcelas mensais iguais conforme o vencimento cadastrado.",
+    numero_parcelas: 2,
+    dia_vencimento: 10,
+    duracao_minima_meses: 1,
+    verba_anuncio: 0,
+    valor_mensal: 1000,
+  });
+  state.stores.Financeiro.push(
+    {
+      ...contractInstallment({
+        id: "old-partial",
+        recorrencia_indice: 1,
+        recorrencia_total: 2,
+        total_previsto: 400,
+        valor_mensal: 400,
+        saldo_aberto: 200,
+        total_baixado: 200,
+        status_pagamento: "parcial",
+        data_vencimento: "2027-01-10",
+        chave_idempotencia: "contrato:contract-1:old 01/02",
+      }),
+    },
+    {
+      ...contractInstallment({
+        id: "old-open",
+        recorrencia_indice: 2,
+        recorrencia_total: 2,
+        total_previsto: 600,
+        valor_mensal: 600,
+        saldo_aberto: 600,
+        data_vencimento: "2027-02-10",
+        chave_idempotencia: "contrato:contract-1:old 02/02",
+      }),
+    },
+    {
+      id: "payment-1",
+      empresa_id: "empresa-a",
+      registro_financeiro: "RECEBIMENTO | old-partial | baixa-1",
+      tipo_movimento: "entrada",
+      natureza: "entrada_avulsa",
+      origem_lancamento: "contrato",
+      contrato_id: "contract-1",
+      cliente_id: "client-1",
+      financeiro_origem_id: "old-partial",
+      baixa_id: "baixa-1",
+      baixa_tipo: "parcial",
+      status_pagamento: "pago",
+      total_previsto: 200,
+      data_pagamento: "2027-01-08",
+      data_vencimento: "2027-01-08",
+      metodo_pagamento: "pix",
+      chave_idempotencia: "financeiro:baixa:old-partial:baixa-1:movimento",
+    },
+  );
+  const targets = [
+    contractInstallment({
+      recorrencia_indice: 1,
+      recorrencia_total: 2,
+      data_vencimento: "2027-02-10",
+      total_previsto: 500,
+      valor_mensal: 500,
+      saldo_aberto: 500,
+      chave_idempotencia: "contrato:contract-1:parcela 01/02",
+    }),
+    contractInstallment({
+      recorrencia_indice: 2,
+      recorrencia_total: 2,
+      data_vencimento: "2027-03-10",
+      total_previsto: 500,
+      valor_mensal: 500,
+      saldo_aberto: 500,
+      chave_idempotencia: "contrato:contract-1:parcela 02/02",
+    }),
+  ];
+
+  const response = await result(await handleRequest(request({
+    operation: "reconcile_contract_financial",
+    contractId: "contract-1",
+    installments: targets,
+  }), state.deps));
+
+  assertEquals(response.status, 200);
+  assertEquals(response.body.summary.settledAmount, 200);
+  assertEquals(response.body.summary.remainingAmount, 800);
+  assertEquals(response.body.summary.closedPartial, 1);
+  assert(!state.stores.Financeiro.some((row: any) => row.id === "old-open"));
+  const preserved = state.stores.Financeiro.find((row: any) => row.id === "old-partial");
+  assert(preserved);
+  assertEquals(preserved.status_pagamento, "pago");
+  assertEquals(preserved.total_previsto, 200);
+  assertEquals(preserved.total_baixado, 200);
+  assertEquals(preserved.saldo_aberto, 0);
+  const payment = state.stores.Financeiro.find((row: any) => row.id === "payment-1");
+  assert(payment);
+  assertEquals(payment.metodo_pagamento, "pix");
+  assertEquals(payment.data_pagamento, "2027-01-08");
+
+  const replacements = state.stores.Financeiro
+    .filter((row: any) => String(row.chave_idempotencia || "").startsWith("contrato:contract-1:parcela "))
+    .sort((a: any, b: any) => String(a.data_vencimento).localeCompare(String(b.data_vencimento)));
+  assertEquals(replacements.length, 2);
+  assertEquals(replacements.map((row: any) => row.total_previsto), [300, 500]);
+  assertEquals(replacements.map((row: any) => row.data_vencimento), ["2027-02-10", "2027-03-10"]);
+});
+
+Deno.test("condição personalizada remove cobranças automáticas abertas e preserva o saldo para lançamento manual", async () => {
+  const state = setup({ role: "admin" });
+  Object.assign(state.stores.Contrato[0], {
+    data_inicio: "2027-02-10",
+    tipo_valor: "total",
+    condicoes_pagamento: "Pagamento conforme marcos do projeto.",
+    numero_parcelas: 0,
+    dia_vencimento: 0,
+    duracao_minima_meses: 1,
+    verba_anuncio: 0,
+    valor_mensal: 1000,
+  });
+  state.stores.Financeiro.push({
+    ...contractInstallment({
+      id: "old-open",
+      total_previsto: 1000,
+      valor_mensal: 1000,
+      saldo_aberto: 1000,
+      data_vencimento: "2027-02-10",
+      chave_idempotencia: "contrato:contract-1:old",
+    }),
+  });
+
+  const response = await result(await handleRequest(request({
+    operation: "reconcile_contract_financial",
+    contractId: "contract-1",
+    installments: [],
+    manual: true,
+  }), state.deps));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.summary.manualRequired, true);
+  assertEquals(response.body.summary.deleted, 1);
+  assertEquals(response.body.summary.created, 0);
+  assertEquals(response.body.summary.remainingAmount, 1000);
+  assert(!state.stores.Financeiro.some((row: any) => row.id === "old-open"));
+});
+
 Deno.test("integração ChatGPT fica restrita ao Pro e Pro Max", async () => {
   const state = setup({ role: "admin" });
   state.stores.Empresa[0].plano = "business";
