@@ -1,4 +1,4 @@
-import { authorizedDataService } from "@/services/access/access.service";
+import { accessService, authorizedDataService } from "@/services/access/access.service";
 import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 
 const EXPORT_RESOURCES = [
@@ -23,6 +23,12 @@ export async function buildWorkspaceExport({ empresaId = "", empresaNome = "" } 
     Object.assign(resources, result?.resources || {});
     for (const [resource, error] of Object.entries(result?.errors || {})) errors[resource] = safeExportError(error);
   }
+  try {
+    const access = await accessService.listProfiles();
+    resources.UsuarioAcesso = Array.isArray(access?.profiles) ? access.profiles : [];
+  } catch (error) {
+    errors.UsuarioAcesso = safeExportError(error);
+  }
   for (const [resource, rows] of Object.entries(resources)) {
     if (Array.isArray(rows) && rows.length >= 500) potentiallyTruncated.push(resource);
   }
@@ -32,7 +38,7 @@ export async function buildWorkspaceExport({ empresaId = "", empresaNome = "" } 
     exportedAt: new Date().toISOString(),
     workspace: { empresaId: String(empresaId || ""), nome: String(empresaNome || "") },
     scope: {
-      resourcesRequested: EXPORT_RESOURCES,
+      resourcesRequested: [...EXPORT_RESOURCES, "UsuarioAcesso"],
       resourcesExported: Object.keys(resources),
       resourcesUnavailable: Object.keys(errors),
       potentiallyTruncated,
