@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Copy, ExternalLink, Loader2, ShieldCheck, X } from "lucide-react";
+import { CheckCircle2, Copy, Loader2, MessageCircle, ShieldCheck, X } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
 import { copyTextToClipboard } from "@/lib/clipboard";
@@ -162,23 +162,23 @@ export function PortalShareDialog({ share, onClose }) {
             href={withoutPinHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-border px-3 py-2.5 text-center text-xs font-semibold text-foreground hover:bg-secondary"
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-green-500/25 bg-green-500/5 px-3 py-2.5 text-center text-xs font-semibold text-green-400 transition hover:bg-green-500/10"
           >
-            <ExternalLink className="h-3.5 w-3.5" /> Enviar sem PIN
+            <MessageCircle className="h-3.5 w-3.5" /> WhatsApp sem PIN
           </a>
           {canIncludePin ? (
             <a
               href={withPinHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-next-pink px-3 py-2.5 text-center text-xs font-bold text-white hover:bg-next-pink/90"
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-green-400/30 bg-green-500 px-3 py-2.5 text-center text-xs font-bold text-white transition hover:bg-green-500/90"
             >
-              <ExternalLink className="h-3.5 w-3.5" /> Compartilhar com PIN
+              <MessageCircle className="h-3.5 w-3.5" /> Compartilhar com PIN
             </a>
           ) : (
             <button type="button" disabled aria-label="Compartilhar com PIN"
-              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-next-pink px-3 py-2.5 text-xs font-bold text-white opacity-45">
-              Compartilhar com PIN
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-green-500/20 bg-green-500/20 px-3 py-2.5 text-xs font-bold text-green-100 opacity-45">
+              <MessageCircle className="h-3.5 w-3.5" /> Compartilhar com PIN
             </button>
           )}
         </div>
