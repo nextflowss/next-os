@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { creditProgressTone, formatCompactCredits } from "./ai-credits";
 
 describe("formatCompactCredits", () => {
-  it("usa mil e mi em vez de separadores longos", () => {
-    expect(formatCompactCredits(10_000)).toBe("10mil");
-    expect(formatCompactCredits(100_000)).toBe("100mil");
-    expect(formatCompactCredits(2_000_000)).toBe("2mi");
-    expect(formatCompactCredits(2_500_000)).toBe("2,5mi");
+  it("usa k e M em vez de separadores longos", () => {
+    expect(formatCompactCredits(10_000)).toBe("10k");
+    expect(formatCompactCredits(100_000)).toBe("100k");
+    expect(formatCompactCredits(2_000_000)).toBe("2M");
+    expect(formatCompactCredits(2_500_000)).toBe("2,5M");
   });
 
   it("mantem numeros pequenos legiveis", () => {
