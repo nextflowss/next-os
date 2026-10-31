@@ -2,7 +2,7 @@
  * Helper para criar registros no HistóricoIA (entidade RegistroIA).
  * Use este helper em qualquer ponto do sistema onde uma ação de IA ou automação ocorre.
  */
-import { base44 } from "@/api/base44Client";
+import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 import { IA_ACTIONS } from "./ia-security";
 import { safeErrorLog } from "./safe-error";
 
@@ -51,7 +51,8 @@ export async function registrarAcaoIA(opts) {
   };
 
   try {
-    return await base44.entities.RegistroIA.create(payload);
+    const result = await invokeNextOSBackendFunction("manageNextOSAccess", { operation: "append_ai_history_event", ...payload });
+    return result?.record || null;
   } catch (err) {
     console.error("[RegistroIA] Falha ao registrar acao", safeErrorLog(err, "Registro de auditoria de IA indisponivel."));
     return null;
