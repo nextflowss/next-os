@@ -13,6 +13,7 @@ import { driveService } from "@/services/drive/drive.service";
 import { productionStateService } from "@/services/producao/production-state.service";
 import { safeErrorLog } from "@/lib/safe-error";
 import { buildContractFinancialSchedule, isSameContractScheduleInstallment } from "@/services/contratos/contract-financial-schedule";
+import { contractCyclePeriodForDate, contractCyclePeriodForMonth, cycleNameForPeriod, paymentDueDateAfterPeriod } from "@/services/contratos/contract-cycle-period";
 
 export const DEFAULT_MONTHLY_TASK_TEMPLATES = [
   { titulo: "Coletar briefing do mês", tipo: "briefing", ordem: 1 },
@@ -301,7 +302,10 @@ export async function upsertFinancialForCycle({ cycle, contract, client, product
   if (!schedule.automatic) return [];
   const allRecords = await authorizedDataService.listRelatedRecords("Financeiro", "contrato_id", contract.id, "-created_date");
   const monthRef = cycle.mes_referencia || getCurrentMonthRef();
-  const installments = schedule.installments.filter((item) => item.data_vencimento?.slice(0, 7) === monthRef);
+  const expectedDueDate = paymentDueDateAfterPeriod(cycle.prazo_do_mes, contract.dia_vencimento);
+  const installments = schedule.installments.filter((item) => expectedDueDate
+    ? item.data_vencimento === expectedDueDate
+    : item.data_vencimento?.slice(0, 7) === monthRef);
   const results = [];
 
   for (const installment of installments) {
@@ -504,7 +508,7 @@ export async function createPiecesForCycle({ cycle, product, overwrite = false }
   return pieces;
 }
 
-export async function createCycleFlowFromContract({ contractId, monthRef = getCurrentMonthRef(), dueDate, overwriteTasks = false, operationalOnly = false, responsavelId = "", responsaveisIds = [], taskAssignments = {}, prepareDrive = true }) {
+export async function createCycleFlowFromContract({ contractId, monthRef = "", dueDate, overwriteTasks = false, operationalOnly = false, responsavelId = "", responsaveisIds = [], taskAssignments = {}, prepareDrive = true }) {
   if (!contractId) throw new Error("Selecione um contrato para abrir o ciclo.");
 
   const contract = await authorizedDataService.getRecord("Contrato", contractId);
@@ -516,7 +520,10 @@ export async function createCycleFlowFromContract({ contractId, monthRef = getCu
       : Promise.resolve(null),
     authorizedDataService.listRelatedRecords("CicloMensal", "contrato_id", contractId, "-created_date"),
   ]);
-  const existing = contractCycles.find((item) => item.mes_referencia === monthRef);
+  const requestedMonthRef = monthRef || contractCyclePeriodForDate(contract)?.monthRef || getCurrentMonthRef();
+  const period = contractCyclePeriodForMonth(contract, requestedMonthRef);
+  const effectiveMonthRef = period?.monthRef || requestedMonthRef;
+  const existing = contractCycles.find((item) => item.mes_referencia === effectiveMonthRef);
   const normalizedResponsibleIds = [...new Set((responsaveisIds || []).filter(Boolean))];
   const existingResponsibleIds = Array.isArray(existing?.responsaveis_ids) && existing.responsaveis_ids.length
     ? existing.responsaveis_ids.filter(Boolean)
@@ -525,10 +532,12 @@ export async function createCycleFlowFromContract({ contractId, monthRef = getCu
     ? normalizedResponsibleIds
     : responsavelId ? [responsavelId] : existingResponsibleIds;
   const cyclePayload = {
-    nome_ciclo: `Ciclo ${humanMonthRef(monthRef)} - ${client?.nome || contract.nome_contrato}`,
+    nome_ciclo: period
+      ? cycleNameForPeriod(period, client?.nome || contract.nome_contrato)
+      : `Ciclo ${humanMonthRef(effectiveMonthRef)} - ${client?.nome || contract.nome_contrato}`,
     contrato_id: contract.id,
-    mes_referencia: monthRef,
-    prazo_do_mes: dueDate || getLastDayOfMonth(monthRef),
+    mes_referencia: effectiveMonthRef,
+    prazo_do_mes: dueDate || period?.endDate || getLastDayOfMonth(effectiveMonthRef),
     observacoes_pendencias: contract.observacoes || "",
     responsavel_id: finalResponsibleIds[0] || "",
     responsaveis_ids: finalResponsibleIds,
