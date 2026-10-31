@@ -876,13 +876,15 @@ export function useDashboardPageData(month = "") {
     const timeEntries = timeEntriesQuery.data?.records ?? [];
     const timeScope = timeEntriesQuery.data?.scope ?? { limit: 1000, potentiallyTruncated: false };
     const responsibleDirectory = responsibleDirectoryQuery.data ?? [];
-    const queries = [clientesQuery, ciclosQuery, projetosQuery, tarefasQuery, pecasQuery, agendaQuery, timeEntriesQuery, responsibleDirectoryQuery];
+    const coreQueries = [clientesQuery, ciclosQuery, projetosQuery, tarefasQuery, pecasQuery, agendaQuery, responsibleDirectoryQuery];
+    const queries = [...coreQueries, timeEntriesQuery];
     const clientesById = useMemo(() => new Map(clientes.map((cliente) => [cliente.id, cliente])), [clientes]);
     const ciclosById = useMemo(() => new Map(ciclos.map((ciclo) => [ciclo.id, ciclo])), [ciclos]);
     const pecasById = useMemo(() => new Map(pecas.map((peca) => [peca.id, peca])), [pecas]);
     const scope = useMemo(() => getDashboardDataScope({ clientes, ciclos, tarefas, pecas, agenda }), [clientes, ciclos, tarefas, pecas, agenda]);
-    const errors = queries.map((query) => query.error).filter(Boolean);
-    const hasLoadedData = queries.some((query) => query.data !== undefined);
+    const coreErrors = coreQueries.map((query) => query.error).filter(Boolean);
+    const timeError = timeEntriesQuery.error || null;
+    const hasLoadedData = coreQueries.some((query) => query.data !== undefined);
     return {
         clientes,
         ciclos,
@@ -892,12 +894,13 @@ export function useDashboardPageData(month = "") {
         agenda,
         timeEntries,
         timeScope,
+        timeError,
         responsibleDirectory,
         scope,
-        isLoading: !hasLoadedData && queries.some((query) => query.isPending),
+        isLoading: !hasLoadedData && coreQueries.some((query) => query.isPending),
         isFetching: queries.some((query) => query.isFetching),
-        error: !hasLoadedData && errors.length ? errors[0] : null,
-        partialError: hasLoadedData && errors.length > 0,
+        error: !hasLoadedData && coreErrors.length ? coreErrors[0] : null,
+        partialError: hasLoadedData && (coreErrors.length > 0 || Boolean(timeError)),
         partialLoading: hasLoadedData && queries.some((query) => query.isPending),
         refetchAll: async () => Promise.all(queries.map((query) => query.refetch())),
         getClienteById: (id) => (id ? clientesById.get(id) ?? null : null),
