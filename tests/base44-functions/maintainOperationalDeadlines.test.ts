@@ -71,6 +71,73 @@ Deno.test("automacao criada por administrador continua executando manutencao", a
   assertEquals(state.reads(), { cycleReads: 1, projectReads: 1 });
 });
 
+Deno.test("automacao cria o primeiro mes mesmo sem responsavel anterior e sinaliza configuracao pendente", async () => {
+  const createdCycles: any[] = [];
+  const entities: Record<string, any> = {
+    CicloMensal: {
+      filter: async () => [],
+      create: async (data: Record<string, unknown>) => {
+        const created = { id: "cycle-oct-first", ...data };
+        createdCycles.push(created);
+        return created;
+      },
+      update: async () => undefined,
+    },
+    Projeto: { filter: async () => [] },
+    Contrato: { filter: async () => [{ id: "contract-new", empresa_id: "empresa-1", cliente_id: "client-1", produto_catalogo_id: "product-1", status_contrato: "ativo", tipo_valor: "mensal", data_inicio: "2026-10-15", arquivado: false }] },
+    Cliente: { filter: async () => [{ id: "client-1", empresa_id: "empresa-1", nome: "Cliente Novo" }] },
+    Catalogo: { filter: async () => [{ id: "product-1", categoria_produto: "recorrente", tipo_contrato: "recorrencia" }] },
+    Tarefa: { filter: async () => [] },
+    PecaConteudo: { filter: async () => [] },
+    EventoSistema: { create: async () => ({ id: "event-1" }) },
+  };
+  const response = await result(await handleRequest(
+    request({ mode: "scheduled_deadline_maintenance" }),
+    {
+      createClient: () => ({
+        auth: { me: async () => ({ id: "admin-1", role: "admin" }) },
+        asServiceRole: { entities },
+        functions: { invoke: async () => ({ ok: true }) },
+        cleanup: () => undefined,
+      }),
+      now: () => new Date("2026-10-20T12:00:00Z"),
+    },
+  ));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.automaticCycles.created, 1);
+  assertEquals(response.body.automaticCycles.manualResponsibleRequired, 1);
+  assertEquals(createdCycles.length, 1);
+  assertEquals(createdCycles[0].responsavel_id, "");
+  assertEquals(createdCycles[0].responsaveis_ids, []);
+  assertEquals(String(createdCycles[0].observacoes_pendencias).includes("Defina os responsáveis"), true);
+});
+
+Deno.test("automacao nao duplica mes de producao ja existente para o mesmo contrato", async () => {
+  let creates = 0;
+  const existing = { id: "cycle-oct", contrato_id: "contract-1", cliente_id: "client-1", empresa_id: "empresa-1", mes_referencia: "2026-10", arquivado: false };
+  const entities: Record<string, any> = {
+    CicloMensal: { filter: async (query: Record<string, unknown>) => query.contrato_id ? [existing] : [existing], create: async () => { creates += 1; return {}; }, update: async () => undefined },
+    Projeto: { filter: async () => [] },
+    Contrato: { filter: async () => [{ id: "contract-1", empresa_id: "empresa-1", cliente_id: "client-1", produto_catalogo_id: "product-1", status_contrato: "ativo", tipo_valor: "mensal", data_inicio: "2026-01-01", arquivado: false }] },
+    Cliente: { filter: async () => [{ id: "client-1", empresa_id: "empresa-1", nome: "Cliente Teste" }] },
+    Catalogo: { filter: async () => [{ id: "product-1", categoria_produto: "recorrente", tipo_contrato: "recorrencia" }] },
+    Tarefa: { filter: async () => [] },
+    PecaConteudo: { filter: async () => [] },
+    EventoSistema: { create: async () => ({ id: "event-1" }) },
+  };
+  const response = await result(await handleRequest(
+    request({ mode: "scheduled_deadline_maintenance" }),
+    {
+      createClient: () => ({ auth: { me: async () => ({ id: "admin-1", role: "admin" }) }, asServiceRole: { entities }, cleanup: () => undefined }),
+      now: () => new Date("2026-10-20T12:00:00Z"),
+    },
+  ));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.automaticCycles.created, 0);
+  assertEquals(response.body.automaticCycles.alreadyExists, 1);
+  assertEquals(creates, 0);
+});
+
 Deno.test("automacao cria ciclo cumulativo do mes para contrato recorrente usando responsaveis anteriores", async () => {
   const createdCycles: any[] = [];
   const previousCycle = {
