@@ -17,6 +17,16 @@ import {
 } from "../nextos-access.ts";
 import { publicResponsibleProfile } from "../responsible-users.ts";
 
+function sanitizeWorkspaceExportValue(value: any): any {
+  if (Array.isArray(value)) return value.map(sanitizeWorkspaceExportValue);
+  if (!value || typeof value !== "object") return value;
+  const blockedExact = new Set(["session_hash", "ip_hash"]);
+  const blockedKey = /(?:^|_)(token|secret|ciphertext|cipher|password|senha|credential)(?:_|$)/i;
+  return Object.fromEntries(Object.entries(value)
+    .filter(([key]) => !blockedExact.has(key) && !blockedKey.test(key))
+    .map(([key, item]) => [key, sanitizeWorkspaceExportValue(item)]));
+}
+
 const OPERATIONS = new Set([
   "resolve_current_access", "list_my_workspaces", "export_workspace_page", "list_my_saas_requests", "create_saas_request", "append_client_audit_event", "append_ai_history_event", "list_access_profiles", "list_responsible_directory", "create_access_profile",
   "update_access_profile", "suspend", "reactivate", "revoke",
@@ -347,11 +357,11 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       if (!adminAllowed) throw new SafeAccessError(403, "Apenas o administrador pode exportar os dados do workspace.", "FORBIDDEN");
 
       const allowedResources = new Set([
-        "Empresa", "UsuarioAcesso", "Cliente", "Catalogo", "Contrato", "ContratoDocumento",
+        "Empresa", "AppConfig", "UsuarioAcesso", "Cliente", "Catalogo", "Contrato", "ContratoDocumento",
         "ContratoAceiteEletronico", "Projeto", "CicloMensal", "Tarefa", "ApontamentoHora",
         "Agenda", "PecaConteudo", "Financeiro", "Patrimonio", "SimulacaoDivisao", "Trabalho",
         "MidiaPortfolio", "ConversaIA", "MensagemIA", "RoteiroGeracao", "SocialChannel",
-        "SocialPublication", "EventoSistema", "RegistroIA", "SolicitacaoSaaS",
+        "SocialPublication", "SolicitacaoSaaS",
       ]);
       const resource = String(body?.resource || "").trim();
       if (!allowedResources.has(resource)) {
@@ -360,7 +370,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       if (resource === "Empresa") {
         return Response.json({
           resource,
-          items: access.company ? [access.company] : [],
+          items: access.company ? [sanitizeWorkspaceExportValue(access.company)] : [],
           hasMore: false,
           nextCursor: "",
           legacyTruncated: false,
@@ -385,7 +395,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       if (Array.isArray(page)) {
         return Response.json({
           resource,
-          items: page,
+          items: page.map(sanitizeWorkspaceExportValue),
           hasMore: false,
           nextCursor: "",
           legacyTruncated: page.length >= limit,
@@ -396,7 +406,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       if (!items) throw new SafeAccessError(502, "Resposta de exportação inválida.", "EXPORT_READ_INVALID");
       return Response.json({
         resource,
-        items,
+        items: items.map(sanitizeWorkspaceExportValue),
         hasMore: page?.has_more === true,
         nextCursor: String(page?.next_cursor || ""),
         legacyTruncated: false,
