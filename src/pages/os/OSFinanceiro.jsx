@@ -503,6 +503,7 @@ export default function OSFinanceiro() {
                 contratos,
                 projetos,
                 filterLabel: ({ abertos: "Em aberto", vencidos: "Vencidos", pendente: "Pendentes", parcial: "Parciais", pago: "Baixados", cancelado: "Cancelados" })[statusFilter],
+                company: { ...companyBranding, nome: accessProfile?.empresa_nome || "" },
               })}
               className="os-toolbar-icon" aria-label="Baixar PDF"
               title="Baixar PDF com os lançamentos do status selecionado"
@@ -560,6 +561,7 @@ export default function OSFinanceiro() {
           projetos={projetos}
           ciclos={ciclos}
           patrimonios={patrimonios}
+          company={{ ...companyBranding, nome: accessProfile?.empresa_nome || "" }}
           canManageAssets={hasBalanceAccess && canPerform("create", "Patrimonio")}
           onAssetsChanged={load}
         />
@@ -649,6 +651,7 @@ export default function OSFinanceiro() {
                     contratos,
                     projetos,
                     filterLabel: `Caixa diário · ${formatDateBR(selectedCashSession.date)}`,
+                    company: { ...companyBranding, nome: accessProfile?.empresa_nome || "" },
                   })}
                   className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm font-semibold hover:border-next-cyan/30 hover:bg-foreground/[0.04]"
                 >
@@ -913,7 +916,7 @@ function FinancialTable({ items, view, clientes, contratos, catalogo = [], proje
   );
 }
 
-function Relatorios({ items, totals, hasCashAccess, hasAdvancedReportsAccess, hasBalanceAccess, clientes, projetos, ciclos, patrimonios, canManageAssets, onAssetsChanged }) {
+function Relatorios({ items, totals, hasCashAccess, hasAdvancedReportsAccess, hasBalanceAccess, clientes, projetos, ciclos, patrimonios, company = {}, canManageAssets, onAssetsChanged }) {
   const [dreMode, setDreMode] = useState("realizado");
   const [periodPreset, setPeriodPreset] = useState("mes");
   const [referenceMonth, setReferenceMonth] = useState(new Date().toISOString().slice(0, 7));
@@ -980,7 +983,7 @@ function Relatorios({ items, totals, hasCashAccess, hasAdvancedReportsAccess, ha
             <h2 className="mt-1 text-xl font-black">Demonstração do Resultado</h2>
             <p className="mt-1 text-sm text-muted-foreground">Acompanhe receita, custos, despesas, lucro ou prejuízo no período selecionado.</p>
           </div>
-          <button type="button" onClick={() => void exportDrePDF({ dre, period: drePeriod, mode: dreMode, itemCount: dreItems.length })} className="inline-flex items-center gap-2 rounded-xl border border-border bg-secondary px-3 py-2 text-sm font-semibold hover:bg-foreground/[0.04]">
+          <button type="button" onClick={() => void exportDrePDF({ dre, period: drePeriod, mode: dreMode, itemCount: dreItems.length, company })} className="inline-flex items-center gap-2 rounded-xl border border-border bg-secondary px-3 py-2 text-sm font-semibold hover:bg-foreground/[0.04]">
             <Download className="h-4 w-4" /> Baixar DRE em PDF
           </button>
         </div>
