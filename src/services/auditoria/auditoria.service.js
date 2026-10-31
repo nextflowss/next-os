@@ -1,4 +1,5 @@
 import { base44 } from "@/api/base44Client";
+import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 
 const ORIGINS = new Set(["usuario", "central_ia", "automacao", "agente", "funcao_backend"]);
 const TRABALHO_AUDIT_POLICY_VERSION = "trabalho-v2";
@@ -130,23 +131,19 @@ export const auditoriaService = {
     const registroId = after?.id || before?.id;
     if (!registroId) throw new Error(`O evento de ${entity} exige registro_id.`);
 
-    const usuarioId = await getAvailableUserIdentifier();
-    return base44.entities.EventoSistema.create({
-      entidade: entity,
-      registro_id: registroId,
-      acao: action,
-      dados_anteriores: canonicalStringify(sanitizeEntitySnapshot(entity, before)),
-      dados_posteriores: canonicalStringify(sanitizeEntitySnapshot(entity, after)),
-      usuario_id: usuarioId,
-      origem: context.origem,
-      comando: command,
-      correlation_id: context.correlationId,
-      causation_id: context.causationId,
-      status_processamento: "nao_aplicavel",
-      processado_pelo_agente: false,
-      erro_processamento: "",
-      data_evento: new Date().toISOString(),
+    const result = await invokeNextOSBackendFunction("manageNextOSAccess", {
+      operation: "append_client_audit_event",
+      entity,
+      action,
+      recordId: registroId,
+      beforeSnapshot: canonicalStringify(sanitizeEntitySnapshot(entity, before)),
+      afterSnapshot: canonicalStringify(sanitizeEntitySnapshot(entity, after)),
+      origin: context.origem,
+      command,
+      correlationId: context.correlationId,
+      causationId: context.causationId,
     });
+    return result?.event || null;
   },
 
   async appendTrabalhoEvent({
