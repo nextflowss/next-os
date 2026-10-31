@@ -1460,6 +1460,203 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       return Response.json(operation === "get_company_branding" ? { companyBranding: companyIdentity } : { companyIdentity });
     }
 
+    if (operation === "list_time_entries") {
+      requestedResource = "ApontamentoHora";
+      if (!canPerform(profile, "read", "ApontamentoHora")) {
+        throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
+      }
+      const taskId = String(body?.taskId || "").trim();
+      const month = String(body?.month || "").trim();
+      if (taskId && !/^[A-Za-z0-9_-]{1,120}$/.test(taskId)) {
+        throw new SafeDataError(400, "Filtro de tarefa inválido.", "TIME_ENTRY_TASK_INVALID");
+      }
+      if (month && !/^\d{4}-\d{2}$/.test(month)) {
+        throw new SafeDataError(400, "Competência inválida.", "TIME_ENTRY_MONTH_INVALID");
+      }
+      if (taskId) {
+        const task = await entities.Tarefa.get(taskId).catch(() => null);
+        requireTenantRecord(profile, task);
+      }
+      const query: Record<string, unknown> = { empresa_id: empresaId };
+      if (taskId) query.tarefa_id = taskId;
+      if (month) query.competencia = month;
+      if (normalizeRole(profile?.papel) !== "admin") {
+        query.usuario_acesso_id = String(profile?.id || "");
+      }
+      const rows = await entities.ApontamentoHora.filter(query, "-inicio_em", 1000);
+      const allRows = Array.isArray(rows) ? rows : [];
+      const activeRows = allRows.filter((record: any) => record?.arquivado !== true);
+      return Response.json({
+        records: activeRows.map((record: any) => projectRecord("ApontamentoHora", record, profile)),
+        scope: { limit: 1000, potentiallyTruncated: allRows.length >= 1000 },
+      });
+    }
+
+    if (operation === "save_time_entry") {
+      requestedResource = "ApontamentoHora";
+      const id = String(body?.id || "").trim();
+      const action = id ? "update" : "create";
+      if (!canPerform(profile, action, "ApontamentoHora")) {
+        throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
+      }
+      const input = normalizeTimeEntryInput(body?.data);
+      const commandId = normalizeCommandId(body?.commandId);
+      let current: any = null;
+      if (id) {
+        current = requireTenantRecord(profile, await entities.ApontamentoHora.get(id).catch(() => null));
+        if (!canManageTimeEntry(profile, current)) {
+          throw new SafeDataError(403, "Você só pode alterar seus próprios apontamentos.", "TIME_ENTRY_OWNER_FORBIDDEN");
+        }
+        if (String(current?.tarefa_id || "") !== input.taskId) {
+          throw new SafeDataError(400, "A tarefa do apontamento não pode ser trocada.", "TIME_ENTRY_TASK_IMMUTABLE");
+        }
+      } else {
+        const duplicated = await entities.ApontamentoHora.filter(
+          { empresa_id: empresaId, chave_idempotencia: commandId },
+          "-created_date",
+          5,
+        );
+        const existing = (Array.isArray(duplicated) ? duplicated : [])
+          .find((record: any) => record?.arquivado !== true);
+        if (existing) {
+          if (!canManageTimeEntry(profile, existing)) {
+            throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
+          }
+          return Response.json({
+            record: projectRecord("ApontamentoHora", existing, profile),
+            auditRecorded: true,
+            idempotentReplay: true,
+            commandId,
+          });
+        }
+      }
+
+      const task = requireTenantRecord(profile, await entities.Tarefa.get(input.taskId).catch(() => null));
+      if (task?.arquivado === true) {
+        throw new SafeDataError(409, "A tarefa está arquivada e não aceita novos apontamentos.", "TIME_ENTRY_TASK_ARCHIVED");
+      }
+      await requireProductionManageScope(entities, profile, "Tarefa", task);
+
+      const ownerAccessId = String(current?.usuario_acesso_id || profile?.id || "");
+      if (!ownerAccessId) {
+        throw new SafeDataError(403, "Usuário não vinculado ao apontamento.", "TIME_ENTRY_OWNER_REQUIRED");
+      }
+      const dayEntries = await entities.ApontamentoHora.filter(
+        { empresa_id: empresaId, usuario_acesso_id: ownerAccessId, data_referencia: input.referenceDate },
+        "-inicio_em",
+        200,
+      );
+      const overlapping = (Array.isArray(dayEntries) ? dayEntries : []).some((record: any) => (
+        String(record?.id || "") !== id && timeEntriesOverlap(record, input.startMs, input.endMs)
+      ));
+      if (overlapping) {
+        throw new SafeDataError(
+          409,
+          "Este período se sobrepõe a outro apontamento do mesmo usuário.",
+          "TIME_ENTRY_OVERLAP",
+        );
+      }
+
+      const payload = {
+        empresa_id: empresaId,
+        tarefa_id: String(task.id),
+        projeto_id: String(task.projeto_id || ""),
+        ciclo_mensal_id: String(task.ciclo_mensal_id || ""),
+        cliente_id: String(task.cliente_id || ""),
+        usuario_acesso_id: ownerAccessId,
+        usuario_id: String(current?.usuario_id || profile?.user_id || user?.id || ""),
+        usuario_nome_snapshot: String(
+          current?.usuario_nome_snapshot
+          || profile?.nome
+          || user?.full_name
+          || user?.email
+          || "Usuário",
+        ),
+        data_referencia: input.referenceDate,
+        competencia: input.month,
+        inicio_em: input.startRaw,
+        fim_em: input.endRaw,
+        duracao_minutos: input.durationMinutes,
+        observacao: input.observation,
+        chave_idempotencia: String(current?.chave_idempotencia || commandId),
+        origem: String(current?.origem || "manual"),
+      };
+
+      const record = id
+        ? await entities.ApontamentoHora.update(id, payload)
+        : await entities.ApontamentoHora.create(payload);
+      let auditRecorded = true;
+      try {
+        await appendEvent(entities, {
+          empresaId,
+          resource: "ApontamentoHora",
+          id: String(record.id),
+          action,
+          actor: actorIdentifier(user),
+          commandId,
+          origin: "usuario",
+        }, now);
+      } catch {
+        auditRecorded = false;
+        deps.log?.({ function: "nextosAuthorizedData", code: "TIME_ENTRY_AUDIT_FAILED", resource: "ApontamentoHora" });
+      }
+      return Response.json({
+        record: projectRecord("ApontamentoHora", record, profile),
+        auditRecorded,
+        idempotentReplay: false,
+        commandId,
+      });
+    }
+
+    if (operation === "archive_time_entry") {
+      requestedResource = "ApontamentoHora";
+      if (!canPerform(profile, "archive", "ApontamentoHora")) {
+        throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
+      }
+      const id = String(body?.id || "").trim();
+      if (!/^[A-Za-z0-9_-]{1,120}$/.test(id)) {
+        throw new SafeDataError(400, "Apontamento inválido.", "TIME_ENTRY_ID_INVALID");
+      }
+      const current = requireTenantRecord(profile, await entities.ApontamentoHora.get(id).catch(() => null));
+      if (!canManageTimeEntry(profile, current)) {
+        throw new SafeDataError(403, "Você só pode arquivar seus próprios apontamentos.", "TIME_ENTRY_OWNER_FORBIDDEN");
+      }
+      if (current?.arquivado === true) {
+        return Response.json({
+          record: projectRecord("ApontamentoHora", current, profile),
+          auditRecorded: true,
+          idempotentReplay: true,
+        });
+      }
+      const reason = String(body?.reason || "Apontamento removido pelo usuário.").trim().slice(0, 500);
+      const record = await entities.ApontamentoHora.update(id, {
+        arquivado: true,
+        arquivado_em: now().toISOString(),
+        arquivado_por: actorIdentifier(user),
+        motivo_arquivamento: reason,
+      });
+      let auditRecorded = true;
+      try {
+        await appendEvent(entities, {
+          empresaId,
+          resource: "ApontamentoHora",
+          id,
+          action: "delete",
+          actor: actorIdentifier(user),
+          commandId: normalizeCommandId(body?.commandId),
+          origin: "usuario",
+        }, now);
+      } catch {
+        auditRecorded = false;
+        deps.log?.({ function: "nextosAuthorizedData", code: "TIME_ENTRY_ARCHIVE_AUDIT_FAILED", resource: "ApontamentoHora" });
+      }
+      return Response.json({
+        record: projectRecord("ApontamentoHora", record, profile),
+        auditRecorded,
+        idempotentReplay: false,
+      });
+    }
+
     if (operation === "commit_financial_split") {
       requestedResource = "SimulacaoDivisao";
       if (!canPerform(profile, "update", "SimulacaoDivisao") || !canPerform(profile, "create", "Financeiro")) {
