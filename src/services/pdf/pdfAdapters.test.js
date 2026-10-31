@@ -18,6 +18,8 @@ vi.mock("@/services/ia/conversa-ia.service", () => ({ conversaIAService: {} }));
 vi.mock("@/services/ia/mensagem-ia.service", () => ({ mensagemIAService: {} }));
 
 import { exportRelatorioPDF } from "@/features/os/centralIA/exportRelatorioPDF";
+import { exportFinanceiroPDF } from "@/features/os/financeiro/exportFinanceiroPDF";
+import { exportDrePDF } from "@/features/os/financeiro/exportDrePDF";
 import { exportPropostaPDF } from "@/features/os/propostas/exportPropostaPDF";
 import { exportPDFCliente, exportPDFVideomaker } from "@/features/os/roteiros/exportRoteirosPDF";
 import { printRoteiroCliente, printRoteiroVideomaker } from "@/features/os/roteiros/RoteiroCard";
@@ -52,6 +54,42 @@ describe("adaptadores de PDF", () => {
       html: expect.stringContaining("Conteúdo suficiente para o relatório"),
     }));
     expect(adapterMocks.previewPdfHtml.mock.calls[0][0].html).toContain("data-pdf-block");
+  });
+
+  it("Central IA usa o logo e o nome da empresa no relatório", async () => {
+    await exportRelatorioPDF("## Diagnóstico\nConteúdo suficiente para o relatório.", "Relatório Teste", "", {
+      nome_fantasia: "Agência Cliente",
+      logo_url: "https://cdn.test/agencia.png",
+    });
+
+    const html = adapterMocks.previewPdfHtml.mock.calls[0][0].html;
+    expect(html).toContain("https://cdn.test/agencia.png");
+    expect(html).toContain("Central IA · Agência Cliente");
+    expect(html).not.toContain("/next-logo-black.webp");
+  });
+
+  it("relatórios financeiros e DRE usam a identidade da empresa", async () => {
+    await exportFinanceiroPDF({
+      view: "receber",
+      items: [],
+      company: { nome_fantasia: "Agência Cliente", logo_url: "https://cdn.test/agencia.png" },
+    });
+    exportDrePDF({
+      dre: {
+        receita_bruta: 0, receita_liquida: 0, custos: 0, lucro_bruto: 0, despesas_operacionais: 0,
+        resultado_operacional: 0, outras_receitas: 0, outras_despesas: 0, lucro_liquido: 0,
+        breakdown: { deducao_receita: {}, custo: {}, despesa_operacional: {}, outra_receita: {}, outra_despesa: {} },
+      },
+      period: { start: "2026-10-01", end: "2026-10-31" },
+      company: { nome_fantasia: "Agência Cliente", logo_url: "https://cdn.test/agencia.png" },
+    });
+
+    const financeiroHtml = adapterMocks.previewPdfHtml.mock.calls[0][0].html;
+    const dreHtml = adapterMocks.previewPdfHtml.mock.calls[1][0].html;
+    expect(financeiroHtml).toContain("https://cdn.test/agencia.png");
+    expect(financeiroHtml).toContain("Histórico financeiro de Agência Cliente");
+    expect(dreHtml).toContain("https://cdn.test/agencia.png");
+    expect(dreHtml).toContain("resultado de Agência Cliente");
   });
 
   it("normaliza relatório histórico embrulhado em JSON antes de montar o PDF", async () => {
