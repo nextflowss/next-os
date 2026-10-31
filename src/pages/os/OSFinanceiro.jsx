@@ -81,18 +81,18 @@ const VIEW_CONFIG = {
     icon: WalletCards,
   },
   receber: {
-    title: "Contas a receber",
-    description: "Valores a receber de contratos, projetos, serviços One-Demand e lançamentos manuais.",
+    title: "Cobranças",
+    description: "Cobranças previstas e em aberto de contratos, projetos, serviços e lançamentos manuais.",
     icon: HandCoins,
   },
   pagar: {
-    title: "Contas a pagar",
-    description: "Compromissos com equipe, fornecedores, impostos, ferramentas e demais despesas.",
+    title: "Despesas",
+    description: "Contas e compromissos com equipe, fornecedores, impostos, ferramentas e demais despesas.",
     icon: ReceiptText,
   },
   relatorios: {
-    title: "Relatórios financeiros",
-    description: "Visão consolidada de caixa, contas em aberto, origem das receitas e categorias de despesas.",
+    title: "Resultado do negócio",
+    description: "Veja caixa, cobranças, despesas, lucro e rentabilidade em uma única visão.",
     icon: BarChart3,
   },
 };
@@ -512,7 +512,7 @@ export default function OSFinanceiro() {
 
 
             </button>) : null}
-          {view !== "relatorios" && canPerform("create", "Financeiro") ? <button type="button" aria-label={view === "caixa" ? "Novo lançamento" : "Nova conta"} onClick={() => setModal(initialForView(view))} className="os-toolbar-primary"><Plus className="h-4 w-4" /> Nova</button> : null}
+          {view !== "relatorios" && canPerform("create", "Financeiro") ? <button type="button" aria-label={view === "caixa" ? "Novo lançamento" : view === "receber" ? "Nova cobrança" : "Nova despesa"} onClick={() => setModal(initialForView(view))} className="os-toolbar-primary os-action-finance"><Plus className="h-4 w-4" /> {view === "caixa" ? "Novo lançamento" : view === "receber" ? "Nova cobrança" : "Nova despesa"}</button> : null}
         </>}
         controls={view === "caixa" ? (<FilterDisclosure activeCount={cashMovementFilter !== "todos" ? 1 : 0} onClear={() => setCashMovementFilter("todos")}>
               <select value={cashMovementFilter} onChange={(event) => setCashMovementFilter(event.target.value)} className="w-full rounded-xl border border-border bg-card px-3 py-2 text-sm sm:max-w-xs">
@@ -945,7 +945,7 @@ function Relatorios({ items, totals, hasCashAccess, hasAdvancedReportsAccess, ha
       <section className="os-report-panel rounded-2xl border border-border bg-card p-5">
         <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-next-pink">Central de relatórios</p>
         <div className="mt-2 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div><h2 className="text-xl font-black">Visão financeira da empresa</h2><p className="mt-1 max-w-3xl text-sm text-muted-foreground">Acompanhe os indicadores gerais do Financeiro. DRE, rentabilidade e patrimônio fazem parte dos relatórios avançados do plano Business.</p></div>
+          <div><h2 className="text-xl font-black">Resultado do negócio</h2><p className="mt-1 max-w-3xl text-sm text-muted-foreground">Acompanhe entradas, saídas, lucro e rentabilidade. DRE e patrimônio continuam disponíveis nos relatórios avançados do plano Business.</p></div>
           {hasAdvancedReportsAccess ? (
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={() => document.getElementById("relatorio-dre")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold hover:border-next-pink/30">DRE</button>
