@@ -11,13 +11,14 @@ import {
   normalizeStringList,
   planHasCapability,
   policyMetadata,
+  matchingProfiles,
   publicAccessProfile,
   resolveAccessProfile,
 } from "../nextos-access.ts";
 import { publicResponsibleProfile } from "../responsible-users.ts";
 
 const OPERATIONS = new Set([
-  "resolve_current_access", "list_access_profiles", "list_responsible_directory", "create_access_profile",
+  "resolve_current_access", "list_my_workspaces", "list_access_profiles", "list_responsible_directory", "create_access_profile",
   "update_access_profile", "suspend", "reactivate", "revoke",
   "record_native_invite", "invite_native_user", "retry_native_invite", "remove_native_user",
 ]);
@@ -302,6 +303,31 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
     if (!OPERATIONS.has(operation)) throw new SafeAccessError(400, "Operação não permitida.", "OPERATION_NOT_ALLOWED");
     stage = "resolve_profile";
     const entities = base44.asServiceRole.entities;
+
+    if (operation === "list_my_workspaces") {
+      const matches = await matchingProfiles(entities, String(user.id || ""), normalizeEmail(user.email));
+      const usable = matches.filter((item: any) => item?.arquivado !== true && item?.status !== "revogado");
+      const byCompany = new Map<string, any>();
+      for (const profile of usable) {
+        const companyId = String(profile?.empresa_id || "").trim();
+        if (!companyId || byCompany.has(companyId)) continue;
+        const company = await entities.Empresa.get(companyId).catch(() => null);
+        if (!company || company.arquivado === true) continue;
+        const billingRecovery = company.status === "suspensa" && String(company.suspensao_motivo || "") === "inadimplencia_saas";
+        if (company.status !== "ativa" && !billingRecovery) continue;
+        byCompany.set(companyId, {
+          empresaId: companyId,
+          nome: String(company.nome_fantasia || company.nome || "Empresa"),
+          plano: String(company.plano || ""),
+          status: String(company.status || ""),
+          billingRecoveryOnly: billingRecovery,
+          papel: String(profile.papel || ""),
+          profileStatus: String(profile.status || ""),
+        });
+      }
+      return Response.json({ workspaces: [...byCompany.values()] });
+    }
+
     const access = await resolveAccessProfile(user, entities, { now, allowBootstrap: true, touchLastAccess: true, empresaId: String(body?.empresaId || "") });
     empresaId = String(access.rawProfile?.empresa_id || "");
     stage = "dispatch_operation";
