@@ -15,7 +15,7 @@ import { unwrapCommandResult } from "@/services/core/command-result";
 import { driveService } from "@/services/drive/drive.service";
 import { productionStateService } from "@/services/producao/production-state.service";
 import { activateContractFlow } from "@/services/contratos/contract-activation.service";
-import { contractFinancialScheduleChanged, contractFinancialSchedulePatch } from "@/services/contratos/contract-financial-schedule";
+import { contractFinancialSchedulePatch, shouldReconcileContractFinancialSchedule } from "@/services/contratos/contract-financial-schedule";
 import { accessService, authorizedDataService } from "@/services/access/access.service";
 import { conversaIAService } from "@/services/ia/conversa-ia.service";
 import { useAuth } from "@/lib/AuthContext";
@@ -118,8 +118,7 @@ export function useSaveContratoMutation() {
             if (id) {
                 const previous = await authorizedDataService.getRecord("Contrato", id);
                 const candidate = { ...previous, ...data, id };
-                const financialChanged = contractFinancialScheduleChanged(previous, candidate);
-                const shouldReconcileFinancial = financialChanged && ["ativo", "pausado"].includes(String(previous?.status_contrato || ""));
+                const shouldReconcileFinancial = shouldReconcileContractFinancialSchedule(previous, candidate);
                 const updated = unwrapCommandResult(await atualizarContrato(id, data));
                 if (updated.cliente_id) void syncClientStatusById(updated.cliente_id);
 
