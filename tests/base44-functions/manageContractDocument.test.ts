@@ -124,6 +124,7 @@ async function viaCompatibilityBridge(state: ReturnType<typeof setup>, body: Rec
     manageNextOSAccess: async () => Response.json({ unexpected: "access" }, { status: 500 }),
     nextosAuthorizedData: async () => Response.json({ unexpected: "data" }, { status: 500 }),
     nextosAI: async () => Response.json({ unexpected: "ai" }, { status: 500 }),
+    syncInstagramPortfolio: async () => Response.json({ unexpected: "instagram" }, { status: 500 }),
   });
 }
 
