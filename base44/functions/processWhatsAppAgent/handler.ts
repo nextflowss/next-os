@@ -613,6 +613,7 @@ function normalizeAction(input: any) {
     : ["atualizar", "editar", "alterar", "update"].includes(operationRaw) ? "update"
     : ["arquivar", "archive", "delete", "excluir"].includes(operationRaw) ? "archive"
     : ["settle", "baixar", "baixa", "dar_baixa"].includes(operationRaw) ? "settle"
+    : ["repeat", "repetir", "recorrente", "recorrencia"].includes(operationRaw) ? "repeat"
     : operationRaw;
   let data: Record<string, unknown> = {};
   try {
@@ -882,12 +883,12 @@ async function executeConfirmedActions(
   const results: string[] = [];
   for (let index = 0; index < actions.length; index += 1) {
     const action = normalizeAction(actions[index]);
-    if (!["create", "update", "archive", "settle"].includes(action.operation) || !action.entity) {
+    if (!["create", "update", "archive", "settle", "repeat"].includes(action.operation) || !action.entity) {
       results.push("• Uma ação inválida foi ignorada.");
       continue;
     }
     const commandId = `whatsapp-${waText(pending.command_id, 80)}-${index}`.slice(0, 120);
-    let mode = action.operation === "archive" || action.entity === "Financeiro" || action.entity === "Contrato"
+    let mode = action.operation === "archive" || action.operation === "repeat" || action.entity === "Financeiro" || action.entity === "Contrato"
       ? "sensitive"
       : "operational";
     const payload: Record<string, unknown> = {
@@ -909,7 +910,7 @@ async function executeConfirmedActions(
     }
     if (outcome.ok) {
       const replay = outcome.data?.idempotentReplay === true ? " (já estava processada)" : "";
-      results.push(`• ✅ ${action.entity} ${action.operation === "create" ? "criado" : action.operation === "archive" ? "arquivado" : action.operation === "settle" ? "baixado" : "atualizado"}${replay}.`);
+      results.push(`• ✅ ${action.entity} ${action.operation === "create" ? "criado" : action.operation === "archive" ? "arquivado" : action.operation === "settle" ? "baixado" : action.operation === "repeat" ? "repetido em série" : "atualizado"}${replay}.`);
     } else {
       results.push(`• ❌ ${action.entity}: ${waText(outcome.data?.error, 300) || "não foi possível executar"}.`);
     }
@@ -1497,7 +1498,7 @@ async function processOne(
 
   const content = waText(agent.data?.content, 2400);
   const rawActions = Array.isArray(agent.data?.actions) ? agent.data.actions : [];
-  const actions = rawActions.map(normalizeAction).filter((action) => ["create", "update", "archive", "settle"].includes(action.operation) && action.entity);
+  const actions = rawActions.map(normalizeAction).filter((action) => ["create", "update", "archive", "settle", "repeat"].includes(action.operation) && action.entity);
   if (actions.length) {
     const commandId = waText(sourceEvent?.correlation_id || sourceEvent?.id || crypto.randomUUID(), 100);
     const confirmMessage = rawActions.map((action: any) => waText(action?.confirm_message, 500)).filter(Boolean).join("\n")
