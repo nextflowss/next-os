@@ -512,6 +512,7 @@ export default function OSCiclos() {
             const isArchived = ciclo.arquivado === true;
             const responsible = responsibleIdentity(ciclo, responsibleDirectory, { idField: "responsavel_id", snapshotField: "responsavel_nome_snapshot", legacyField: "" });
             const responsibleIds = Array.isArray(ciclo.responsaveis_ids) && ciclo.responsaveis_ids.length ? ciclo.responsaveis_ids : [ciclo.responsavel_id].filter(Boolean);
+            const hasResponsible = responsibleIds.length > 0;
             const responsibleNames = responsibleNamesForRecord(ciclo, responsibleDirectory);
             const cardTitle = cycleCardTitle(ciclo, cliente);
             const clientLabel = clientDisplayName(cliente, "");
@@ -534,7 +535,11 @@ export default function OSCiclos() {
                       <span>{humanMonthRef(ciclo.mes_referencia)} · prazo {formatDateBR(ciclo.prazo_do_mes)}</span>
                     </div>
                     <div className="mt-1 text-xs text-muted-foreground">
-                      {responsibleNames.length > 1 ? `Responsáveis: ${responsibleNames.join(", ")}` : <>Responsável: <ResponsibleStatus identity={{ ...responsible, name: responsibleNames[0] || responsible.name.replace(/^[a-f0-9]{18,}$/i, "Responsável indisponível") }} compact /></>}
+                      {hasResponsible
+                        ? (responsibleNames.length > 1
+                          ? `Responsáveis: ${responsibleNames.join(", ")}`
+                          : <>Responsável: <ResponsibleStatus identity={{ ...responsible, name: responsibleNames[0] || responsible.name.replace(/^[a-f0-9]{18,}$/i, "Responsável indisponível") }} compact /></>)
+                        : <span className="font-semibold text-amber-400">Responsáveis ainda não definidos</span>}
                     </div>
                   </div>
                   <div className="flex items-start gap-2">
@@ -551,14 +556,23 @@ export default function OSCiclos() {
                 </div>
 
                 {/* Alerts */}
-                {semTarefas && !isArchived && (
+                {semTarefas && !isArchived && !hasResponsible ? (
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/25 bg-amber-400/[0.06] px-3 py-2.5 text-xs">
+                    <span className="text-amber-300">Mês criado automaticamente. Defina os responsáveis para iniciar a produção.</span>
+                    {papel === "admin" ? (
+                      <button type="button" onClick={() => setModal({ ...ciclo, mode: "edit" })} className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 font-semibold text-amber-300 transition hover:bg-amber-400/15">
+                        <Pencil className="h-3.5 w-3.5" /> Definir responsáveis
+                      </button>
+                    ) : null}
+                  </div>
+                ) : semTarefas && !isArchived ? (
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-next-pink/20 bg-next-pink/[0.04] px-3 py-2.5 text-xs">
                     <span className="text-muted-foreground">Pronto para organizar a produção.</span>
                     <button type="button" onClick={() => setTarefasDialog({ ciclo, produto })} className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-next-pink px-3 py-2 font-semibold text-white transition hover:bg-next-pink/85">
                       <CheckSquare className="h-3.5 w-3.5" /> Iniciar produção
                     </button>
                   </div>
-                )}
+                ) : null}
                 {ciclo.status_override_ativo ? (
                   <div className="mt-3 rounded-xl border border-orange-500/20 bg-orange-500/10 px-3 py-2 text-xs text-orange-300">
                     Status ajustado manualmente
@@ -571,10 +585,10 @@ export default function OSCiclos() {
                 <div className="mt-3">
                   <DriveFolderLink
                     url={ciclo.pasta_drive || (ciclo.driveFolderId ? `https://drive.google.com/drive/folders/${ciclo.driveFolderId}` : "")}
-                    label={`Drive · ${humanMonthRef(ciclo.mes_referencia) || ciclo.mes_referencia || "ciclo"}`}
+                    label={`Drive · ${humanMonthRef(ciclo.mes_referencia) || ciclo.mes_referencia || "mês"}`}
                     loading={driveSyncingId === ciclo.id}
                     onCreate={Number(ciclo.driveStructureVersion || 0) < 8 || ciclo.driveStructureStatus === "error" || !ciclo.driveFolderId ? () => void handleEnsureDrive(ciclo) : undefined}
-                    createLabel={ciclo.driveStructureStatus === "error" ? "Tentar criar estrutura novamente" : ciclo.driveFolderId ? "Atualizar estrutura do Drive" : "Criar estrutura do Drive"}
+                    createLabel={ciclo.driveStructureStatus === "error" ? "Tentar preparar pasta novamente" : ciclo.driveFolderId ? "Atualizar pasta do Drive" : "Criar pasta no Drive"}
                   />
                 </div>
 
