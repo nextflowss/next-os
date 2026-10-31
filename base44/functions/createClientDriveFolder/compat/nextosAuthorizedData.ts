@@ -1157,11 +1157,11 @@ function buildRecurringTaskDates(raw: unknown) {
     const rawWeekdays = Array.isArray(input.weekdays ?? input.dias_semana)
       ? (input.weekdays ?? input.dias_semana)
       : [];
-    const weekdays = [...new Set(
-      (rawWeekdays.length ? rawWeekdays : [start.getUTCDay()])
-        .map((value: unknown) => Number(value))
-        .filter((value: number) => Number.isInteger(value) && value >= 0 && value <= 6),
-    )].sort((a, b) => a - b);
+    const weekdayValues = Array.from(
+      rawWeekdays.length ? rawWeekdays : [start.getUTCDay()],
+      (value: unknown) => Number(value),
+    ).filter((value: number) => Number.isInteger(value) && value >= 0 && value <= 6);
+    const weekdays: number[] = [...new Set<number>(weekdayValues)].sort((a: number, b: number) => a - b);
     if (!weekdays.length) {
       throw new SafeDataError(400, "Dias da semana inválidos.", "TASK_RECURRENCE_WEEKDAYS_INVALID");
     }
