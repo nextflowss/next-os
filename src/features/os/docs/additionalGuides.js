@@ -74,10 +74,11 @@ export const ADDITIONAL_MANUAL_GUIDES = [
     steps: [
       "Abra Central IA e selecione a conversa que deseja continuar.",
       "Pergunte pelos dados desejados e informe período e área do sistema.",
+      "Para tarefas operacionais independentes, você pode pedir recorrência diária, semanal ou mensal usando linguagem natural.",
       "Confira a resposta e, quando possível, os registros correspondentes.",
       "Se uma ação sensível exigir confirmação, leia os detalhes antes de autorizar.",
     ],
-    checks: ["Chat não substitui conferência de dados críticos.", "Nem toda solicitação da IA executa uma ação automaticamente."],
+    checks: ["Chat não substitui conferência de dados críticos.", "Baixas e recorrências só executam após confirmação.", "Tarefas do fluxo de gravação, edição, aprovação e publicação não viram recorrência automática."],
     to: "/os/central-ia", action: "Abrir Central IA",
   },
   {
