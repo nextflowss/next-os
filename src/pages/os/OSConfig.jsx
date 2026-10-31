@@ -13,6 +13,7 @@ import { GoogleWorkspacePanel } from "@/features/os/config/GoogleWorkspacePanel"
 import { DiagnosticEventsPanel } from "@/features/os/config/DiagnosticEventsPanel";
 import { WhatsAppIntegrationPanel } from "@/features/os/config/WhatsAppIntegrationPanel";
 import { SubscriptionPanel } from "@/features/os/config/SubscriptionPanel";
+import { WorkspaceDataSupportPanel } from "@/features/os/config/WorkspaceDataSupportPanel";
 import { ChevronRight } from "lucide-react";
 import { creditProgressTone, formatCompactCredits } from "@/lib/ai-credits";
 
@@ -164,6 +165,8 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
           <p>• Registros financeiros podem existir antes do ciclo, mas devem permanecer vinculados ao contrato comercial.</p>
         </div>
       </div>
+
+      {isAdmin ? <WorkspaceDataSupportPanel /> : null}
 
       {isAdmin ? <CompanyLegalSettingsPanel /> : null}
 
