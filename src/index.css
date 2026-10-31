@@ -2057,7 +2057,7 @@ body:has(.os-app-shell) [data-radix-scroll-area-scrollbar]:hover [data-radix-scr
   color: hsl(var(--foreground));
 }
 .os-toolbar-primary { background: hsl(var(--next-pink)); color: white; font-weight: 600; }
-/* P3 UX: cores semanticas por tipo de acao. A logica dos fluxos permanece nos componentes. */
+/* Acoes Next OS: rosa e a cor principal. Verde fica reservado para WhatsApp e estados positivos. */
 .os-action-whatsapp {
   border: 1px solid rgb(34 197 94 / .35);
   background: #16a34a;
@@ -2071,11 +2071,11 @@ body:has(.os-app-shell) [data-radix-scroll-area-scrollbar]:hover [data-radix-scr
 }
 .os-action-whatsapp-soft:hover { background: rgb(34 197 94 / .16); }
 .os-action-finance {
-  border-color: rgb(16 185 129 / .35);
-  background: #059669;
+  border-color: hsl(var(--next-pink) / .35);
+  background: hsl(var(--next-pink));
   color: #fff;
 }
-.os-action-finance:hover { background: #047857; }
+.os-action-finance:hover { filter: brightness(.94); }
 .os-action-agenda {
   border: 1px solid hsl(var(--next-cyan) / .32);
   background: hsl(var(--next-cyan) / .10);
@@ -2097,20 +2097,19 @@ body:has(.os-app-shell) [data-radix-scroll-area-scrollbar]:hover [data-radix-scr
 }
 .os-action-document:hover { filter: brightness(.94); }
 .os-action-drive {
-  border: 1px solid rgb(34 197 94 / .30);
-  background: rgb(34 197 94 / .08);
-  color: #4ade80;
+  border: 1px solid hsl(var(--next-pink) / .30);
+  background: hsl(var(--next-pink) / .08);
+  color: hsl(var(--next-pink));
 }
-.os-action-drive:hover { background: rgb(34 197 94 / .14); }
+.os-action-drive:hover { background: hsl(var(--next-pink) / .14); }
 .os-action-drive-solid {
-  border: 1px solid rgb(34 197 94 / .35);
-  background: #16a34a;
+  border: 1px solid hsl(var(--next-pink) / .35);
+  background: hsl(var(--next-pink));
   color: #fff;
 }
-.os-action-drive-solid:hover { background: #15803d; }
+.os-action-drive-solid:hover { filter: brightness(.94); }
 
-html.light body:has(.os-app-shell) .os-action-whatsapp-soft,
-html.light body:has(.os-app-shell) .os-action-drive { color: #166534; }
+html.light body:has(.os-app-shell) .os-action-whatsapp-soft { color: #166534; }
 html.light body:has(.os-app-shell) .os-action-agenda { color: #0e7490; }
 html.light body:has(.os-app-shell) .os-action-ai-soft { color: #6d28d9; }
 
