@@ -28,7 +28,7 @@ export function GerarCobrancasDialog({ contrato, produto, cliente, onClose, onSu
       setStep("success");
       if (onSuccess) onSuccess();
     } catch (err) {
-      window.alert(err.message || "Erro ao gerar cobranças.");
+      window.alert(err.message || "Não foi possível atualizar as cobranças.");
       setStep("preview");
     }
   };
