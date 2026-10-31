@@ -267,10 +267,8 @@ async function ensureMonthlyContractCycles(base44: any, entities: any, allCycles
       .filter((cycle) => String(cycle.contrato_id || "") === String(contract.id) && String(cycle.mes_referencia || "") < monthRef)
       .sort((a, b) => String(b.mes_referencia || "").localeCompare(String(a.mes_referencia || "")))[0];
     const responsibleIds = responsibleIdsFromCycle(previousCycle);
-    if (!responsibleIds.length) {
-      manualResponsibleRequired += 1;
-      continue;
-    }
+    const needsResponsible = responsibleIds.length === 0;
+    if (needsResponsible) manualResponsibleRequired += 1;
     const client = clientById.get(String(contract.cliente_id || ""));
     if (!client) {
       failed += 1;
@@ -296,10 +294,13 @@ async function ensureMonthlyContractCycles(base44: any, entities: any, allCycles
         percentual_do_ciclo: 0,
         total_tarefas: 0,
         tarefas_concluidas: 0,
-        observacoes_pendencias: String(contract.observacoes || ""),
-        responsavel_id: responsibleIds[0],
+        observacoes_pendencias: [
+          String(contract.observacoes || "").trim(),
+          needsResponsible ? "Defina os responsáveis antes de iniciar a produção." : "",
+        ].filter(Boolean).join("\n"),
+        responsavel_id: responsibleIds[0] || "",
         responsaveis_ids: responsibleIds,
-        responsavel_nome_snapshot: String(previousCycle?.responsavel_nome_snapshot || ""),
+        responsavel_nome_snapshot: needsResponsible ? "" : String(previousCycle?.responsavel_nome_snapshot || ""),
         status_source: "automatico",
         status_override_ativo: false,
         arquivado: false,
