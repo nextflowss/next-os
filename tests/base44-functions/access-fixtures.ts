@@ -30,7 +30,7 @@ export function withAccessEntities(
     delete: async (id: string) => ({ id }),
   };
   const resources = [
-    "Cliente", "Contrato", "Catalogo", "Trabalho", "CicloMensal", "Tarefa",
+    "Cliente", "Contrato", "Catalogo", "Trabalho", "CicloMensal", "Tarefa", "ApontamentoHora",
     "PecaConteudo", "Financeiro", "RegistroIA", "ConversaIA", "MensagemIA",
     "AppConfig", "ContratoDocumento", "User",
   ];
