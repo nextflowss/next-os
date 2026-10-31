@@ -18,7 +18,7 @@ import {
 import { publicResponsibleProfile } from "../responsible-users.ts";
 
 const OPERATIONS = new Set([
-  "resolve_current_access", "list_my_workspaces", "list_access_profiles", "list_responsible_directory", "create_access_profile",
+  "resolve_current_access", "list_my_workspaces", "list_my_saas_requests", "create_saas_request", "list_access_profiles", "list_responsible_directory", "create_access_profile",
   "update_access_profile", "suspend", "reactivate", "revoke",
   "record_native_invite", "invite_native_user", "retry_native_invite", "remove_native_user",
 ]);
@@ -339,6 +339,85 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
         nativeInviteSupported: true, nativeInviteRequiresNativeAdmin: false,
         nativeResendSupported: true, nativeRemovalSupported: true,
       });
+    }
+
+    if (["list_my_saas_requests", "create_saas_request"].includes(operation)) {
+      const adminAllowed = (access.allowed === true || access.reason === "billing_recovery")
+        && normalizeRole(access.rawProfile?.papel) === "admin";
+      if (!adminAllowed) throw new SafeAccessError(403, "Apenas o administrador da empresa pode acessar suporte e encerramento.", "FORBIDDEN");
+      if (operation === "list_my_saas_requests") {
+        const rows = await entities.SolicitacaoSaaS.filter({ empresa_id: empresaId }, "-criado_em", 100);
+        const requests = (Array.isArray(rows) ? rows : [])
+          .filter((item: any) => item?.arquivado !== true)
+          .map((item: any) => ({
+            id: String(item.id || ""),
+            protocolo: String(item.protocolo || ""),
+            tipo: String(item.tipo || ""),
+            assunto: String(item.assunto || ""),
+            mensagem: String(item.mensagem || ""),
+            status: String(item.status || ""),
+            prioridade: String(item.prioridade || "normal"),
+            resposta: String(item.resposta || ""),
+            criado_em: String(item.criado_em || item.created_date || ""),
+            atualizado_em: String(item.atualizado_em || item.updated_date || ""),
+            resolvido_em: String(item.resolvido_em || ""),
+          }));
+        return Response.json({ requests });
+      }
+
+      const tipo = String(body?.tipo || "").trim();
+      if (!["suporte", "encerramento_workspace"].includes(tipo)) {
+        throw new SafeAccessError(400, "Tipo de solicitação inválido.", "INVALID_SAAS_REQUEST_TYPE");
+      }
+      if (tipo === "encerramento_workspace") {
+        const expected = `ENCERRAR ${String(access.company?.nome || "").trim()}`;
+        if (String(body?.confirmation || "").trim() !== expected) {
+          throw new SafeAccessError(400, `Para solicitar o encerramento, digite exatamente: ${expected}`, "WORKSPACE_CLOSURE_CONFIRMATION_REQUIRED");
+        }
+        const existingRows = await entities.SolicitacaoSaaS.filter({ empresa_id: empresaId, tipo: "encerramento_workspace" }, "-criado_em", 20);
+        const existing = (Array.isArray(existingRows) ? existingRows : []).find((item: any) =>
+          item?.arquivado !== true && ["aberto", "em_andamento"].includes(String(item?.status || "")));
+        if (existing) return Response.json({ request: existing, alreadyOpen: true });
+      }
+
+      const assunto = tipo === "encerramento_workspace"
+        ? "Solicitação de encerramento do workspace"
+        : String(body?.assunto || "").trim().slice(0, 180);
+      const mensagem = String(body?.mensagem || "").trim().slice(0, 5000);
+      if (tipo === "suporte" && assunto.length < 3) {
+        throw new SafeAccessError(400, "Informe o assunto do chamado.", "SUPPORT_SUBJECT_REQUIRED");
+      }
+      if (mensagem.length < 5) {
+        throw new SafeAccessError(400, "Descreva a solicitação com mais detalhes.", "SUPPORT_MESSAGE_REQUIRED");
+      }
+      const timestamp = now().toISOString();
+      const dateKey = timestamp.slice(0, 10).replaceAll("-", "");
+      const protocolo = `NX-${dateKey}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+      const created = await entities.SolicitacaoSaaS.create({
+        empresa_id: empresaId,
+        protocolo,
+        tipo,
+        assunto,
+        mensagem,
+        status: "aberto",
+        prioridade: tipo === "encerramento_workspace" ? "alta" : "normal",
+        solicitante_usuario_id: String(user.id || ""),
+        solicitante_nome: String(user.full_name || access.rawProfile?.nome || "").slice(0, 160),
+        solicitante_email: normalizeEmail(user.email),
+        resposta: "",
+        criado_em: timestamp,
+        atualizado_em: timestamp,
+        resolvido_em: "",
+        arquivado: false,
+      });
+      await appendAccessEvent(entities, {
+        empresaId,
+        action: tipo === "encerramento_workspace" ? "workspace_closure_requested" : "saas_support_requested",
+        targetId: String(created.id || protocolo),
+        actorId: String(user.id || ""),
+        command: operation,
+      }, now).catch(() => undefined);
+      return Response.json({ request: created, alreadyOpen: false });
     }
 
     if (operation === "list_responsible_directory") {
