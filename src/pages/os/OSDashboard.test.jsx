@@ -158,7 +158,7 @@ describe("OSDashboard", () => {
     expect(scope.getByText("Bruno")).toBeTruthy();
     expect(scope.getByText("1h")).toBeTruthy();
     expect(scope.getByText("10h")).toBeTruthy();
-    const names = [...section.querySelectorAll("p")].map((node) => node.textContent);
+    const names = Array.from(section.querySelectorAll("p")).map((node) => node.textContent);
     expect(names.indexOf("Ana")).toBeLessThan(names.indexOf("Bruno"));
   });
 
