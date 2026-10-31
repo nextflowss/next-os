@@ -9,6 +9,36 @@ export function equalInstallmentsCondition(count) {
   return `${count} parcelas mensais iguais conforme o vencimento cadastrado.`;
 }
 
+export const CONTRACT_FINANCIAL_SCHEDULE_FIELDS = [
+  "cliente_id",
+  "codigo_contrato",
+  "nome_contrato",
+  "data_inicio",
+  "valor_mensal",
+  "tipo_valor",
+  "forma_pagamento",
+  "condicoes_pagamento",
+  "dia_vencimento",
+  "numero_parcelas",
+  "verba_anuncio",
+  "renovacao",
+  "duracao_minima_meses",
+];
+
+export function contractFinancialSchedulePatch(contract = {}) {
+  return Object.fromEntries(
+    CONTRACT_FINANCIAL_SCHEDULE_FIELDS
+      .filter((field) => contract[field] !== undefined)
+      .map((field) => [field, contract[field]]),
+  );
+}
+
+export function contractFinancialScheduleChanged(before = {}, after = {}) {
+  return CONTRACT_FINANCIAL_SCHEDULE_FIELDS.some((field) => (
+    JSON.stringify(before?.[field] ?? null) !== JSON.stringify(after?.[field] ?? null)
+  ));
+}
+
 function normalized(value) {
   return String(value || "").trim();
 }
