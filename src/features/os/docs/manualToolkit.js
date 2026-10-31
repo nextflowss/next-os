@@ -71,7 +71,7 @@ export const GUIDE_CONTEXT = {
   contratos: {
     when: "Após alinhar o escopo comercial com o cliente.",
     screen: "Lista de contratos, edição, ativação, cobranças e documentos disponíveis por permissão.",
-    after: "Salvar, ativar, gerar cobranças e emitir documento são etapas distintas.",
+    after: "Salvar, ativar, atualizar cobranças e emitir documento são ações distintas. Alterações financeiras do contrato atualizam automaticamente o saldo em aberto.",
     example: "Salve a assinatura, revise o PDF, ative quando for o momento e gere as cobranças separadamente.",
   },
   cobrancas: {
@@ -170,7 +170,7 @@ export const MANUAL_FAQ = [
   {
     id: "contrato-ativacao",
     question: "Salvar um contrato gera cobranças automaticamente?",
-    answer: "Não. Salvar o contrato é diferente de ativá-lo e de gerar cobranças. A ativação tem seu próprio fluxo; use Gerar cobranças para conferir e confirmar os lançamentos previstos.",
+    answer: "Ao criar o contrato, a ativação prepara as cobranças previstas. Depois disso, mudanças de valor, vencimento ou condição de pagamento preservam os recebimentos já feitos e substituem apenas o saldo em aberto. Use Atualizar cobranças para revisar o cronograma quando necessário.",
     guideId: "contratos",
   },
   {
