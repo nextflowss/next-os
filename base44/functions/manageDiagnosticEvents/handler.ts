@@ -75,19 +75,18 @@ export async function handleRequest(request: Request, deps: DiagnosticEventsDepe
   try {
     const user = await base44.auth.me();
     if (!user) throw new DiagnosticError(401, "Entre novamente no Next OS.", "UNAUTHORIZED");
+    let body: any;
+    try { body = await request.json(); } catch {
+      throw new DiagnosticError(400, "Solicitação inválida.", "INVALID_JSON");
+    }
     const entities = base44.asServiceRole.entities;
     const access = await resolveAccessProfile(user, entities, {
-      allowBootstrap: false, touchLastAccess: false,
+      allowBootstrap: false, touchLastAccess: false, empresaId: String(body?.empresaId || ""),
     });
     const profile = access.rawProfile;
     const empresaId = String(profile?.empresa_id || "").trim();
     if (!access.allowed || !empresaId || profile?.status !== "ativo") {
       throw new DiagnosticError(403, "Acesso não autorizado.", "FORBIDDEN");
-    }
-
-    let body: any;
-    try { body = await request.json(); } catch {
-      throw new DiagnosticError(400, "Solicitação inválida.", "INVALID_JSON");
     }
     const operation = diagnosticCode(body?.operation, "");
     if (operation === "report") {
