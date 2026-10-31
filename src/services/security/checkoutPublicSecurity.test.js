@@ -81,4 +81,14 @@ describe("proteção do checkout público do Next OS", () => {
     expect(statusSource).toContain("safeEqual(tokenHash");
     expect(statusSource).toContain("requireAllowedOrigin(req, safeOrigin())");
   });
+
+  it("cobra somente mensalidade e não inclui taxa de implantação", () => {
+    const root = resolve(import.meta.dirname, "../../..");
+    const createSource = readFileSync(resolve(root, "base44/functions/createNextOSCheckout/handler.ts"), "utf8");
+
+    expect(createSource).toContain("valor_implantacao_centavos: 0");
+    expect(createSource).not.toContain("stripeSetupLookupKey");
+    expect(createSource).not.toMatch(/implantacao:\s*[1-9]/);
+    expect(createSource).toContain("stripeMonthlyLookupKey");
+  });
 });
