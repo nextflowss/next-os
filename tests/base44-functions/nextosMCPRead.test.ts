@@ -242,6 +242,24 @@ Deno.test("MCP bloqueia operações desconhecidas", async () => {
   assertEquals(response.body.code, "MCP_OPERATION_NOT_ALLOWED");
 });
 
+Deno.test("MCP lista tarefas normais por busca sem depender de atraso", async () => {
+  const response = await result(await handleRequest(
+    request({ operation: "list_tasks", query: "roteiro", limit: 20 }),
+    {
+      delegate: delegate({
+        Tarefa: [
+          { id: "t1", titulo: "Revisar roteiro", descricao: "Cliente A", status: "pendente", prazo: "2026-11-10" },
+          { id: "t2", titulo: "Editar vídeo", descricao: "Roteiro aprovado", status: "em_andamento", prazo: "2026-11-11" },
+          { id: "t3", titulo: "Gravar stories", descricao: "Cliente B", status: "pendente", prazo: "2026-11-12" },
+        ],
+      }),
+    },
+  ));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.total, 2);
+  assertEquals(response.body.tasks.map((item: any) => item.id), ["t1", "t2"]);
+});
+
 Deno.test("MCP consulta agenda por data e ignora cancelados", async () => {
   const response = await result(await handleRequest(
     request({ operation: "list_agenda", date: "2026-10-29" }),
