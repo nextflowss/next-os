@@ -119,10 +119,11 @@ export function useSaveContratoMutation() {
                 const previous = await authorizedDataService.getRecord("Contrato", id);
                 const candidate = { ...previous, ...data, id };
                 const financialChanged = contractFinancialScheduleChanged(previous, candidate);
+                const shouldReconcileFinancial = financialChanged && ["ativo", "pausado"].includes(String(previous?.status_contrato || ""));
                 const updated = unwrapCommandResult(await atualizarContrato(id, data));
                 if (updated.cliente_id) void syncClientStatusById(updated.cliente_id);
 
-                if (!financialChanged) return updated;
+                if (!shouldReconcileFinancial) return updated;
 
                 try {
                     const client = updated.cliente_id
