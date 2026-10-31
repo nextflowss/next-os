@@ -20,7 +20,7 @@ function setup(options: { status?: string; role?: "admin" | "producao" | "comerc
       { id: "own", empresa_id: "empresa-a", titulo: "Minha", nextos_owner_user_id: "user-1", nextos_owner_email: "user@next.test" },
       { id: "other", empresa_id: "empresa-a", titulo: "Outra", nextos_owner_user_id: "user-2", nextos_owner_email: "other@next.test" },
     ],
-    MensagemIA: [], RoteiroGeracao: [], Cliente: [{ id: "client-1", empresa_id: "empresa-a", nome: "Cliente protegido", arquivado: false }], Catalogo: [], Trabalho: [], Projeto: [], Tarefa: [], PecaConteudo: [], Financeiro: [], SimulacaoDivisao: [], RegistroIA: [], AppConfig: [], ContratoDocumento: [], EventoSistema: [],
+    MensagemIA: [], RoteiroGeracao: [], Cliente: [{ id: "client-1", empresa_id: "empresa-a", nome: "Cliente protegido", arquivado: false }], Catalogo: [], Trabalho: [], Projeto: [], Tarefa: [], ApontamentoHora: [], PecaConteudo: [], Financeiro: [], SimulacaoDivisao: [], RegistroIA: [], AppConfig: [], ContratoDocumento: [], EventoSistema: [],
   };
   const stores = Object.fromEntries(Object.entries(seed).map(([name, rows]) => [name, rows.map((row) => ({ ...row }))]));
   let updates = 0;
@@ -104,6 +104,138 @@ function recurringSourceTask(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
 }
+
+Deno.test("apontamento calcula duração no servidor, herda contexto da tarefa e retry é idempotente", async () => {
+  const state = setup({ role: "producao" });
+  state.stores.Tarefa.push(recurringSourceTask({ responsavel_id: "access-1", responsaveis_ids: ["access-1"] }));
+  const body = {
+    operation: "save_time_entry",
+    commandId: "time-entry-task-source-0001",
+    data: {
+      tarefa_id: "task-source",
+      data_referencia: "2027-01-10",
+      inicio_em: "2027-01-10T12:00:00.000Z",
+      fim_em: "2027-01-10T13:30:00.000Z",
+      observacao: "Revisão do planejamento",
+    },
+  };
+  const first = await result(await handleRequest(request(body), state.deps));
+  assertEquals(first.status, 200);
+  assertEquals(first.body.record.duracao_minutos, 90);
+  assertEquals(first.body.record.usuario_acesso_id, "access-1");
+  assertEquals(first.body.record.ciclo_mensal_id, "cycle-1");
+  assertEquals(first.body.record.cliente_id, "client-1");
+  assertEquals(first.body.record.competencia, "2027-01");
+  assertEquals(state.stores.ApontamentoHora.length, 1);
+
+  const retry = await result(await handleRequest(request(body), state.deps));
+  assertEquals(retry.status, 200);
+  assertEquals(retry.body.idempotentReplay, true);
+  assertEquals(state.stores.ApontamentoHora.length, 1);
+});
+
+Deno.test("apontamento bloqueia sobreposição do mesmo usuário", async () => {
+  const state = setup({ role: "producao" });
+  state.stores.Tarefa.push(recurringSourceTask({ responsavel_id: "access-1", responsaveis_ids: ["access-1"] }));
+  state.stores.ApontamentoHora.push({
+    id: "time-existing",
+    empresa_id: "empresa-a",
+    tarefa_id: "task-source",
+    usuario_acesso_id: "access-1",
+    data_referencia: "2027-01-10",
+    inicio_em: "2027-01-10T12:00:00.000Z",
+    fim_em: "2027-01-10T13:00:00.000Z",
+    duracao_minutos: 60,
+    arquivado: false,
+  });
+  const response = await result(await handleRequest(request({
+    operation: "save_time_entry",
+    commandId: "time-entry-task-source-0002",
+    data: {
+      tarefa_id: "task-source",
+      data_referencia: "2027-01-10",
+      inicio_em: "2027-01-10T12:30:00.000Z",
+      fim_em: "2027-01-10T13:30:00.000Z",
+      observacao: "",
+    },
+  }), state.deps));
+  assertEquals(response.status, 409);
+  assertEquals(response.body.code, "TIME_ENTRY_OVERLAP");
+  assertEquals(state.stores.ApontamentoHora.length, 1);
+});
+
+Deno.test("Produção enxerga e altera somente os próprios apontamentos", async () => {
+  const state = setup({ role: "producao", extraProfiles: [{
+    id: "access-2", user_id: "user-2", email_normalizado: "outro@next.test", status: "ativo",
+    papel: "producao", modulos_habilitados: [...ROLE_MAX_MODULES.producao], categorias_responsabilidade: [], arquivado: false,
+  }] });
+  state.stores.Tarefa.push(recurringSourceTask({ responsavel_id: "access-1", responsaveis_ids: ["access-1"] }));
+  state.stores.ApontamentoHora.push(
+    { id: "own-time", empresa_id: "empresa-a", tarefa_id: "task-source", usuario_acesso_id: "access-1", usuario_nome_snapshot: "Eu", data_referencia: "2027-01-10", competencia: "2027-01", inicio_em: "2027-01-10T12:00:00Z", fim_em: "2027-01-10T13:00:00Z", duracao_minutos: 60, origem: "manual", arquivado: false },
+    { id: "other-time", empresa_id: "empresa-a", tarefa_id: "task-source", usuario_acesso_id: "access-2", usuario_nome_snapshot: "Outro", data_referencia: "2027-01-10", competencia: "2027-01", inicio_em: "2027-01-10T14:00:00Z", fim_em: "2027-01-10T15:00:00Z", duracao_minutos: 60, origem: "manual", arquivado: false },
+  );
+  const list = await result(await handleRequest(request({ operation: "list_time_entries", month: "2027-01" }), state.deps));
+  assertEquals(list.status, 200);
+  assertEquals(list.body.records.map((item: any) => item.id), ["own-time"]);
+
+  const denied = await result(await handleRequest(request({
+    operation: "archive_time_entry", id: "other-time", commandId: "archive-other-time-0001",
+  }), state.deps));
+  assertEquals(denied.status, 403);
+  assertEquals(denied.body.code, "TIME_ENTRY_OWNER_FORBIDDEN");
+
+  const own = await result(await handleRequest(request({
+    operation: "archive_time_entry", id: "own-time", commandId: "archive-own-time-0001",
+  }), state.deps));
+  assertEquals(own.status, 200);
+  assertEquals(own.body.record.arquivado, true);
+});
+
+Deno.test("Admin consulta apontamentos da equipe inteira por competência", async () => {
+  const state = setup({ role: "admin" });
+  state.stores.ApontamentoHora.push(
+    { id: "a", empresa_id: "empresa-a", usuario_acesso_id: "access-1", competencia: "2027-01", inicio_em: "2027-01-10T12:00:00Z", fim_em: "2027-01-10T13:00:00Z", duracao_minutos: 60, origem: "manual", arquivado: false },
+    { id: "b", empresa_id: "empresa-a", usuario_acesso_id: "access-2", competencia: "2027-01", inicio_em: "2027-01-10T14:00:00Z", fim_em: "2027-01-10T15:30:00Z", duracao_minutos: 90, origem: "manual", arquivado: false },
+    { id: "old", empresa_id: "empresa-a", usuario_acesso_id: "access-1", competencia: "2026-12", duracao_minutos: 30, origem: "manual", arquivado: false },
+  );
+  const response = await result(await handleRequest(request({ operation: "list_time_entries", month: "2027-01" }), state.deps));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.records.map((item: any) => item.id), ["a", "b"]);
+});
+
+Deno.test("apontamento rejeita duração inválida e tarefa fora do escopo", async () => {
+  const invalid = setup({ role: "producao" });
+  invalid.stores.Tarefa.push(recurringSourceTask({ responsavel_id: "access-1", responsaveis_ids: ["access-1"] }));
+  const invalidDuration = await result(await handleRequest(request({
+    operation: "save_time_entry",
+    commandId: "time-entry-invalid-0001",
+    data: {
+      tarefa_id: "task-source",
+      data_referencia: "2027-01-10",
+      inicio_em: "2027-01-10T13:00:00Z",
+      fim_em: "2027-01-10T12:00:00Z",
+      observacao: "",
+    },
+  }), invalid.deps));
+  assertEquals(invalidDuration.status, 400);
+  assertEquals(invalidDuration.body.code, "TIME_ENTRY_DURATION_INVALID");
+
+  const forbidden = setup({ role: "producao" });
+  forbidden.stores.Tarefa.push(recurringSourceTask({ responsavel_id: "access-outra", responsaveis_ids: ["access-outra"] }));
+  const denied = await result(await handleRequest(request({
+    operation: "save_time_entry",
+    commandId: "time-entry-forbidden-0001",
+    data: {
+      tarefa_id: "task-source",
+      data_referencia: "2027-01-10",
+      inicio_em: "2027-01-10T12:00:00Z",
+      fim_em: "2027-01-10T13:00:00Z",
+      observacao: "",
+    },
+  }), forbidden.deps));
+  assertEquals(denied.status, 403);
+  assertEquals(denied.body.code, "RESPONSIBILITY_SCOPE_FORBIDDEN");
+});
 
 Deno.test("recorrência semanal cria só datas faltantes e retry não duplica", async () => {
   const state = setup({ role: "producao" });
