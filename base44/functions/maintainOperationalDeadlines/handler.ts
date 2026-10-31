@@ -357,6 +357,9 @@ export async function handleRequest(
     } catch {
       return Response.json({ error: "Authentication required.", code: "UNAUTHENTICATED" }, { status: 401 });
     }
+    if (!user) {
+      return Response.json({ error: "Authentication required.", code: "UNAUTHENTICATED" }, { status: 401 });
+    }
     if (String(user.role || "").toLowerCase() !== "admin") {
       return Response.json({ error: "Administrator access required.", code: "ADMIN_REQUIRED" }, { status: 403 });
     }
