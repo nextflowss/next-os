@@ -247,10 +247,8 @@ Deno.test("Central IA ADMIN recebe dados suficientes para ranking de prazo", asy
     dependencies({
       createClient: () => client({
         accessRole: "admin",
+        accessOverrides: { id: "u1", nome: "Ana" },
         entities: {
-          UsuarioAcesso: scoped([
-            { id: "u1", empresa_id: "empresa-teste", user_id: "user-1", nome: "Ana", papel: "producao", status: "ativo" },
-          ]),
           Tarefa: scoped([
             {
               id: "task-1", empresa_id: "empresa-teste", titulo: "Editar vídeo",
