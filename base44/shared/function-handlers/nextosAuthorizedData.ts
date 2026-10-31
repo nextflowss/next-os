@@ -1583,6 +1583,187 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       return Response.json({ records: records.map((record: any) => projectRecord(resource, record, profile)) });
     }
 
+    if (operation === "create_recurring_tasks") {
+      requestedResource = "Tarefa";
+      if (!canPerform(profile, "create", "Tarefa")) {
+        throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
+      }
+
+      const sourceTaskId = String(body?.sourceTaskId || body?.id || "").trim();
+      if (!sourceTaskId) {
+        throw new SafeDataError(400, "Tarefa-base não informada.", "TASK_RECURRENCE_SOURCE_REQUIRED");
+      }
+      const sourceTask = await entities.Tarefa.get(sourceTaskId).catch(() => null);
+      requireTenantRecord(profile, sourceTask);
+      if (sourceTask?.arquivado === true || String(sourceTask?.status || "") === "cancelada") {
+        throw new SafeDataError(409, "A tarefa-base está encerrada e não pode originar uma recorrência.", "TASK_RECURRENCE_SOURCE_CLOSED");
+      }
+      await requireProductionManageScope(entities, profile, "Tarefa", sourceTask);
+
+      if (hasText(sourceTask?.peca_conteudo_id) || RECURRING_TASK_BLOCKED_TYPES.has(String(sourceTask?.tipo || ""))) {
+        throw new SafeDataError(
+          409,
+          "Esta tarefa pertence a um fluxo operacional controlado e não pode ser repetida automaticamente. Crie uma tarefa operacional independente para a recorrência.",
+          "TASK_RECURRENCE_WORKFLOW_BLOCKED",
+        );
+      }
+
+      const recurrence = buildRecurringTaskDates(body?.data ?? body?.recurrence);
+      const commandId = normalizeCommandId(body?.commandId);
+      const commandOrigin = normalizeCommandOrigin(body?.origin);
+
+      const previousEvents = typeof entities.EventoSistema?.filter === "function"
+        ? await entities.EventoSistema.filter(
+            { empresa_id: empresaId, correlation_id: commandId },
+            "-data_evento",
+            RECURRING_TASK_MAX_OCCURRENCES + 10,
+          ).catch(() => [])
+        : [];
+      const previousTaskIds = [...new Set(
+        (Array.isArray(previousEvents) ? previousEvents : [])
+          .filter((event: any) => (
+            String(event?.entidade || "") === "Tarefa"
+            && String(event?.comando || "") === "nextos_create_Tarefa"
+            && hasText(event?.registro_id)
+          ))
+          .map((event: any) => String(event.registro_id)),
+      )];
+      if (previousTaskIds.length) {
+        const previousRecords = (await Promise.all(
+          previousTaskIds.map((id) => entities.Tarefa.get(id).catch(() => null)),
+        )).filter((record: any) => record && String(record?.empresa_id || "") === empresaId);
+        return Response.json({
+          records: previousRecords.map((record: any) => projectRecord("Tarefa", record, profile)),
+          summary: {
+            requested: recurrence.dates.length,
+            created: previousRecords.length,
+            skipped: Math.max(0, recurrence.dates.length - previousRecords.length),
+            frequency: recurrence.frequency,
+            interval: recurrence.interval,
+            startDate: recurrence.startDate,
+            endDate: recurrence.endDate,
+          },
+          auditRecorded: true,
+          commandId,
+          idempotentReplay: true,
+        });
+      }
+
+      const scopeQuery = hasText(sourceTask?.ciclo_mensal_id)
+        ? { empresa_id: empresaId, ciclo_mensal_id: String(sourceTask.ciclo_mensal_id) }
+        : hasText(sourceTask?.projeto_id)
+          ? { empresa_id: empresaId, projeto_id: String(sourceTask.projeto_id) }
+          : hasText(sourceTask?.cliente_id)
+            ? { empresa_id: empresaId, cliente_id: String(sourceTask.cliente_id) }
+            : { empresa_id: empresaId };
+      const existingRaw = await entities.Tarefa.filter(scopeQuery, "-created_date", 1000).catch(() => []);
+      const existingTasks = Array.isArray(existingRaw) ? existingRaw : [];
+      const missingDates = recurrence.dates.filter((date) => (
+        !existingTasks.some((record: any) => sameRecurringTaskOccurrence(record, sourceTask, date))
+      ));
+
+      if (!missingDates.length) {
+        return Response.json({
+          records: [],
+          summary: {
+            requested: recurrence.dates.length,
+            created: 0,
+            skipped: recurrence.dates.length,
+            frequency: recurrence.frequency,
+            interval: recurrence.interval,
+            startDate: recurrence.startDate,
+            endDate: recurrence.endDate,
+          },
+          auditRecorded: true,
+          commandId,
+          idempotentReplay: false,
+        });
+      }
+
+      let baseData: Record<string, any> = {
+        ...normalizePayload(
+          "Tarefa",
+          { ...recurringTaskBase(sourceTask), prazo: missingDates[0] },
+          profile,
+          "create",
+        ),
+        empresa_id: empresaId,
+      };
+      requireCreateFields("Tarefa", baseData);
+      await requireTenantReferences(entities, profile, baseData);
+      baseData = await normalizeResponsible(entities, "Tarefa", "create", baseData, null);
+      await requireProductionManageScope(entities, profile, "Tarefa", baseData);
+
+      const createdRecords: any[] = [];
+      try {
+        for (const date of missingDates) {
+          const created = await entities.Tarefa.create({
+            ...baseData,
+            prazo: date,
+            concluida: false,
+            status: "pendente",
+            data_conclusao: "",
+            link_arquivo: "",
+          });
+          createdRecords.push(created);
+        }
+      } catch (error) {
+        for (const created of createdRecords) {
+          await entities.Tarefa.delete(String(created?.id || "")).catch(() => undefined);
+        }
+        throw error;
+      }
+
+      let auditRecorded = true;
+      for (const created of createdRecords) {
+        try {
+          await Promise.all([
+            appendEvent(entities, {
+              empresaId,
+              resource: "Tarefa",
+              id: String(created.id),
+              action: "create",
+              actor: actorIdentifier(user),
+              commandId,
+              origin: commandOrigin,
+            }, now),
+            appendResponsibleEvent(entities, {
+              empresaId,
+              resource: "Tarefa",
+              id: String(created.id),
+              before: null,
+              after: created,
+              actor: actorIdentifier(user),
+            }, now),
+          ]);
+        } catch {
+          auditRecorded = false;
+          deps.log?.({
+            function: "nextosAuthorizedData",
+            status: 200,
+            code: "RECURRING_TASK_AUDIT_WRITE_FAILED",
+            taskId: String(created?.id || ""),
+          });
+        }
+      }
+
+      return Response.json({
+        records: createdRecords.map((record: any) => projectRecord("Tarefa", record, profile)),
+        summary: {
+          requested: recurrence.dates.length,
+          created: createdRecords.length,
+          skipped: recurrence.dates.length - createdRecords.length,
+          frequency: recurrence.frequency,
+          interval: recurrence.interval,
+          startDate: recurrence.startDate,
+          endDate: recurrence.endDate,
+        },
+        auditRecorded,
+        commandId,
+        idempotentReplay: false,
+      });
+    }
+
     if (operation === "reconcile_contract_financial") {
       requestedResource = "Financeiro";
       // A reconciliação é um efeito controlado da edição contratual. Ela não amplia
