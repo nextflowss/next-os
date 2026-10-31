@@ -42,7 +42,7 @@ const SENSITIVE_RESOURCES = new Set([
 ]);
 
 const OPERATIONAL_ACTIONS = new Set(["create", "update"]);
-const SENSITIVE_ACTIONS = new Set(["create", "update", "archive", "restore", "approve", "publish", "settle"]);
+const SENSITIVE_ACTIONS = new Set(["create", "update", "archive", "restore", "approve", "publish", "settle", "repeat"]);
 const ARCHIVE_FIELDS = new Set(["arquivado", "arquivado_em", "arquivado_por", "motivo_arquivamento"]);
 const FINANCIAL_FIELDS = new Set([
   "faturamento_mensal",
@@ -226,6 +226,9 @@ async function handleCommand(
   if (action === "settle" && resource !== "Financeiro") {
     return responseError(400, "Baixa financeira é exclusiva do recurso Financeiro.", "MCP_ACTION_NOT_ALLOWED");
   }
+  if (action === "repeat" && resource !== "Tarefa") {
+    return responseError(400, "Recorrência é exclusiva do recurso Tarefa.", "MCP_ACTION_NOT_ALLOWED");
+  }
 
   const commandId = commandIdFrom(body);
   if (commandId.length < 8 || commandId.length > 120) {
@@ -241,26 +244,35 @@ async function handleCommand(
     if (policyError) return policyError;
   }
 
-  const result = await callAuthorized(request, action === "settle" && resource === "Financeiro"
+  const result = await callAuthorized(request, action === "repeat" && resource === "Tarefa"
     ? {
-        operation: "settle_financial",
+        operation: "create_recurring_tasks",
         origin: "mcp",
-        resource,
-        id: String(body?.id || "").trim(),
+        sourceTaskId: String(body?.id || "").trim(),
         data,
         reason: String(body?.reason || "").trim().slice(0, 500),
         commandId,
       }
-    : {
-        operation: "command",
-        origin: "mcp",
-        resource,
-        action,
-        id: String(body?.id || "").trim(),
-        data,
-        reason: String(body?.reason || "").trim().slice(0, 500),
-        commandId,
-      }, delegate);
+    : action === "settle" && resource === "Financeiro"
+      ? {
+          operation: "settle_financial",
+          origin: "mcp",
+          resource,
+          id: String(body?.id || "").trim(),
+          data,
+          reason: String(body?.reason || "").trim().slice(0, 500),
+          commandId,
+        }
+      : {
+          operation: "command",
+          origin: "mcp",
+          resource,
+          action,
+          id: String(body?.id || "").trim(),
+          data,
+          reason: String(body?.reason || "").trim().slice(0, 500),
+          commandId,
+        }, delegate);
   if (!result.ok) return result.response;
 
   return Response.json({
