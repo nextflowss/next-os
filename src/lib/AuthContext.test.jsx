@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   logout: vi.fn(),
   redirectToLogin: vi.fn(),
   resolveCurrentAccess: vi.fn(),
+  listMyWorkspaces: vi.fn(async () => [{ empresaId: "empresa-teste", nome: "Empresa Teste" }]),
   nativeProfileCreate: vi.fn(),
 }));
 
@@ -22,7 +23,7 @@ vi.mock("@/api/base44Client", () => ({
 }));
 vi.mock("@/lib/app-params", () => ({ appParams: { token: "session-token" } }));
 vi.mock("@/services/access/access.service", () => ({
-  accessService: { resolveCurrentAccess: (...args) => mocks.resolveCurrentAccess(...args) },
+  accessService: { resolveCurrentAccess: (...args) => mocks.resolveCurrentAccess(...args), listMyWorkspaces: (...args) => mocks.listMyWorkspaces(...args) },
 }));
 
 const user = { id: "user-1", email: "admin@next.test", role: "admin" };
