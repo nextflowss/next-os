@@ -26,8 +26,8 @@ vi.mock("@/features/os/financeiro/exportFinanceiroPDF", () => ({ exportFinanceir
 import OSFinanceiro from "./OSFinanceiro";
 
 const ROUTES = [
-  ["caixa", "Caixa"], ["receber", "Contas a receber"],
-  ["pagar", "Contas a pagar"], ["relatorios", "Relatórios financeiros"],
+  ["caixa", "Caixa"], ["receber", "Cobranças"],
+  ["pagar", "Despesas"], ["relatorios", "Resultado do negócio"],
 ];
 function emptyResources() {
   return { Financeiro: [], Cliente: [], Contrato: [], Catalogo: [], Projeto: [], CicloMensal: [], Patrimonio: [] };
@@ -96,7 +96,7 @@ describe("Financeiro - renderizacao real das rotas", () => {
     mocks.plan = "start";
     await loaded(view);
     expect(screen.getByRole("heading", { name: title, level: 1 })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^(Nova conta|Novo lançamento)$/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^(Nova cobrança|Nova despesa|Novo lançamento)$/ })).toBeNull();
     expect(mocks.listResources.mock.calls[0][0]).not.toContain("Patrimonio");
   });
 
@@ -144,12 +144,12 @@ describe("Financeiro - renderizacao real das rotas", () => {
     mocks.listResources.mockResolvedValue(resourcesWithAccounts());
     await loaded("receber");
     fireEvent.change(screen.getByRole("searchbox", { name: "Buscar cliente por nome CPF ou CNPJ" }), { target: { value: "Cliente Alfa" } });
-    fireEvent.click(screen.getByRole("button", { name: "Ir para Contas a pagar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ir para Despesas" }));
     await waitFor(() => expect(screen.getAllByText("Conta Gama").length).toBeGreaterThan(0));
     expect(screen.queryByRole("searchbox", { name: "Buscar cliente por nome CPF ou CNPJ" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Ir para Caixa" }));
     await waitFor(() => expect(screen.getByRole("heading", { name: "Caixa", level: 1 })).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: "Ir para Contas a receber" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ir para Cobranças" }));
     await waitFor(() => expect(screen.getAllByText("Parcela Beta").length).toBeGreaterThan(0));
     const search = screen.getByRole("searchbox", { name: "Buscar cliente por nome CPF ou CNPJ" });
     expect(/** @type {HTMLInputElement} */ (search).value).toBe("");
