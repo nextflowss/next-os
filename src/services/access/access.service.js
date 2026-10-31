@@ -189,11 +189,12 @@ export const authorizedDataService = {
   async commitFinancialSplit(id) {
     return invoke("nextosAuthorizedData", { operation: "commit_financial_split", id });
   },
-  async reconcileContractFinancialSchedule(contractId, installments) {
+  async reconcileContractFinancialSchedule(contractId, installments, { manual = false } = {}) {
     return invoke("nextosAuthorizedData", {
       operation: "reconcile_contract_financial",
       contractId,
       installments,
+      manual,
     });
   },
   async command(resource, action, options = {}) {
