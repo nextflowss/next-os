@@ -1474,8 +1474,8 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         throw new SafeDataError(400, "Competência inválida.", "TIME_ENTRY_MONTH_INVALID");
       }
       if (taskId) {
-        const task = await entities.Tarefa.get(taskId).catch(() => null);
-        requireTenantRecord(profile, task);
+        const task = requireTenantRecord(profile, await entities.Tarefa.get(taskId).catch(() => null));
+        await requireProductionManageScope(entities, profile, "Tarefa", task);
       }
       const query: Record<string, unknown> = { empresa_id: empresaId };
       if (taskId) query.tarefa_id = taskId;
