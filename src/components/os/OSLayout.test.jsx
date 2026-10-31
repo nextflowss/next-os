@@ -31,7 +31,7 @@ describe("menu de navegacao compacto", () => {
     expect(within(nav).getByRole("link", {name:"Visão Geral"})).toBeTruthy();
     expect(within(nav).getByRole("link", {name:"Central IA"})).toBeTruthy();
     expect(within(nav).getAllByRole("button")).toHaveLength(4);
-    for (const name of ["Comercial","Operação","Financeiro","Sistema"]) expect(within(nav).getByRole("button",{name}).getAttribute("aria-expanded")).toBe("false");
+    for (const name of ["Clientes e vendas","Operação","Financeiro","Sistema"]) expect(within(nav).getByRole("button",{name}).getAttribute("aria-expanded")).toBe("false");
     expect(within(nav).queryByRole("link",{name:"Roteiros IA"})).toBeNull();
   });
   it("mostra o atalho SaaS somente para Super Admin da plataforma", () => {
@@ -51,10 +51,10 @@ describe("menu de navegacao compacto", () => {
   it("abre Operacao e mostra Roteiros IA, fechando a categoria anterior", () => {
     const {container} = setup();
     const nav = within(container.querySelector("aside")).getByRole("navigation");
-    fireEvent.click(within(nav).getByRole("button",{name:"Comercial"}));
-    expect(within(nav).getByRole("link",{name:"CRM"}).getAttribute("href")).toBe("/os/clientes");
+    fireEvent.click(within(nav).getByRole("button",{name:"Clientes e vendas"}));
+    expect(within(nav).getByRole("link",{name:"Clientes"}).getAttribute("href")).toBe("/os/clientes");
     fireEvent.click(within(nav).getByRole("button",{name:"Operação"}));
-    expect(within(nav).queryByRole("link",{name:"CRM"})).toBeNull();
+    expect(within(nav).queryByRole("link",{name:"Clientes"})).toBeNull();
     expect(within(nav).getByRole("link",{name:"Roteiros IA"}).getAttribute("href")).toBe("/os/roteiros");
     expect(within(nav).getByRole("link",{name:"Tarefas"}).getAttribute("aria-current")).toBe("page");
     fireEvent.click(within(nav).getByRole("button",{name:"Operação"}));
@@ -65,7 +65,7 @@ describe("menu de navegacao compacto", () => {
     const desktop = within(container.querySelector("aside")).getByRole("navigation");
     expect(desktop.className).toContain("os-sidebar-nav");
     expect(desktop.className).toContain("overflow-y-auto");
-    for (const name of ["Comercial", "Operação", "Financeiro", "Sistema"]) {
+    for (const name of ["Clientes e vendas", "Operação", "Financeiro", "Sistema"]) {
       const button = within(desktop).getByRole("button", {name});
       expect(button.className).toContain("text-sm");
       expect(button.className).toContain("justify-between");
@@ -112,7 +112,7 @@ describe("menu de navegacao compacto", () => {
     fireEvent.click(screen.getByRole("button",{name:"Abrir menu"}));
     const mobile = within(container.querySelectorAll("aside")[1]).getByRole("navigation");
     fireEvent.click(within(mobile).getByRole("button",{name:"Operação"}));
-    fireEvent.click(within(mobile).getByRole("link",{name:"Entregáveis"}));
+    fireEvent.click(within(mobile).getByRole("link",{name:"Entregas"}));
     expect(screen.getByTestId("pathname").textContent).toBe("/os/pecas");
   });
   it("reduz a faixa lateral direita sem mover o rodapé e preserva a rolagem do menu", () => {
