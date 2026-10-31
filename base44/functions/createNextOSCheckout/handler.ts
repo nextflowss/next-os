@@ -118,16 +118,36 @@ async function stripePriceByLookupKey(lookupKey: string, expected: { amount: num
     && Number(item?.unit_amount) === expected.amount
     && (expected.recurring ? item?.type === "recurring" && item?.recurring?.interval === "month" : item?.type === "one_time")
   ));
-  if (!price?.id) {
+  return price?.id ? text(price.id, 200) : "";
+}
+
+function requireStoredPrice(priceId: string, lookupKey: string) {
+  if (!priceId) {
     throw new CheckoutError(503, `O preço ${lookupKey} não foi encontrado no ambiente Stripe conectado.`, "STRIPE_PRICE_NOT_FOUND");
   }
-  return text(price.id, 200);
+  return priceId;
 }
 
 function addStoredPrice(params: URLSearchParams, index: number, priceId: string) {
   const prefix = `line_items[${index}]`;
   params.append(`${prefix}[quantity]`, "1");
   params.append(`${prefix}[price]`, priceId);
+}
+
+function addInlinePrice(
+  params: URLSearchParams,
+  index: number,
+  item: { amount: number; label: string; recurring: boolean },
+) {
+  const prefix = `line_items[${index}]`;
+  params.append(`${prefix}[quantity]`, "1");
+  params.append(`${prefix}[price_data][currency]`, "brl");
+  params.append(`${prefix}[price_data][unit_amount]`, String(item.amount));
+  params.append(`${prefix}[price_data][product_data][name]`, item.label);
+  if (item.recurring) {
+    params.append(`${prefix}[price_data][recurring][interval]`, "month");
+    params.append(`${prefix}[price_data][recurring][interval_count]`, "1");
+  }
 }
 
 export async function handleRequest(req: Request) {
@@ -204,8 +224,16 @@ export async function handleRequest(req: Request) {
       stripePriceByLookupKey(plan.stripeSetupLookupKey, { amount: plan.implantacao, recurring: false }),
       stripePriceByLookupKey(plan.stripeMonthlyLookupKey, { amount: plan.mensal, recurring: true }),
     ]);
-    addStoredPrice(params, 0, setupPriceId);
-    addStoredPrice(params, 1, monthlyPriceId);
+    const allowInlinePriceFallback = plano === "pro" || plano === "pro_max";
+    if (allowInlinePriceFallback) {
+      if (setupPriceId) addStoredPrice(params, 0, setupPriceId);
+      else addInlinePrice(params, 0, { amount: plan.implantacao, label: `${plan.label} · Implantação`, recurring: false });
+      if (monthlyPriceId) addStoredPrice(params, 1, monthlyPriceId);
+      else addInlinePrice(params, 1, { amount: plan.mensal, label: plan.label, recurring: true });
+    } else {
+      addStoredPrice(params, 0, requireStoredPrice(setupPriceId, plan.stripeSetupLookupKey));
+      addStoredPrice(params, 1, requireStoredPrice(monthlyPriceId, plan.stripeMonthlyLookupKey));
+    }
 
     const session = await stripePost("checkout/sessions", params);
     await entities.AssinaturaSaaS.update(String(assinatura.id), {
