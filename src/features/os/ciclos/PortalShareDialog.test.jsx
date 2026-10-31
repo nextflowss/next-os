@@ -39,7 +39,7 @@ describe("Compartilhamento seguro do Portal", () => {
 
     expect(screen.getByText(/já tem PIN cadastrado/)).toBeTruthy();
     expect(screen.getByText(/Não é necessário criar uma nova senha/)).toBeTruthy();
-    const withoutPin = screen.getByRole("link", { name: /Enviar sem PIN/i });
+    const withoutPin = screen.getByRole("link", { name: /WhatsApp sem PIN/i });
     const decoded = decodeURIComponent(withoutPin.getAttribute("href"));
     expect(decoded).toContain("https://nextflowss.com/acompanhar/portal-teste");
     expect(decoded).toContain("use o código já enviado pela Next");
@@ -73,7 +73,7 @@ describe("Compartilhamento seguro do Portal", () => {
 
     fireEvent.change(screen.getByLabelText("PIN atual do Portal"), { target: { value: "1111" } });
     expect(await screen.findByText(/PIN informado não confere com o já cadastrado/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: /Enviar sem PIN/i })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /WhatsApp sem PIN/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Compartilhar com PIN" }).disabled).toBe(true);
     expect(mocks.invoke.mock.calls.every(call => call[1].operation === "verify_share_pin")).toBe(true);
   });
@@ -87,7 +87,7 @@ describe("Compartilhamento seguro do Portal", () => {
 
     expect(await screen.findByText(/Sua sessão administrativa expirou/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Compartilhar com PIN" }).disabled).toBe(true);
-    expect(screen.getByRole("link", { name: /Enviar sem PIN/i })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /WhatsApp sem PIN/i })).toBeTruthy();
   });
 
   it("PIN inicial criado uma única vez permite compartilhar sem nova validação", () => {
