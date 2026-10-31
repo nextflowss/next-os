@@ -42,14 +42,19 @@ export const PLAN_MAX_MODULES: Record<string, string[]> = {
     "clientes", "propostas_ia", "contratos", "financeiro", "financeiro_caixa", "central_ia_producao",
     "central_ia_comercial", "catalogo", "documentacao", "configuracoes", "usuarios",
   ],
+  pro_max: [
+    "hoje", "visao_geral", "projetos", "ciclos", "tarefas", "pecas", "roteiros_ia",
+    "clientes", "propostas_ia", "contratos", "financeiro", "financeiro_caixa", "central_ia_producao",
+    "central_ia_comercial", "catalogo", "documentacao", "configuracoes", "usuarios",
+  ],
 };
 
-// 0 representa plano sem limite de usuarios.
 export const PLAN_USER_LIMITS: Record<string, number> = {
   interno: 500,
-  start: 5,
-  business: 20,
-  pro: 0,
+  start: 2,
+  business: 5,
+  pro: 15,
+  pro_max: 30,
 };
 
 export const ROLE_MAX_MODULES: Record<NextOSRole, string[]> = {
@@ -118,7 +123,7 @@ export function getEffectiveModules(profile: any) {
   // Projetos faz parte do fluxo operacional base de Produção. Perfis antigos podem
   // ter sido salvos antes deste módulo existir; nesse caso, ele continua obrigatório.
   if (role === "producao") effectiveEnabled.add("projetos");
-  if (effectiveEnabled.has("financeiro") && ["business", "pro", "interno"].includes(plan)) effectiveEnabled.add("financeiro_caixa");
+  if (effectiveEnabled.has("financeiro") && ["business", "pro", "pro_max", "interno"].includes(plan)) effectiveEnabled.add("financeiro_caixa");
   const modules = [...effectiveEnabled].filter((module) => roleMaximum.has(module) && (!planMaximum || planMaximum.has(module)));
   return modules.filter((module) => module !== "trabalhos" || (role === "admin" && profile?.empresa_is_plataforma === true));
 }

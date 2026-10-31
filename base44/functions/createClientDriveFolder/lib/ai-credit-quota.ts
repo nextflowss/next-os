@@ -33,12 +33,14 @@ export const AI_CREDIT_QUOTA_ENV: Record<string, string> = {
   start: "NEXTOS_AI_CREDIT_QUOTA_START",
   business: "NEXTOS_AI_CREDIT_QUOTA_BUSINESS",
   pro: "NEXTOS_AI_CREDIT_QUOTA_PRO",
+  pro_max: "NEXTOS_AI_CREDIT_QUOTA_PRO_MAX",
 };
 
 export const AI_CREDIT_QUOTA_DEFAULTS: Record<string, number> = {
-  start: 100_000,
-  business: 500_000,
-  pro: 2_000_000,
+  start: 600,
+  business: 1_500,
+  pro: 5_000,
+  pro_max: 10_000,
 };
 
 export const AI_USAGE_PAGE_SIZE = 1_000;
@@ -49,7 +51,7 @@ export type AIPlanCreditQuota = {
   plan: string;
   configured: boolean;
   unlimited: boolean;
-  limitTokens: number | null;
+  limitCredits: number | null;
 };
 
 export type AIMonthlyUsage = {
@@ -136,18 +138,18 @@ export function resolveAIPlanCreditQuota(
 ): AIPlanCreditQuota {
   const plan = normalizedPlan(planValue) || "business";
   if (plan === "interno") {
-    return { plan, configured: true, unlimited: true, limitTokens: null };
+    return { plan, configured: true, unlimited: true, limitCredits: null };
   }
 
   const envName = AI_CREDIT_QUOTA_ENV[plan];
   const configuredOverride = envName ? positiveInteger(envGet(envName)) : null;
   const defaultLimit = AI_CREDIT_QUOTA_DEFAULTS[plan] || null;
-  const limitTokens = configuredOverride ?? defaultLimit;
+  const limitCredits = configuredOverride ?? defaultLimit;
   return {
     plan,
-    configured: limitTokens !== null,
+    configured: limitCredits !== null,
     unlimited: false,
-    limitTokens,
+    limitCredits,
   };
 }
 
@@ -276,8 +278,8 @@ export async function readAIMonthlyUsage(
 }
 
 export function buildAICreditSummary(quota: AIPlanCreditQuota, usage: AIMonthlyUsage) {
-  const limit = quota.limitTokens;
-  const used = Math.max(0, Number(usage.totalTokens || 0));
+  const limit = quota.limitCredits;
+  const used = Math.max(0, Number(usage.aiCredits || 0));
   const limited = quota.configured && !quota.unlimited && Number(limit) > 0;
   const remaining = limited ? Math.max(0, Number(limit) - used) : null;
   const percent = limited ? Math.min(100, Math.max(0, (used / Number(limit)) * 100)) : null;
@@ -286,9 +288,9 @@ export function buildAICreditSummary(quota: AIPlanCreditQuota, usage: AIMonthlyU
     plan: quota.plan,
     creditQuotaConfigured: quota.configured,
     creditUnlimited: quota.unlimited,
-    creditQuotaTokens: limited ? Number(limit) : null,
-    creditUsedTokens: used,
-    creditRemainingTokens: remaining,
+    creditQuotaCredits: limited ? Number(limit) : null,
+    creditUsedCredits: used,
+    creditRemainingCredits: remaining,
     creditUsagePercent: percent,
     creditLimitReached: limited ? used >= Number(limit) : false,
     estimatedAICostUsd: usage.estimatedCostUsd,

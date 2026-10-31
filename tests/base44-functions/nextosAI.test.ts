@@ -863,7 +863,7 @@ Deno.test("resumo mensal calcula franquia, usado e saldo por plano", async () =>
           },
         },
       }),
-      envGet: (name) => name === "NEXTOS_AI_CREDIT_QUOTA_BUSINESS" ? "2000" : undefined,
+      envGet: (name) => name === "NEXTOS_AI_CREDIT_QUOTA_BUSINESS" ? "2" : undefined,
     }),
   ));
 
@@ -872,10 +872,10 @@ Deno.test("resumo mensal calcula franquia, usado e saldo por plano", async () =>
   assertEquals(response.body.calls, 2);
   assertEquals(response.body.totalTokens, 1000);
   assertEquals(response.body.creditQuotaConfigured, true);
-  assertEquals(response.body.creditQuotaTokens, 2000);
-  assertEquals(response.body.creditUsedTokens, 1000);
-  assertEquals(response.body.creditRemainingTokens, 1000);
-  assertEquals(response.body.creditUsagePercent, 50);
+  assertEquals(response.body.creditQuotaCredits, 2);
+  assertAlmost(Number(response.body.creditUsedCredits), 0.96);
+  assertAlmost(Number(response.body.creditRemainingCredits), 1.04);
+  assertAlmost(Number(response.body.creditUsagePercent), 48);
   assertEquals(response.body.creditLimitReached, false);
   assertAlmost(Number(response.body.estimatedAICostUsd), 0.0048);
   assertAlmost(Number(response.body.estimatedAICreditsUsed), 0.96);
@@ -1022,16 +1022,16 @@ Deno.test("modelo sem tabela comercial nao inventa custo ou Créditos de IA", ()
 Deno.test("franquias padrao dos planos ficam ativas sem depender de Secret", () => {
   const envGet = () => undefined;
   assertEquals(resolveAIPlanCreditQuota("start", envGet), {
-    plan: "start", configured: true, unlimited: false, limitTokens: 100_000,
+    plan: "start", configured: true, unlimited: false, limitCredits: 600,
   });
   assertEquals(resolveAIPlanCreditQuota("business", envGet), {
-    plan: "business", configured: true, unlimited: false, limitTokens: 500_000,
+    plan: "business", configured: true, unlimited: false, limitCredits: 1_500,
   });
   assertEquals(resolveAIPlanCreditQuota("pro", envGet), {
-    plan: "pro", configured: true, unlimited: false, limitTokens: 2_000_000,
+    plan: "pro", configured: true, unlimited: false, limitCredits: 5_000,
   });
   assertEquals(resolveAIPlanCreditQuota("interno", envGet), {
-    plan: "interno", configured: true, unlimited: true, limitTokens: null,
+    plan: "interno", configured: true, unlimited: true, limitCredits: null,
   });
 });
 
@@ -1039,7 +1039,7 @@ Deno.test("Secret pode sobrescrever franquia padrao sem mudar codigo", () => {
   const quota = resolveAIPlanCreditQuota("business", (name) =>
     name === "NEXTOS_AI_CREDIT_QUOTA_BUSINESS" ? "750000" : undefined
   );
-  assertEquals(quota.limitTokens, 750_000);
+  assertEquals(quota.limitCredits, 750_000);
 });
 
 Deno.test("leitura mensal pagina eventos por cursor e atravessa mais de 500 chamadas", async () => {
