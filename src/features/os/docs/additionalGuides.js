@@ -21,10 +21,11 @@ export const ADDITIONAL_MANUAL_GUIDES = [
     steps: [
       "Abra Visão Geral e confirme o mês no seletor de período.",
       "Leia os indicadores operacionais, os cartões que merecem atenção e a seção Horas reais × estimadas.",
-      "Confira a carga real por pessoa e compare realizado versus estimado nas tarefas e projetos.",
+      "Se você for Admin, confira Desempenho da equipe: índice de prazo, concluídas, atrasadas e horas reais como contexto.",
+      "Use o ranking como leitura operacional; amostra baixa e tarefas compartilhadas aparecem sinalizadas.",
       "Use o atalho do painel para consultar os registros de origem.",
     ],
-    checks: ["Compare sempre períodos equivalentes.", "Um status atual não é necessariamente um evento ocorrido no mês."],
+    checks: ["Compare sempre períodos equivalentes.", "Horas trabalhadas não aumentam o ranking.", "Conclusões sem data entram no volume, mas ficam fora do índice de prazo."],
     to: "/os", action: "Abrir Visão Geral",
   },
   {
