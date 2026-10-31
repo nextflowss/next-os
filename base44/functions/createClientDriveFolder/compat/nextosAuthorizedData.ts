@@ -17,7 +17,8 @@ import {
 
 const OPERATIONS = new Set([
   "list_resources", "list_related_records", "list_financial_settlements", "get_proposal_company_identity", "get_company_branding",
-  "get_mcp_access_context", "get_record", "command", "settle_financial", "create_recurring_tasks", "reconcile_contract_financial", "commit_financial_split",
+  "get_mcp_access_context", "get_record", "command", "settle_financial", "create_recurring_tasks",
+  "list_time_entries", "save_time_entry", "archive_time_entry", "reconcile_contract_financial", "commit_financial_split",
 ]);
 const RESOURCE_NAMES = [
   "Cliente", "Contrato", "Catalogo", "Trabalho", "MidiaPortfolio", "Patrimonio", "Projeto", "CicloMensal", "Tarefa", "Agenda",
@@ -57,6 +58,7 @@ const WRITE_FIELDS: Record<string, string[]> = {
   Projeto: ["nome_projeto", "cliente_id", "produto_catalogo_id", "contrato_id", "tipo_projeto", "status", "data_inicio", "prazo", "data_gravacao", "responsavel_id", "briefing", "observacoes", "valor_venda", "custo_interno"],
   CicloMensal: ["nome_ciclo", "cliente_id", "contrato_id", "produto_id", "mes_referencia", "prazo_do_mes", "status_do_ciclo", "status_source", "status_override_ativo", "status_override_por", "status_override_em", "saude_do_ciclo", "percentual_do_ciclo", "total_tarefas", "tarefas_concluidas", "observacoes_pendencias", "descricao", "briefing_mensal", "pautas_mes", "briefing_atualizado_em", "orcamento", "responsavel_id", "responsaveis_ids", "link_aprovacao"],
   Tarefa: ["titulo", "ciclo_mensal_id", "projeto_id", "cliente_id", "peca_conteudo_id", "template_tarefa_id", "concluida", "link_arquivo", "ordem", "prazo", "prioridade", "produto", "responsavel", "responsavel_id", "responsaveis_ids", "status", "tipo", "checklist", "data_conclusao", "data_inicio", "dependencias", "comentario_ia", "estimativa_horas", "descricao", "orcamento"],
+  ApontamentoHora: ["tarefa_id", "projeto_id", "ciclo_mensal_id", "cliente_id", "usuario_acesso_id", "usuario_id", "usuario_nome_snapshot", "data_referencia", "competencia", "inicio_em", "fim_em", "duracao_minutos", "observacao", "chave_idempotencia", "origem"],
   Agenda: ["titulo", "tipo", "cliente_id", "ciclo_mensal_id", "projeto_id", "tarefa_id", "peca_conteudo_id", "responsavel_id", "data", "hora_inicio", "hora_fim", "local", "observacoes", "status"],
   PecaConteudo: ["nome_peca", "canal", "ciclo_mensal_id", "projeto_id", "cliente_id", "legenda_pronta", "link_brutos", "link_do_arquivo", "controle_entregavel", "quantidade_total", "quantidade_concluida", "ordem_da_peca", "prazo", "data_publicacao_prevista", "produto", "publicado", "responsavel", "responsavel_id", "status_da_peca", "status_source", "status_override_ativo", "status_override_por", "status_override_em", "tema_titulo", "tipo_de_peca", "duracao_max_segundos", "data_publicacao_real", "roteiro_id", "roteiro_conversa_id", "roteiros_ia", "status_roteiro", "roteiro_drive_file_id", "roteiro_drive_url", "roteiro_drive_saved_at", "comentario_cliente", "prompt_ia"],
   Financeiro: ["registro_financeiro", "tipo_movimento", "natureza", "origem_lancamento", "projeto_id", "ciclo_mensal_id", "cliente_id", "contrato_id", "categoria", "favorecido", "descricao", "data_pagamento", "data_vencimento", "dias_para_vencer", "observacoes", "plano", "renovacao", "tipo_agendamento", "recorrencia_grupo_id", "recorrencia_indice", "recorrencia_total", "recorrencia_periodicidade", "dre_classificacao", "saude_financeira", "status_pagamento", "total_baixado", "saldo_aberto", "ultima_baixa_em", "financeiro_origem_id", "baixa_id", "baixa_tipo", "baixa_estorno_de_id", "total_previsto", "valor_mensal", "verba_anuncio", "link_boleto", "metodo_pagamento", "comprovante_url", "chave_idempotencia", "cancelamento_origem", "cancelamento_operacao_id", "cancelamento_reversivel", "status_antes_cancelamento", "cancelado_em", "restaurado_em"],
@@ -1224,6 +1226,67 @@ function sameRecurringTaskOccurrence(record: any, source: any, date: string) {
     && String(record?.responsavel_id || "") === String(source?.responsavel_id || "");
 }
 
+const TIME_ENTRY_MAX_MINUTES = 24 * 60;
+const TIME_ENTRY_INPUT_FIELDS = new Set(["tarefa_id", "data_referencia", "inicio_em", "fim_em", "observacao"]);
+
+function normalizeTimeEntryInput(raw: unknown) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new SafeDataError(400, "Apontamento de horas inválido.", "TIME_ENTRY_INVALID");
+  }
+  const input = raw as Record<string, unknown>;
+  const forbidden = Object.keys(input).find((field) => !TIME_ENTRY_INPUT_FIELDS.has(field));
+  if (forbidden) throw new SafeDataError(400, `Campo não permitido no apontamento: ${forbidden}.`, "TIME_ENTRY_FIELD_NOT_ALLOWED");
+
+  const taskId = String(input.tarefa_id || "").trim();
+  const referenceDate = String(input.data_referencia || "").trim();
+  const startRaw = String(input.inicio_em || "").trim();
+  const endRaw = String(input.fim_em || "").trim();
+  const observation = String(input.observacao || "").trim();
+
+  if (!/^[A-Za-z0-9_-]{1,120}$/.test(taskId)) {
+    throw new SafeDataError(400, "Tarefa do apontamento inválida.", "TIME_ENTRY_TASK_INVALID");
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(referenceDate)) {
+    throw new SafeDataError(400, "Data do apontamento inválida.", "TIME_ENTRY_DATE_INVALID");
+  }
+  const startMs = Date.parse(startRaw);
+  const endMs = Date.parse(endRaw);
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {
+    throw new SafeDataError(400, "Horário inicial ou final inválido.", "TIME_ENTRY_RANGE_INVALID");
+  }
+  const durationMinutes = Math.round((endMs - startMs) / 60_000);
+  if (!Number.isInteger(durationMinutes) || durationMinutes <= 0 || durationMinutes > TIME_ENTRY_MAX_MINUTES) {
+    throw new SafeDataError(400, "O período precisa ter duração maior que zero e no máximo 24 horas.", "TIME_ENTRY_DURATION_INVALID");
+  }
+  if (observation.length > 1000) {
+    throw new SafeDataError(400, "A observação pode ter no máximo 1000 caracteres.", "TIME_ENTRY_OBSERVATION_TOO_LONG");
+  }
+  return {
+    taskId,
+    referenceDate,
+    month: referenceDate.slice(0, 7),
+    startRaw,
+    endRaw,
+    startMs,
+    endMs,
+    durationMinutes,
+    observation,
+  };
+}
+
+function canManageTimeEntry(profile: any, record: any) {
+  return normalizeRole(profile?.papel) === "admin"
+    || String(record?.usuario_acesso_id || "") === String(profile?.id || "");
+}
+
+function timeEntriesOverlap(existing: any, startMs: number, endMs: number) {
+  if (!existing || existing?.arquivado === true) return false;
+  const existingStart = Date.parse(String(existing?.inicio_em || ""));
+  const existingEnd = Date.parse(String(existing?.fim_em || ""));
+  if (!Number.isFinite(existingStart) || !Number.isFinite(existingEnd)) return false;
+  return startMs < existingEnd && endMs > existingStart;
+}
+
 async function ensureProjectInternalCostExpense(entities: any, project: any, now: () => Date) {
   const cost = Number(project?.custo_interno || 0);
   if (project?.status !== "concluido" || !(cost > 0) || !project?.id) return null;
@@ -1395,6 +1458,203 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         ? pick(settings[0], ["razao_social", "nome_fantasia", "cpf_cnpj", "logo_url", "email", "telefone", "endereco", "numero", "complemento", "bairro", "cidade", "uf", "cep"])
         : {};
       return Response.json(operation === "get_company_branding" ? { companyBranding: companyIdentity } : { companyIdentity });
+    }
+
+    if (operation === "list_time_entries") {
+      requestedResource = "ApontamentoHora";
+      if (!canPerform(profile, "read", "ApontamentoHora")) {
+        throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
+      }
+      const taskId = String(body?.taskId || "").trim();
+      const month = String(body?.month || "").trim();
+      if (taskId && !/^[A-Za-z0-9_-]{1,120}$/.test(taskId)) {
+        throw new SafeDataError(400, "Filtro de tarefa inválido.", "TIME_ENTRY_TASK_INVALID");
+      }
+      if (month && !/^\d{4}-\d{2}$/.test(month)) {
+        throw new SafeDataError(400, "Competência inválida.", "TIME_ENTRY_MONTH_INVALID");
+      }
+      if (taskId) {
+        const task = await entities.Tarefa.get(taskId).catch(() => null);
+        requireTenantRecord(profile, task);
+      }
+      const query: Record<string, unknown> = { empresa_id: empresaId };
+      if (taskId) query.tarefa_id = taskId;
+      if (month) query.competencia = month;
+      if (normalizeRole(profile?.papel) !== "admin") {
+        query.usuario_acesso_id = String(profile?.id || "");
+      }
+      const rows = await entities.ApontamentoHora.filter(query, "-inicio_em", 1000);
+      const allRows = Array.isArray(rows) ? rows : [];
+      const activeRows = allRows.filter((record: any) => record?.arquivado !== true);
+      return Response.json({
+        records: activeRows.map((record: any) => projectRecord("ApontamentoHora", record, profile)),
+        scope: { limit: 1000, potentiallyTruncated: allRows.length >= 1000 },
+      });
+    }
+
+    if (operation === "save_time_entry") {
+      requestedResource = "ApontamentoHora";
+      const id = String(body?.id || "").trim();
+      const action = id ? "update" : "create";
+      if (!canPerform(profile, action, "ApontamentoHora")) {
+        throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
+      }
+      const input = normalizeTimeEntryInput(body?.data);
+      const commandId = normalizeCommandId(body?.commandId);
+      let current: any = null;
+      if (id) {
+        current = requireTenantRecord(profile, await entities.ApontamentoHora.get(id).catch(() => null));
+        if (!canManageTimeEntry(profile, current)) {
+          throw new SafeDataError(403, "Você só pode alterar seus próprios apontamentos.", "TIME_ENTRY_OWNER_FORBIDDEN");
+        }
+        if (String(current?.tarefa_id || "") !== input.taskId) {
+          throw new SafeDataError(400, "A tarefa do apontamento não pode ser trocada.", "TIME_ENTRY_TASK_IMMUTABLE");
+        }
+      } else {
+        const duplicated = await entities.ApontamentoHora.filter(
+          { empresa_id: empresaId, chave_idempotencia: commandId },
+          "-created_date",
+          5,
+        );
+        const existing = (Array.isArray(duplicated) ? duplicated : [])
+          .find((record: any) => record?.arquivado !== true);
+        if (existing) {
+          if (!canManageTimeEntry(profile, existing)) {
+            throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
+          }
+          return Response.json({
+            record: projectRecord("ApontamentoHora", existing, profile),
+            auditRecorded: true,
+            idempotentReplay: true,
+            commandId,
+          });
+        }
+      }
+
+      const task = requireTenantRecord(profile, await entities.Tarefa.get(input.taskId).catch(() => null));
+      if (task?.arquivado === true) {
+        throw new SafeDataError(409, "A tarefa está arquivada e não aceita novos apontamentos.", "TIME_ENTRY_TASK_ARCHIVED");
+      }
+      await requireProductionManageScope(entities, profile, "Tarefa", task);
+
+      const ownerAccessId = String(current?.usuario_acesso_id || profile?.id || "");
+      if (!ownerAccessId) {
+        throw new SafeDataError(403, "Usuário não vinculado ao apontamento.", "TIME_ENTRY_OWNER_REQUIRED");
+      }
+      const dayEntries = await entities.ApontamentoHora.filter(
+        { empresa_id: empresaId, usuario_acesso_id: ownerAccessId, data_referencia: input.referenceDate },
+        "-inicio_em",
+        200,
+      );
+      const overlapping = (Array.isArray(dayEntries) ? dayEntries : []).some((record: any) => (
+        String(record?.id || "") !== id && timeEntriesOverlap(record, input.startMs, input.endMs)
+      ));
+      if (overlapping) {
+        throw new SafeDataError(
+          409,
+          "Este período se sobrepõe a outro apontamento do mesmo usuário.",
+          "TIME_ENTRY_OVERLAP",
+        );
+      }
+
+      const payload = {
+        empresa_id: empresaId,
+        tarefa_id: String(task.id),
+        projeto_id: String(task.projeto_id || ""),
+        ciclo_mensal_id: String(task.ciclo_mensal_id || ""),
+        cliente_id: String(task.cliente_id || ""),
+        usuario_acesso_id: ownerAccessId,
+        usuario_id: String(current?.usuario_id || profile?.user_id || user?.id || ""),
+        usuario_nome_snapshot: String(
+          current?.usuario_nome_snapshot
+          || profile?.nome
+          || user?.full_name
+          || user?.email
+          || "Usuário",
+        ),
+        data_referencia: input.referenceDate,
+        competencia: input.month,
+        inicio_em: input.startRaw,
+        fim_em: input.endRaw,
+        duracao_minutos: input.durationMinutes,
+        observacao: input.observation,
+        chave_idempotencia: String(current?.chave_idempotencia || commandId),
+        origem: String(current?.origem || "manual"),
+      };
+
+      const record = id
+        ? await entities.ApontamentoHora.update(id, payload)
+        : await entities.ApontamentoHora.create(payload);
+      let auditRecorded = true;
+      try {
+        await appendEvent(entities, {
+          empresaId,
+          resource: "ApontamentoHora",
+          id: String(record.id),
+          action,
+          actor: actorIdentifier(user),
+          commandId,
+          origin: "usuario",
+        }, now);
+      } catch {
+        auditRecorded = false;
+        deps.log?.({ function: "nextosAuthorizedData", code: "TIME_ENTRY_AUDIT_FAILED", resource: "ApontamentoHora" });
+      }
+      return Response.json({
+        record: projectRecord("ApontamentoHora", record, profile),
+        auditRecorded,
+        idempotentReplay: false,
+        commandId,
+      });
+    }
+
+    if (operation === "archive_time_entry") {
+      requestedResource = "ApontamentoHora";
+      if (!canPerform(profile, "archive", "ApontamentoHora")) {
+        throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
+      }
+      const id = String(body?.id || "").trim();
+      if (!/^[A-Za-z0-9_-]{1,120}$/.test(id)) {
+        throw new SafeDataError(400, "Apontamento inválido.", "TIME_ENTRY_ID_INVALID");
+      }
+      const current = requireTenantRecord(profile, await entities.ApontamentoHora.get(id).catch(() => null));
+      if (!canManageTimeEntry(profile, current)) {
+        throw new SafeDataError(403, "Você só pode arquivar seus próprios apontamentos.", "TIME_ENTRY_OWNER_FORBIDDEN");
+      }
+      if (current?.arquivado === true) {
+        return Response.json({
+          record: projectRecord("ApontamentoHora", current, profile),
+          auditRecorded: true,
+          idempotentReplay: true,
+        });
+      }
+      const reason = String(body?.reason || "Apontamento removido pelo usuário.").trim().slice(0, 500);
+      const record = await entities.ApontamentoHora.update(id, {
+        arquivado: true,
+        arquivado_em: now().toISOString(),
+        arquivado_por: actorIdentifier(user),
+        motivo_arquivamento: reason,
+      });
+      let auditRecorded = true;
+      try {
+        await appendEvent(entities, {
+          empresaId,
+          resource: "ApontamentoHora",
+          id,
+          action: "delete",
+          actor: actorIdentifier(user),
+          commandId: normalizeCommandId(body?.commandId),
+          origin: "usuario",
+        }, now);
+      } catch {
+        auditRecorded = false;
+        deps.log?.({ function: "nextosAuthorizedData", code: "TIME_ENTRY_ARCHIVE_AUDIT_FAILED", resource: "ApontamentoHora" });
+      }
+      return Response.json({
+        record: projectRecord("ApontamentoHora", record, profile),
+        auditRecorded,
+        idempotentReplay: false,
+      });
     }
 
     if (operation === "commit_financial_split") {
