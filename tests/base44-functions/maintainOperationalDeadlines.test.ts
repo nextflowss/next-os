@@ -110,6 +110,57 @@ Deno.test("automacao cria o primeiro mes mesmo sem responsavel anterior e sinali
   assertEquals(createdCycles[0].responsavel_id, "");
   assertEquals(createdCycles[0].responsaveis_ids, []);
   assertEquals(String(createdCycles[0].observacoes_pendencias).includes("Defina os responsáveis"), true);
+  assertEquals(createdCycles[0].nome_ciclo, "Ciclo OUT/NOV 2026 - Cliente Novo");
+  assertEquals(createdCycles[0].prazo_do_mes, "2026-11-14");
+});
+
+Deno.test("em novembro preserva ciclo OUT/NOV ate o fechamento em 18/11", async () => {
+  let creates = 0;
+  const existing = {
+    id: "cycle-out-nov",
+    contrato_id: "contract-1",
+    cliente_id: "client-1",
+    empresa_id: "empresa-1",
+    mes_referencia: "2026-10",
+    prazo_do_mes: "2026-11-18",
+    arquivado: false,
+  };
+  const entities: Record<string, any> = {
+    CicloMensal: {
+      filter: async (query: Record<string, unknown>) => query.contrato_id ? [existing] : [existing],
+      create: async () => { creates += 1; return {}; },
+      update: async () => undefined,
+    },
+    Projeto: { filter: async () => [] },
+    Contrato: { filter: async () => [{
+      id: "contract-1",
+      empresa_id: "empresa-1",
+      cliente_id: "client-1",
+      produto_catalogo_id: "product-1",
+      status_contrato: "ativo",
+      tipo_valor: "mensal",
+      data_inicio: "2026-10-19",
+      data_fim: "2027-01-18",
+      duracao_minima_meses: 3,
+      arquivado: false,
+    }] },
+    Cliente: { filter: async () => [{ id: "client-1", empresa_id: "empresa-1", nome: "Claudio" }] },
+    Catalogo: { filter: async () => [{ id: "product-1", categoria_produto: "recorrente", tipo_contrato: "recorrencia" }] },
+    Tarefa: { filter: async () => [] },
+    PecaConteudo: { filter: async () => [] },
+    EventoSistema: { create: async () => ({ id: "event-1" }) },
+  };
+  const response = await result(await handleRequest(
+    request({ mode: "scheduled_deadline_maintenance" }),
+    {
+      createClient: () => ({ auth: { me: async () => ({ id: "admin-1", role: "admin" }) }, asServiceRole: { entities }, cleanup: () => undefined }),
+      now: () => new Date("2026-11-01T12:00:00Z"),
+    },
+  ));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.automaticCycles.created, 0);
+  assertEquals(response.body.automaticCycles.alreadyExists, 1);
+  assertEquals(creates, 0);
 });
 
 Deno.test("automacao nao duplica mes de producao ja existente para o mesmo contrato", async () => {
