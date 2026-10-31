@@ -1118,7 +1118,7 @@ export default function CycleClientView() {
                   <WalletCards className="h-4 w-4" />
                 </span>
                 <div className="min-w-0">
-                  <h2 className="text-base font-black sm:text-lg">Financeiro</h2>
+                  <h2 className="text-base font-black sm:text-lg">Cobranças</h2>
                   <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{financeVisible ? `${financeCutoffMonth ? `Até ${financePeriodLabel}` : financePeriodLabel} · ${openFinanceItems.length} pendência(s)` : "Valores ocultos"}</p>
                 </div>
               </div>
@@ -1146,7 +1146,7 @@ export default function CycleClientView() {
                     <p className="mt-1 text-[10px] text-muted-foreground">{finance.nextDueDate ? `Próximo: ${formatDateBR(finance.nextDueDate)}` : "Sem próximos vencimentos"}</p>
                   </div>
                 </div>
-                <p className="mt-2 text-[11px] text-muted-foreground">Pago no ciclo: <strong className="text-emerald-300">{formatCurrency(finance.paidTotal)}</strong> · Meses futuros não entram neste saldo.</p>
+                <p className="mt-2 text-[11px] text-muted-foreground">Pago até aqui: <strong className="text-emerald-300">{formatCurrency(finance.paidTotal)}</strong> · Meses futuros não entram neste saldo.</p>
 
                 <div className="mt-3 overflow-hidden rounded-2xl border border-border bg-background/25">
                   {previousMonthDebts.length ? (
@@ -1165,7 +1165,7 @@ export default function CycleClientView() {
                   ) : null}
                   <div>
                     <div className="flex items-center justify-between gap-2 border-t border-border/60 bg-background/60 px-3.5 py-2.5 sm:px-4">
-                      <p className="text-xs font-bold text-foreground">{financePeriodLabel} · Mês liberado</p>
+                      <p className="text-xs font-bold text-foreground">{financePeriodLabel} · Mês atual</p>
                       <span className="shrink-0 text-[11px] text-muted-foreground">{currentMonthDebts.length}</span>
                     </div>
                     {currentMonthDebts.length
@@ -1176,7 +1176,7 @@ export default function CycleClientView() {
                 {paidFinanceItems.length ? (
                   <details className="mt-3 overflow-hidden rounded-xl border border-border/70 bg-background/30">
                     <summary className="cursor-pointer px-3.5 py-3 text-xs font-semibold text-emerald-300">
-                      Pagamentos deste ciclo ({paidFinanceItems.length})
+                      Pagamentos deste mês ({paidFinanceItems.length})
                     </summary>
                     {paidFinanceItems.map((item) => <PortalFinanceEntry key={item.id} item={item} />)}
                   </details>
