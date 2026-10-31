@@ -83,6 +83,7 @@ describe("nextosAIClient", () => {
       operation: "central_operacional",
       prompt: "teste",
       jobId: expect.stringMatching(/^central_operacional:/),
+      clientLocalDate: expect.stringMatching(/^\\d{4}-\\d{2}-\\d{2}$/),
     }));
   });
 
