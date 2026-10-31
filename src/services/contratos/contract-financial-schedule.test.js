@@ -35,9 +35,23 @@ describe("buildContractFinancialSchedule", () => {
     expect(result.automatic).toBe(true);
     expect(result.installments).toHaveLength(3);
     expect(result.installments.map((item) => item.data_vencimento)).toEqual([
-      "2027-02-10", "2027-03-10", "2027-04-10",
+      "2027-03-10", "2027-04-10", "2027-05-10",
     ]);
     expect(result.installments.map((item) => item.total_previsto)).toEqual([2800, 2500, 2500]);
+  });
+
+  it("usa o fechamento do ciclo contratual para mensalidade pos-paga", () => {
+    const result = buildContractFinancialSchedule({ contract: contract({
+      data_inicio: "2026-10-19",
+      data_fim: "2027-01-18",
+      dia_vencimento: 20,
+      duracao_minima_meses: 3,
+      verba_anuncio: 0,
+    }) });
+    expect(result.automatic).toBe(true);
+    expect(result.installments.map((item) => item.data_vencimento)).toEqual([
+      "2026-11-20", "2026-12-20", "2027-01-20",
+    ]);
   });
 
   it("gera pagamento integral somente para a condição registrada exata", () => {
