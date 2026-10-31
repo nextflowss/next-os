@@ -7,9 +7,11 @@ const mocks = vi.hoisted(() => ({
   profile: { id: "perfil-1", user_id: "user-1", empresa_id: "empresa-1", status: "ativo" },
   getOrCreateConversa: vi.fn(),
   loadMessages: vi.fn(),
+  getCompanyBranding: vi.fn(),
 }));
 vi.mock("@/security/access-session", () => ({ getCurrentAccessProfile: () => mocks.profile }));
 vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ papel: "admin" }) }));
+vi.mock("@/services/access/access.service", () => ({ authorizedDataService: { getCompanyBranding: mocks.getCompanyBranding } }));
 vi.mock("@/features/os/roteiros/conversaIAService", () => ({
   getOrCreateConversa: mocks.getOrCreateConversa,
   loadMessages: mocks.loadMessages,
@@ -53,6 +55,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.profile = { id: "perfil-1", user_id: "user-1", empresa_id: "empresa-1", status: "ativo" };
   mocks.getOrCreateConversa.mockResolvedValue({ id: "chat-1", tipo: "central_ia" });
+  mocks.getCompanyBranding.mockResolvedValue({ nome_fantasia: "Empresa Teste", logo_url: "https://cdn.test/logo.png" });
   mocks.loadMessages.mockResolvedValue([
     { id: "m1", role: "user", conteudo: "Pergunta anterior", ordem: 1 },
     { id: "m2", role: "assistant", conteudo: "Resposta anterior", ordem: 2 },
