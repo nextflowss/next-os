@@ -16,6 +16,7 @@ import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefing
 import { formatDateBR } from "@/lib/date-format";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { getLatestProductionScriptLink, getTaskDriveShortcuts, resolveDriveFolderForTask, resolveDriveUploadTarget } from "@/services/drive/driveFolders";
+import { TaskTimeTrackingPanel } from "@/features/os/tarefas/TaskTimeTrackingPanel";
 import CycleScriptStatus from "@/components/os/CycleScriptStatus";
 import {
   activeCyclePieces,
@@ -505,6 +506,10 @@ export function OperationalCycleTaskModal({
             </Link>
           </div>
         ) : null}
+
+        <div className="mt-5">
+          <TaskTimeTrackingPanel task={task} compact />
+        </div>
 
         {completion.missing.length && !["briefing", "planejamento", "roteiro", "agendamento"].includes(kind) ? (
           <div className="mt-4 rounded-xl border border-orange-500/20 bg-orange-500/5 px-3 py-2 text-xs text-orange-300">
