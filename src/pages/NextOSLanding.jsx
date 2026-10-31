@@ -43,7 +43,7 @@ const PLANS = {
       "Entregáveis + calendário editorial",
       "Roteiros de gravação com IA",
       "Publicação no Facebook e Instagram",
-      "100k créditos de IA por mês",
+      "Créditos de IA incluídos",
       "Drive automatizado por cliente",
       "Contas a receber e pagar",
       "Até 5 usuários",
@@ -59,7 +59,7 @@ const PLANS = {
     features: [
       "Tudo do plano Start",
       "Central de Inteligência Artificial",
-      "500k créditos de IA por mês",
+      "Franquia ampliada de Créditos de IA",
       "MCP para conectar o Next OS ao ChatGPT",
       "Leitura de prioridades, atrasos e riscos",
       "Relatórios gerados em PDF",
@@ -79,7 +79,7 @@ const PLANS = {
     features: [
       "Tudo do plano Business",
       "Usuários ilimitados",
-      "2M créditos de IA por mês",
+      "Maior franquia de Créditos de IA",
       "MCP para conectar o Next OS ao ChatGPT",
       "Publicação no Facebook e Instagram",
       "Automações e integrações avançadas",
