@@ -49,19 +49,21 @@ export function WorkspaceDataSupportPanel() {
       downloadWorkspaceExport(payload, empresaNome);
       if (payload.scope.complete) {
         toast.success("Exportação concluída.");
-      } else if (payload.scope.potentiallyTruncated.length) {
+      } else {
+        const issues = [
+          ...(payload.scope.potentiallyTruncated || []),
+          ...(payload.scope.resourcesUnavailable || []),
+        ];
         const result = await workspaceSaaSService.createRequest({
           tipo: "exportacao_dados",
-          mensagem: `A exportação self-service atingiu o limite operacional nos recursos: ${payload.scope.potentiallyTruncated.join(", ")}. Solicito a exportação integral do workspace.`,
+          mensagem: `A exportação self-service não pôde ser concluída integralmente. Recursos afetados: ${[...new Set(issues)].join(", ") || "não identificado"}. Solicito a exportação integral do workspace.`,
         }).catch(() => null);
         if (result?.request?.protocolo) {
           toast.warning(`Exportação parcial gerada. Exportação integral solicitada no protocolo ${result.request.protocolo}.`);
           await load();
         } else {
-          toast.warning("Exportação parcial gerada. Alguns recursos atingiram o limite operacional; abra um chamado para exportação integral.");
+          toast.warning("Exportação parcial gerada. Abra um chamado para solicitar a exportação integral.");
         }
-      } else {
-        toast.warning("Exportação gerada com alguns módulos indisponíveis para este plano/perfil.");
       }
     } catch (error) {
       toast.error(error?.message || "Não foi possível exportar os dados.");
@@ -123,7 +125,7 @@ export function WorkspaceDataSupportPanel() {
         <div className="rounded-xl border border-border bg-background/40 p-4">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-next-cyan/10 text-next-cyan"><Download className="h-4 w-4" /></div>
           <p className="mt-3 text-sm font-bold text-foreground">Exportar meus dados</p>
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">Gera um arquivo JSON com os dados que seu perfil administrativo pode acessar neste workspace.</p>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">Gera um arquivo JSON paginado com os dados portáveis deste workspace. Credenciais e tokens de integração não são incluídos.</p>
           <button type="button" onClick={() => void exportData()} disabled={exporting} className="mt-4 inline-flex items-center gap-2 rounded-xl border border-next-cyan/25 bg-next-cyan/10 px-3 py-2 text-xs font-bold text-next-cyan disabled:opacity-50">
             {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
             {exporting ? "Preparando..." : "Baixar exportação"}
