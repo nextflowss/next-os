@@ -342,6 +342,75 @@ Deno.test("worker aceita o mesmo celular brasileiro com ou sem nono digito", asy
   assertEquals(state.sent[0].number, "559888153492");
 });
 
+Deno.test("Nex explica o que faz de forma objetiva sem gastar MCP ou IA", async () => {
+  const state = setup("Nex, pra que você serve e como funciona?");
+  let mcpCalls = 0;
+  let aiCalls = 0;
+
+  const response = await handleRequest(request(), {
+    createClient: state.createClient,
+    envGet: state.envGet,
+    decryptToken: async () => "instance-token",
+    now: () => state.now,
+    runMCP: async () => {
+      mcpCalls += 1;
+      throw new Error("MCP não deve ser chamado para apresentação");
+    },
+    runAI: async () => {
+      aiCalls += 1;
+      throw new Error("IA não deve ser chamada para apresentação");
+    },
+    fetchImpl: async (input, init) => {
+      if (String(input).endsWith("/send/text")) {
+        state.sent.push(JSON.parse(String(init?.body || "{}")));
+        return Response.json({ messageid: "reply-introduction" });
+      }
+      throw new Error("unexpected fetch");
+    },
+  });
+
+  assertEquals(response.status, 200);
+  const body = await response.json();
+  assertEquals(body.results[0].status, "introduction");
+  assertEquals(mcpCalls, 0);
+  assertEquals(aiCalls, 0);
+  assertEquals(state.sent.length, 1);
+  const text = String(state.sent[0].text || "");
+  assert(text.includes("Eu sou o Nex, assistente do Next OS"));
+  assert(text.includes("Next OS centraliza a operação da empresa"));
+  assert(text.includes("financeiro e contratos"));
+  assert(text.includes("ações sensíveis"));
+  assert(text.includes("O que você quer ver primeiro?"));
+});
+
+Deno.test("apresentacao do Nex respeita o papel de producao", async () => {
+  const state = setup("Nex, como funciona?");
+  state.profile.papel = "producao";
+  let aiCalls = 0;
+
+  const response = await handleRequest(request(), {
+    createClient: state.createClient,
+    envGet: state.envGet,
+    decryptToken: async () => "instance-token",
+    now: () => state.now,
+    runMCP: async () => { throw new Error("MCP não deve ser chamado"); },
+    runAI: async () => { aiCalls += 1; throw new Error("IA não deve ser chamada"); },
+    fetchImpl: async (input, init) => {
+      if (String(input).endsWith("/send/text")) {
+        state.sent.push(JSON.parse(String(init?.body || "{}")));
+        return Response.json({ messageid: "reply-introduction-production" });
+      }
+      throw new Error("unexpected fetch");
+    },
+  });
+
+  assertEquals(response.status, 200);
+  assertEquals(aiCalls, 0);
+  const text = String(state.sent[0]?.text || "");
+  assert(text.includes("tarefas, entregáveis, ciclos e agenda"));
+  assert(!text.includes("financeiro e contratos"));
+});
+
 Deno.test("agente WhatsApp consulta agenda pelo MCP e responde sem chamar IA", async () => {
   const state = setup();
   let aiCalls = 0;
