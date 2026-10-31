@@ -1,6 +1,6 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { canPerform, normalizeRole, resolveAccessProfile } from "../lib/nextos-access.ts";
-import { buildAICreditSummary, readAIMonthlyUsage, resolveAIPlanCreditQuota } from "../lib/ai-credit-quota.ts";
+import { buildAICreditSummary, estimateAICostAndCredits, readAIMonthlyUsage, resolveAIPlanCreditQuota } from "../lib/ai-credit-quota.ts";
 
 const ROTEIRO_SYSTEM_PROMPT = `AGENTE DE ROTEIROS IA — NEXT GROWTH CONTENT
 
@@ -602,13 +602,14 @@ export async function handleRequest(
         if (!empresaId) return;
         const timestamp = new Date().toISOString();
         const correlationId = crypto.randomUUID();
+        const creditEstimate = estimateAICostAndCredits(usage);
         await base44.asServiceRole.entities.EventoSistema.create({
           empresa_id: empresaId,
           entidade: "AIUsage",
           registro_id: correlationId,
           acao: "create",
           dados_anteriores: "{}",
-          dados_posteriores: JSON.stringify({ ...usage, plan: String(profile?.empresa_plano || ""), userId: String(user?.id || user?.email || "") }),
+          dados_posteriores: JSON.stringify({ ...usage, ...(creditEstimate || {}), plan: String(profile?.empresa_plano || ""), userId: String(user?.id || user?.email || "") }),
           usuario_id: String(user?.id || user?.email || ""),
           origem: "funcao_backend",
           comando: "ai_usage_recorded",

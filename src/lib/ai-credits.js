@@ -9,8 +9,8 @@ export function formatCompactCredits(value) {
       : String(rounded).replace(".", ",");
   };
 
-  if (amount >= 1_000_000) return `${compact(amount / 1_000_000)}mi`;
-  if (amount >= 1_000) return `${compact(amount / 1_000)}mil`;
+  if (amount >= 1_000_000) return `${compact(amount / 1_000_000)}M`;
+  if (amount >= 1_000) return `${compact(amount / 1_000)}k`;
   return String(Math.round(amount));
 }
 

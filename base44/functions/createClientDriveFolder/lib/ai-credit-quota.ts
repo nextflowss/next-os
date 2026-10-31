@@ -1,3 +1,14 @@
+export const AI_CREDIT_USD_VALUE = 0.005;
+
+export const AI_MODEL_STANDARD_PRICING_USD_PER_MILLION: Record<string, {
+  input: number;
+  cachedInput: number;
+  output: number;
+}> = {
+  "gpt-6.1-sol": { input: 2, cachedInput: 0.10, output: 10 },
+  "gpt-5.5": { input: 5, cachedInput: 0.50, output: 30 },
+};
+
 export const AI_CREDIT_QUOTA_ENV: Record<string, string> = {
   start: "NEXTOS_AI_CREDIT_QUOTA_START",
   business: "NEXTOS_AI_CREDIT_QUOTA_BUSINESS",
@@ -25,11 +36,64 @@ export type AIMonthlyUsage = {
   month: string;
   calls: number;
   inputTokens: number;
+  cachedInputTokens: number;
   outputTokens: number;
+  reasoningTokens: number;
   totalTokens: number;
-  byModel: Record<string, { calls: number; inputTokens: number; outputTokens: number; totalTokens: number }>;
+  estimatedCostUsd: number;
+  aiCredits: number;
+  creditMeasurementComplete: boolean;
+  byModel: Record<string, {
+    calls: number;
+    inputTokens: number;
+    cachedInputTokens: number;
+    outputTokens: number;
+    reasoningTokens: number;
+    totalTokens: number;
+    estimatedCostUsd: number;
+    aiCredits: number;
+    creditMeasurementComplete: boolean;
+  }>;
   measurementComplete: boolean;
 };
+
+function modelPricing(modelValue: unknown) {
+  const model = String(modelValue || "").trim().toLowerCase();
+  if (!model) return null;
+  if (model === "gpt-6.1-sol" || model.startsWith("gpt-6.1-sol-")) {
+    return AI_MODEL_STANDARD_PRICING_USD_PER_MILLION["gpt-6.1-sol"];
+  }
+  if (model === "gpt-5.5" || model.startsWith("gpt-5.5-")) {
+    return AI_MODEL_STANDARD_PRICING_USD_PER_MILLION["gpt-5.5"];
+  }
+  return null;
+}
+
+export function estimateAICostAndCredits(usage: {
+  model?: unknown;
+  inputTokens?: unknown;
+  cachedInputTokens?: unknown;
+  outputTokens?: unknown;
+}) {
+  const pricing = modelPricing(usage.model);
+  if (!pricing) return null;
+
+  const inputTokens = Math.max(0, Number(usage.inputTokens || 0));
+  const cachedInputTokens = Math.min(inputTokens, Math.max(0, Number(usage.cachedInputTokens || 0)));
+  const uncachedInputTokens = Math.max(0, inputTokens - cachedInputTokens);
+  const outputTokens = Math.max(0, Number(usage.outputTokens || 0));
+  const estimatedCostUsd = (
+    uncachedInputTokens * pricing.input
+    + cachedInputTokens * pricing.cachedInput
+    + outputTokens * pricing.output
+  ) / 1_000_000;
+  const aiCredits = estimatedCostUsd / AI_CREDIT_USD_VALUE;
+
+  return {
+    estimatedCostUsd,
+    aiCredits,
+  };
+}
 
 function normalizedPlan(value: unknown) {
   return String(value || "").trim().toLowerCase();
@@ -124,14 +188,50 @@ export async function readAIMonthlyUsage(
 
   const parsed = current.map(parseUsagePayload);
   const byModel: AIMonthlyUsage["byModel"] = {};
+  let estimatedCostUsd = 0;
+  let aiCredits = 0;
+  let creditMeasurementComplete = true;
 
   for (const item of parsed) {
     const model = String((item as any)?.model || "desconhecido");
-    const bucket = byModel[model] || { calls: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0 };
+    const estimate = Number.isFinite(Number((item as any)?.estimatedCostUsd))
+      && Number.isFinite(Number((item as any)?.aiCredits))
+      ? {
+          estimatedCostUsd: Number((item as any).estimatedCostUsd),
+          aiCredits: Number((item as any).aiCredits),
+        }
+      : estimateAICostAndCredits({
+          model,
+          inputTokens: (item as any)?.inputTokens,
+          cachedInputTokens: (item as any)?.cachedInputTokens,
+          outputTokens: (item as any)?.outputTokens,
+        });
+    const bucket = byModel[model] || {
+      calls: 0,
+      inputTokens: 0,
+      cachedInputTokens: 0,
+      outputTokens: 0,
+      reasoningTokens: 0,
+      totalTokens: 0,
+      estimatedCostUsd: 0,
+      aiCredits: 0,
+      creditMeasurementComplete: true,
+    };
     bucket.calls += 1;
     bucket.inputTokens += Number((item as any)?.inputTokens || 0);
+    bucket.cachedInputTokens += Number((item as any)?.cachedInputTokens || 0);
     bucket.outputTokens += Number((item as any)?.outputTokens || 0);
+    bucket.reasoningTokens += Number((item as any)?.reasoningTokens || 0);
     bucket.totalTokens += Number((item as any)?.totalTokens || 0);
+    if (estimate) {
+      bucket.estimatedCostUsd += estimate.estimatedCostUsd;
+      bucket.aiCredits += estimate.aiCredits;
+      estimatedCostUsd += estimate.estimatedCostUsd;
+      aiCredits += estimate.aiCredits;
+    } else {
+      bucket.creditMeasurementComplete = false;
+      creditMeasurementComplete = false;
+    }
     byModel[model] = bucket;
   }
 
@@ -139,8 +239,13 @@ export async function readAIMonthlyUsage(
     month,
     calls: parsed.length,
     inputTokens: parsed.reduce((sum, item: any) => sum + Number(item?.inputTokens || 0), 0),
+    cachedInputTokens: parsed.reduce((sum, item: any) => sum + Number(item?.cachedInputTokens || 0), 0),
     outputTokens: parsed.reduce((sum, item: any) => sum + Number(item?.outputTokens || 0), 0),
+    reasoningTokens: parsed.reduce((sum, item: any) => sum + Number(item?.reasoningTokens || 0), 0),
     totalTokens: parsed.reduce((sum, item: any) => sum + Number(item?.totalTokens || 0), 0),
+    estimatedCostUsd,
+    aiCredits,
+    creditMeasurementComplete,
     byModel,
     measurementComplete,
   };
@@ -162,6 +267,9 @@ export function buildAICreditSummary(quota: AIPlanCreditQuota, usage: AIMonthlyU
     creditRemainingTokens: remaining,
     creditUsagePercent: percent,
     creditLimitReached: limited ? used >= Number(limit) : false,
+    estimatedAICostUsd: usage.estimatedCostUsd,
+    estimatedAICreditsUsed: usage.aiCredits,
+    estimatedAICreditMeasurementComplete: usage.creditMeasurementComplete,
     measurementComplete: usage.measurementComplete,
   };
 }
