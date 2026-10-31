@@ -28,7 +28,7 @@ function setup(options: {
   let nextId = 1;
   const failures = options.failures || [];
   const names = [
-    "CicloMensal", "Tarefa", "PecaConteudo", "Agenda", "Financeiro", "ConversaIA",
+    "CicloMensal", "Contrato", "Tarefa", "PecaConteudo", "Agenda", "Financeiro", "ConversaIA",
     "MensagemIA", "RegistroIA", "EventoSistema",
   ];
 
@@ -113,6 +113,7 @@ async function result(response: Response) {
 function baseSeed(): Record<string, any[]> {
   return {
     CicloMensal: [{ id: "cycle-1", empresa_id: "empresa-teste", nome_ciclo: "2027-04 Cliente", mes_referencia: "2027-04", cliente_id: "client-1", contrato_id: "contract-1", created_by: "owner@next.test", arquivado: false }],
+    Contrato: [{ id: "contract-1", empresa_id: "empresa-teste", status_contrato: "ativo", arquivado: false }],
     Tarefa: [
       { id: "task-1", empresa_id: "empresa-teste", ciclo_mensal_id: "cycle-1", titulo: "Roteiro", arquivado: false },
       { id: "task-manual", empresa_id: "empresa-teste", ciclo_mensal_id: "cycle-1", titulo: "Manual", arquivado: true, motivo_arquivamento: "manual" },
