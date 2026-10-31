@@ -27,7 +27,8 @@
         "interno",
         "start",
         "business",
-        "pro"
+        "pro",
+        "pro_max"
       ],
       "default": "business"
     },
