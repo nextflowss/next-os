@@ -8,7 +8,7 @@ import { readOperationalResource, operationalKey, OPERATIONAL_STALE_MS } from "@
 import { subscribeOperationalChanges } from "@/services/access/operational-cache";
 import { recordPerformanceMetric } from "@/services/diagnostics/performance-metrics.service";
 import { arquivarTarefa, atualizarTarefa, concluirTarefa, criarTarefa, reabrirTarefa } from "@/commands/producao/tarefa.commands";
-import { AlertTriangle, Bot, CalendarDays, CheckSquare, ChevronDown, ChevronRight, FileText, FolderOpen, Loader2, MessageCircle, Plus, Sparkles, Square, Wand2, X } from "lucide-react";
+import { AlertTriangle, Bot, CalendarDays, CheckSquare, ChevronDown, ChevronRight, Clock3, FileText, FolderOpen, Loader2, MessageCircle, Plus, Sparkles, Square, Trash2, Wand2, X } from "lucide-react";
 import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
 import { RevisarTarefaIAModal } from "@/features/os/shared/RevisarTarefaIAModal";
 import { TASK_STATUS_LABELS, TASK_STATUS_OPTIONS } from "@/lib/next-os-constants";
@@ -38,6 +38,27 @@ import { changedTaskFields, taskEditablePayload, rowsAfterRead } from "@/feature
 import { confirmTaskWrite, mayHaveCommittedTaskWrite } from "@/services/producao/task-write-confirmation";
 import { authorizedDataService, getAuthorizedDeliveryGeneration } from "@/services/access/access.service";
 import { canQuickStartTask, inProgressTaskPatch, startTaskFast } from "@/services/producao/quick-task-status.service";
+import { nextOsKeys } from "@/hooks/next-os/queryKeys";
+import { formatTrackedMinutes } from "@/features/os/dashboard/time-performance";
+
+function localInputDate(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function localDateTimeToIso(date, time) {
+  if (!date || !time) return "";
+  const value = new Date(`${date}T${time}:00`);
+  return Number.isFinite(value.getTime()) ? value.toISOString() : "";
+}
+
+function timeLabel(value) {
+  const date = new Date(String(value || ""));
+  if (!Number.isFinite(date.getTime())) return "—";
+  return date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
 
 const STATUS_C = {
   pendente: "bg-muted text-muted-foreground border-border",
