@@ -130,6 +130,49 @@ function agendaNotification(item: any, now: Date): any {
   };
 }
 
+export function portalRecordingReminderStage(date: string, time: string, knownAt: string, now: Date) {
+  const target = localDateTime(date, time);
+  const known = new Date(knownAt);
+  if (!target || Number.isNaN(known.getTime())) return null;
+  const diff = target.getTime() - now.getTime();
+  if (diff <= 0) return null;
+
+  // Não duplica lembrete quando a gravação acabou de ser criada/reagendada.
+  const lead = target.getTime() - known.getTime();
+  if (diff <= 60 * 60 * 1000 && lead >= 2 * 60 * 60 * 1000) {
+    return { key: "one_hour", title: "Gravação em 1 hora", priority: "alta" as const };
+  }
+  if (diff <= 24 * 60 * 60 * 1000 && diff > 60 * 60 * 1000 && lead >= 30 * 60 * 60 * 1000) {
+    return { key: "day_before", title: "Gravação amanhã", priority: "alta" as const };
+  }
+  return null;
+}
+
+function latestRecordingScheduleEvent(events: any[], agenda: any) {
+  const agendaId = safeText(agenda?.id, 160);
+  const candidates = (Array.isArray(events) ? events : [])
+    .filter((event: any) => safeText(event?.entidade, 120) === "Agenda" && safeText(event?.registro_id, 160) === agendaId)
+    .map((event: any) => {
+      const before = parseJson(event?.dados_anteriores);
+      const after = parseJson(event?.dados_posteriores);
+      const current = { ...before, ...after, ...agenda };
+      const created = String(event?.acao || "") === "create" || safeText(event?.comando, 160) === "nextos_create_Agenda";
+      const rescheduled = !created
+        && String(current?.status || "") !== "cancelado"
+        && (safeText(before?.data, 20) !== safeText(after?.data || agenda?.data, 20)
+          || safeText(before?.hora_inicio, 20) !== safeText(after?.hora_inicio || agenda?.hora_inicio, 20));
+      if (!created && !rescheduled) return null;
+      return {
+        id: safeText(event?.id || event?.correlation_id || event?.registro_id, 240),
+        at: safeText(event?.data_evento || event?.created_date, 100),
+        kind: created ? "created" : "rescheduled",
+      };
+    })
+    .filter(Boolean)
+    .sort((a: any, b: any) => String(b.at || "").localeCompare(String(a.at || "")));
+  return candidates[0] || null;
+}
+
 export function portalFinanceReminderStage(due: string, now: Date) {
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(now);
   const dueAt = new Date(`${due}T12:00:00-03:00`);
@@ -377,27 +420,48 @@ function portalItemsForClient(data: any, client: any, now: Date): MirrorNotifica
   for (const agenda of data.agenda) {
     const agendaClientId = safeText(agenda.cliente_id, 120) || safeText(data.cycleById.get(safeText(agenda.ciclo_mensal_id, 120))?.cliente_id, 120);
     if (agendaClientId !== clientId || agenda.arquivado === true || ["realizado", "cancelado"].includes(String(agenda.status || "")) || !agenda.data) continue;
-    const date = String(agenda.data);
-    const diffDays = Math.ceil((new Date(`${date}T23:59:00-03:00`).getTime() - now.getTime()) / 86400000);
-    if (diffDays < 0 || diffDays > 7) continue;
-    const label = agenda.tipo === "gravacao" ? "Gravação" : agenda.tipo === "publicacao" ? "Publicação" : agenda.tipo === "reuniao" ? "Reunião" : "Compromisso";
-    const recentAgendaUpdate = data.events.find((event: any) => {
-      if (safeText(event?.entidade, 120) !== "Agenda" || safeText(event?.registro_id, 160) !== safeText(agenda.id, 160)) return false;
-      if (safeText(event?.data_evento || event?.created_date, 100) < new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString()) return false;
-      const before = parseJson(event?.dados_anteriores);
-      const after = parseJson(event?.dados_posteriores);
-      return String(after?.status || agenda.status || "") !== "cancelado"
-        && (safeText(before?.data, 20) !== safeText(after?.data || agenda.data, 20)
-          || safeText(before?.hora_inicio, 20) !== safeText(after?.hora_inicio || agenda.hora_inicio, 20));
-    });
-    items.push({
-      key: `portal:agenda:${agenda.id}:${date}:${safeText(agenda.hora_inicio, 20)}`,
-      type: "agenda",
-      title: `${label} ${recentAgendaUpdate ? "reagendada" : "agendada"}`,
-      message: `${safeText(agenda.titulo || label, 220)} · ${date}${agenda.hora_inicio ? ` às ${agenda.hora_inicio}` : ""}`,
-      createdAt: safeText(agenda.updated_date || agenda.created_date, 80) || now.toISOString(),
-      priority: recentAgendaUpdate || diffDays <= 1 ? "alta" : "normal",
-    });
+    if (safeText(agenda.tipo, 80) !== "gravacao") continue;
+
+    const date = safeText(agenda.data, 20);
+    const time = safeText(agenda.hora_inicio, 20);
+    const label = safeText(agenda.titulo || "Gravação", 220);
+    const scheduleEvent = latestRecordingScheduleEvent(data.events, agenda);
+    const knownAt = safeText(scheduleEvent?.at || agenda.updated_date || agenda.created_date, 100);
+    const recentThreshold = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
+
+    if (scheduleEvent?.at && scheduleEvent.at >= recentThreshold) {
+      items.push({
+        key: `portal:recording:${agenda.id}:schedule:${scheduleEvent.id || scheduleEvent.at}`,
+        type: "agenda_gravacao",
+        title: scheduleEvent.kind === "rescheduled" ? "Gravação reagendada" : "Gravação agendada",
+        message: `${label} · ${date}${time ? ` às ${time}` : ""}`,
+        createdAt: scheduleEvent.at,
+        priority: scheduleEvent.kind === "rescheduled" ? "alta" : "normal",
+      });
+    } else if (!scheduleEvent && safeText(agenda.created_date, 100) >= recentThreshold) {
+      items.push({
+        key: `portal:recording:${agenda.id}:schedule:${safeText(agenda.created_date, 100)}`,
+        type: "agenda_gravacao",
+        title: "Gravação agendada",
+        message: `${label} · ${date}${time ? ` às ${time}` : ""}`,
+        createdAt: safeText(agenda.created_date, 100),
+        priority: "normal",
+      });
+    }
+
+    if (time && knownAt) {
+      const reminder = portalRecordingReminderStage(date, time, knownAt, now);
+      if (reminder) {
+        items.push({
+          key: `portal:recording:${agenda.id}:${date}:${time}:${reminder.key}`,
+          type: "agenda_gravacao",
+          title: reminder.title,
+          message: `${label} · ${date} às ${time}`,
+          createdAt: now.toISOString(),
+          priority: reminder.priority,
+        });
+      }
+    }
   }
 
   const recentPortalEventSince = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
