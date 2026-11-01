@@ -603,6 +603,133 @@ export async function handleRequest(
     const operation = safeText(body?.operation, 80);
     const entities = base44.asServiceRole.entities;
 
+    if (operation === "portal_login") {
+      const pin = safeText(body?.pin, 10);
+      if (!validPortalPin(pin)) {
+        return Response.json({ error: "Digite os 4 números do PIN.", code: "PORTAL_PIN_INVALID_FORMAT" }, { status: 400 });
+      }
+      const secret = portalPinSecret();
+      if (!secret) {
+        return Response.json({ error: "A segurança do Portal do Cliente não está configurada.", code: "PORTAL_PIN_SECURITY_NOT_CONFIGURED" }, { status: 503 });
+      }
+
+      const rememberedHandle = safeText(body?.handle, 3000);
+      const selectedClientId = safeText(body?.clientId, 120);
+      let candidates: any[] = [];
+      if (rememberedHandle) {
+        const candidate = await portalLoginCandidateFromHandle(entities, rememberedHandle, secret);
+        if (candidate) candidates = [candidate];
+      } else {
+        const identifier = safeText(body?.identifier, 240);
+        const clients = await findPortalClientsByIdentifier(entities, identifier);
+        for (const client of clients) {
+          const empresaId = safeText(client?.empresa_id, 120);
+          const clientId = safeText(client?.id, 120);
+          if (!empresaId || !clientId) continue;
+          const credential = await portalCredential(entities, empresaId, clientId);
+          if (credential?.pin_hash) candidates.push({ client, credential, empresaId, clientId });
+        }
+      }
+      if (selectedClientId) candidates = candidates.filter((item) => item.clientId === selectedClientId);
+
+      if (!candidates.length) {
+        return Response.json({ error: "Dados de acesso inválidos.", code: "PORTAL_LOGIN_INVALID" }, { status: 401 });
+      }
+
+      const verified: any[] = [];
+      let allLocked = true;
+      for (const candidate of candidates) {
+        const lockedUntil = Date.parse(safeText(candidate.credential?.locked_until, 80));
+        if (Number.isFinite(lockedUntil) && lockedUntil > Date.now()) continue;
+        allLocked = false;
+        if (await verifyPortalPin(pin, candidate.clientId, candidate.credential.pin_hash, secret)) verified.push(candidate);
+      }
+
+      if (!verified.length) {
+        if (allLocked) {
+          return Response.json({ error: "Muitas tentativas. Aguarde 10 minutos e tente novamente.", code: "PORTAL_PIN_LOCKED" }, { status: 429 });
+        }
+        await Promise.all(candidates.map(async (candidate) => {
+          const lockedUntil = Date.parse(safeText(candidate.credential?.locked_until, 80));
+          if (Number.isFinite(lockedUntil) && lockedUntil > Date.now()) return;
+          const attempts = Math.max(0, Number(candidate.credential.failed_attempts || 0)) + 1;
+          await entities.ClientPortalCredential.update(candidate.credential.id, {
+            failed_attempts: attempts >= 5 ? 0 : attempts,
+            last_failed_at: new Date().toISOString(),
+            locked_until: attempts >= 5 ? new Date(Date.now() + 10 * 60_000).toISOString() : "",
+          }).catch(() => undefined);
+        }));
+        return Response.json({ error: "Dados de acesso inválidos.", code: "PORTAL_LOGIN_INVALID" }, { status: 401 });
+      }
+
+      if (verified.length > 1 && !selectedClientId) {
+        const accounts = [];
+        for (const candidate of verified) {
+          const company = entities.Empresa?.get ? await entities.Empresa.get(candidate.empresaId).catch(() => null) : null;
+          accounts.push({
+            clientId: candidate.clientId,
+            label: safeText(company?.nome_fantasia || company?.nome || candidate.client?.nome_fantasia || candidate.client?.nome || "Conta", 160),
+          });
+        }
+        return Response.json({ ok: true, requiresSelection: true, accounts }, { headers: { "cache-control": "no-store" } });
+      }
+
+      const chosen = verified[0];
+      const share = await ensurePortalShareForClient(entities, chosen.empresaId, chosen.clientId);
+      if (!share?.token || !share?.cycle_id) {
+        return Response.json({ error: "Seu Portal ainda não possui um ciclo disponível.", code: "PORTAL_NO_CYCLE" }, { status: 404 });
+      }
+
+      const timestamp = new Date().toISOString();
+      await entities.ClientPortalCredential.update(chosen.credential.id, {
+        failed_attempts: 0,
+        last_failed_at: "",
+        locked_until: "",
+        last_login_at: timestamp,
+        ...portalLoginIdentity(chosen.client),
+      }).catch(() => undefined);
+
+      const session = await issuePortalSession({
+        token: share.token,
+        clientId: chosen.clientId,
+        cycleId: safeText(share.cycle_id, 120),
+        pinUpdatedAt: chosen.credential.pin_updated_at,
+        secret,
+        ttlSeconds: 604800,
+      });
+      const handle = await issuePortalLoginHandle({
+        empresaId: chosen.empresaId,
+        clientId: chosen.clientId,
+        pinUpdatedAt: chosen.credential.pin_updated_at,
+        secret,
+      });
+      return Response.json({
+        ok: true,
+        token: share.token,
+        session,
+        handle,
+        expiresIn: 604800,
+        loginLabel: maskedPortalLoginLabel(chosen.client),
+        clientName: safeText(chosen.client?.nome_fantasia || chosen.client?.nome || "Cliente", 160),
+      }, { headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+    }
+
+    if (operation === "portal_resume") {
+      const token = safeText(body?.token, 200);
+      const session = safeText(body?.session, 2000);
+      if (!token || !session) return Response.json({ ok: false, code: "PORTAL_SESSION_REQUIRED" }, { status: 401 });
+      const context = await resolvePortalContext(entities, token);
+      if (!context?.share) return Response.json({ ok: false, code: "PORTAL_SESSION_INVALID" }, { status: 401 });
+      const access = await requirePortalSession(entities, { token, session }, context.share, context.anchorCycle);
+      if (!access.ok) return access.response;
+      const client = await entities.Cliente.get(context.clientId).catch(() => null);
+      return Response.json({
+        ok: true,
+        clientName: safeText(client?.nome_fantasia || client?.nome || "Cliente", 160),
+        loginLabel: maskedPortalLoginLabel(client),
+      }, { headers: { "cache-control": "no-store" } });
+    }
+
     if (operation === "verify_pin") {
       const token = safeText(body?.token, 200);
       const pin = safeText(body?.pin, 10);
