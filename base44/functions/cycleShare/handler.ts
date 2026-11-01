@@ -1398,7 +1398,6 @@ export async function handleRequest(
       ]);
 
       const now = new Date();
-      const today = now.toISOString().slice(0, 10);
       const items: any[] = [];
       const activePieces = (Array.isArray(pieces) ? pieces : []).filter((item: any) => item.arquivado !== true && item.status_da_peca !== "cancelado");
       const activeScripts = (Array.isArray(scripts) ? scripts : []).filter((item: any) => Boolean(scriptClientPdfUrl(item)));
