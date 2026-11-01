@@ -130,6 +130,48 @@ function agendaNotification(item: any, now: Date): any {
   };
 }
 
+function portalFinanceReminderStage(due: string, now: Date) {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(now);
+  const dueAt = new Date(`${due}T12:00:00-03:00`);
+  const todayAt = new Date(`${today}T12:00:00-03:00`);
+  if (Number.isNaN(dueAt.getTime()) || Number.isNaN(todayAt.getTime())) return null;
+  const daysFromDue = Math.round((todayAt.getTime() - dueAt.getTime()) / 86400000);
+
+  if (daysFromDue < -3) return null;
+  if (daysFromDue < 0) {
+    return {
+      key: "pre3",
+      title: "Vencimento próximo",
+      detail: due,
+      priority: "normal" as const,
+      daysLate: 0,
+    };
+  }
+  if (daysFromDue === 0) {
+    return {
+      key: "due0",
+      title: "Cobrança vence hoje",
+      detail: due,
+      priority: "alta" as const,
+      daysLate: 0,
+    };
+  }
+
+  let stageDay = 1;
+  if (daysFromDue >= 30) stageDay = 30 + Math.floor((daysFromDue - 30) / 15) * 15;
+  else if (daysFromDue >= 20) stageDay = 20;
+  else if (daysFromDue >= 10) stageDay = 10;
+  else if (daysFromDue >= 5) stageDay = 5;
+
+  return {
+    key: `late${stageDay}`,
+    title: stageDay === 1 ? "Cobrança em atraso" : "Lembrete de pagamento",
+    detail: `${daysFromDue} ${daysFromDue === 1 ? "dia" : "dias"} em atraso`,
+    priority: "alta" as const,
+    daysLate: daysFromDue,
+  };
+}
+
 function financeNotification(item: any, now: Date): any {
   if (!item || item.arquivado === true || item.natureza !== "conta_receber" || ["pago", "cancelado"].includes(String(item.status_pagamento || ""))) return null;
   const due = safeText(item.data_vencimento, 20);
@@ -399,16 +441,21 @@ function portalItemsForClient(data: any, client: any, now: Date): MirrorNotifica
     if (finance.arquivado === true || String(finance.natureza || "") !== "conta_receber" || ["pago", "cancelado"].includes(String(finance.status_pagamento || ""))) continue;
     const due = safeText(finance.data_vencimento, 20);
     if (!due) continue;
-    const diffDays = Math.ceil((new Date(`${due}T23:59:00-03:00`).getTime() - now.getTime()) / 86400000);
-    const overdue = due < today || finance.status_pagamento === "atrasado" || ["atrasado", "inadimplente"].includes(String(finance.saude_financeira || ""));
-    if (!overdue && diffDays > 7) continue;
+    const reminder = portalFinanceReminderStage(due, now);
+    if (!reminder) continue;
+    const description = safeText(finance.registro_financeiro || finance.descricao || "Cobrança", 220);
+    const detail = reminder.daysLate > 0
+      ? `vencimento ${due} · ${reminder.detail}`
+      : reminder.key === "due0"
+        ? `vence hoje · ${due}`
+        : `vence em ${due}`;
     items.push({
-      key: `portal:finance:${finance.id}:${safeText(finance.status_pagamento, 40)}:${due}`,
+      key: `portal:finance:${finance.id}:${due}:${reminder.key}`,
       type: "financeiro",
-      title: overdue ? "Cobrança em atraso" : diffDays <= 1 ? "Vencimento próximo" : "Cobrança próxima do vencimento",
-      message: `${safeText(finance.registro_financeiro || finance.descricao || "Cobrança", 220)} · ${due}`,
-      createdAt: safeText(finance.updated_date || finance.created_date, 80) || now.toISOString(),
-      priority: overdue || diffDays <= 1 ? "alta" : "normal",
+      title: reminder.title,
+      message: `${description} · ${detail}`,
+      createdAt: now.toISOString(),
+      priority: reminder.priority,
     });
   }
 
