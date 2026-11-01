@@ -1449,35 +1449,50 @@ export async function handleRequest(
       for (const item of (Array.isArray(agendaRows) ? agendaRows : [])) {
         if (item.arquivado === true || ["realizado", "cancelado"].includes(String(item.status || "")) || !item.data) continue;
         const date = String(item.data);
-        const diffDays = Math.ceil((new Date(`${date}T23:59:00-03:00`).getTime() - now.getTime()) / 86400000);
-        if (diffDays < 0 || diffDays > 7) continue;
+        const time = safeText(item.hora_inicio, 20);
         const label = item.tipo === "gravacao" ? "Gravação" : item.tipo === "publicacao" ? "Publicação" : item.tipo === "reuniao" ? "Reunião" : "Compromisso";
+        const target = new Date(`${date}T${time || "23:59"}:00-03:00`);
+        const diffDays = Math.ceil((target.getTime() - now.getTime()) / 86400000);
+        if (diffDays < 0 || diffDays > 30) continue;
+
         items.push({
-          key: `portal:agenda:${item.id}:${date}:${safeText(item.hora_inicio, 20)}`,
-          type: "agenda",
+          key: `portal:agenda:${item.id}:schedule:${safeText(item.updated_date || item.created_date, 80)}`,
+          type: item.tipo === "gravacao" ? "agenda_gravacao" : "agenda",
           title: `${label} agendada`,
-          message: `${safeText(item.titulo || label, 220)} · ${date}${item.hora_inicio ? ` às ${item.hora_inicio}` : ""}`,
+          message: `${safeText(item.titulo || label, 220)} · ${date}${time ? ` às ${time}` : ""}`,
           createdAt: safeText(item.updated_date || item.created_date, 80) || now.toISOString(),
           target: "agenda",
-          priority: diffDays <= 1 ? "alta" : "normal",
+          priority: item.tipo === "gravacao" && diffDays <= 1 ? "alta" : "normal",
         });
+
+        const recordingReminder = portalNotificationRecordingStage(item, now);
+        if (recordingReminder) {
+          items.push({
+            key: `portal:recording:${item.id}:${date}:${time}:${recordingReminder.key}`,
+            type: "agenda_gravacao",
+            title: recordingReminder.title,
+            message: `${safeText(item.titulo || "Gravação", 220)} · ${date} às ${time}`,
+            createdAt: now.toISOString(),
+            target: "agenda",
+            priority: recordingReminder.priority,
+          });
+        }
       }
 
       for (const item of (Array.isArray(financialRows) ? financialRows : [])) {
         if (item.arquivado === true || String(item.natureza || "") !== "conta_receber" || ["pago", "cancelado"].includes(String(item.status_pagamento || ""))) continue;
         const due = safeText(item.data_vencimento, 20);
         if (!due) continue;
-        const diffDays = Math.ceil((new Date(`${due}T23:59:00-03:00`).getTime() - now.getTime()) / 86400000);
-        const overdue = due < today || item.status_pagamento === "atrasado" || ["atrasado", "inadimplente"].includes(String(item.saude_financeira || ""));
-        if (!overdue && diffDays > 7) continue;
+        const reminder = portalNotificationFinanceStage(due, now);
+        if (!reminder) continue;
         items.push({
-          key: `portal:finance:${item.id}:${safeText(item.status_pagamento, 40)}:${due}`,
+          key: `portal:finance:${item.id}:${due}:${reminder.key}`,
           type: "financeiro",
-          title: overdue ? "Cobrança em atraso" : diffDays <= 1 ? "Vencimento próximo" : "Cobrança próxima do vencimento",
-          message: `${safeText(item.registro_financeiro || item.descricao || "Cobrança", 220)} · ${due}`,
-          createdAt: safeText(item.updated_date || item.created_date, 80) || now.toISOString(),
+          title: reminder.title,
+          message: `${safeText(item.registro_financeiro || item.descricao || "Cobrança", 220)} · vencimento ${due} · ${reminder.daysLate} ${reminder.daysLate === 1 ? "dia" : "dias"} em atraso`,
+          createdAt: now.toISOString(),
           target: "finance",
-          priority: overdue || diffDays <= 1 ? "alta" : "normal",
+          priority: "alta",
         });
       }
 
