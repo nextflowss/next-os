@@ -35,6 +35,24 @@ function createUploadId() {
   return globalThis.crypto?.randomUUID?.() || `upload-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
+function transientDriveControlError(error) {
+  const status = Number(error?.status ?? error?.response?.status ?? error?.data?.status ?? 0);
+  const code = String(error?.code ?? error?.response?.data?.code ?? "").toUpperCase();
+  return status === 0
+    || status === 408
+    || status === 429
+    || status === 500
+    || status === 502
+    || status === 503
+    || status === 504
+    || status > 504
+    || ["DRIVE_UPLOAD_FAILED", "DRIVE_TRANSPORT_FAILED", "DRIVE_RESUMABLE_INIT_FAILED", "FUNCTION_UNAVAILABLE", "BASE44_FUNCTION_ERROR"].includes(code);
+}
+
+function driveControlRetryDelay(attempt) {
+  return Math.min(300 * (2 ** attempt), 1_200);
+}
+
 function waitForForegroundAndNetwork(timeoutMs = 30_000) {
   if (typeof window === "undefined" || typeof document === "undefined") return Promise.resolve();
   if (document.visibilityState === "visible" && navigator.onLine !== false) return Promise.resolve();
@@ -158,19 +176,32 @@ async function recoverCompletedResumableUpload({ clienteId, cicloId, projetoId, 
 async function uploadSingleFileResumable({ file, clienteId, cicloId, projetoId, pecaId, tarefaId, target, onProgress, uploadId = createUploadId(), onDiagnosticPhase }) {
   onDiagnosticPhase?.("init_resumable");
   onProgress?.({ phase: "processing", percent: 0, loaded: 0, total: file.size });
-  const session = await invokeDriveFunction("uploadDriveFile", {
-    action: "init_resumable",
-    clienteId,
-    cicloId,
-    projetoId,
-    pecaId,
-    tarefaId,
-    target,
-    uploadId,
-    fileName: file.name,
-    mimeType: file.type || "application/octet-stream",
-    fileSize: file.size,
-  }, "Não foi possível preparar o envio ao Google Drive.");
+  let session = null;
+  let initError = null;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      session = await invokeDriveFunction("uploadDriveFile", {
+        action: "init_resumable",
+        clienteId,
+        cicloId,
+        projetoId,
+        pecaId,
+        tarefaId,
+        target,
+        uploadId,
+        fileName: file.name,
+        mimeType: file.type || "application/octet-stream",
+        fileSize: file.size,
+      }, "Não foi possível preparar o envio ao Google Drive.");
+      break;
+    } catch (error) {
+      initError = error;
+      if (!transientDriveControlError(error) || attempt === 2) throw error;
+      await waitForForegroundAndNetwork();
+      await new Promise((resolve) => setTimeout(resolve, driveControlRetryDelay(attempt)));
+    }
+  }
+  if (!session && initError) throw initError;
 
   const sessionUrl = String(session?.sessionUrl || "");
   if (!sessionUrl) throw new Error("O Google Drive não retornou uma sessão de upload.");
@@ -560,15 +591,26 @@ export const driveService = {
   async recoverPieceFinal(/** @type {UploadDriveFileVariables} */ options = {}) {
     const { clienteId, cicloId, projetoId, pecaId, tarefaId, target } = options;
     if (!pecaId) throw new Error("Entregável não informado.");
-    return invokeDriveFunction("uploadDriveFile", {
-      action: "recover_piece_final",
-      clienteId,
-      cicloId,
-      projetoId,
-      pecaId,
-      tarefaId,
-      target,
-    }, "Não foi possível recuperar o arquivo final já enviado.");
+    let lastError = null;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        return await invokeDriveFunction("uploadDriveFile", {
+          action: "recover_piece_final",
+          clienteId,
+          cicloId,
+          projetoId,
+          pecaId,
+          tarefaId,
+          target,
+        }, "Não foi possível recuperar o arquivo final já enviado.");
+      } catch (error) {
+        lastError = error;
+        if (!transientDriveControlError(error) || attempt === 2) throw error;
+        await waitForForegroundAndNetwork();
+        await new Promise((resolve) => setTimeout(resolve, driveControlRetryDelay(attempt)));
+      }
+    }
+    throw lastError || new Error("Não foi possível recuperar o arquivo final já enviado.");
   },
 
   async reconcileLinkedFile(/** @type {ManageLinkedDriveFileVariables} */ options = {}) {
