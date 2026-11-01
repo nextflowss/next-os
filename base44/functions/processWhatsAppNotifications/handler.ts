@@ -130,33 +130,18 @@ function agendaNotification(item: any, now: Date): any {
   };
 }
 
-function portalFinanceReminderStage(due: string, now: Date) {
+export function portalFinanceReminderStage(due: string, now: Date) {
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(now);
   const dueAt = new Date(`${due}T12:00:00-03:00`);
   const todayAt = new Date(`${today}T12:00:00-03:00`);
   if (Number.isNaN(dueAt.getTime()) || Number.isNaN(todayAt.getTime())) return null;
   const daysFromDue = Math.round((todayAt.getTime() - dueAt.getTime()) / 86400000);
 
-  if (daysFromDue < -3) return null;
-  if (daysFromDue < 0) {
-    return {
-      key: "pre3",
-      title: "Vencimento próximo",
-      detail: due,
-      priority: "normal" as const,
-      daysLate: 0,
-    };
-  }
-  if (daysFromDue === 0) {
-    return {
-      key: "due0",
-      title: "Cobrança vence hoje",
-      detail: due,
-      priority: "alta" as const,
-      daysLate: 0,
-    };
-  }
+  // Cliente só entra na régua depois que a cobrança realmente venceu.
+  if (daysFromDue <= 0) return null;
 
+  // Régua: 1º, 5º, 10º, 20º e 30º dia de atraso.
+  // Depois de 30 dias, um novo estágio a cada 15 dias.
   let stageDay = 1;
   if (daysFromDue >= 30) stageDay = 30 + Math.floor((daysFromDue - 30) / 15) * 15;
   else if (daysFromDue >= 20) stageDay = 20;
@@ -444,11 +429,7 @@ function portalItemsForClient(data: any, client: any, now: Date): MirrorNotifica
     const reminder = portalFinanceReminderStage(due, now);
     if (!reminder) continue;
     const description = safeText(finance.registro_financeiro || finance.descricao || "Cobrança", 220);
-    const detail = reminder.daysLate > 0
-      ? `vencimento ${due} · ${reminder.detail}`
-      : reminder.key === "due0"
-        ? `vence hoje · ${due}`
-        : `vence em ${due}`;
+    const detail = `vencimento ${due} · ${reminder.detail}`;
     items.push({
       key: `portal:finance:${finance.id}:${due}:${reminder.key}`,
       type: "financeiro",
