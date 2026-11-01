@@ -7,7 +7,7 @@ import { normalizeAIContent } from "@/services/ai/aiResponse";
 import { AIMessageContent } from "@/components/os/AIMessageContent";
 import {
   ChevronRight, Clock, Copy, Download,
-  Loader2, Menu, Pencil, Plus, Save, Send, User, X,
+  Loader2, Menu, Pencil, Plus, Save, Send, X,
 } from "lucide-react";
 import { ConversasSidebar } from "@/features/os/roteiros/ConversasSidebar";
 import { MobileChatDrawer } from "@/components/os/MobileChatDrawer";
@@ -24,7 +24,6 @@ import {
   isProposalContent,
 } from "@/features/os/propostas/exportPropostaPDF";
 import { safeErrorLog } from "@/lib/safe-error";
-import { AIAssistantAvatar } from "@/components/os/AIAssistantAvatar";
 import { aiHistoryKey, fetchAICached, getAISessionScope, getCachedAIMessages, getCachedAIConversation, getCachedAIValue, cacheAIValue } from "@/features/os/roteiros/aiHistoryCache";
 import useRoteiroDesktopViewport from "@/features/os/roteiros/useRoteiroDesktopViewport";
 
@@ -257,22 +256,21 @@ function MessageBubble({ msg, copied, onCopy, onEdit, onPDF }) {
   const isProposal = !isUser && detectProposal(msg.content);
 
   return (
-    <div className={`os-ai-message-row flex min-w-0 gap-2 items-end ${isUser ? "os-ai-message-row--user flex-row-reverse" : "os-ai-message-row--assistant"}`}>
-      {isUser
-        ? <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink/20"><User className="h-4 w-4 text-next-pink" /></div>
-        : <AIAssistantAvatar />}
-      <div className={`os-ai-message-stack flex min-w-0 flex-col gap-1 ${isUser ? "items-end" : "items-start"}`} style={{ maxWidth: "92%" }}>
-        <div className={`os-ai-message rounded-2xl px-4 py-3 text-sm leading-relaxed ${isUser ? "os-ai-message--user rounded-tr-sm bg-next-pink text-white" : "os-ai-message--assistant rounded-tl-sm bg-secondary text-foreground"}`}>
+    <div className={`os-ai-message-row flex min-w-0 ${isUser ? "os-ai-message-row--user justify-end" : "os-ai-message-row--assistant justify-start"}`}>
+      <div className={`os-ai-message-stack flex min-w-0 flex-col gap-1 ${isUser ? "max-w-[86%] items-end" : "w-full max-w-full items-start"}`}>
+        <div className={`os-ai-message text-sm ${isUser
+          ? "os-ai-message--user rounded-[1.35rem] bg-foreground/[0.07] px-4 py-2.5 leading-5 text-foreground"
+          : "os-ai-message--assistant w-full px-1 py-0.5 text-foreground"}`}>
           {isUser ? (
-            <p className="whitespace-pre-wrap">{msg.content}</p>
+            <p className="whitespace-pre-wrap break-words">{msg.content}</p>
           ) : (
             <AIMessageContent content={msg.content} />
           )}
         </div>
-        <div className="os-ai-action-strip flex min-w-0 flex-wrap items-center gap-1.5 px-1">
+        <div className="os-ai-action-strip flex min-w-0 flex-wrap items-center gap-1 px-1">
           {!isUser && (
             <button type="button" onClick={onCopy}
-              className="flex items-center gap-1 rounded-lg border border-border bg-secondary px-2 py-1 text-[10px] text-muted-foreground hover:text-foreground transition-colors">
+              className="flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground">
               <Copy className="h-2.5 w-2.5" />
               {copied ? "Copiado!" : "Copiar"}
             </button>
@@ -280,11 +278,11 @@ function MessageBubble({ msg, copied, onCopy, onEdit, onPDF }) {
           {isProposal && (
             <>
               <button type="button" onClick={onEdit}
-                className="flex items-center gap-1 rounded-lg border border-next-cyan/30 bg-next-cyan/10 px-2 py-1 text-[10px] font-semibold text-next-cyan hover:bg-next-cyan/15 transition-colors">
+                className="flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold text-next-cyan transition-colors hover:bg-next-cyan/10">
                 <Pencil className="h-2.5 w-2.5" /> Editar proposta
               </button>
               <button type="button" onClick={onPDF}
-                className="flex items-center gap-1 rounded-lg border border-next-pink/30 bg-next-pink/10 px-2 py-1 text-[10px] font-semibold text-next-pink hover:bg-next-pink/20 transition-colors">
+                className="flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold text-next-pink transition-colors hover:bg-next-pink/10">
                 <Download className="h-2.5 w-2.5" /> PDF Proposta
               </button>
             </>
@@ -566,7 +564,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading, co
         </div>
       )}
       {/* Messages */}
-      <div className="os-ai-chat-messages min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden space-y-4 p-3 sm:p-4">
+      <div className="os-ai-chat-messages min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden space-y-3 px-3 py-4 sm:px-5">
         {loadingHistory && (
           <div className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" /> Carregando histórico...
@@ -583,15 +581,10 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading, co
           />
         ))}
         {loading && (
-          <div className="flex gap-2 items-end">
-            <AIAssistantAvatar />
-            <div className="rounded-2xl rounded-tl-sm bg-secondary px-4 py-3">
-              <div className="flex gap-1.5">
-                <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-next-pink [animation-delay:-0.3s]" />
-                <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-next-pink [animation-delay:-0.15s]" />
-                <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-next-pink" />
-              </div>
-            </div>
+          <div className="flex items-center gap-1.5 px-1 py-1 text-muted-foreground" aria-label="Propostas IA está respondendo">
+            <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-next-pink [animation-delay:-0.3s]" />
+            <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-next-pink [animation-delay:-0.15s]" />
+            <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-next-pink" />
           </div>
         )}
         <div ref={bottomRef} />
@@ -635,22 +628,22 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading, co
             </button>
           </div>
         )}
-        <div className="os-ai-composer-row flex min-w-0 items-end gap-2 sm:gap-3">
+        <div className="os-ai-composer-row flex min-w-0 items-end gap-1 rounded-[1.65rem] border border-border bg-secondary/70 p-1.5 pl-2 shadow-sm transition focus-within:border-next-pink/40 focus-within:bg-secondary">
           <textarea
             ref={textareaRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKey}
             aria-label="Mensagem para Propostas IA"
-            placeholder="Mensagem..."
+            placeholder="Pergunte ao Propostas IA"
             rows={1}
             disabled={loading || interactionDisabled}
-            className="os-ai-composer-input min-w-0 flex-1 resize-none rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none disabled:opacity-50"
+            className="os-ai-composer-input min-h-10 min-w-0 flex-1 resize-none border-0 bg-transparent px-2 py-2.5 text-sm leading-5 text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-50"
           />
-          <AudioTranscriptionButton disabled={loading || interactionDisabled} onTranscribed={(text) => setInput((current) => current ? `${current}\n${text}` : text)} />
+          <AudioTranscriptionButton compact disabled={loading || interactionDisabled} onTranscribed={(text) => setInput((current) => current ? `${current.trimEnd()} ${text}` : text)} />
           <button type="button" onClick={() => void sendMessage()}
             disabled={loading || interactionDisabled || !input.trim()}
-            className="os-ai-send-button flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink text-white disabled:opacity-40 hover:bg-next-pink/90">
+            className="os-ai-send-button flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-next-pink text-white transition hover:bg-next-pink/90 disabled:bg-foreground/10 disabled:text-muted-foreground disabled:opacity-100">
             <Send className="h-4 w-4" />
           </button>
         </div>
