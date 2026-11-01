@@ -125,14 +125,14 @@ describe("OSRoteiros", () => {
     expect(/** @type {HTMLButtonElement} */ (screen.getByRole("button", { name: "Gerar 8 roteiros do mês" })).disabled).toBe(false);
   });
 
-  it("Novo chat cria e abre imediatamente uma conversa sem seletor", async () => {
+  it("Novo chat abre uma tela limpa sem criar conversa vazia", async () => {
     render(<OSRoteiros />);
 
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Novo chat lateral" })); });
 
-    expect(mocks.createNewConversa).toHaveBeenCalledWith("roteiro", { clienteId: "", cicloId: "", pecaId: "" });
+    expect(mocks.createNewConversa).not.toHaveBeenCalled();
     expect(screen.queryByText(/Cliente obrigatório/i)).toBeNull();
-    expect(screen.getByTestId("roteiro-chat").textContent).toBe("conversa-nova|vazio|vazio|vazio");
+    expect(screen.getByTestId("roteiro-chat").textContent).toBe("vazio|vazio|vazio|vazio");
   });
 
   it("abre conversa avulsa existente sem solicitar associação", async () => {
@@ -359,18 +359,18 @@ describe("OSRoteiros", () => {
     expect(mocks.createNewConversa).not.toHaveBeenCalled();
   });
 
-  it("preserva o vínculo de cliente e ciclo ao escolher Novo chat", async () => {
+  it("preserva o vínculo de cliente e ciclo ao escolher Novo chat sem salvar conversa vazia", async () => {
     window.history.replaceState({}, "", "/os/roteiros?cliente=cliente-1&ciclo=ciclo-1");
     render(<OSRoteiros />);
     await waitFor(() => expect(screen.getByTestId("roteiro-chat").textContent)
       .toBe("conversa-ciclo|cliente-1|ciclo-1|vazio"));
 
+    mocks.createNewConversa.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "Novo chat lateral" }));
-    await waitFor(() => expect(mocks.createNewConversa).toHaveBeenCalledWith("roteiro", {
-      clienteId: "cliente-1", cicloId: "ciclo-1", pecaId: "",
-    }));
+
+    expect(mocks.createNewConversa).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.getByTestId("roteiro-chat").textContent)
-      .toBe("conversa-nova|cliente-1|ciclo-1|vazio"));
+      .toBe("vazio|cliente-1|ciclo-1|vazio"));
   });
 
   it("recarrega o histórico ao clicar novamente na conversa já ativa", async () => {
