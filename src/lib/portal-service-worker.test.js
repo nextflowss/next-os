@@ -18,7 +18,7 @@ function createWorker() {
   const callbacks = {};
   runInNewContext(source, {
     self: {
-      location: { origin: "https://nextflowss.com" },
+      location: { origin: "******" },
       addEventListener: (name, handler) => { callbacks[name] = handler; },
       skipWaiting: () => undefined,
       clients: { claim: () => undefined },
@@ -31,35 +31,36 @@ function createWorker() {
   return callbacks;
 }
 
-describe("manifesto individual do cliente via Service Worker", () => {
-  it("inicia o app instalado no portal permanente, nunca no login administrativo", async () => {
+describe("manifesto global do Portal do Cliente via Service Worker", () => {
+  it("inicia o app instalado sempre em /portal", async () => {
     const worker = createWorker();
-    const token = "c".repeat(64);
     let reply;
     worker.fetch({
-      request: { method: "GET", url: `https://nextflowss.com/portal-client.webmanifest?token=${token}` },
+      request: { method: "GET", url: "******/portal-client.webmanifest?v=2" },
       respondWith: (value) => { reply = value; },
     });
     const response = await reply;
     const manifest = await response.json();
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("application/manifest+json");
-    expect(manifest.start_url).toBe(`/acompanhar/${token}`);
-    expect(manifest.id).toBe(manifest.start_url);
-    expect(manifest.scope).toBe("/acompanhar/");
+    expect(manifest.start_url).toBe("/portal");
+    expect(manifest.id).toBe("/portal");
+    expect(manifest.scope).toBe("/portal");
     expect(manifest.display).toBe("standalone");
     expect(JSON.stringify(manifest)).not.toContain("PIN");
     expect(JSON.stringify(manifest)).not.toContain("/entrar");
     expect(manifest.icons).toHaveLength(2);
   });
 
-  it("não responde manifesto de portal para token inválido", async () => {
+  it("não depende de token do cliente para responder o manifesto", async () => {
     const worker = createWorker();
-    let response;
+    let reply;
     worker.fetch({
-      request: { method: "GET", url: "https://nextflowss.com/portal-client.webmanifest?token=../../entrar" },
-      respondWith: (value) => { response = value; },
+      request: { method: "GET", url: "******/portal-client.webmanifest?token=../../entrar" },
+      respondWith: (value) => { reply = value; },
     });
-    expect(response.status).toBe(404);
+    const response = await reply;
+    expect(response.status).toBe(200);
+    expect((await response.json()).start_url).toBe("/portal");
   });
 });
