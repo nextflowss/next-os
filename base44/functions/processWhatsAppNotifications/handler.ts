@@ -46,19 +46,24 @@ function pieceRoute(piece: any, cycleId = "") {
 function eventModule(entity: string, command: string) {
   if (entity === "RoteiroGeracao" || command.includes("script")) return "roteiros_ia";
   if (entity === "PecaConteudo" || command.includes("deliverable") || command === "UploadArquivoNoDrive" || command.startsWith("social_publication")) return "pecas";
+  if (entity === "Cliente") return "clientes";
   if (entity === "Contrato" || entity === "ContratoAceiteEletronico" || command.includes("contract")) return "contratos";
   if (entity === "Financeiro") return "financeiro";
   if (entity === "Tarefa" || entity === "Agenda") return "tarefas";
   return "";
 }
 
-function canSeeOwned(profile: any, role: string, ownerIds: string[]) {
+function canReceiveInternalItem(profile: any, role: string, item: any) {
   if (role === "admin") return true;
   const profileId = safeText(profile?.id, 160);
   const userId = safeText(profile?.user_id, 160);
-  const owners = ownerIds.map((value) => safeText(value, 160)).filter(Boolean);
-  if (!owners.length) return true;
-  return owners.includes(profileId) || owners.includes(userId);
+  const owners = (Array.isArray(item?.ownerIds) ? item.ownerIds : [])
+    .map((value: unknown) => safeText(value, 160))
+    .filter(Boolean);
+  if (owners.length) return owners.includes(profileId) || owners.includes(userId);
+  const fallbackRole = safeText(item?.fallbackRole, 40);
+  if (fallbackRole) return role === fallbackRole;
+  return false;
 }
 
 function responsibleIds(item: any) {
@@ -91,6 +96,7 @@ function whatsappPreferenceForItem(item: any) {
   if (type.includes("roteiro") || type === "entregavel_ajuste" || type === "entregavel_aprovado") return "aprovacoes";
   if (type.includes("entregavel") || type.includes("publicacao")) return "entregaveis";
   if (type.includes("finance")) return "financeiro";
+  if (type.includes("lead") || type.includes("comercial")) return "comercial";
   if (type.includes("contrato")) return "contratos";
   if (type.includes("ciclo")) return "ciclos";
   return "";
@@ -98,6 +104,7 @@ function whatsappPreferenceForItem(item: any) {
 
 function profileWantsWhatsAppItem(profile: any, item: any) {
   if (profile?.whatsapp_notificacoes_habilitadas !== true) return false;
+  if (normalizeRole(profile?.papel) === "admin") return true;
   const preference = whatsappPreferenceForItem(item);
   if (!preference) return true;
   const selected = Array.isArray(profile?.whatsapp_notificacoes_tipos)
