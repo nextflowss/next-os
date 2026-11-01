@@ -1,0 +1,91 @@
+import {
+  canReceiveInternalItem,
+  internalFinanceReminderStage,
+  internalTaskReminderStage,
+  portalRecordingReminderStage,
+} from "../../base44/functions/processWhatsAppNotifications/handler.ts";
+
+function eq(actual: unknown, expected: unknown, message = "") {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    throw new Error(message || `expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+  }
+}
+
+function profile(id: string, papel: string) {
+  return { id, user_id: `user-${id}`, papel };
+}
+
+function at(dateTime: string) {
+  return new Date(dateTime);
+}
+
+Deno.test("Admin recebe fallback geral mesmo sem responsável", () => {
+  eq(canReceiveInternalItem(profile("admin", "admin"), "admin", { ownerIds: [] }), true);
+});
+
+Deno.test("Produção só recebe item operacional quando está atribuída", () => {
+  const prod = profile("prod-1", "producao");
+  eq(canReceiveInternalItem(prod, "producao", { ownerIds: ["prod-1"] }), true);
+  eq(canReceiveInternalItem(prod, "producao", { ownerIds: ["prod-2"] }), false);
+  eq(canReceiveInternalItem(prod, "producao", { ownerIds: [] }), false);
+});
+
+Deno.test("Comercial e financeiro recebem fallback apenas do próprio papel", () => {
+  const comercial = profile("com-1", "comercial");
+  const financeiro = profile("fin-1", "financeiro");
+  const producao = profile("prod-1", "producao");
+
+  eq(canReceiveInternalItem(comercial, "comercial", { ownerIds: [], fallbackRole: "comercial" }), true);
+  eq(canReceiveInternalItem(financeiro, "financeiro", { ownerIds: [], fallbackRole: "financeiro" }), true);
+  eq(canReceiveInternalItem(producao, "producao", { ownerIds: [], fallbackRole: "comercial" }), false);
+  eq(canReceiveInternalItem(producao, "producao", { ownerIds: [], fallbackRole: "financeiro" }), false);
+});
+
+Deno.test("Atribuição explícita vence fallback de papel", () => {
+  const comercial = profile("com-1", "comercial");
+  const outroComercial = profile("com-2", "comercial");
+  eq(canReceiveInternalItem(comercial, "comercial", { ownerIds: ["com-1"], fallbackRole: "comercial" }), true);
+  eq(canReceiveInternalItem(outroComercial, "comercial", { ownerIds: ["com-1"], fallbackRole: "comercial" }), false);
+});
+
+Deno.test("Tarefa interna usa estágios sem repetir a cada execução", () => {
+  eq(internalTaskReminderStage("2026-11-01", at("2026-11-01T12:00:00-03:00"))?.key, "due0");
+  eq(internalTaskReminderStage("2026-11-01", at("2026-11-02T12:00:00-03:00"))?.key, "late1");
+  eq(internalTaskReminderStage("2026-11-01", at("2026-11-03T12:00:00-03:00"))?.key, "late1");
+  eq(internalTaskReminderStage("2026-11-01", at("2026-11-04T12:00:00-03:00"))?.key, "late3");
+  eq(internalTaskReminderStage("2026-11-01", at("2026-11-08T12:00:00-03:00"))?.key, "late7");
+  eq(internalTaskReminderStage("2026-11-01", at("2026-11-15T12:00:00-03:00"))?.key, "late14");
+});
+
+Deno.test("Cobrança interna avisa no vencimento e depois em 1, 3, 7, 15 e 30 dias", () => {
+  eq(internalFinanceReminderStage("2026-11-01", at("2026-11-01T12:00:00-03:00"))?.key, "due0");
+  eq(internalFinanceReminderStage("2026-11-01", at("2026-11-02T12:00:00-03:00"))?.key, "late1");
+  eq(internalFinanceReminderStage("2026-11-01", at("2026-11-04T12:00:00-03:00"))?.key, "late3");
+  eq(internalFinanceReminderStage("2026-11-01", at("2026-11-08T12:00:00-03:00"))?.key, "late7");
+  eq(internalFinanceReminderStage("2026-11-01", at("2026-11-16T12:00:00-03:00"))?.key, "late15");
+  eq(internalFinanceReminderStage("2026-11-01", at("2026-12-01T12:00:00-03:00"))?.key, "late30");
+});
+
+Deno.test("Gravação do cliente recebe lembrete um dia antes e uma hora antes", () => {
+  const knownAt = "2026-11-01T09:00:00-03:00";
+  eq(
+    portalRecordingReminderStage("2026-11-10", "14:00", knownAt, at("2026-11-09T14:00:00-03:00"))?.key,
+    "day_before",
+  );
+  eq(
+    portalRecordingReminderStage("2026-11-10", "14:00", knownAt, at("2026-11-10T13:00:00-03:00"))?.key,
+    "one_hour",
+  );
+});
+
+Deno.test("Gravação criada muito perto do horário não gera lembrete duplicado", () => {
+  eq(
+    portalRecordingReminderStage(
+      "2026-11-10",
+      "14:00",
+      "2026-11-10T13:30:00-03:00",
+      at("2026-11-10T13:35:00-03:00"),
+    ),
+    null,
+  );
+});
