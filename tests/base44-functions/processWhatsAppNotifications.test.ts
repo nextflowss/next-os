@@ -209,7 +209,7 @@ Deno.test("espelha Central e Portal no WhatsApp sem duplicar notificações", as
   assert(clientMessage.includes("🔔 *Atualizações do seu portal*"));
   assert(clientMessage.includes("*Novo vídeo disponível*"));
   assert(clientMessage.includes("*Cobrança em atraso*"));
-  assert(clientMessage.includes("https://nextflowss.com/acompanhar/portal-token"));
+  assert(clientMessage.includes("https://nextflowss.com/portal?c=cycle-1"));
 
   const deliveriesAfterFirst = deliveries.filter((item) => item.status === "sent").length;
   assert(deliveriesAfterFirst >= 5);
@@ -325,7 +325,7 @@ Deno.test("primeira notificação do Portal cria acesso e envia link + PIN autom
   assert(text.includes("👋 *Portal do Cliente*"));
   assert(text.includes("🔐 *PIN de acesso*"));
   assert(/\n\d{4}\n/.test(text), "mensagem deve conter PIN de quatro dígitos no primeiro envio");
-  assert(text.includes("https://nextflowss.com/acompanhar/"));
+  assert(text.includes("https://nextflowss.com/portal?c=cycle-pin"));
   assert(text.includes("*Novo vídeo disponível*"));
 });
 
