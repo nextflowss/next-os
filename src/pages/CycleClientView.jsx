@@ -29,7 +29,7 @@ function cyclePeriodLabel(value, dueDate = "") {
   const dueYear = Number(due[1]);
   const dueMonth = Number(due[2]);
   if (dueYear === year && dueMonth === month) return humanMonth(value);
-  const abbreviations = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];
+  const abbreviations = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
   if (dueYear === year) return `${abbreviations[month - 1]}/${abbreviations[dueMonth - 1]} ${year}`;
   return `${abbreviations[month - 1]} ${year}/${abbreviations[dueMonth - 1]} ${dueYear}`;
 }
