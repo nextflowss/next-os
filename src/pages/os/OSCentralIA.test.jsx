@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClientInstance } from "@/lib/query-client";
@@ -22,7 +22,7 @@ vi.mock("@/features/os/roteiros/conversaIAService", () => ({
   updateConversa: vi.fn(),
 }));
 vi.mock("@/features/os/roteiros/ConversasSidebar", () => ({
-  ConversasSidebar: () => <div data-testid="historico-lateral" />,
+  ConversasSidebar: ({ onSelect }) => <button type="button" onClick={() => onSelect("chat-1")}>Abrir histórico Nex</button>,
 }));
 vi.mock("@/components/os/MobileChatDrawer", () => ({
   MobileChatDrawer: () => null,
@@ -63,32 +63,32 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe("Central IA sem recarregar historico a cada navegacao", () => {
-  it("primeira entrada consulta servidor, retorno mostra mensagens do cache sem nova consulta", async () => {
-    const first = mountCentral();
-    await waitFor(() => expect(screen.getByText("Resposta anterior")).toBeTruthy());
-    expect(mocks.getOrCreateConversa).toHaveBeenCalledTimes(1);
-    expect(mocks.loadMessages).toHaveBeenCalledTimes(1);
-    first.unmount();
+describe("Nex abre sempre em um novo chat", () => {
+  it("entra limpo e só carrega uma conversa quando o usuário escolhe o histórico", async () => {
     mountCentral();
-    expect(screen.getByText("Resposta anterior")).toBeTruthy();
-    expect(screen.queryByText("Carregando histórico...")).toBeNull();
-    await waitFor(() => expect(screen.getByRole("textbox", { name: "Mensagem para Central IA" }).hasAttribute("disabled")).toBe(false));
-    expect(mocks.getOrCreateConversa).toHaveBeenCalledTimes(1);
-    expect(mocks.loadMessages).toHaveBeenCalledTimes(1);
+
+    expect(screen.getByRole("heading", { name: "Nex" })).toBeTruthy();
+    expect(screen.queryByText("Resposta anterior")).toBeNull();
+    expect(mocks.getOrCreateConversa).not.toHaveBeenCalled();
+    expect(mocks.loadMessages).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox", { name: "Mensagem para Nex" }).hasAttribute("disabled")).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Abrir histórico Nex" }));
+    await waitFor(() => expect(mocks.loadMessages).toHaveBeenCalledWith("chat-1"));
+    expect(await screen.findByText("Resposta anterior")).toBeTruthy();
   });
 
-  it("troca de tenant nao reaproveita mensagens de outro usuario/empresa", async () => {
+  it("voltar à tela ou trocar de tenant não reabre a conversa anterior", () => {
     const first = mountCentral();
-    await waitFor(() => expect(screen.getByText("Resposta anterior")).toBeTruthy());
-    first.unmount();
-    mocks.profile = { id: "perfil-2", user_id: "user-2", empresa_id: "empresa-2", status: "ativo" };
-    mocks.getOrCreateConversa.mockResolvedValue({ id: "chat-empresa-2", tipo: "central_ia" });
-    mocks.loadMessages.mockResolvedValue([{ id: "n1", role: "assistant", conteudo: "Historico da outra empresa", ordem: 1 }]);
-    mountCentral();
     expect(screen.queryByText("Resposta anterior")).toBeNull();
-    await waitFor(() => expect(screen.getByText("Historico da outra empresa")).toBeTruthy());
-    expect(mocks.getOrCreateConversa).toHaveBeenCalledTimes(2);
-    expect(mocks.loadMessages).toHaveBeenCalledTimes(2);
+    first.unmount();
+
+    mocks.profile = { id: "perfil-2", user_id: "user-2", empresa_id: "empresa-2", status: "ativo" };
+    mountCentral();
+
+    expect(screen.queryByText("Resposta anterior")).toBeNull();
+    expect(screen.queryByText("Historico da outra empresa")).toBeNull();
+    expect(mocks.getOrCreateConversa).not.toHaveBeenCalled();
+    expect(mocks.loadMessages).not.toHaveBeenCalled();
   });
 });
