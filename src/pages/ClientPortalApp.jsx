@@ -53,6 +53,7 @@ export default function ClientPortalApp() {
   const [error, setError] = useState("");
   const [accounts, setAccounts] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [ignoreRequestedCycle, setIgnoreRequestedCycle] = useState(false);
 
   useEffect(() => {
     configureAppInstallManifest("/portal");
@@ -71,9 +72,14 @@ export default function ClientPortalApp() {
           operation: "portal_resume",
           token: portalToken,
           session: portalSession,
+          ...(requestedCycleId ? { cycleId: requestedCycleId } : {}),
         }));
         if (!active) return;
         if (!result?.ok) throw new Error("Sessão expirada.");
+        if (requestedCycleId && result.cycleAllowed === false) {
+          setStatus("cycle_mismatch");
+          return;
+        }
         if (result.loginLabel) {
           setLoginLabel(result.loginLabel);
           store(STORAGE.label, result.loginLabel);
@@ -92,7 +98,7 @@ export default function ClientPortalApp() {
       }
     })();
     return () => { active = false; };
-  }, [portalToken, portalSession]);
+  }, [portalToken, portalSession, requestedCycleId]);
 
   const remembered = Boolean(loginHandle);
   const heading = useMemo(() => remembered
@@ -135,6 +141,7 @@ export default function ClientPortalApp() {
         pin: normalizedPin,
         ...(remembered ? { handle: loginHandle } : { identifier: String(identifier || "").trim() }),
         ...(clientId ? { clientId } : {}),
+        ...(requestedCycleId ? { cycleId: requestedCycleId } : {}),
       }));
       if (result?.requiresSelection && Array.isArray(result.accounts)) {
         setAccounts(result.accounts);
@@ -160,6 +167,7 @@ export default function ClientPortalApp() {
     setPin("");
     setAccounts([]);
     setError("");
+    setIgnoreRequestedCycle(false);
     setStatus("login");
   };
 
@@ -178,13 +186,35 @@ export default function ClientPortalApp() {
     );
   }
 
+  if (status === "cycle_mismatch") {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-background p-4 text-foreground">
+        <section className="w-full max-w-md rounded-[1.75rem] border border-border bg-card p-6 text-center shadow-2xl">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-400/20 bg-amber-400/10 text-amber-300">
+            <LockKeyhole className="h-5 w-5" />
+          </div>
+          <h1 className="mt-4 text-xl font-black">Este link pertence a outro acesso</h1>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">
+            Este aparelho está conectado a {clientName || "outro cliente"}. Para abrir o ciclo compartilhado, entre com os dados do cliente que recebeu o link.
+          </p>
+          <button type="button" onClick={switchAccount} className="mt-5 min-h-12 w-full rounded-xl bg-next-pink px-4 text-sm font-black text-white">
+            Trocar acesso
+          </button>
+          <button type="button" onClick={() => { setIgnoreRequestedCycle(true); setStatus("authenticated"); }} className="mt-2 min-h-11 w-full rounded-xl border border-border bg-background px-4 text-xs font-bold">
+            Continuar no meu Portal
+          </button>
+        </section>
+      </main>
+    );
+  }
+
   if (status === "authenticated" && portalToken && portalSession) {
     return (
       <CycleClientView
         tokenOverride={portalToken}
         sessionOverride={portalSession}
         globalMode
-        initialCycleId={requestedCycleId}
+        initialCycleId={ignoreRequestedCycle ? "" : requestedCycleId}
         onPortalLogout={logout}
       />
     );
