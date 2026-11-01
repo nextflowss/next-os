@@ -70,17 +70,17 @@ export const ADDITIONAL_MANUAL_GUIDES = [
   },
   {
     id: "central-ia", category: "IA e conteúdo", icon: Sparkles,
-    title: "Consultar a Central IA",
+    title: "Consultar o Nex",
     summary: "Peça relatórios e orientações com controle das ações sensíveis.",
     steps: [
-      "Abra Central IA e selecione a conversa que deseja continuar.",
+      "Abra o Nex e selecione uma conversa no histórico somente quando quiser retomá-la.",
       "Pergunte pelos dados desejados e informe período e área do sistema.",
       "Para tarefas operacionais independentes, você pode pedir recorrência diária, semanal ou mensal usando linguagem natural.",
       "Confira a resposta e, quando possível, os registros correspondentes.",
       "Se uma ação sensível exigir confirmação, leia os detalhes antes de autorizar.",
     ],
     checks: ["Chat não substitui conferência de dados críticos.", "Baixas e recorrências só executam após confirmação.", "Tarefas do fluxo de gravação, edição, aprovação e publicação não viram recorrência automática."],
-    to: "/os/central-ia", action: "Abrir Central IA",
+    to: "/os/central-ia", action: "Abrir Nex",
   },
   {
     id: "caixa", category: "Administração", icon: WalletCards,
