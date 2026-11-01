@@ -207,25 +207,67 @@ export function portalFinanceReminderStage(due: string, now: Date) {
   };
 }
 
+export function internalFinanceReminderStage(due: string, now: Date) {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(now);
+  const dueAt = new Date(`${due}T12:00:00-03:00`);
+  const todayAt = new Date(`${today}T12:00:00-03:00`);
+  if (Number.isNaN(dueAt.getTime()) || Number.isNaN(todayAt.getTime())) return null;
+  const daysLate = Math.round((todayAt.getTime() - dueAt.getTime()) / 86400000);
+  if (daysLate < 0) return null;
+  if (daysLate === 0) return { key: "due0", title: "Cobrança vence hoje", daysLate: 0 };
+
+  let stageDay = 1;
+  if (daysLate >= 30) stageDay = 30 + Math.floor((daysLate - 30) / 15) * 15;
+  else if (daysLate >= 15) stageDay = 15;
+  else if (daysLate >= 7) stageDay = 7;
+  else if (daysLate >= 3) stageDay = 3;
+
+  return {
+    key: `late${stageDay}`,
+    title: stageDay === 1 ? "Cobrança em atraso" : "Cobrança continua em atraso",
+    daysLate,
+  };
+}
+
 function financeNotification(item: any, now: Date): any {
   if (!item || item.arquivado === true || item.natureza !== "conta_receber" || ["pago", "cancelado"].includes(String(item.status_pagamento || ""))) return null;
   const due = safeText(item.data_vencimento, 20);
   if (!due) return null;
-  const dueAt = localDateTime(due, "23:59");
-  if (!dueAt) return null;
-  const days = Math.ceil((dueAt.getTime() - now.getTime()) / 86400000);
-  if (days > 7) return null;
-  const overdue = days < 0 || ["atrasado", "inadimplente"].includes(String(item.saude_financeira || "")) || item.status_pagamento === "atrasado";
+  const reminder = internalFinanceReminderStage(due, now);
+  if (!reminder) return null;
+  const description = safeText(item.registro_financeiro || item.descricao || "Conta a receber", 220);
+  const lateDetail = reminder.daysLate > 0 ? ` · ${reminder.daysLate} ${reminder.daysLate === 1 ? "dia" : "dias"} em atraso` : "";
   return {
-    key: `finance:${safeText(item.id, 160)}:${safeText(item.status_pagamento, 40)}:${due}`,
+    key: `finance:${safeText(item.id, 160)}:${due}:${reminder.key}`,
     type: "financeiro",
-    title: overdue ? "Cobrança em atraso" : days <= 1 ? "Cobrança vence em breve" : "Cobrança próxima do vencimento",
-    message: `${safeText(item.registro_financeiro || item.descricao || "Conta a receber", 220)} · vence em ${due}`,
-    createdAt: safeText(item.updated_date || item.created_date, 100) || now.toISOString(),
+    title: reminder.title,
+    message: `${description} · vencimento ${due}${lateDetail}`,
+    createdAt: now.toISOString(),
     route: "/os/financeiro/receber",
-    priority: overdue || days <= 1 ? "alta" : "normal",
+    priority: "alta",
     requiredModule: "financeiro",
-    ownerIds: [],
+    ownerIds: [item.responsavel_id],
+    fallbackRole: "financeiro",
+  };
+}
+
+export function internalTaskReminderStage(due: string, now: Date) {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(now);
+  const dueAt = new Date(`${due}T12:00:00-03:00`);
+  const todayAt = new Date(`${today}T12:00:00-03:00`);
+  if (Number.isNaN(dueAt.getTime()) || Number.isNaN(todayAt.getTime())) return null;
+  const daysLate = Math.round((todayAt.getTime() - dueAt.getTime()) / 86400000);
+  if (daysLate < 0) return null;
+  if (daysLate === 0) return { key: "due0", title: "Tarefa vence hoje", daysLate: 0 };
+
+  let stageDay = 1;
+  if (daysLate >= 7) stageDay = 7 + Math.floor((daysLate - 7) / 7) * 7;
+  else if (daysLate >= 3) stageDay = 3;
+
+  return {
+    key: `late${stageDay}`,
+    title: stageDay === 1 ? "Tarefa atrasada" : "Tarefa continua atrasada",
+    daysLate,
   };
 }
 
@@ -233,18 +275,17 @@ function taskNotification(item: any, now: Date): any {
   if (!item || item.arquivado === true || item.concluida === true || ["concluida", "cancelada"].includes(String(item.status || ""))) return null;
   const due = safeText(item.prazo, 20);
   if (!due) return null;
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(now);
-  const overdue = due < today;
-  const dueToday = due === today;
-  if (!overdue && !dueToday) return null;
+  const reminder = internalTaskReminderStage(due, now);
+  if (!reminder) return null;
+  const lateDetail = reminder.daysLate > 0 ? ` · ${reminder.daysLate} ${reminder.daysLate === 1 ? "dia" : "dias"} em atraso` : "";
   return {
-    key: `task:${safeText(item.id, 160)}:${due}:${safeText(item.status, 40)}`,
+    key: `task:${safeText(item.id, 160)}:${due}:${reminder.key}`,
     type: "tarefa",
-    title: overdue ? "Tarefa atrasada" : "Tarefa vence hoje",
-    message: safeText(item.titulo || "Tarefa", 260),
-    createdAt: safeText(item.updated_date || item.created_date, 100) || now.toISOString(),
+    title: reminder.title,
+    message: `${safeText(item.titulo || "Tarefa", 260)}${lateDetail}`,
+    createdAt: now.toISOString(),
     route: `/os/tarefas?tarefa=${encode(item.id)}`,
-    priority: overdue || ["alta", "urgente"].includes(String(item.prioridade || "")) ? "alta" : "normal",
+    priority: reminder.daysLate > 0 || ["alta", "urgente"].includes(String(item.prioridade || "")) ? "alta" : "normal",
     requiredModule: "tarefas",
     ownerIds: [...(Array.isArray(item.responsaveis_ids) ? item.responsaveis_ids : []), item.responsavel_id],
   };
