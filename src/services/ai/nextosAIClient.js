@@ -97,7 +97,7 @@ export async function invokeNextosAI(operation, payload = {}) {
   if (mapped === "central_operacional") {
     if (!result || typeof result !== "object" || Array.isArray(result)
       || typeof result.content !== "string" || !Array.isArray(result.actions)) {
-      throw new Base44FunctionError("A Central IA retornou uma resposta estruturada inválida.", {
+      throw new Base44FunctionError("O Nex retornou uma resposta estruturada inválida.", {
         code: "INVALID_AI_RESPONSE",
       });
     }
