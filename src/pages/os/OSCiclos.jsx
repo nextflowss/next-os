@@ -193,7 +193,7 @@ export default function OSCiclos() {
         }
         const labels = {
           Cliente: "Clientes", Catalogo: "Catálogo", Contrato: "Contratos",
-          Tarefa: "Tarefas", PecaConteudo: "Entregáveis", RoteiroGeracao: "Histórico de roteiros",
+          Tarefa: "Tarefas", PecaConteudo: "Entregas", RoteiroGeracao: "Histórico de roteiros",
         };
         setPartialLoadErrors([
           ...Object.keys(labels).filter((resource) => errors[resource]).map((resource) => labels[resource]),
