@@ -62,7 +62,7 @@ describe("Manual interativo Next OS", () => {
     expect(screen.getByRole("article", { name: "Criar e recuperar Roteiros IA" })).toBeTruthy();
     expect(screen.queryByRole("article", { name: "Criar, revisar e emitir contrato" })).toBeNull();
     fireEvent.change(screen.getByRole("combobox", { name: "Assunto" }), { target: { value: "central-ia" } });
-    expect(screen.getByRole("article", { name: "Consultar a Central IA" })).toBeTruthy();
+    expect(screen.getByRole("article", { name: "Consultar o Nex" })).toBeTruthy();
     expect(screen.getByTestId("manual-location").textContent).toContain("guia=central-ia");
   });
 
