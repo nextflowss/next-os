@@ -149,6 +149,23 @@ Deno.test("Aparelho reconhecido consegue reentrar usando apenas o PIN", async ()
   assert(Boolean(second.body.session));
 });
 
+Deno.test("sessão válida informa quando o deep link pertence a outro cliente", async () => {
+  const { invoke } = await setup();
+  const login = await invoke({ operation: "portal_login", identifier: "cliente@teste.com", pin });
+  const resumed = await invoke({ operation: "portal_resume", token: login.body.token, session: login.body.session, cycleId: "cycle-outro-cliente" });
+  equal(resumed.status, 200);
+  equal(resumed.body.ok, true);
+  equal(resumed.body.cycleAllowed, false);
+});
+
+Deno.test("login lembrado não abre silenciosamente ciclo de outro cliente", async () => {
+  const { invoke } = await setup();
+  const first = await invoke({ operation: "portal_login", identifier: "cliente@teste.com", pin });
+  const response = await invoke({ operation: "portal_login", handle: first.body.handle, pin, cycleId: "cycle-outro-cliente" });
+  equal(response.status, 409);
+  equal(response.body.code, "PORTAL_CYCLE_ACCOUNT_MISMATCH");
+});
+
 Deno.test("Portal global não revela se identificador ou PIN estava incorreto", async () => {
   const { credential, invoke } = await setup();
   const response = await invoke({ operation: "portal_login", identifier: "cliente@teste.com", pin: "9999" });
