@@ -135,14 +135,15 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   // Consultas auxiliares só começam depois da abertura da conversa.
   const [conversaId, setConversaId] = useState(null);
   const [conversa, setConversa] = useState(null);
-  const [loadingHistory, setLoadingHistory] = useState(() => !activeConversaId || !getCachedAIMessages(activeConversaId));
+  const [loadingHistory, setLoadingHistory] = useState(() => Boolean(activeConversaId && !getCachedAIMessages(activeConversaId)));
   const [historyLoadError, setHistoryLoadError] = useState(false);
   const [historyRetry, setHistoryRetry] = useState(0);
   const historyRecoveryCountRef = useRef(0);
   const historyRecoveryTimerRef = useRef(null);
   const lastGenerationConversationRef = useRef("");
-  const startupReady = !conversationPending && Boolean(conversaId) && !loadingHistory && !historyLoadError;
-  const { configured, healthError } = useRoteiroAIHealth(startupReady);
+  const healthReady = !conversationPending && !loadingHistory && !historyLoadError;
+  const startupReady = healthReady && Boolean(conversaId);
+  const { configured, healthError } = useRoteiroAIHealth(healthReady);
 
   const [msgOrder, setMsgOrder] = useState(() => {
     const cached = activeConversaId ? getCachedAIMessages(activeConversaId) : null;
@@ -249,12 +250,14 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   useEffect(() => {
     async function initConversa() {
       const cached = activeConversaId ? getCachedAIMessages(activeConversaId) : null;
-      setLoadingHistory(!cached);
+      setLoadingHistory(Boolean(activeConversaId && !cached));
       setError("");
       setHistoryLoadError(false);
-      if (conversationPending && !activeConversaId) {
+      if (!activeConversaId) {
         setConversaId(null);
         setConversa(null);
+        setMessages([WELCOME_MESSAGE]);
+        setMsgOrder(0);
         setLoadingHistory(false);
         return;
       }
@@ -272,15 +275,6 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           if (!current?.id) {
             current = await getOrCreateConversa({ clienteId, cicloId, pecaId });
           }
-          setConversaId(current.id);
-        } else if (clienteId || cicloId || pecaId) {
-          // Busca ou cria conversa ativa para o contexto conhecido.
-          current = await getOrCreateConversa({ clienteId, cicloId, pecaId });
-          setConversaId(current.id);
-        } else {
-          // A tela de Roteiros IA já nasce pronta para uso: reutiliza a conversa
-          // avulsa ativa mais recente ou cria uma nova quando ainda não existir.
-          current = await getOrCreateConversa({});
           setConversaId(current.id);
         }
 
@@ -482,19 +476,31 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     // Se a consulta falhou, o histórico anterior é desconhecido. Enviar agora
     // poderia duplicar uma geração ou perder o contexto do pacote existente.
     if (!text || loading || sendInFlightRef.current || loadingHistory || historyLoadError) return;
-    if (!conversaId) {
-      setError("Inicie um novo chat antes de enviar a mensagem.");
-      return;
-    }
     if (configured === false && !healthError) {
       setError("A chave OpenAI não está configurada.");
       return;
     }
 
+    let workingConversaId = conversaId;
+    let workingConversa = conversa;
+    if (!workingConversaId) {
+      try {
+        const created = await createNewConversa("roteiro", { clienteId, cicloId, pecaId });
+        workingConversaId = created.id;
+        workingConversa = created;
+        setConversaId(created.id);
+        setConversa(created);
+        onConversaChange?.(created.id, created);
+      } catch (createError) {
+        setError(createError?.message || "Não foi possível iniciar o novo chat.");
+        return;
+      }
+    }
+
     const newMessages = recovery?.newMessages || [...messages, { role: "user", content: text }];
     const userOrder = recovery?.userOrder ?? (msgOrder + 1);
     const attempt = recovery || {
-      conversaId, text, newMessages, userOrder, automatedMonthly, monthlyTargetCount,
+      conversaId: workingConversaId, text, newMessages, userOrder, automatedMonthly, monthlyTargetCount,
       revisionOverride, retryable: true,
       jobId: `gerar_roteiro:${globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`}`,
       persistedUserMessageId: "", persistedAssistantMessageId: "", responseText: "", initialMetadataSynced: false,
@@ -515,7 +521,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       const persistAttemptMessage = async (role, content, ordem, idKey) => {
         if (attempt[idKey]) return { id: attempt[idKey] };
         if (recovery) {
-          const stored = await loadMessages(conversaId);
+          const stored = await loadMessages(workingConversaId);
           const existing = stored.find((msg) => msg.role === role
             && Number(msg.ordem) === Number(ordem) && String(msg.conteudo || "") === content);
           if (existing?.id) {
@@ -523,22 +529,22 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             return existing;
           }
         }
-        const saved = await saveMessage(conversaId, role, content, ordem);
+        const saved = await saveMessage(workingConversaId, role, content, ordem);
         if (!saved?.id) throw new Error("Não foi possível confirmar o salvamento da mensagem.");
         attempt[idKey] = saved.id;
         return saved;
       };
       // O pedido deve existir no servidor antes da IA; o título da conversa
       // é apenas metadado e não deve bloquear a geração quando houver 500.
-      if (conversaId) {
+      if (workingConversaId) {
         const savedUserMessage = await persistAttemptMessage("user", text, userOrder, "persistedUserMessageId");
         persistedUserMessageId = savedUserMessage?.id || "";
         if (!attempt.initialMetadataSynced) {
           try {
-            const updated = await updateConversa(conversaId, text, { titulo: makeConversationTitle(text, "Novo roteiro") });
+            const updated = await updateConversa(workingConversaId, text, { titulo: makeConversationTitle(text, "Novo roteiro") });
             attempt.initialMetadataSynced = true;
             setConversa((current) => ({ ...current, ...updated }));
-            onConversaChange?.(conversaId, updated);
+            onConversaChange?.(workingConversaId, updated);
           } catch (metadataError) {
             console.warn("Falha transitória ao atualizar metadados do chat", safeErrorLog(metadataError, "Metadados de roteiro indisponíveis."));
           }
@@ -608,7 +614,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           try {
             // Em modo de entregável, salva somente no próprio entregável.
             // Associação em lote do ciclo só ocorre após aprovação explícita do pacote.
-            unwrapCommandResult(await salvarRoteirosGeradosPeca(pecaId, data, conversaId));
+            unwrapCommandResult(await salvarRoteirosGeradosPeca(pecaId, data, workingConversaId));
           } catch (e) {
             console.error("Erro ao salvar/sincronizar roteiros no backend", safeErrorLog(e, "Persistencia de roteiros indisponivel."));
           }
@@ -621,16 +627,16 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         const aiOrder = userOrder + 1;
         setMsgOrder(aiOrder);
         setMessages([...newMessages, { role: "assistant", content: assistantContent }]);
-        if (conversaId) {
+        if (workingConversaId) {
           const savedAssistantMessage = await persistAttemptMessage("assistant", assistantContent, aiOrder, "persistedAssistantMessageId");
           let nextGenerationHistory = generationHistory;
           if (shouldCreateGeneration && nextPackage.length > 0) {
             const registered = await registerRoteiroGeneration({
               conversa: {
-                id: conversaId,
-                cliente_id: conversa?.cliente_id || clienteId || "",
-                ciclo_mensal_id: conversa?.ciclo_mensal_id || cicloId || "",
-                peca_conteudo_id: conversa?.peca_conteudo_id || pecaId || "",
+                id: workingConversaId,
+                cliente_id: workingConversa?.cliente_id || clienteId || "",
+                ciclo_mensal_id: workingConversa?.ciclo_mensal_id || cicloId || "",
+                peca_conteudo_id: workingConversa?.peca_conteudo_id || pecaId || "",
               },
               quantidade: nextPackage.length,
               videos: nextPackage,
@@ -641,16 +647,16 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             setGenerationHistory(nextGenerationHistory);
             if (registered.created && packageMode) onRoteirosSalvos?.();
           } else if (isRevisionRequest && generationHistory.length > 0) {
-            const revised = await registerLatestRoteiroRevision(conversaId);
+            const revised = await registerLatestRoteiroRevision(workingConversaId);
             nextGenerationHistory = revised.generations;
             setGenerationHistory(nextGenerationHistory);
           }
           const currentTotal = packageMode
             ? nextPackage.length
             : totalRoteirosFromGenerations(nextGenerationHistory)
-              || Number(conversa?.quantidade_roteiros || 0)
+              || Number(workingConversa?.quantidade_roteiros || 0)
               || Number(nextPackage.length || 0);
-          const updated = await updateConversa(conversaId, assistantContent, {
+          const updated = await updateConversa(workingConversaId, assistantContent, {
             possui_roteiros: true,
             quantidade_roteiros: currentTotal,
           });
@@ -683,10 +689,10 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           if (shouldCreateGeneration && nextPackage.length > 0) {
             const registered = await registerRoteiroGeneration({
               conversa: {
-                id: conversaId,
-                cliente_id: conversa?.cliente_id || clienteId || "",
-                ciclo_mensal_id: conversa?.ciclo_mensal_id || cicloId || "",
-                peca_conteudo_id: conversa?.peca_conteudo_id || pecaId || "",
+                id: workingConversaId,
+                cliente_id: workingConversa?.cliente_id || clienteId || "",
+                ciclo_mensal_id: workingConversa?.ciclo_mensal_id || cicloId || "",
+                peca_conteudo_id: workingConversa?.peca_conteudo_id || pecaId || "",
               },
               quantidade: nextPackage.length,
               videos: nextPackage,
@@ -697,16 +703,16 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             setGenerationHistory(nextGenerationHistory);
             if (registered.created && packageMode) onRoteirosSalvos?.();
           } else if (isRoteiro && isRevisionRequest && generationHistory.length > 0) {
-            const revised = await registerLatestRoteiroRevision(conversaId);
+            const revised = await registerLatestRoteiroRevision(workingConversaId);
             nextGenerationHistory = revised.generations;
             setGenerationHistory(nextGenerationHistory);
           }
           const currentTotal = packageMode && nextPackage.length > 0
             ? nextPackage.length
             : totalRoteirosFromGenerations(nextGenerationHistory)
-              || Number(conversa?.quantidade_roteiros || 0)
+              || Number(workingConversa?.quantidade_roteiros || 0)
               || Number(nextPackage.length || 0);
-          const updated = await updateConversa(conversaId, assistantContent, isRoteiro ? {
+          const updated = await updateConversa(workingConversaId, assistantContent, isRoteiro ? {
             possui_roteiros: true,
             quantidade_roteiros: currentTotal,
           } : {});
@@ -1609,16 +1615,16 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
               onChange={(e) => setInput(e.target.value)}
               placeholder={conversationError || historyLoadError ? "Tente novamente" :
                 loadingHistory || conversationPending ? "Carregando..." :
-                !conversaId ? "Novo chat" : hasApiKey ? "Mensagem..." : "Configure IA"}
-              disabled={!hasApiKey || !conversaId || loading || loadingHistory || historyLoadError}
+                hasApiKey ? "Mensagem..." : "Configure IA"}
+              disabled={!hasApiKey || loading || loadingHistory || historyLoadError}
               className="os-ai-composer-input min-w-0 flex-1 resize-none rounded-xl border border-border bg-secondary px-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-next-pink/30 disabled:opacity-50"
             />
-            <AudioTranscriptionButton disabled={!hasApiKey || !conversaId || loading || loadingHistory || historyLoadError} onTranscribed={(text) => setInput((current) => current ? `${current}\n${text}` : text)} />
+            <AudioTranscriptionButton disabled={!hasApiKey || loading || loadingHistory || historyLoadError} onTranscribed={(text) => setInput((current) => current ? `${current}\n${text}` : text)} />
             <button
               type="button"
               aria-label="Enviar mensagem"
               onClick={() => void handleSend()}
-              disabled={!input.trim() || !hasApiKey || !conversaId || loading || loadingHistory || historyLoadError}
+              disabled={!input.trim() || !hasApiKey || loading || loadingHistory || historyLoadError}
               className="os-ai-send-button flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink p-3 text-white hover:bg-next-pink/90 disabled:opacity-40"
             >
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
