@@ -16,7 +16,7 @@ async function executeFinanceiroWrite(operation, write) {
 
 const FINANCEIRO_WRITABLE_FIELDS = new Set([
   "registro_financeiro", "tipo_movimento", "natureza", "origem_lancamento",
-  "projeto_id", "ciclo_mensal_id", "cliente_id", "contrato_id", "categoria",
+  "projeto_id", "ciclo_mensal_id", "cliente_id", "responsavel_id", "responsavel_nome_snapshot", "contrato_id", "categoria",
   "favorecido", "descricao", "data_pagamento", "data_vencimento",
   "dias_para_vencer", "observacoes", "plano", "renovacao", "tipo_agendamento",
   "recorrencia_grupo_id", "recorrencia_indice", "recorrencia_total",
