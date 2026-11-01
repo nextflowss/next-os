@@ -333,14 +333,14 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
             </button>
           </div>
         )}
-        <div className="os-ai-composer-row flex min-w-0 items-end gap-2 sm:gap-3">
+        <div className="os-ai-composer-row flex min-w-0 items-end gap-1 rounded-[1.65rem] border border-border bg-secondary/70 p-1.5 pl-2 shadow-sm transition focus-within:border-next-pink/40 focus-within:bg-secondary">
           <textarea ref={textareaRef} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKey}
-            aria-label="Mensagem para Nex" placeholder="Mensagem..."
+            aria-label="Mensagem para Nex" placeholder="Pergunte ao Nex"
             rows={1} disabled={loading || loadingHistory || conversationPending}
-            className="os-ai-composer-input min-w-0 flex-1 resize-none rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none disabled:opacity-50" />
-          <AudioTranscriptionButton disabled={loading || loadingHistory || conversationPending} onTranscribed={(text) => setInput((current) => current ? `${current}\n${text}` : text)} />
+            className="os-ai-composer-input min-h-10 min-w-0 flex-1 resize-none border-0 bg-transparent px-2 py-2.5 text-sm leading-5 text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-50" />
+          <AudioTranscriptionButton compact disabled={loading || loadingHistory || conversationPending} onTranscribed={(text) => setInput((current) => current ? `${current.trimEnd()} ${text}` : text)} />
           <button type="button" onClick={() => void sendMessage()} disabled={loading || loadingHistory || conversationPending || !input.trim()}
-            className="os-ai-send-button flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink text-white disabled:opacity-40 hover:bg-next-pink/90">
+            className="os-ai-send-button flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-next-pink text-white transition hover:bg-next-pink/90 disabled:bg-foreground/10 disabled:text-muted-foreground disabled:opacity-100">
             <Send className="h-4 w-4" />
           </button>
         </div>
@@ -372,27 +372,23 @@ function MessageBubble({ msg, onCopy, onDownloadPDF, copied, onConfirm }) {
   const isError = msg.isError;
 
   return (
-    <div className={`os-ai-message-row flex min-w-0 gap-3 ${isUser ? "os-ai-message-row--user flex-row-reverse" : "os-ai-message-row--assistant"}`}>
-      {isUser
-        ? <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-foreground/10"><User className="h-4 w-4 text-foreground/50" /></div>
-        : <AIAssistantAvatar size="sm" />}
-
-      <div className={`os-ai-message-stack flex min-w-0 max-w-[92%] flex-col space-y-1 ${isUser ? "items-end" : "items-start"}`}>
-        <div className={`os-ai-message rounded-2xl px-4 py-3 text-sm leading-relaxed ${
-          isUser ? "os-ai-message--user bg-next-pink/10 text-foreground"
-          : isError ? "border border-red-500/20 bg-red-500/5 text-red-400"
-          : "os-ai-message--assistant border border-border bg-secondary text-foreground"
-        }`}>
+    <div className={`os-ai-message-row flex min-w-0 ${isUser ? "os-ai-message-row--user justify-end" : "os-ai-message-row--assistant justify-start"}`}>
+      <div className={`os-ai-message-stack flex min-w-0 flex-col gap-1 ${isUser ? "max-w-[86%] items-end" : "w-full max-w-full items-start"}`}>
+        <div className={`os-ai-message text-sm ${isUser
+          ? "os-ai-message--user rounded-[1.35rem] bg-foreground/[0.07] px-4 py-2.5 leading-5 text-foreground"
+          : isError
+            ? "w-full rounded-xl border border-red-500/20 bg-red-500/5 px-3 py-2 text-red-400"
+            : "os-ai-message--assistant w-full px-1 py-0.5 text-foreground"}`}>
           {isUser ? (
-            <p className="whitespace-pre-wrap">{msg.content}</p>
+            <p className="whitespace-pre-wrap break-words">{msg.content}</p>
           ) : (
             <AIMessageContent content={msg.content} />
           )}
         </div>
 
         {msg.executionResults && msg.executionResults.length > 0 && (
-          <div className="mt-1 rounded-xl border border-border bg-card p-3 space-y-1 w-full">
-            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">
+          <div className="mt-1 w-full space-y-1 rounded-xl border border-border bg-card p-3">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
               {msg.executionResults.every((result) => result.success) ? "Ajustes aplicados" : "Resultado dos ajustes"}
             </p>
             {msg.executionResults.map((r, i) => (
@@ -405,11 +401,11 @@ function MessageBubble({ msg, onCopy, onDownloadPDF, copied, onConfirm }) {
         )}
 
         {msg.pendingConfirms && msg.pendingConfirms.length > 0 && (
-          <div className="mt-1 space-y-2 w-full">
+          <div className="mt-1 w-full space-y-2">
             {msg.pendingConfirms.map((confirm, i) => (
               <div key={i} className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
-                <div className="flex items-start gap-2 mb-2">
-                  <AlertTriangle className="h-4 w-4 text-amber-400 flex-shrink-0 mt-0.5" />
+                <div className="mb-2 flex items-start gap-2">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-400" />
                   <p className="text-xs text-amber-300">{confirm.confirmMessage}</p>
                 </div>
                 <button type="button" onClick={() => onConfirm(confirm)}
@@ -422,15 +418,15 @@ function MessageBubble({ msg, onCopy, onDownloadPDF, copied, onConfirm }) {
         )}
 
         {!isUser && (
-          <div className="os-ai-action-strip flex min-w-0 flex-wrap items-center gap-1.5 px-1">
+          <div className="os-ai-action-strip flex min-w-0 flex-wrap items-center gap-1 px-1">
             <button type="button" onClick={onCopy}
-              className="flex items-center gap-1 rounded-lg border border-border bg-secondary px-2 py-1 text-[10px] text-muted-foreground hover:text-foreground transition-colors">
+              className="flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground">
               <Copy className="h-2.5 w-2.5" />
               {copied ? "Copiado!" : "Copiar"}
             </button>
             {!isError && msg.isReport && (
               <button type="button" onClick={onDownloadPDF}
-                className="flex items-center gap-1 rounded-lg border border-next-pink/30 bg-next-pink/10 px-2 py-1 text-[10px] font-semibold text-next-pink hover:bg-next-pink/20 transition-colors">
+                className="flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold text-next-pink transition-colors hover:bg-next-pink/10">
                 <Download className="h-2.5 w-2.5" />
                 PDF
               </button>
