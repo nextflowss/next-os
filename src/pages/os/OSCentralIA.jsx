@@ -13,7 +13,7 @@ import { MobileChatDrawer } from "@/components/os/MobileChatDrawer";
 import { AudioTranscriptionButton } from "@/components/os/AudioTranscriptionButton";
 import { useAutoResizeChatTextarea } from "@/hooks/useAutoResizeChatTextarea";
 import {
-  createNewConversa, downloadConversationText, getOrCreateConversa,
+  createNewConversa, downloadConversationText,
   loadMessages, makeConversationTitle, saveMessage, updateConversa,
 } from "@/features/os/roteiros/conversaIAService";
 import { exportRelatorioPDF } from "@/features/os/centralIA/exportRelatorioPDF";
@@ -25,7 +25,7 @@ import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 import { safeErrorLog } from "@/lib/safe-error";
 import { AIAssistantAvatar } from "@/components/os/AIAssistantAvatar";
 import { authorizedDataService } from "@/services/access/access.service";
-import { fetchAICached, getCachedAIMessages, getRememberedAIConversation, rememberAIConversation } from "@/features/os/roteiros/aiHistoryCache";
+import { fetchAICached, getCachedAIMessages } from "@/features/os/roteiros/aiHistoryCache";
 
 const ACTION_QUERY_KEYS = {
   Cliente: [nextOsKeys.clientes()],
@@ -101,7 +101,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
     const cached = activeConversaId ? getCachedAIMessages(activeConversaId) : null;
     return cached?.length ? Math.max(cached.length, ...cached.map((message) => Number(message.ordem) || 0)) : 0;
   });
-  const [loadingHistory, setLoadingHistory] = useState(() => !activeConversaId || !getCachedAIMessages(activeConversaId));
+  const [loadingHistory, setLoadingHistory] = useState(() => Boolean(activeConversaId && !getCachedAIMessages(activeConversaId)));
   const [copied, setCopied] = useState(null);
   const bottomRef = useRef(null);
   const textareaRef = useAutoResizeChatTextarea(input);
@@ -112,10 +112,10 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
     let mounted = true;
     async function init() {
       const cached = activeConversaId ? getCachedAIMessages(activeConversaId) : null;
-      setLoadingHistory(!cached);
+      setLoadingHistory(Boolean(activeConversaId && !cached));
       setMessages(cached?.length ? formatCentralMessages(cached) : [WELCOME_MSG]);
       setMsgOrder(cached?.length ? Math.max(cached.length, ...cached.map((m) => Number(m.ordem) || 0)) : 0);
-      if (conversationPending && !activeConversaId) {
+      if (!activeConversaId) {
         setConversaId(null);
         setLoadingHistory(false);
         return;
@@ -129,16 +129,6 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
             setMessages(formatCentralMessages(msgs));
             setMsgOrder(Math.max(msgs.length, ...msgs.map((message) => Number(message.ordem) || 0)));
           }
-        } else {
-          const conversa = await getOrCreateConversa(null, "central_ia");
-          setConversaId(conversa.id);
-          const msgs = await fetchAICached("messages", conversa.id, () => loadMessages(conversa.id));
-          if (!mounted) return;
-          if (msgs.length > 0) {
-            setMessages(formatCentralMessages(msgs));
-            setMsgOrder(Math.max(msgs.length, ...msgs.map((message) => Number(message.ordem) || 0)));
-          }
-          onConversaChange?.(conversa.id);
         }
       } catch (e) {
         console.error("Erro ao inicializar Central IA", safeErrorLog(e, "Inicializacao da Central IA indisponivel."));
@@ -155,8 +145,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
 
   const sendMessage = async (text) => {
     const userText = text || input.trim();
-    // Nenhuma mensagem pode ser enviada antes da conversa estar confirmada.
-    if (!userText || loading || loadingHistory || !conversaId || conversationPending) return;
+    if (!userText || loading || loadingHistory || conversationPending) return;
     setInput("");
 
     const userMsg = { id: Date.now(), role: "user", content: userText, ts: new Date() };
@@ -166,14 +155,20 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
     setMsgOrder(userOrder);
     setLoading(true);
     setTimeout(() => bottomRef.current?.scrollIntoView?.({ behavior: "smooth" }), 50);
-
-    if (conversaId) {
-      saveMessage(conversaId, "user", userText, userOrder).catch(() => {});
-      updateConversa(conversaId, userText, { titulo: makeConversationTitle(userText, "Nova conversa") }).catch(() => {});
-      onConversaChange?.(conversaId);
-    }
+    let workingConversaId = conversaId;
 
     try {
+      if (!workingConversaId) {
+        const created = await createNewConversa("central_ia");
+        workingConversaId = created.id;
+        setConversaId(created.id);
+        onConversaChange?.(created.id);
+      }
+      await Promise.all([
+        saveMessage(workingConversaId, "user", userText, userOrder),
+        updateConversa(workingConversaId, userText, { titulo: makeConversationTitle(userText, "Nova conversa") }),
+      ]);
+      onConversaChange?.(workingConversaId);
       const authorizedMessages = newMessages
         .filter((m) => m.id !== "welcome")
         .slice(-12)
@@ -223,10 +218,12 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
         ? `${cleanText}\n\n[AÇÕES EXECUTADAS]\n${buildActionResultMessage(executionResults)}`
         : cleanText;
 
-      if (conversaId) {
-        saveMessage(conversaId, "assistant", persistContent, aiOrder).catch(() => {});
-        updateConversa(conversaId, cleanText, isReport ? { possui_relatorio: true } : {}).catch(() => {});
-        onConversaChange?.(conversaId);
+      if (workingConversaId) {
+        await Promise.all([
+          saveMessage(workingConversaId, "assistant", persistContent, aiOrder),
+          updateConversa(workingConversaId, cleanText, isReport ? { possui_relatorio: true } : {}),
+        ]);
+        onConversaChange?.(workingConversaId);
       }
     } catch (err) {
       setMessages((prev) => [...prev, {
@@ -296,7 +293,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
             msg={msg}
             copied={copied === msg.id}
             onCopy={() => handleCopy(msg.content, msg.id)}
-            onDownloadPDF={() => exportRelatorioPDF(normalizeAIContent(msg.content), "Relatório Central IA", "", companyBranding)}
+            onDownloadPDF={() => exportRelatorioPDF(normalizeAIContent(msg.content), "Relatório Nex", "", companyBranding)}
             onConfirm={(action) => handleConfirm(action, msg.id)}
           />
         ))}
@@ -313,7 +310,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
         <div ref={bottomRef} />
       </div>
 
-      {isFirstMessage && !loadingHistory && Boolean(conversaId) && (
+      {isFirstMessage && !loadingHistory && (
         <div className="os-ai-suggestions border-t border-border px-4 py-3">
           <p className="mb-2 text-xs text-muted-foreground">Sugestões de comandos:</p>
           <div className="flex flex-wrap gap-2">
@@ -338,11 +335,11 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
         )}
         <div className="os-ai-composer-row flex min-w-0 items-end gap-2 sm:gap-3">
           <textarea ref={textareaRef} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKey}
-            aria-label="Mensagem para Central IA" placeholder="Mensagem..."
-            rows={1} disabled={loading || loadingHistory || !conversaId || conversationPending}
+            aria-label="Mensagem para Nex" placeholder="Mensagem..."
+            rows={1} disabled={loading || loadingHistory || conversationPending}
             className="os-ai-composer-input min-w-0 flex-1 resize-none rounded-xl border border-border bg-secondary px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-next-pink/50 focus:outline-none disabled:opacity-50" />
-          <AudioTranscriptionButton disabled={loading || loadingHistory || !conversaId || conversationPending} onTranscribed={(text) => setInput((current) => current ? `${current}\n${text}` : text)} />
-          <button type="button" onClick={() => void sendMessage()} disabled={loading || loadingHistory || !conversaId || conversationPending || !input.trim()}
+          <AudioTranscriptionButton disabled={loading || loadingHistory || conversationPending} onTranscribed={(text) => setInput((current) => current ? `${current}\n${text}` : text)} />
+          <button type="button" onClick={() => void sendMessage()} disabled={loading || loadingHistory || conversationPending || !input.trim()}
             className="os-ai-send-button flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink text-white disabled:opacity-40 hover:bg-next-pink/90">
             <Send className="h-4 w-4" />
           </button>
@@ -455,7 +452,7 @@ function MessageBubble({ msg, onCopy, onDownloadPDF, copied, onConfirm }) {
 
 export default function OSCentralIA() {
   const { empresaId = "" } = useAuth();
-  const [activeConversaId, setActiveConversaId] = useState(() => getRememberedAIConversation("central_ia"));
+  const [activeConversaId, setActiveConversaId] = useState(null);
   const [chatKey, setChatKey] = useState(0);
   const [sidebarRefresh, setSidebarRefresh] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -473,7 +470,6 @@ export default function OSCentralIA() {
   }, [empresaId]);
 
   const handleConversaChange = (id) => {
-    if (id) rememberAIConversation("central_ia", id);
     setSidebarRefresh((r) => r + 1);
     if (id === null) {
       setActiveConversaId(null);
@@ -488,34 +484,17 @@ export default function OSCentralIA() {
       setMobileSidebarOpen(false);
       return;
     }
-    rememberAIConversation("central_ia", id);
     setActiveConversaId(id);
     setChatKey((k) => k + 1);
     setMobileSidebarOpen(false);
   };
 
   const handleNewChat = () => {
-    if (creatingChat) return;
-    const previousId = activeConversaId;
-    setCreatingChat(true);
+    setCreatingChat(false);
     setNewChatError("");
     setActiveConversaId(null);
     setChatKey((k) => k + 1);
     setMobileSidebarOpen(false);
-
-    void createNewConversa("central_ia")
-      .then((nova) => {
-        rememberAIConversation("central_ia", nova.id);
-        setActiveConversaId(nova.id);
-        setSidebarRefresh((r) => r + 1);
-        setChatKey((k) => k + 1);
-      })
-      .catch((error) => {
-        setNewChatError(error?.message || "Não foi possível criar a nova conversa.");
-        setActiveConversaId(previousId);
-        setChatKey((k) => k + 1);
-      })
-      .finally(() => setCreatingChat(false));
   };
 
   return (
@@ -531,8 +510,8 @@ export default function OSCentralIA() {
             {sidebarOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
           <div className="min-w-0">
-            <h1 className="truncate text-2xl font-black text-foreground">Central IA</h1>
-            <p className="hidden text-xs text-muted-foreground sm:block">Consulta, automação e relatórios</p>
+            <h1 className="truncate text-2xl font-black text-foreground">Nex</h1>
+            <p className="hidden text-xs text-muted-foreground sm:block">Seu agente para consultar, criar e operar o Next OS</p>
           </div>
         </div>
         <button type="button" aria-label="Novo chat" title="Novo chat" onClick={handleNewChat} disabled={creatingChat} className="os-mobile-compact-action inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white disabled:opacity-70 xl:hidden"><Plus className="h-3.5 w-3.5" /> Novo</button>
