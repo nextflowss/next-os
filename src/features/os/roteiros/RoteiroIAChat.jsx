@@ -8,7 +8,7 @@ import { RoteiroDriveStatus } from "./RoteiroDriveStatus";
 import useRoteiroAIHealth from "@/features/os/roteiros/useRoteiroAIHealth";
 import { salvarRoteirosGeradosPeca, vincularPdfProducaoRoteiroAoPacote } from "@/commands/producao/peca.commands";
 import { IdeiaCard, printRoteiroCliente, printRoteiroVideomaker } from "./RoteiroCard";
-import { associateConversaContext, downloadConversationText, getConversaById, getOrCreateConversa, loadMessages, makeConversationTitle, saveMessage, updateConversa, archiveAndNew } from "./conversaIAService";
+import { associateConversaContext, createNewConversa, downloadConversationText, getConversaById, getOrCreateConversa, loadMessages, makeConversationTitle, saveMessage, updateConversa, archiveAndNew } from "./conversaIAService";
 import MessageActions from "./MessageActions";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { AudioTranscriptionButton } from "@/components/os/AudioTranscriptionButton";
