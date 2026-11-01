@@ -1,4 +1,4 @@
-const CACHE = "next-os-shell-v7";
+const CACHE = "next-os-shell-v8";
 const SHELL = ["/next-os/entrar", "/manifest.json?v=5", "/next-os-n-v4-32.png", "/next-os-n-v4-180.png"];
 
 self.addEventListener("install", (event) => {
@@ -13,15 +13,14 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
-function buildPortalManifest(token) {
-  const start = `/acompanhar/${token}`;
+function buildPortalManifest() {
   return {
-    id: start,
+    id: "/portal",
     name: "Portal do Cliente · Next",
     short_name: "Meu Portal",
-    description: "Acompanhe seus serviços, aprovações, entregáveis e agenda pelo Portal do Cliente.",
-    start_url: start,
-    scope: "/acompanhar/",
+    description: "Acompanhe serviços, aprovações, entregas, agenda, cobranças e contrato.",
+    start_url: "/portal",
+    scope: "/portal",
     display: "standalone",
     orientation: "portrait-primary",
     background_color: "#050505",
@@ -37,13 +36,8 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
   if (url.origin === self.location.origin && url.pathname === "/portal-client.webmanifest") {
-    const token = url.searchParams.get("token") || "";
-    if (!/^[a-f0-9]{64}$/i.test(token)) {
-      event.respondWith(new Response("Manifesto indisponível.", { status: 404, headers: { "cache-control": "no-store" } }));
-      return;
-    }
-    // O manifesto não contém PIN, sessão nem dados de outros clientes.
-    event.respondWith(new Response(JSON.stringify(buildPortalManifest(token)), {
+    // O manifesto é global e não contém PIN, sessão nem dados de cliente.
+    event.respondWith(new Response(JSON.stringify(buildPortalManifest()), {
       headers: {
         "content-type": "application/manifest+json; charset=utf-8",
         "cache-control": "no-store",
