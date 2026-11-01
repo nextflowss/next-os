@@ -143,7 +143,7 @@ function financeNotification(item: any, now: Date) {
     recordId: safeText(item.id, 160),
     priority: "alta",
     requiredModule: "financeiro",
-    ownerIds: [item.responsavel_id],
+    ownerIds: [],
     fallbackRole: "financeiro",
   };
 }
