@@ -364,7 +364,7 @@ export default function OSCiclos() {
       cycleId: ciclo.id,
     });
     if (!result?.token) throw new Error("Não foi possível gerar o link de acompanhamento.");
-    return { result, url: publicUrl(`/acompanhar/${result.token}`) };
+    return { result, url: publicUrl(`/portal?c=${encodeURIComponent(ciclo.id)}`) };
   };
 
   const handleCopyPortalLink = async (ciclo) => {
