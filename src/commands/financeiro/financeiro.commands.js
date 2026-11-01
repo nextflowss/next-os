@@ -22,14 +22,14 @@ export function atualizarRegistroFinanceiro(id, payload, auditOptions = {}) { re
 const FINANCIAL_MODAL_CREATE_FIELDS = new Set([
   "registro_financeiro", "total_previsto", "data_vencimento", "categoria",
   "dre_classificacao", "cliente_id", "favorecido", "contrato_id", "projeto_id",
-  "observacoes",
+  "responsavel_id", "responsavel_nome_snapshot", "observacoes",
 ]);
 const FINANCIAL_MODAL_OPEN_MANUAL_FIELDS = new Set(FINANCIAL_MODAL_CREATE_FIELDS);
 const FINANCIAL_MODAL_OPEN_GENERATED_FIELDS = new Set([
-  "data_vencimento", "categoria", "dre_classificacao", "observacoes",
+  "data_vencimento", "categoria", "dre_classificacao", "responsavel_id", "responsavel_nome_snapshot", "observacoes",
 ]);
 const FINANCIAL_MODAL_CLOSED_FIELDS = new Set([
-  "categoria", "dre_classificacao", "observacoes",
+  "categoria", "dre_classificacao", "responsavel_id", "responsavel_nome_snapshot", "observacoes",
 ]);
 
 function pickFinancialFields(payload, allowedFields) {
