@@ -4,8 +4,8 @@ import { toast } from "sonner";
 import { tenantService } from "@/services/tenants/tenant.service";
 
 const PLANS = [
-  { value: "start", label: "Start", users: 2, credits: 600, summary: "Operação + Roteiros/Propostas IA + contas a receber/pagar. Sem Caixa completo e Central IA." },
-  { value: "business", label: "Business", users: 5, credits: 1_500, summary: "Tudo do Start + Caixa completo, DRE/rentabilidade, Central IA e MCP." },
+  { value: "start", label: "Start", users: 2, credits: 600, summary: "Operação + Roteiros/Propostas IA + contas a receber/pagar. Sem Caixa completo e Nex." },
+  { value: "business", label: "Business", users: 5, credits: 1_500, summary: "Tudo do Start + Caixa completo, DRE/rentabilidade, Nex e MCP." },
   { value: "pro", label: "Pro", users: 15, credits: 5_000, summary: "Tudo do Business + mais equipe, IA e capacidade para automações avançadas." },
   { value: "pro_max", label: "Pro Max", users: 30, credits: 10_000, summary: "Maior capacidade do Next OS para equipes amplas e uso intenso de IA." },
 ];
