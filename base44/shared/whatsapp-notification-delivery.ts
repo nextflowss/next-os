@@ -9,6 +9,17 @@ import { generatePortalPin, hashPortalPin, portalPinSecret } from "./client-port
 
 export type NotificationAudience = "internal" | "portal";
 
+function portalCredentialIdentity(client: any) {
+  const email = waText(client?.email, 240).toLowerCase();
+  const cpf = waText(client?.cpf, 40).replace(/\D/g, "");
+  const cnpj = waText(client?.cnpj, 40).replace(/\D/g, "");
+  return {
+    email_normalized: email,
+    cpf_normalized: cpf.length === 11 ? cpf : "",
+    cnpj_normalized: cnpj.length === 14 ? cnpj : "",
+  };
+}
+
 export type MirrorNotificationItem = {
   key: string;
   type: string;
@@ -372,7 +383,7 @@ export async function ensureClientPortalAccess(
     const secret = portalPinSecret(envGet);
     if (!secret) return {
       share,
-      portalUrl: `${nextOSPublicOrigin(envGet)}/acompanhar/${share.token}`,
+      portalUrl: `${nextOSPublicOrigin(envGet)}/portal?c=${encodeURIComponent(cycleId)}`,
       initialPin: "",
       pinConfigured: false,
     };
@@ -389,13 +400,16 @@ export async function ensureClientPortalAccess(
       locked_until: "",
       share_failed_attempts: 0,
       share_locked_until: "",
+      ...portalCredentialIdentity(client),
     });
   }
+
+  if (credential?.id) await entities.ClientPortalCredential.update(credential.id, portalCredentialIdentity(client)).catch(() => undefined);
 
   return {
     share,
     credential,
-    portalUrl: `${nextOSPublicOrigin(envGet)}/acompanhar/${share.token}`,
+    portalUrl: `${nextOSPublicOrigin(envGet)}/portal?c=${encodeURIComponent(cycleId)}`,
     initialPin,
     pinConfigured: Boolean(credential?.pin_hash),
   };
