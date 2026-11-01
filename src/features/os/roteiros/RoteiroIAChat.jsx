@@ -36,7 +36,7 @@ function CompactPackageMessage({ content }) {
   if (!videos.length) return <AIMessageContent content={content} />;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       {videos.map((video, index) => {
         const number = roteiroVideoNumber(video, index);
         const takes = Array.isArray(video?.takes) ? video.takes : [];
@@ -1578,7 +1578,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         </div>
 
         {/* Input */}
-        <div className="os-ai-composer border-t border-border p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="os-ai-composer bg-card/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           {error && (
             <div role="alert" className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-red-400">
               <span>{error}</span>
