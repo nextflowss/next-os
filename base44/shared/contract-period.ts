@@ -1,4 +1,4 @@
-const MONTH_ABBR = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];
+const MONTH_ABBR = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
 function validIso(value: unknown) {
   return /^\d{4}-\d{2}-\d{2}$/.test(String(value || "").slice(0, 10));
