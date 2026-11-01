@@ -638,7 +638,7 @@ function internalItemsForProfile(data: any, profile: any, now: Date): MirrorNoti
   return [...agendaItems, ...taskItems, ...financeItems, ...eventItems]
     .filter((item: any) => !item.requiredModule || canAccessModule(profile, item.requiredModule))
     .filter((item: any) => profileWantsWhatsAppItem(profile, item))
-    .filter((item: any) => canSeeOwned(profile, role, Array.isArray(item.ownerIds) ? item.ownerIds : []))
+    .filter((item: any) => canReceiveInternalItem(profile, role, item))
     .filter((item: any, index: number, all: any[]) => all.findIndex((candidate: any) => candidate.key === item.key) === index)
     .map((item: any) => ({
       key: item.key,
@@ -657,9 +657,10 @@ function internalItemsForProfile(data: any, profile: any, now: Date): MirrorNoti
 }
 
 async function loadTenantData(entities: any, empresaId: string) {
-  const [users, clients, cycles, pieces, scripts, agenda, tasks, finance, events, contractDocuments, acceptances] = await Promise.all([
+  const [users, clients, contracts, cycles, pieces, scripts, agenda, tasks, finance, events, contractDocuments, acceptances] = await Promise.all([
     entities.UsuarioAcesso.filter({ empresa_id: empresaId, status: "ativo", arquivado: false }, "nome", 500).catch(() => []),
     entities.Cliente.filter({ empresa_id: empresaId }, "nome", 500).catch(() => []),
+    entities.Contrato.filter({ empresa_id: empresaId }, "-updated_date", 500).catch(() => []),
     entities.CicloMensal.filter({ empresa_id: empresaId }, "-mes_referencia", 500).catch(() => []),
     entities.PecaConteudo.filter({ empresa_id: empresaId }, "-updated_date", 800).catch(() => []),
     entities.RoteiroGeracao.filter({ empresa_id: empresaId }, "-gerado_em", 500).catch(() => []),
@@ -674,6 +675,7 @@ async function loadTenantData(entities: any, empresaId: string) {
   const normalized = {
     users: Array.isArray(users) ? users : [],
     clients: Array.isArray(clients) ? clients : [],
+    contracts: Array.isArray(contracts) ? contracts : [],
     cycles: Array.isArray(cycles) ? cycles : [],
     pieces: Array.isArray(pieces) ? pieces : [],
     scripts: Array.isArray(scripts) ? scripts : [],
@@ -691,6 +693,7 @@ async function loadTenantData(entities: any, empresaId: string) {
     acceptedDocumentIds: new Set(normalized.acceptances.map((item: any) => safeText(item.contrato_documento_id, 120)).filter(Boolean)),
     lookups: {
       clients: new Map(normalized.clients.map((item: any) => [safeText(item.id, 120), item])),
+      contracts: new Map(normalized.contracts.map((item: any) => [safeText(item.id, 120), item])),
       cycles: cycleById,
       pieces: new Map(normalized.pieces.map((item: any) => [safeText(item.id, 120), item])),
       scripts: new Map(normalized.scripts.map((item: any) => [safeText(item.id, 120), item])),
