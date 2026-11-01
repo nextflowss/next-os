@@ -115,7 +115,7 @@ export function getOrCreateConversa(context = {}, tipo = "roteiro", auditOptions
 }
 
 async function resolveConversa(context, tipo, auditOptions) {
-  const labelMap = { roteiro: "Roteiro IA", central_ia: "Central IA", briefing: "Briefing", proposta: "Propostas IA" };
+  const labelMap = { roteiro: "Roteiro IA", central_ia: "Nex", briefing: "Briefing", proposta: "Propostas IA" };
   const label = labelMap[tipo] || "Chat IA";
   const normalizedContext = normalizeConversationContext(context);
 
@@ -242,7 +242,7 @@ export async function renameConversa(id, titulo, auditOptions = {}) {
 
 export async function archiveAndNew(conversaId, context = {}, tipo = "roteiro") {
   const scope = getAISessionScope();
-  const labelMap = { roteiro: "Roteiro IA", central_ia: "Central IA", briefing: "Briefing", proposta: "Propostas IA" };
+  const labelMap = { roteiro: "Roteiro IA", central_ia: "Nex", briefing: "Briefing", proposta: "Propostas IA" };
   const label = labelMap[tipo] || "Chat IA";
   if (conversaId) {
     await arquivarConversaIA(conversaId).then(unwrapCommandResult).catch(() => {});
