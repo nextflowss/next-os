@@ -665,11 +665,15 @@ export async function handleRequest(
       const requestedCycleId = safeText(body?.cycleId, 120);
       if (requestedCycleId) {
         const requestedCycle = await entities.CicloMensal.get(requestedCycleId).catch(() => null);
-        if (requestedCycle) {
-          verified = verified.filter((candidate) =>
-            candidate.clientId === safeText(requestedCycle?.cliente_id, 120)
-            && candidate.empresaId === safeText(requestedCycle?.empresa_id, 120));
+        if (!requestedCycle) {
+          return Response.json({
+            error: "Este link não está disponível para este acesso.",
+            code: "PORTAL_CYCLE_ACCOUNT_MISMATCH",
+          }, { status: 409, headers: { "cache-control": "no-store" } });
         }
+        verified = verified.filter((candidate) =>
+          candidate.clientId === safeText(requestedCycle?.cliente_id, 120)
+          && candidate.empresaId === safeText(requestedCycle?.empresa_id, 120));
         if (!verified.length) {
           return Response.json({
             error: "Este link pertence a outro acesso. Entre com os dados do cliente que recebeu este link.",
