@@ -133,7 +133,7 @@ export const NEXTOS_LEGAL_SECTIONS = {
     [
       "6. Preços, contratação e garantia",
       [
-        "Mensalidades, limites, vigência e cancelamento seguem o plano, a página comercial e o contrato aplicável. Os quatro planos apresentados na página comercial não possuem taxa de implantação. Em nova contratação realizada pela página comercial, o cliente pode solicitar o cancelamento em até 7 dias corridos após o primeiro pagamento; nesse período, o valor do primeiro pagamento será estornado integralmente. O processamento de pagamentos pode ser realizado por fornecedor especializado, sujeito a regras próprias."
+        "Mensalidades, limites, vigência e cancelamento seguem o plano, a página comercial e o contrato aplicável. Em nova contratação realizada pela página comercial, o cliente conta com garantia comercial de 30 dias corridos após o primeiro pagamento. Se solicitar o cancelamento dentro desse período, o valor do primeiro pagamento será devolvido integralmente. O processamento de pagamentos pode ser realizado por fornecedor especializado, sujeito a regras próprias."
       ]
     ],
     [
