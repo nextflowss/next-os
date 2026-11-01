@@ -3,7 +3,7 @@ import { ListToolbar } from "@/components/os/ListToolbar";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { toast } from "sonner";
-import { accessService, authorizedDataService } from "@/services/access/access.service";
+import { authorizedDataService } from "@/services/access/access.service";
 import { financeiroService } from "@/services/financeiro/financeiro.service";
 import {
   arquivarRegistroFinanceiro,
@@ -286,7 +286,7 @@ export default function OSFinanceiro() {
       const [data, branding, responsibleDirectory] = await Promise.all([
         authorizedDataService.listResources(resources),
         authorizedDataService.getCompanyBranding().catch(() => ({})),
-        accessService.listResponsibleDirectory("Financeiro").catch(() => []),
+        authorizedDataService.listResponsibleDirectory?.("Financeiro")?.catch?.(() => []) ?? Promise.resolve([]),
       ]);
       setCompanyBranding(branding || {});
       setFinanceResponsibleDirectory(Array.isArray(responsibleDirectory) ? responsibleDirectory : []);
