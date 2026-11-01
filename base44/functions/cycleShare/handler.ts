@@ -636,7 +636,7 @@ export async function handleRequest(
         return Response.json({ error: "Dados de acesso inválidos.", code: "PORTAL_LOGIN_INVALID" }, { status: 401 });
       }
 
-      const verified: any[] = [];
+      let verified: any[] = [];
       let allLocked = true;
       for (const candidate of candidates) {
         const lockedUntil = Date.parse(safeText(candidate.credential?.locked_until, 80));
@@ -660,6 +660,22 @@ export async function handleRequest(
           }).catch(() => undefined);
         }));
         return Response.json({ error: "Dados de acesso inválidos.", code: "PORTAL_LOGIN_INVALID" }, { status: 401 });
+      }
+
+      const requestedCycleId = safeText(body?.cycleId, 120);
+      if (requestedCycleId) {
+        const requestedCycle = await entities.CicloMensal.get(requestedCycleId).catch(() => null);
+        if (requestedCycle) {
+          verified = verified.filter((candidate) =>
+            candidate.clientId === safeText(requestedCycle?.cliente_id, 120)
+            && candidate.empresaId === safeText(requestedCycle?.empresa_id, 120));
+        }
+        if (!verified.length) {
+          return Response.json({
+            error: "Este link pertence a outro acesso. Entre com os dados do cliente que recebeu este link.",
+            code: "PORTAL_CYCLE_ACCOUNT_MISMATCH",
+          }, { status: 409, headers: { "cache-control": "no-store" } });
+        }
       }
 
       if (verified.length > 1 && !selectedClientId) {
@@ -723,8 +739,17 @@ export async function handleRequest(
       const access = await requirePortalSession(entities, { token, session }, context.share, context.anchorCycle);
       if (!access.ok) return access.response;
       const client = await entities.Cliente.get(context.clientId).catch(() => null);
+      const requestedCycleId = safeText(body?.cycleId, 120);
+      let cycleAllowed = true;
+      if (requestedCycleId) {
+        const requestedCycle = await entities.CicloMensal.get(requestedCycleId).catch(() => null);
+        cycleAllowed = Boolean(requestedCycle)
+          && safeText(requestedCycle?.empresa_id, 120) === context.empresaId
+          && safeText(requestedCycle?.cliente_id, 120) === context.clientId;
+      }
       return Response.json({
         ok: true,
+        cycleAllowed,
         clientName: safeText(client?.nome_fantasia || client?.nome || "Cliente", 160),
         loginLabel: maskedPortalLoginLabel(client),
       }, { headers: { "cache-control": "no-store" } });
