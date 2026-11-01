@@ -149,7 +149,7 @@ export default function ClientPortalApp() {
     }
   };
 
-  const useAnotherAccount = () => {
+  const switchAccount = () => {
     clearPortalIdentity();
     setPortalToken("");
     setPortalSession("");
@@ -164,7 +164,7 @@ export default function ClientPortalApp() {
   };
 
   const logout = () => {
-    useAnotherAccount();
+    switchAccount();
   };
 
   if (status === "checking") {
@@ -231,7 +231,7 @@ export default function ClientPortalApp() {
                 <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Acesso reconhecido</p>
                 <p className="truncate text-sm font-bold">{loginLabel || clientName || "Cliente"}</p>
               </div>
-              <button type="button" onClick={useAnotherAccount} className="shrink-0 text-xs font-bold text-next-cyan">
+              <button type="button" onClick={switchAccount} className="shrink-0 text-xs font-bold text-next-cyan">
                 Outro acesso
               </button>
             </div>
