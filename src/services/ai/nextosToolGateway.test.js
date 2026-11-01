@@ -46,7 +46,7 @@ describe("Next OS Tool Gateway - baixa financeira", () => {
         metodo_pagamento: "pix",
         comprovante_url: "https://files.test/comprovante.pdf",
       },
-      reason: "Baixa solicitada pela Central IA e confirmada pelo usuário.",
+      reason: "Baixa solicitada pelo Nex e confirmada pelo usuário.",
       origin: "central_ia",
       commandId: "central-settle-0001",
     });
@@ -98,7 +98,7 @@ describe("Next OS Tool Gateway - baixa financeira", () => {
         start_date: "2026-11-02",
         end_date: "2026-12-28",
       },
-      reason: "Recorrência solicitada pela Central IA e confirmada pelo usuário.",
+      reason: "Recorrência solicitada pelo Nex e confirmada pelo usuário.",
       origin: "central_ia",
       commandId: "central-repeat-0001",
     });
