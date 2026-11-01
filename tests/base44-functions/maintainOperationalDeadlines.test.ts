@@ -110,11 +110,11 @@ Deno.test("automacao cria o primeiro mes mesmo sem responsavel anterior e sinali
   assertEquals(createdCycles[0].responsavel_id, "");
   assertEquals(createdCycles[0].responsaveis_ids, []);
   assertEquals(String(createdCycles[0].observacoes_pendencias).includes("Defina os responsáveis"), true);
-  assertEquals(createdCycles[0].nome_ciclo, "Ciclo OUT/NOV 2026 - Cliente Novo");
+  assertEquals(createdCycles[0].nome_ciclo, "Ciclo out/nov 2026 - Cliente Novo");
   assertEquals(createdCycles[0].prazo_do_mes, "2026-11-14");
 });
 
-Deno.test("em novembro preserva ciclo OUT/NOV ate o fechamento em 18/11", async () => {
+Deno.test("em novembro preserva ciclo out/nov ate o fechamento em 18/11", async () => {
   let creates = 0;
   const existing = {
     id: "cycle-out-nov",
