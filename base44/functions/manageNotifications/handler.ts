@@ -63,19 +63,42 @@ function canReceiveItem(profile: any, role: string, item: any) {
 function agendaNotification(item: any, now: Date) {
   if (!item || item.arquivado === true || item.status === "cancelado" || item.status === "realizado") return null;
   const date = safeText(item.data, 20);
+  const time = safeText(item.hora_inicio, 10);
   if (!date) return null;
-  const target = localDateTime(date, safeText(item.hora_inicio, 10) || "23:59");
+  const target = localDateTime(date, time || "23:59");
   if (!target) return null;
   const diff = target.getTime() - now.getTime();
+
+  if (safeText(item.tipo, 80) === "gravacao" && time) {
+    let stage = "";
+    let title = "";
+    if (diff > 0 && diff <= 60 * 60 * 1000) { stage = "one_hour"; title = "Gravação em 1 hora"; }
+    else if (diff > 60 * 60 * 1000 && diff <= 24 * 60 * 60 * 1000) { stage = "day_before"; title = "Gravação amanhã"; }
+    else return null;
+    return {
+      key: `agenda:${safeText(item.id, 160)}:${date}:${time}:${stage}`,
+      type: "agenda_gravacao",
+      title,
+      message: `${safeText(item.titulo || "Gravação", 240)} · ${date} às ${time}`,
+      createdAt: now.toISOString(),
+      route: `/os/tarefas?view=agenda&agenda=${encode(item.id)}`,
+      entity: "Agenda",
+      recordId: safeText(item.id, 160),
+      priority: "alta",
+      requiredModule: "tarefas",
+      ownerIds: [item.responsavel_id],
+    };
+  }
+
   if (diff < -2 * 60 * 60 * 1000 || diff > 48 * 60 * 60 * 1000) return null;
   const hours = Math.max(0, Math.round(diff / 3600000));
   const isSoon = diff <= 2 * 60 * 60 * 1000;
-  const label = item.tipo === "gravacao" ? "Gravação" : item.tipo === "publicacao" ? "Publicação" : item.tipo === "reuniao" ? "Reunião" : item.tipo === "visita" ? "Visita" : "Compromisso";
+  const label = item.tipo === "publicacao" ? "Publicação" : item.tipo === "reuniao" ? "Reunião" : item.tipo === "visita" ? "Visita" : "Compromisso";
   return {
-    key: `agenda:${safeText(item.id, 160)}:${date}:${safeText(item.hora_inicio, 10)}`,
+    key: `agenda:${safeText(item.id, 160)}:${date}:${time}`,
     type: "agenda",
     title: isSoon ? `${label} em breve` : `${label} agendada`,
-    message: `${safeText(item.titulo || label, 240)} · ${date}${item.hora_inicio ? ` às ${item.hora_inicio}` : ""}${hours && !isSoon ? ` · em cerca de ${hours}h` : ""}`,
+    message: `${safeText(item.titulo || label, 240)} · ${date}${time ? ` às ${time}` : ""}${hours && !isSoon ? ` · em cerca de ${hours}h` : ""}`,
     createdAt: now.toISOString(),
     route: `/os/tarefas?view=agenda&agenda=${encode(item.id)}`,
     entity: "Agenda",
