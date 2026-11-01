@@ -265,7 +265,6 @@ export default function OSFinanceiro() {
   const [ciclos, setCiclos] = useState([]);
   const [patrimonios, setPatrimonios] = useState([]);
   const [companyBranding, setCompanyBranding] = useState({});
-  const [financeResponsibleDirectory, setFinanceResponsibleDirectory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
   const [statusFilter, setStatusFilter] = useState("abertos");
@@ -283,13 +282,11 @@ export default function OSFinanceiro() {
     setLoading(true);
     try {
       const resources = ["Financeiro", "Cliente", "Contrato", "Catalogo", "Projeto", "CicloMensal", ...(hasBalanceAccess ? ["Patrimonio"] : [])];
-      const [data, branding, responsibleDirectory] = await Promise.all([
+      const [data, branding] = await Promise.all([
         authorizedDataService.listResources(resources),
         authorizedDataService.getCompanyBranding().catch(() => ({})),
-        authorizedDataService.listResponsibleDirectory?.("Financeiro")?.catch?.(() => []) ?? Promise.resolve([]),
       ]);
       setCompanyBranding(branding || {});
-      setFinanceResponsibleDirectory(Array.isArray(responsibleDirectory) ? responsibleDirectory : []);
       setItems(sortFinancialItems((data.Financeiro || []).filter((item) => item.arquivado !== true)));
       setClientes((data.Cliente || []).filter((item) => item.arquivado !== true));
       setContratos(data.Contrato || []);
@@ -731,7 +728,6 @@ export default function OSFinanceiro() {
           clientes={clientes}
           contratos={contratos}
           projetos={projetos}
-          responsibleDirectory={financeResponsibleDirectory}
           isAdmin={isAdmin}
           onClose={() => setModal(null)}
           onSave={load}
@@ -1462,7 +1458,7 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
   );
 }
 
-function FinanceiroModal({ item, initial, view, clientes, contratos, projetos, responsibleDirectory = [], isAdmin, onClose, onSave }) {
+function FinanceiroModal({ item, initial, view, clientes, contratos, projetos, isAdmin, onClose, onSave }) {
   const [form, setForm] = useState(item || initial || initialForView(view));
   const [saving, setSaving] = useState(false);
   const movimento = form.tipo_movimento || (view === "pagar" ? "saida" : "entrada");
@@ -1501,8 +1497,6 @@ function FinanceiroModal({ item, initial, view, clientes, contratos, projetos, r
           favorecido: form.favorecido || "",
           contrato_id: form.contrato_id || "",
           projeto_id: form.projeto_id || "",
-          responsavel_id: form.responsavel_id || "",
-          responsavel_nome_snapshot: form.responsavel_nome_snapshot || "",
           observacoes: form.observacoes || "",
         };
         if (form.id && !isAdmin) delete payload.data_vencimento;
@@ -1621,25 +1615,6 @@ function FinanceiroModal({ item, initial, view, clientes, contratos, projetos, r
                   </select>
                 </Field>
               )}
-              <Field label="Responsável pela cobrança">
-                <select
-                  value={form.responsavel_id || ""}
-                  onChange={(e) => {
-                    const id = e.target.value;
-                    const profile = responsibleDirectory.find((item) => item.id === id);
-                    setForm((current) => ({
-                      ...current,
-                      responsavel_id: id,
-                      responsavel_nome_snapshot: profile?.nome || "",
-                    }));
-                  }}
-                  disabled={isClosedAccount}
-                  className={`${inputClass} ${isClosedAccount ? "cursor-default opacity-70" : ""}`}
-                >
-                  <option value="">Admin / responsável financeiro padrão</option>
-                  {responsibleDirectory.map((profile) => <option key={profile.id} value={profile.id}>{profile.nome} · {profile.papel === "admin" ? "Admin" : "Financeiro"}</option>)}
-                </select>
-              </Field>
               <Field label="Categoria">
                 <input
                   value={form.categoria || ""}
