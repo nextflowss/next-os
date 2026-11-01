@@ -18,6 +18,7 @@ import Produtos from "./pages/Produtos";
 import Contato from "./pages/Contato";
 import Quiz from "./pages/Quiz";
 import CycleClientView from "./pages/CycleClientView";
+import ClientPortalApp from "./pages/ClientPortalApp";
 import NextOSLanding from "./pages/NextOSLanding";
 import NextOSLegal from "./pages/NextOSLegal";
 import NextOSActivate from "./pages/NextOSActivate";
@@ -132,6 +133,7 @@ const AuthenticatedApp = () => {
       <Route path="/next-os/privacidade" element={<OSLoginThemeProvider><NextOSLegal type="privacy" /></OSLoginThemeProvider>} />
       <Route path="/next-os/termos" element={<OSLoginThemeProvider><NextOSLegal type="terms" /></OSLoginThemeProvider>} />
       <Route path="/next-os/ativar" element={<OSLoginThemeProvider><NextOSActivate /></OSLoginThemeProvider>} />
+      <Route path="/portal" element={<OSLoginThemeProvider><ClientPortalApp /></OSLoginThemeProvider>} />
       <Route path="/acompanhar/:token" element={<OSLoginThemeProvider><CycleClientView /></OSLoginThemeProvider>} />
       <Route path="/entrar" element={<OSLoginThemeProvider><EntrarOS /></OSLoginThemeProvider>} />
       <Route path="/next-os/entrar" element={<Navigate to="/entrar" replace />} />
