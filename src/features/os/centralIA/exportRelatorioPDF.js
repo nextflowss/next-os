@@ -129,7 +129,7 @@ const CSS = `
 
 // ─── Export ───────────────────────────────────────────────────────────────────
 
-export async function exportRelatorioPDF(content, titulo = "Relatório Central IA", subtitulo = "", branding = {}) {
+export async function exportRelatorioPDF(content, titulo = "Relatório Nex", subtitulo = "", branding = {}) {
   const normalizedContent = normalizeAIContent(content);
   if (typeof normalizedContent !== "string" || normalizedContent.trim().length < 10) {
     alert("Não há conteúdo suficiente para gerar o relatório.");
@@ -161,7 +161,7 @@ export async function exportRelatorioPDF(content, titulo = "Relatório Central I
   <div class="doc-header" data-pdf-block>
     <div class="brand-block">
       ${companyBrand}
-      <div style="font-size: 11px; color: #555555; letter-spacing: 2px; text-transform: uppercase; margin-top: 4px;">Central IA · ${safeCompanyName}</div>
+      <div style="font-size: 11px; color: #555555; letter-spacing: 2px; text-transform: uppercase; margin-top: 4px;">Nex · ${safeCompanyName}</div>
     </div>
     <div class="doc-date">Gerado em: ${today}</div>
   </div>
@@ -181,7 +181,7 @@ export async function exportRelatorioPDF(content, titulo = "Relatório Central I
 
   <!-- Rodapé -->
   <div class="doc-footer" data-pdf-footer>
-    <div><span class="footer-brand">${safeCompanyName}</span> · Relatório gerado automaticamente pela <span class="footer-accent">Central IA</span></div>
+    <div><span class="footer-brand">${safeCompanyName}</span> · Relatório gerado automaticamente pelo <span class="footer-accent">Nex</span></div>
     <div>${today}</div>
   </div>
 
