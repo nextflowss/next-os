@@ -1,7 +1,7 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { resolveAccessProfile, canAccessModule } from "../../shared/nextos-access.ts";
 import { getCompanyGoogleAccess, googleText } from "../../shared/google-workspace.ts";
-import { generatePortalPin, hashPortalPin, issuePortalSession, portalPinSecret, validPortalPin, verifyPortalPin, verifyPortalSession } from "../../shared/client-portal-security.ts";
+import { generatePortalPin, hashPortalPin, issuePortalLoginHandle, issuePortalSession, portalPinSecret, validPortalPin, verifyPortalLoginHandle, verifyPortalPin, verifyPortalSession } from "../../shared/client-portal-security.ts";
 import { ensureCycleDeliverablesOnServer, isRecordingHandoffTask } from "../../shared/recording-deliverables.ts";
 import { syncSelectiveApprovedRoteiros } from "../../shared/selective-script-sync.ts";
 import { nextOSPublicOrigin, sendPortalAccessOnce } from "../../shared/whatsapp-notification-delivery.ts";
@@ -146,6 +146,97 @@ function randomToken() {
 async function portalCredential(entities: any, empresaId: string, clientId: string) {
   const rows = await entities.ClientPortalCredential.filter({ empresa_id: empresaId, cliente_id: clientId }, "-pin_updated_at", 2).catch(() => []);
   return Array.isArray(rows) ? rows[0] || null : null;
+}
+
+function portalLoginIdentity(client: any) {
+  const email = safeText(client?.email, 240).toLowerCase();
+  const cpf = safeText(client?.cpf, 40).replace(/\D/g, "");
+  const cnpj = safeText(client?.cnpj, 40).replace(/\D/g, "");
+  return {
+    email_normalized: email,
+    cpf_normalized: cpf.length === 11 ? cpf : "",
+    cnpj_normalized: cnpj.length === 14 ? cnpj : "",
+  };
+}
+
+function formatCpf(value: string) {
+  const digits = String(value || "").replace(/\D/g, "");
+  return digits.length === 11 ? digits.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4") : digits;
+}
+
+function formatCnpj(value: string) {
+  const digits = String(value || "").replace(/\D/g, "");
+  return digits.length === 14 ? digits.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, "$1.$2.$3/$4-$5") : digits;
+}
+
+function maskedPortalLoginLabel(client: any) {
+  const email = safeText(client?.email, 240);
+  if (email.includes("@")) {
+    const [name, domain] = email.split("@");
+    const visible = name.length <= 2 ? name.slice(0, 1) : name.slice(0, 2);
+    return `${visible}•••@${domain}`;
+  }
+  const doc = safeText(client?.cpf || client?.cnpj, 40).replace(/\D/g, "");
+  if (doc.length === 11) return `CPF •••.${doc.slice(3, 6)}.${doc.slice(6, 9)}-••`;
+  if (doc.length === 14) return `CNPJ ••.${doc.slice(2, 5)}.${doc.slice(5, 8)}/${doc.slice(8, 12)}-••`;
+  return safeText(client?.nome_fantasia || client?.nome || "Cliente", 160);
+}
+
+async function findPortalClientsByIdentifier(entities: any, identifier: string) {
+  const raw = safeText(identifier, 240);
+  const lower = raw.toLowerCase();
+  const digits = raw.replace(/\D/g, "");
+  const queries: Record<string, string>[] = [];
+  if (lower.includes("@")) {
+    queries.push({ email: raw }, { email: lower });
+  } else if (digits.length === 11) {
+    queries.push({ cpf: digits }, { cpf: formatCpf(digits) });
+  } else if (digits.length === 14) {
+    queries.push({ cnpj: digits }, { cnpj: formatCnpj(digits) });
+  } else {
+    return [];
+  }
+
+  const found = new Map<string, any>();
+  for (const query of queries) {
+    const rows = await entities.Cliente.filter(query, "-created_date", 50).catch(() => []);
+    for (const item of Array.isArray(rows) ? rows : []) {
+      const id = safeText(item?.id, 120);
+      if (id) found.set(id, item);
+    }
+  }
+  return [...found.values()];
+}
+
+async function ensurePortalShareForClient(entities: any, empresaId: string, clientId: string) {
+  const shares = await entities.CycleShare.filter({ empresa_id: empresaId, client_id: clientId, enabled: true }, "created_at", 20).catch(() => []);
+  const existing = Array.isArray(shares) ? shares[0] || null : null;
+  if (existing) return existing;
+  const cycles = await entities.CicloMensal.filter({ empresa_id: empresaId, cliente_id: clientId }, "-mes_referencia", 500).catch(() => []);
+  const anchor = (Array.isArray(cycles) ? cycles : []).find((item: any) => item?.arquivado !== true && item?.status_do_ciclo !== "cancelado")
+    || (Array.isArray(cycles) ? cycles[0] : null);
+  if (!anchor?.id) return null;
+  return entities.CycleShare.create({
+    empresa_id: empresaId,
+    client_id: clientId,
+    cycle_id: String(anchor.id),
+    token: randomToken(),
+    enabled: true,
+    created_at: new Date().toISOString(),
+    created_by_user_id: "portal_global",
+  });
+}
+
+async function portalLoginCandidateFromHandle(entities: any, handle: string, secret: string) {
+  const decoded = await verifyPortalLoginHandle(handle, secret);
+  if (!decoded?.empresaId || !decoded?.clientId) return null;
+  const [client, credential] = await Promise.all([
+    entities.Cliente.get(decoded.clientId).catch(() => null),
+    portalCredential(entities, decoded.empresaId, decoded.clientId),
+  ]);
+  if (!client || String(client.empresa_id || "") !== decoded.empresaId || !credential?.pin_hash) return null;
+  if (safeText(credential.pin_updated_at, 80) !== decoded.pinUpdatedAt) return null;
+  return { client, credential, empresaId: decoded.empresaId, clientId: decoded.clientId };
 }
 
 async function resolvePortalContext(entities: any, token: string) {
