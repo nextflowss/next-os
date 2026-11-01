@@ -922,6 +922,25 @@ export default function OSTarefas() {
                       const driveActionUrl = driveShortcuts[0]?.url || driveFolder.url || "";
                       const schedulingEvents = taskSupportsAgenda(tarefa) ? taskAgendaEvents(tarefa, agenda) : [];
                       const schedulingEvent = schedulingEvents[0] || null;
+                      const taskClientName = clientDisplayName(cliente, "Sem cliente");
+                      const taskContextTitle = ciclo
+                        ? compactCycleLabel(ciclo, taskClientName, clientDisplayAliases(cliente))
+                        : projeto?.nome_projeto || "";
+                      const statusLabel = TASK_STATUS_LABELS[effectiveStatus] || String(effectiveStatus || "pendente").replaceAll("_", " ");
+                      const statusClassName = STATUS_C[effectiveStatus] || "border-border bg-secondary text-muted-foreground";
+                      const canEditTask = canPerform("update", "Tarefa");
+                      const briefingWhatsAppUrl = isBriefingContactTask(tarefa) ? whatsappHref(cliente?.telefone_whatsapp, monthlyBriefingMessage(cliente, ciclo)) : "";
+                      const recordingWhatsAppUrl = taskSupportsAgenda(tarefa) && tarefa.tipo === "gravacao"
+                        ? whatsappHref(cliente?.telefone_whatsapp, recordingSchedulingMessage(cliente, ciclo, schedulingEvent))
+                        : "";
+                      const hasTaskMenu = canEditTask || Boolean(
+                        briefingWhatsAppUrl
+                        || isRoteiroTask(tarefa)
+                        || recordingWhatsAppUrl
+                        || taskSupportsAgenda(tarefa)
+                        || (showDrive && driveActionUrl)
+                        || showProductionScript
+                      );
                       return (
                         <div
                           key={tarefa.id}
@@ -930,96 +949,144 @@ export default function OSTarefas() {
                           style={{ cursor: "pointer" }}
                         >
                           <div className="flex items-start gap-3">
-                            <button
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                toggleConcluida(tarefa);
-                              }}
-                              disabled={taskBusy || dependencyBusy}
-                              aria-busy={taskBusy}
-                              aria-label={taskBusy ? "Atualizando tarefa" : dependencyBusy ? "Aguardando atualização de dependência" : completed ? "Reabrir tarefa" : blockers.length > 0 ? "Conclusão bloqueada por dependências" : "Concluir tarefa"}
-                              className="mt-1 flex-shrink-0 text-foreground/30 hover:text-next-pink transition-colors disabled:cursor-not-allowed disabled:opacity-70"
-                            >
-                              {taskBusy && !quickSavingTaskIds.has(String(tarefa.id)) ? <Loader2 className="w-5 h-5 animate-spin text-next-pink" /> : completed ? <CheckSquare className="w-5 h-5 text-green-400" /> : blockers.length > 0 || dependencyBusy ? <AlertTriangle className="w-5 h-5 text-orange-400/60" /> : <Square className="w-5 h-5" />}
-                            </button>
-                            <div className="flex-1 min-w-0">
-                              <div className="min-w-0">
-                                <div className="flex min-w-0 flex-wrap items-center gap-2">
-                                  <p className={`min-w-0 text-sm font-medium leading-5 ${completed ? "line-through text-muted-foreground" : "text-foreground"}`}>{tarefa.ordem ? `${tarefa.ordem}. ` : ""}{tarefa.titulo}</p>
-                                  {peca?.id ? <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${pieceTypeMeta(peca).className}`}>{pieceTypeMeta(peca).label}</span> : null}
-                                </div>
-                                {peca?.id ? <p className="mt-1 truncate text-xs text-muted-foreground"><span className="font-semibold text-foreground/70">Tema:</span> {pieceTaskContext(peca)}</p> : null}
-                                {responsibleNames.length ? <p className="mt-1 text-xs leading-4 text-muted-foreground">Responsáveis: {responsibleNames.join(", ")}</p> : null}
+                            <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-border bg-secondary/40" aria-hidden="true">
+                              {taskBusy && !quickSavingTaskIds.has(String(tarefa.id))
+                                ? <Loader2 className="h-4 w-4 animate-spin text-next-pink" />
+                                : completed
+                                  ? <CheckSquare className="h-4 w-4 text-green-400" />
+                                  : blockers.length > 0 || dependencyBusy
+                                    ? <AlertTriangle className="h-4 w-4 text-orange-400/70" />
+                                    : <Square className="h-4 w-4 text-foreground/35" />}
+                            </div>
+
+                            <div className="min-w-0 flex-1">
+                              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                <p className={`min-w-0 text-sm font-semibold leading-5 ${completed ? "text-muted-foreground" : "text-foreground"}`}>{tarefa.ordem ? `${tarefa.ordem}. ` : ""}{tarefa.titulo}</p>
+                                <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${statusClassName}`}>{statusLabel}</span>
+                                <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${priorityMeta.className}`}>{priorityMeta.label}</span>
+                                {peca?.id ? <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${pieceTypeMeta(peca).className}`}>{pieceTypeMeta(peca).label}</span> : null}
                               </div>
 
-                              <div
-                                className="mt-2 flex min-w-0 w-full flex-nowrap items-center gap-1.5 overflow-x-auto overscroll-x-contain pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-                                onClick={(event) => event.stopPropagation()}
-                              >
-                                {isBriefingContactTask(tarefa) && whatsappHref(cliente?.telefone_whatsapp) ? (
-                                  <a href={whatsappHref(cliente.telefone_whatsapp, monthlyBriefingMessage(cliente, ciclo))} target="_blank" rel="noreferrer" className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-green-500/20 bg-green-500/10 px-2 text-[10px] font-semibold text-green-400 hover:bg-green-500/15">
-                                    <MessageCircle className="h-3 w-3" /> Briefing
-                                  </a>
-                                ) : null}
-                                {isRoteiroTask(tarefa) ? (
-                                  <Link
-                                    to={roteiroWorkspaceHref(cliente, ciclo)}
-                                    onClick={prepareRoteiroNavigation}
-                                    title="Abrir Roteiros IA"
-                                    className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-next-pink/20 bg-next-pink/5 px-2 text-[10px] font-semibold text-next-pink transition hover:bg-next-pink/10"
+                              {peca?.id ? <p className="mt-1 truncate text-xs text-muted-foreground"><span className="font-semibold text-foreground/70">Tema:</span> {pieceTaskContext(peca)}</p> : null}
+
+                              <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] leading-4 text-muted-foreground">
+                                {taskClientName ? <span><span className="font-semibold text-foreground/65">Cliente:</span> {taskClientName}</span> : null}
+                                {taskContextTitle ? <span><span className="font-semibold text-foreground/65">{ciclo ? "Ciclo:" : "Projeto:"}</span> {taskContextTitle}</span> : null}
+                                {responsibleNames.length ? <span><span className="font-semibold text-foreground/65">Responsáveis:</span> {responsibleNames.join(", ")}</span> : null}
+                                {tarefa.prazo ? <span className={atrasada ? "font-semibold text-red-400" : ""}><span className="font-semibold text-foreground/65">Prazo:</span> {formatDateBR(tarefa.prazo)}</span> : null}
+                              </div>
+
+                              <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2" onClick={(event) => event.stopPropagation()}>
+                                {effectiveStatus === "pendente" && canEditTask ? (
+                                  <button
+                                    type="button"
+                                    disabled={taskBusy || dependencyBusy}
+                                    onClick={() => void changeTaskStatus(tarefa, "em_andamento")}
+                                    className="inline-flex h-9 min-w-[7.5rem] flex-1 items-center justify-center gap-1.5 rounded-xl bg-next-cyan px-3 text-xs font-black text-slate-950 transition hover:brightness-105 disabled:cursor-wait disabled:opacity-50 sm:flex-none"
                                   >
-                                    <Sparkles className="h-3 w-3" /> Roteiros IA
-                                  </Link>
+                                    {quickSavingTaskIds.has(String(tarefa.id)) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
+                                    {quickSavingTaskIds.has(String(tarefa.id)) ? "Iniciando..." : "Iniciar"}
+                                  </button>
                                 ) : null}
-                                {taskSupportsAgenda(tarefa) && tarefa.tipo === "gravacao" && whatsappHref(cliente?.telefone_whatsapp) ? (
-                                  <a href={whatsappHref(cliente.telefone_whatsapp, recordingSchedulingMessage(cliente, ciclo, schedulingEvent))} target="_blank" rel="noreferrer" aria-label={`Conversar com ${cliente?.nome || "o cliente"} pelo WhatsApp`} className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-green-500/20 bg-green-500/10 px-2 text-[10px] font-semibold text-green-400 hover:bg-green-500/15">
-                                    <MessageCircle className="h-3 w-3" /> WhatsApp
-                                  </a>
+
+                                {effectiveStatus === "em_andamento" && canEditTask ? (
+                                  <button
+                                    type="button"
+                                    disabled={taskBusy || dependencyBusy}
+                                    onClick={() => void changeTaskStatus(tarefa, "concluida")}
+                                    title={blockers.length > 0 || !completion.ready ? "A conclusão depende das etapas obrigatórias desta tarefa." : "Concluir tarefa"}
+                                    className="inline-flex h-9 min-w-[7.5rem] flex-1 items-center justify-center gap-1.5 rounded-xl bg-green-500 px-3 text-xs font-black text-slate-950 transition hover:brightness-105 disabled:cursor-wait disabled:opacity-50 sm:flex-none"
+                                  >
+                                    {taskBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckSquare className="h-3.5 w-3.5" />}
+                                    {taskBusy ? "Concluindo..." : "Concluir"}
+                                  </button>
                                 ) : null}
-                                {taskSupportsAgenda(tarefa) ? (
-                                  <>
-                                    <button type="button" onClick={() => setAgendaModal({ task: tarefa, event: null })} className="os-action-agenda inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-[10px] font-semibold"><CalendarDays className="h-3 w-3" /> Agendar</button>
-                                    {schedulingEvents.map((agendaEvent) => (
-                                      <button key={agendaEvent.id} type="button" onClick={() => setAgendaModal({ task: tarefa, event: agendaEvent })} title="Editar este agendamento" className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-next-cyan/20 bg-next-cyan/10 px-2 text-[10px] font-semibold text-next-cyan hover:bg-next-cyan/15">
-                                        <CalendarDays className="h-3 w-3" /> {agendaSummary(agendaEvent)}
+
+                                <button
+                                  type="button"
+                                  onClick={() => setModal(tarefa)}
+                                  className={`inline-flex h-9 min-w-[7.5rem] flex-1 items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-3 text-xs font-semibold text-foreground transition hover:bg-secondary sm:flex-none ${["pendente", "em_andamento"].includes(effectiveStatus) && canEditTask ? "" : "sm:min-w-[8.5rem]"}`}
+                                >
+                                  <Eye className="h-3.5 w-3.5" />
+                                  {completed ? "Ver tarefa" : "Abrir tarefa"}
+                                </button>
+
+                                {hasTaskMenu ? (
+                                  <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                      <button
+                                        type="button"
+                                        aria-label={`Mais ações de ${tarefa.titulo}`}
+                                        title="Mais ações"
+                                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+                                      >
+                                        <MoreHorizontal className="h-4 w-4" />
                                       </button>
-                                    ))}
-                                  </>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent
+                                      align="end"
+                                      sideOffset={6}
+                                      onClick={(event) => event.stopPropagation()}
+                                      className="min-w-[13rem] border-border bg-card p-1.5 text-foreground"
+                                    >
+                                      {canEditTask ? TASK_STATUS_OPTIONS.filter((option) => option.value !== tarefa.status).map((option) => (
+                                        <DropdownMenuItem
+                                          key={option.value}
+                                          disabled={taskBusy || dependencyBusy}
+                                          onSelect={() => void changeTaskStatus(tarefa, option.value)}
+                                          className="rounded-lg px-2.5 py-2 text-xs"
+                                        >
+                                          Alterar para {option.label}
+                                        </DropdownMenuItem>
+                                      )) : null}
+
+                                      {briefingWhatsAppUrl ? (
+                                        <DropdownMenuItem onSelect={() => window.open(briefingWhatsAppUrl, "_blank", "noopener,noreferrer")} className="rounded-lg px-2.5 py-2 text-xs">
+                                          <MessageCircle className="mr-2 h-3.5 w-3.5 text-green-400" /> Enviar briefing no WhatsApp
+                                        </DropdownMenuItem>
+                                      ) : null}
+
+                                      {isRoteiroTask(tarefa) ? (
+                                        <DropdownMenuItem onSelect={() => { prepareRoteiroNavigation(); window.location.assign(roteiroWorkspaceHref(cliente, ciclo)); }} className="rounded-lg px-2.5 py-2 text-xs">
+                                          <Sparkles className="mr-2 h-3.5 w-3.5 text-next-pink" /> Abrir Roteiros IA
+                                        </DropdownMenuItem>
+                                      ) : null}
+
+                                      {recordingWhatsAppUrl ? (
+                                        <DropdownMenuItem onSelect={() => window.open(recordingWhatsAppUrl, "_blank", "noopener,noreferrer")} className="rounded-lg px-2.5 py-2 text-xs">
+                                          <MessageCircle className="mr-2 h-3.5 w-3.5 text-green-400" /> Conversar pelo WhatsApp
+                                        </DropdownMenuItem>
+                                      ) : null}
+
+                                      {taskSupportsAgenda(tarefa) ? (
+                                        <DropdownMenuItem onSelect={() => setAgendaModal({ task: tarefa, event: null })} className="rounded-lg px-2.5 py-2 text-xs">
+                                          <CalendarDays className="mr-2 h-3.5 w-3.5 text-next-cyan" /> Agendar
+                                        </DropdownMenuItem>
+                                      ) : null}
+
+                                      {schedulingEvents.map((agendaEvent) => (
+                                        <DropdownMenuItem key={agendaEvent.id} onSelect={() => setAgendaModal({ task: tarefa, event: agendaEvent })} className="rounded-lg px-2.5 py-2 text-xs">
+                                          <CalendarDays className="mr-2 h-3.5 w-3.5 text-next-cyan" /> Editar {agendaSummary(agendaEvent)}
+                                        </DropdownMenuItem>
+                                      ))}
+
+                                      {showDrive && driveActionUrl ? (
+                                        <DropdownMenuItem onSelect={() => window.open(driveActionUrl, "_blank", "noopener,noreferrer")} className="rounded-lg px-2.5 py-2 text-xs">
+                                          <FolderOpen className="mr-2 h-3.5 w-3.5" /> {driveShortcuts[0]?.label || driveFolder.label || "Abrir arquivos"}
+                                        </DropdownMenuItem>
+                                      ) : null}
+
+                                      {showProductionScript ? (
+                                        <DropdownMenuItem onSelect={() => window.open(productionScript.url, "_blank", "noopener,noreferrer")} className="rounded-lg px-2.5 py-2 text-xs">
+                                          <FileText className="mr-2 h-3.5 w-3.5" /> Abrir roteiro de produção
+                                        </DropdownMenuItem>
+                                      ) : null}
+                                    </DropdownMenuContent>
+                                  </DropdownMenu>
                                 ) : null}
-                                {showDrive && driveActionUrl ? (
-                                  <a
-                                    href={driveActionUrl}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    title={driveShortcuts[0]?.label || driveFolder.label || "Abrir arquivos"}
-                                    className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-border bg-secondary/60 px-2 text-[10px] font-semibold text-muted-foreground hover:text-foreground"
-                                  >
-                                    <FolderOpen className="h-3 w-3" /> Arquivos
-                                  </a>
-                                ) : null}
-                                {showProductionScript ? (
-                                  <a
-                                    href={productionScript.url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    title="Abrir roteiro de produção no Drive"
-                                    className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-border bg-secondary/60 px-2 text-[10px] font-semibold text-muted-foreground hover:text-foreground"
-                                  >
-                                    <FileText className="h-3 w-3" /> Roteiro
-                                  </a>
-                                ) : null}
-                                <TaskStatusControl
-                                  task={tarefa}
-                                  effectiveStatus={effectiveStatus}
-                                  disabled={taskBusy || dependencyBusy}
-                                  editable={canPerform("update", "Tarefa")}
-                                  blockers={blockers}
-                                  onChange={(nextStatus) => changeTaskStatus(tarefa, nextStatus)}
-                                />
+
                                 {quickSavingTaskIds.has(String(tarefa.id)) ? (
-                                  <span role="status" className="shrink-0 text-[10px] text-muted-foreground" title="Confirmando alteração no servidor">
-                                    Salvando
-                                  </span>
+                                  <span role="status" className="text-[10px] text-muted-foreground">Salvando...</span>
                                 ) : null}
                               </div>
                             </div>
