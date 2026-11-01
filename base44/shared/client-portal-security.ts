@@ -63,12 +63,49 @@ export async function issuePortalSession({ token, clientId, cycleId, pinUpdatedA
     c: safe(clientId, 120),
     y: safe(cycleId, 120),
     p: safe(pinUpdatedAt, 80),
-    e: Math.floor(Date.now() / 1000) + Math.max(300, Math.min(ttlSeconds, 86400)),
+    e: Math.floor(Date.now() / 1000) + Math.max(300, Math.min(ttlSeconds, 604800)),
     n: bytesToBase64Url(crypto.getRandomValues(new Uint8Array(12))),
   };
   const encoded = bytesToBase64Url(encoder.encode(JSON.stringify(payload)));
   const signature = bytesToBase64Url(await hmac(secret, `session:v1:${encoded}`));
   return `${encoded}.${signature}`;
+}
+
+export async function issuePortalLoginHandle({ empresaId, clientId, pinUpdatedAt, secret, ttlSeconds = 15552000 }) {
+  const payload = {
+    v: 1,
+    e: safe(empresaId, 120),
+    c: safe(clientId, 120),
+    p: safe(pinUpdatedAt, 80),
+    x: Math.floor(Date.now() / 1000) + Math.max(86400, Math.min(ttlSeconds, 31536000)),
+    n: bytesToBase64Url(crypto.getRandomValues(new Uint8Array(12))),
+  };
+  const encoded = bytesToBase64Url(encoder.encode(JSON.stringify(payload)));
+  const signature = bytesToBase64Url(await hmac(secret, `portal-login:v1:${encoded}`));
+  return `${encoded}.${signature}`;
+}
+
+export async function verifyPortalLoginHandle(handle, secret) {
+  const [encoded, signature, extra] = String(handle || "").split(".");
+  if (!encoded || !signature || extra || !secret) return null;
+  const expected = bytesToBase64Url(await hmac(secret, `portal-login:v1:${encoded}`));
+  const left = encoder.encode(expected);
+  const right = encoder.encode(signature);
+  if (left.length !== right.length) return null;
+  let diff = 0;
+  for (let index = 0; index < left.length; index += 1) diff |= left[index] ^ right[index];
+  if (diff !== 0) return null;
+  try {
+    const payload = JSON.parse(new TextDecoder().decode(base64UrlToBytes(encoded)));
+    if (payload?.v !== 1 || Number(payload?.x || 0) <= Math.floor(Date.now() / 1000)) return null;
+    return {
+      empresaId: safe(payload?.e, 120),
+      clientId: safe(payload?.c, 120),
+      pinUpdatedAt: safe(payload?.p, 80),
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function verifyPortalSession(session, context, secret) {
