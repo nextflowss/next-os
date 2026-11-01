@@ -1,34 +1,31 @@
 import { describe, expect, it } from "vitest";
 import { buildClientPortalMessage } from "./portalShareMessage";
 
-describe("mensagem curta do Portal do Cliente", () => {
-  const url = "https://nextflowss.com/acompanhar/" + "a".repeat(64);
+describe("mensagem do Portal global", () => {
+  const url = "https://nextflowss.com/portal?c=cycle-1";
 
-  it("mantém saudação, serviços principais, acesso, PIN e instrução curta", () => {
+  it("no primeiro acesso envia link e PIN recém-criado", () => {
     const message = buildClientPortalMessage({ nome: "Dagilla Lopes" }, url, "5723");
     expect(message).toContain("Olá, Dagilla!");
-    for (const label of ["roteiros", "vídeos", "aprovações", "agenda", "pagamentos", "Acesse:", "PIN:"]) {
+    for (const label of ["entregas", "aprovações", "agenda", "cobranças", "contrato", "Acesse:"]) {
       expect(message.toLowerCase()).toContain(label.toLowerCase());
     }
-    expect(message).toContain("*PIN:* 5723");
-    expect(message).toContain("salvar o portal na tela inicial");
+    expect(message).toContain("PIN do primeiro acesso");
+    expect(message).toContain("5723");
     expect(message).toContain(url);
-    expect(message.split(url)).toHaveLength(2); // um único link, sem repetição
-    expect(message.length).toBeLessThan(420);
-    expect(message).not.toContain("Você encontra:");
-    expect(message).not.toContain("Safari");
-    expect(message).not.toContain("Chrome");
+    expect(message.split(url)).toHaveLength(2);
   });
 
-  it("não inventa nem revela PIN antigo quando só existe o hash", () => {
+  it("no recompartilhamento não revela nem solicita o PIN antigo", () => {
     const message = buildClientPortalMessage({ nome: "Dagilla Lopes" }, url);
-    expect(message).toContain("*PIN:* use o código já enviado pela Next");
-    expect(message).not.toMatch(/\*PIN:\* \d{4}/);
+    expect(message).toContain("use o seu PIN cadastrado");
+    expect(message).not.toContain("PIN do primeiro acesso");
+    expect(message).not.toMatch(/\n\d{4}\n/);
     expect(message).toContain(url);
   });
 
-  it("não aceita PIN inválido ou valores acidentais", () => {
-    expect(buildClientPortalMessage({}, url, "12345")).toContain("use o código já enviado");
-    expect(buildClientPortalMessage({}, url, "0000")).toContain("*PIN:* 0000");
+  it("ignora PIN inválido e aceita PIN de quatro dígitos", () => {
+    expect(buildClientPortalMessage({}, url, "12345")).not.toContain("12345");
+    expect(buildClientPortalMessage({}, url, "0000")).toContain("0000");
   });
 });
