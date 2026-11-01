@@ -53,7 +53,7 @@ function eventModule(entity: string, command: string) {
   return "";
 }
 
-function canReceiveInternalItem(profile: any, role: string, item: any) {
+export function canReceiveInternalItem(profile: any, role: string, item: any) {
   if (role === "admin") return true;
   const profileId = safeText(profile?.id, 160);
   const userId = safeText(profile?.user_id, 160);
@@ -660,7 +660,7 @@ async function loadTenantData(entities: any, empresaId: string) {
   const [users, clients, contracts, cycles, pieces, scripts, agenda, tasks, finance, events, contractDocuments, acceptances] = await Promise.all([
     entities.UsuarioAcesso.filter({ empresa_id: empresaId, status: "ativo", arquivado: false }, "nome", 500).catch(() => []),
     entities.Cliente.filter({ empresa_id: empresaId }, "nome", 500).catch(() => []),
-    entities.Contrato.filter({ empresa_id: empresaId }, "-updated_date", 500).catch(() => []),
+    entities.Contrato?.filter ? entities.Contrato.filter({ empresa_id: empresaId }, "-updated_date", 500).catch(() => []) : Promise.resolve([]),
     entities.CicloMensal.filter({ empresa_id: empresaId }, "-mes_referencia", 500).catch(() => []),
     entities.PecaConteudo.filter({ empresa_id: empresaId }, "-updated_date", 800).catch(() => []),
     entities.RoteiroGeracao.filter({ empresa_id: empresaId }, "-gerado_em", 500).catch(() => []),
