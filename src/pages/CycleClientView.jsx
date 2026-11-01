@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Bell, CalendarClock, Check, CheckCircle2, ChevronDown, Download, ExternalLink, Eye, EyeOff, FileCheck2, FileText, Loader2, LockKeyhole, MapPin, MessageSquareText, ShieldCheck, Video, WalletCards, X } from "lucide-react";
+import { AlertTriangle, Bell, CalendarClock, Check, CheckCircle2, ChevronDown, Download, ExternalLink, Eye, EyeOff, FileCheck2, FileText, Home, Loader2, LockKeyhole, LogOut, MapPin, MessageSquareText, MoreHorizontal, ShieldCheck, Video, WalletCards, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useParams } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
@@ -176,17 +176,18 @@ function portalRelativeDate(value) {
   return `Há ${Math.floor(months / 12)}a`;
 }
 
-export default function CycleClientView() {
-  const { token } = useParams();
+export default function CycleClientView({ tokenOverride = "", sessionOverride = "", globalMode = false, initialCycleId = "", onPortalLogout = null }) {
+  const { token: routeToken } = useParams();
+  const token = tokenOverride || routeToken || "";
   const queryClient = useQueryClient();
   const [financeVisible, setFinanceVisible] = useState(false);
   const [contractVisible, setContractVisible] = useState(false);
   const [tasksVisible, setTasksVisible] = useState(false);
   const [scriptsVisible, setScriptsVisible] = useState(false);
   const [agendaVisible, setAgendaVisible] = useState(false);
-  const [selectedCycleId, setSelectedCycleId] = useState("");
+  const [selectedCycleId, setSelectedCycleId] = useState(initialCycleId || "");
   const sessionKey = `nextos:portal-session:${token || ""}`;
-  const [portalSession, setPortalSession] = useState(() => token ? sessionStorage.getItem(`nextos:portal-session:${token}`) || "" : "");
+  const [portalSession, setPortalSession] = useState(() => sessionOverride || (token ? sessionStorage.getItem(`nextos:portal-session:${token}`) || "" : ""));
   const [pin, setPin] = useState("");
   const [pinError, setPinError] = useState("");
   const [pinLoading, setPinLoading] = useState(false);
@@ -208,7 +209,15 @@ export default function CycleClientView() {
   const [portalLogoFailed, setPortalLogoFailed] = useState(false);
   const replayingApprovalsRef = useRef(false);
 
-  useEffect(() => { configureAppInstallManifest(window.location.pathname); }, [token]);
+  useEffect(() => { configureAppInstallManifest(globalMode ? "/portal" : window.location.pathname); }, [token, globalMode]);
+
+  useEffect(() => {
+    if (sessionOverride && sessionOverride !== portalSession) setPortalSession(sessionOverride);
+  }, [sessionOverride, portalSession]);
+
+  useEffect(() => {
+    if (initialCycleId) setSelectedCycleId(initialCycleId);
+  }, [initialCycleId]);
 
   useEffect(() => {
     const previousTitle = document.title;
@@ -537,7 +546,7 @@ export default function CycleClientView() {
     try {
       const result = unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", { operation: "verify_pin", token, pin: normalized }));
       if (!result?.session) throw new Error("Não foi possível liberar o acesso.");
-      sessionStorage.setItem(sessionKey, result.session);
+      if (!globalMode) sessionStorage.setItem(sessionKey, result.session);
       setPortalSession(result.session);
       setPin("");
     } catch (error) {
