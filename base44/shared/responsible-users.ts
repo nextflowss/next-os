@@ -19,6 +19,7 @@ export const RESPONSIBLE_CONFIG: Record<string, {
   CicloMensal: { idField: "responsavel_id", snapshotField: "responsavel_nome_snapshot" },
   Cliente: { idField: "responsavel_interno_id", snapshotField: "responsavel_interno_nome_snapshot", legacyField: "responsavel_interno" },
   Contrato: { idField: "responsavel_id", snapshotField: "responsavel_nome_snapshot" },
+  Financeiro: { idField: "responsavel_id", snapshotField: "responsavel_nome_snapshot" },
 };
 
 export function publicResponsibleProfile(profile: any) {
@@ -32,10 +33,12 @@ export function publicResponsibleProfile(profile: any) {
       ? profile.categorias_responsabilidade.map(String)
       : [],
     arquivado: profile?.arquivado === true,
-    eligibleResources: ["Tarefa", "PecaConteudo", "Projeto", "CicloMensal", "Cliente", "Contrato"]
+    eligibleResources: ["Tarefa", "PecaConteudo", "Projeto", "CicloMensal", "Cliente", "Contrato", "Financeiro"]
       .filter((resource) => resource === "Contrato"
         ? canAccessModule(profile, "contratos")
-        : canPerform(profile, "update", resource)),
+        : resource === "Financeiro"
+          ? canAccessModule(profile, "financeiro")
+          : canPerform(profile, "update", resource)),
   };
 }
 
