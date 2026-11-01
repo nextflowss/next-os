@@ -1,16 +1,20 @@
-// Compartilhamento compacto: o próprio WhatsApp já mostra a prévia do link.
-// Não repetir toda a lista de módulos, nem explicações longas de instalação.
+// Compartilhamento compacto do Portal do Cliente.
+// O PIN só é enviado quando acabou de ser criado. Recompartilhamentos nunca expõem a senha.
 export function buildClientPortalMessage(cliente, url, pin = "") {
-  const firstName = String(cliente?.nome || "").trim().split(/\s+/)[0] || "cliente";
-  const currentPin = /^\d{4}$/.test(String(pin).trim()) ? String(pin).trim() : "";
-  return [
+  const firstName = String(cliente?.nome_fantasia || cliente?.nome || "").trim().split(/\s+/)[0] || "cliente";
+  const initialPin = /^\d{4}$/.test(String(pin).trim()) ? String(pin).trim() : "";
+  const lines = [
     `Olá, ${firstName}! Seu *Portal do Cliente Next* está disponível.`,
     "",
-    "Acompanhe *roteiros, vídeos, aprovações, agenda e pagamentos* em um só lugar.",
+    "Acompanhe *entregas, aprovações, agenda, cobranças e contrato* em um só lugar.",
     "",
     `*Acesse:* ${url}`,
-    `*PIN:* ${currentPin || "use o código já enviado pela Next"}`,
-    "",
-    "Abra o link e digite o PIN. Você também pode salvar o portal na tela inicial.",
-  ].join("\n");
+  ];
+  if (initialPin) {
+    lines.push("", "🔐 *PIN do primeiro acesso*", initialPin, "", "_Guarde este PIN. Ele continuará sendo sua senha do Portal._");
+  } else {
+    lines.push("", "_Se este aparelho já estiver conectado, o Portal abre direto. Caso peça autenticação, use o seu PIN cadastrado._");
+  }
+  lines.push("", "Você também pode instalar o Portal na tela inicial do celular.");
+  return lines.join("\n");
 }
