@@ -12,8 +12,8 @@ const ROLE_LABELS = { admin: "Admin", comercial: "Comercial", financeiro: "Finan
 const MODULE_LABELS = {
   hoje: "Hoje", visao_geral: "Visão Geral", ciclos: "Ciclos", tarefas: "Tarefas",
   pecas: "Entregáveis", roteiros_ia: "Roteiros IA", clientes: "CRM", propostas_ia: "Propostas",
-  contratos: "Contratos", financeiro: "Financeiro · Contas e relatórios", financeiro_caixa: "Financeiro · Caixa", projetos: "Projetos", central_ia_producao: "Central IA · Produção",
-  central_ia_comercial: "Central IA · Comercial", catalogo: "Catálogo", trabalhos: "Portfólio",
+  contratos: "Contratos", financeiro: "Financeiro · Contas e relatórios", financeiro_caixa: "Financeiro · Caixa", projetos: "Projetos", central_ia_producao: "Nex · Produção",
+  central_ia_comercial: "Nex · Comercial", catalogo: "Catálogo", trabalhos: "Portfólio",
   documentacao: "Documentação", configuracoes: "Configurações", usuarios: "Usuários",
 };
 const CATEGORY_LABELS = {
