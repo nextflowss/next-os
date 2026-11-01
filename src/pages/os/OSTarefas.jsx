@@ -8,7 +8,7 @@ import { readOperationalResource, operationalKey, OPERATIONAL_STALE_MS } from "@
 import { subscribeOperationalChanges } from "@/services/access/operational-cache";
 import { recordPerformanceMetric } from "@/services/diagnostics/performance-metrics.service";
 import { arquivarTarefa, atualizarTarefa, concluirTarefa, criarTarefa, reabrirTarefa } from "@/commands/producao/tarefa.commands";
-import { AlertTriangle, Bot, CalendarDays, CheckSquare, ChevronDown, ChevronRight, FileText, FolderOpen, Loader2, MessageCircle, Plus, Sparkles, Square, Wand2, X } from "lucide-react";
+import { AlertTriangle, Bot, CalendarDays, CheckSquare, ChevronDown, ChevronRight, Eye, FileText, FolderOpen, Loader2, MessageCircle, MoreHorizontal, Play, Plus, Sparkles, Square, Wand2, X } from "lucide-react";
 import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
 import { RevisarTarefaIAModal } from "@/features/os/shared/RevisarTarefaIAModal";
 import { TASK_STATUS_LABELS, TASK_STATUS_OPTIONS } from "@/lib/next-os-constants";
@@ -46,6 +46,13 @@ const STATUS_C = {
   bloqueada: "bg-orange-500/10 text-orange-400 border-orange-500/20",
   concluida: "bg-green-500/10 text-green-400 border-green-500/20",
   cancelada: "bg-red-500/10 text-red-400 border-red-500/20",
+};
+
+const PRIORITY_META = {
+  baixa: { label: "Baixa", className: "border-border bg-secondary/60 text-muted-foreground" },
+  normal: { label: "Normal", className: "border-border bg-secondary/60 text-muted-foreground" },
+  alta: { label: "Alta", className: "border-amber-500/25 bg-amber-500/10 text-amber-400" },
+  urgente: { label: "Urgente", className: "border-red-500/25 bg-red-500/10 text-red-400" },
 };
 
 function taskResponsibleKeys(task) {
@@ -954,6 +961,7 @@ export default function OSTarefas() {
                         && ["gravacao", "edicao"].includes(String(tarefa.tipo || ""))
                         && !isSchedulingTask(tarefa);
                       const effectiveStatus = getEffectiveTaskStatus(tarefa, tarefas);
+                      const priorityMeta = PRIORITY_META[String(tarefa.prioridade || "normal")] || PRIORITY_META.normal;
                       const responsibleNames = taskResponsibleNames(tarefa, responsibleDirectory);
                       const blockers = getTaskBlockers(tarefa, tarefas);
                       const completion = getTaskCompletionRequirements({ task: tarefa, tasks: tarefas, agenda, pieces: pecas, generations: roteiroGeracoes, cycle: ciclo });
