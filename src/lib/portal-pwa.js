@@ -1,15 +1,21 @@
 // O Portal do Cliente é um aplicativo instalável separado da operação administrativa.
-// O link permanente é o start_url; o PIN continua obrigatório dentro do Portal.
-const PORTAL_PATH = /^\/acompanhar\/([a-f0-9]{64})\/?$/i;
+// O PWA agora é único por app; links antigos continuam válidos como deep links.
+const LEGACY_PORTAL_PATH = /^\/acompanhar\/([a-f0-9]{64})\/?$/i;
+const GLOBAL_PORTAL_PATH = /^\/portal(?:\/|$)/i;
 const SITE_MANIFEST = "/manifest.json?v=5";
+const PORTAL_MANIFEST = "/portal-client.webmanifest?v=2";
 
 export function portalTokenFromPath(pathname = "") {
-  return PORTAL_PATH.exec(String(pathname || ""))?.[1] || "";
+  return LEGACY_PORTAL_PATH.exec(String(pathname || ""))?.[1] || "";
 }
 
-export function portalManifestHref(token) {
-  if (!/^[a-f0-9]{64}$/i.test(String(token || ""))) return "";
-  return `/portal-client.webmanifest?token=${encodeURIComponent(token)}`;
+export function isClientPortalPath(pathname = "") {
+  const value = String(pathname || "");
+  return GLOBAL_PORTAL_PATH.test(value) || LEGACY_PORTAL_PATH.test(value);
+}
+
+export function portalManifestHref() {
+  return PORTAL_MANIFEST;
 }
 
 function setManifest(href) {
@@ -26,26 +32,15 @@ function setManifest(href) {
 
 export function configureAppInstallManifest(pathname = window.location.pathname) {
   if (typeof document === "undefined") return;
-  const token = portalTokenFromPath(pathname);
+  const portal = isClientPortalPath(pathname);
   const appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
-  if (!token) {
+  if (!portal) {
     setManifest(SITE_MANIFEST);
     if (appleTitle) appleTitle.setAttribute("content", "Next OS");
     return;
   }
 
-  // Nunca oferecer o manifesto administrativo enquanto o cliente instala o Portal.
-  setManifest("");
+  setManifest(PORTAL_MANIFEST);
   if (appleTitle) appleTitle.setAttribute("content", "Portal do Cliente");
   document.title = "Portal do Cliente | Next";
-
-  if (!("serviceWorker" in navigator)) return; // iOS/Web Clip: guarda URL atual.
-  const installManifest = () => {
-    if (navigator.serviceWorker.controller && portalTokenFromPath(window.location.pathname) === token) {
-      setManifest(portalManifestHref(token));
-    }
-  };
-  installManifest();
-  navigator.serviceWorker.ready.then(installManifest).catch(() => undefined);
-  navigator.serviceWorker.addEventListener("controllerchange", installManifest, { once: true });
 }
