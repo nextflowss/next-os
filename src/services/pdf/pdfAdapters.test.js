@@ -64,7 +64,7 @@ describe("adaptadores de PDF", () => {
 
     const html = adapterMocks.previewPdfHtml.mock.calls[0][0].html;
     expect(html).toContain("https://cdn.test/agencia.png");
-    expect(html).toContain("Central IA · Agência Cliente");
+    expect(html).toContain("Nex · Agência Cliente");
     expect(html).not.toContain("/next-logo-black.webp");
   });
 
