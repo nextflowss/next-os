@@ -273,11 +273,12 @@ export async function handleRequest(request: Request) {
 
     const now = new Date();
     const since = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
-    const [events, agendaRows, reads, clients, cycles, pieces, scripts, tasks, finance] = await Promise.all([
+    const [events, agendaRows, reads, clients, contracts, cycles, pieces, scripts, tasks, finance] = await Promise.all([
       entities.EventoSistema.filter({ empresa_id: empresaId }, "-data_evento", 350).catch(() => []),
       entities.Agenda.filter({ empresa_id: empresaId }, "data", 500).catch(() => []),
       entities.NotificacaoLeitura.filter({ empresa_id: empresaId, usuario_id: usuarioId }, "-lida_em", 500).catch(() => []),
       entities.Cliente.filter({ empresa_id: empresaId }, "-created_date", 500).catch(() => []),
+      entities.Contrato?.filter ? entities.Contrato.filter({ empresa_id: empresaId }, "-updated_date", 500).catch(() => []) : Promise.resolve([]),
       entities.CicloMensal.filter({ empresa_id: empresaId }, "-mes_referencia", 500).catch(() => []),
       entities.PecaConteudo.filter({ empresa_id: empresaId }, "-created_date", 800).catch(() => []),
       entities.RoteiroGeracao.filter({ empresa_id: empresaId }, "-gerado_em", 500).catch(() => []),
@@ -287,6 +288,7 @@ export async function handleRequest(request: Request) {
 
     const lookups = {
       clients: new Map((Array.isArray(clients) ? clients : []).map((item: any) => [String(item.id), item])),
+      contracts: new Map((Array.isArray(contracts) ? contracts : []).map((item: any) => [String(item.id), item])),
       cycles: new Map((Array.isArray(cycles) ? cycles : []).map((item: any) => [String(item.id), item])),
       pieces: new Map((Array.isArray(pieces) ? pieces : []).map((item: any) => [String(item.id), item])),
       scripts: new Map((Array.isArray(scripts) ? scripts : []).map((item: any) => [String(item.id), item])),
@@ -311,9 +313,9 @@ export async function handleRequest(request: Request) {
     const readKeys = new Set((Array.isArray(reads) ? reads : []).map((item: any) => safeText(item.chave, 500)));
     const items = [...agendaItems, ...taskItems, ...financeItems, ...eventItems]
       .filter((item: any) => !item.requiredModule || canAccessModule(profile, item.requiredModule))
-      .filter((item: any) => canSeeOwned(profile, role, Array.isArray(item.ownerIds) ? item.ownerIds : []))
+      .filter((item: any) => canReceiveItem(profile, role, item))
       .filter((item: any, index: number, all: any[]) => all.findIndex((candidate: any) => candidate.key === item.key) === index)
-      .map((item: any) => ({ ...item, read: readKeys.has(item.key), ownerIds: undefined, requiredModule: undefined }))
+      .map((item: any) => ({ ...item, read: readKeys.has(item.key), ownerIds: undefined, requiredModule: undefined, fallbackRole: undefined }))
       .sort((a: any, b: any) => {
         const priority = { alta: 2, normal: 1 };
         const diff = (priority[b.priority as keyof typeof priority] || 0) - (priority[a.priority as keyof typeof priority] || 0);
