@@ -23,7 +23,6 @@ import {
 import { normalizeAIContent } from "@/services/ai/aiResponse";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 import { safeErrorLog } from "@/lib/safe-error";
-import { AIAssistantAvatar } from "@/components/os/AIAssistantAvatar";
 import { authorizedDataService } from "@/services/access/access.service";
 import { fetchAICached, getCachedAIMessages } from "@/features/os/roteiros/aiHistoryCache";
 
@@ -298,13 +297,10 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
           />
         ))}
         {loading && (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <AIAssistantAvatar size="sm" />
-            <div className="flex gap-1">
-              {[0, 150, 300].map((d) => (
-                <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground" style={{ animationDelay: `${d}ms` }} />
-              ))}
-            </div>
+          <div className="flex items-center gap-1.5 px-1 py-1 text-muted-foreground" aria-label="Nex está respondendo">
+            {[0, 150, 300].map((d) => (
+              <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-next-pink" style={{ animationDelay: `${d}ms` }} />
+            ))}
           </div>
         )}
         <div ref={bottomRef} />
@@ -324,7 +320,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
         </div>
       )}
 
-      <div className="os-ai-composer border-t border-border p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4">
+      <div className="os-ai-composer bg-card/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4">
         {messages.length > 1 && (
           <div className="mb-3 flex justify-end">
             <button type="button" onClick={handleDownloadConversation}
