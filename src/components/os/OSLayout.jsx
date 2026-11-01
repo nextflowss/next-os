@@ -53,7 +53,7 @@ const OS_PAGE_TITLES = [
   ["/os/financeiro/pagar", "Contas a Pagar"],
   ["/os/financeiro/caixa", "Caixa"],
   ["/os/saas", "Dashboard SaaS"],
-  ["/os/central-ia", "Central IA"],
+  ["/os/central-ia", "Nex"],
   ["/os/config/usuarios", "Usuários e Acessos"],
   ["/os/config/empresas", "Empresas"],
   ["/os/config/assinatura", "Minha assinatura"],
@@ -82,7 +82,7 @@ const quickNavItems = [
   { icon: BarChart3, label: "SaaS", to: "/os/saas", platformAdmin: true },
   { icon: Sun, label: "Hoje", to: "/os/hoje", module: "hoje" },
   { icon: LayoutDashboard, label: "Visão Geral", to: "/os", module: "visao_geral" },
-  { icon: Bot, label: "Central IA", to: "/os/central-ia", anyModule: ["central_ia_producao", "central_ia_comercial"] },
+  { icon: Bot, label: "Nex", to: "/os/central-ia", anyModule: ["central_ia_producao", "central_ia_comercial"] },
 ];
 
 // A reorganizacao afeta apenas a navegacao: rotas e permissoes nao mudam.
