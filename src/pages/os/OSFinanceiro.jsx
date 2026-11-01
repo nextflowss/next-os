@@ -38,6 +38,7 @@ import {
 } from "@/features/os/financeiro/dre";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { useAuth } from "@/lib/AuthContext";
+import { useResponsibleDirectory } from "@/hooks/next-os/useNextOS";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -254,6 +255,8 @@ export default function OSFinanceiro() {
   const config = VIEW_CONFIG[view];
   const { canPerform, canAccessModule, accessProfile, isAdmin } = useAuth();
   const hasCashAccess = canAccessModule("financeiro_caixa");
+  const financeResponsibleDirectoryQuery = useResponsibleDirectory("Financeiro");
+  const financeResponsibleDirectory = financeResponsibleDirectoryQuery.data ?? [];
   const companyPlan = String(accessProfile?.empresa_plano || "").toLowerCase();
   const hasAdvancedReportsAccess = ["business", "interno"].includes(companyPlan);
   const hasBalanceAccess = hasAdvancedReportsAccess;
@@ -728,6 +731,7 @@ export default function OSFinanceiro() {
           clientes={clientes}
           contratos={contratos}
           projetos={projetos}
+          responsibleDirectory={financeResponsibleDirectory}
           isAdmin={isAdmin}
           onClose={() => setModal(null)}
           onSave={load}
@@ -1458,7 +1462,7 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
   );
 }
 
-function FinanceiroModal({ item, initial, view, clientes, contratos, projetos, isAdmin, onClose, onSave }) {
+function FinanceiroModal({ item, initial, view, clientes, contratos, projetos, responsibleDirectory = [], isAdmin, onClose, onSave }) {
   const [form, setForm] = useState(item || initial || initialForView(view));
   const [saving, setSaving] = useState(false);
   const movimento = form.tipo_movimento || (view === "pagar" ? "saida" : "entrada");
@@ -1497,6 +1501,8 @@ function FinanceiroModal({ item, initial, view, clientes, contratos, projetos, i
           favorecido: form.favorecido || "",
           contrato_id: form.contrato_id || "",
           projeto_id: form.projeto_id || "",
+          responsavel_id: form.responsavel_id || "",
+          responsavel_nome_snapshot: form.responsavel_nome_snapshot || "",
           observacoes: form.observacoes || "",
         };
         if (form.id && !isAdmin) delete payload.data_vencimento;
@@ -1615,6 +1621,25 @@ function FinanceiroModal({ item, initial, view, clientes, contratos, projetos, i
                   </select>
                 </Field>
               )}
+              <Field label="Responsável pela cobrança">
+                <select
+                  value={form.responsavel_id || ""}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    const profile = responsibleDirectory.find((item) => item.id === id);
+                    setForm((current) => ({
+                      ...current,
+                      responsavel_id: id,
+                      responsavel_nome_snapshot: profile?.nome || "",
+                    }));
+                  }}
+                  disabled={isClosedAccount}
+                  className={`${inputClass} ${isClosedAccount ? "cursor-default opacity-70" : ""}`}
+                >
+                  <option value="">Admin / responsável financeiro padrão</option>
+                  {responsibleDirectory.map((profile) => <option key={profile.id} value={profile.id}>{profile.nome} · {profile.papel === "admin" ? "Admin" : "Financeiro"}</option>)}
+                </select>
+              </Field>
               <Field label="Categoria">
                 <input
                   value={form.categoria || ""}
