@@ -29,7 +29,7 @@ describe("menu de navegacao compacto", () => {
     const nav = within(container.querySelector("aside")).getByRole("navigation");
     expect(within(nav).getByRole("link", {name:"Hoje"})).toBeTruthy();
     expect(within(nav).getByRole("link", {name:"Visão Geral"})).toBeTruthy();
-    expect(within(nav).getByRole("link", {name:"Central IA"})).toBeTruthy();
+    expect(within(nav).getByRole("link", {name:"Nex"})).toBeTruthy();
     expect(within(nav).getAllByRole("button")).toHaveLength(4);
     for (const name of ["Clientes e vendas","Operação","Financeiro","Sistema"]) expect(within(nav).getByRole("button",{name}).getAttribute("aria-expanded")).toBe("false");
     expect(within(nav).queryByRole("link",{name:"Roteiros IA"})).toBeNull();
