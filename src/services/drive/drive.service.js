@@ -36,16 +36,19 @@ function createUploadId() {
 }
 
 function transientDriveControlError(error) {
-  const status = Number(error?.status ?? error?.response?.status ?? error?.data?.status ?? 0);
+  const rawStatus = error?.status ?? error?.response?.status ?? error?.data?.status;
+  const hasStatus = rawStatus !== undefined && rawStatus !== null && rawStatus !== "";
+  const status = hasStatus ? Number(rawStatus) : NaN;
   const code = String(error?.code ?? error?.response?.data?.code ?? "").toUpperCase();
-  return status === 0
+  return (hasStatus && (
+    status === 0
     || status === 408
     || status === 429
-    || status === 500
     || status === 502
     || status === 503
     || status === 504
-    || status > 504
+    || status >= 500
+  ))
     || ["DRIVE_UPLOAD_FAILED", "DRIVE_TRANSPORT_FAILED", "DRIVE_RESUMABLE_INIT_FAILED", "FUNCTION_UNAVAILABLE", "BASE44_FUNCTION_ERROR"].includes(code);
 }
 
