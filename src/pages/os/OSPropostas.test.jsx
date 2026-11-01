@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClientInstance } from "@/lib/query-client";
@@ -23,8 +23,8 @@ vi.mock("@/features/os/propostas/exportPropostaPDF", () => ({
   hasCompleteProposalCompanyIdentity: (data) => Boolean(data?.cpf_cnpj),
   isProposalContent: () => false,
 }));
-vi.mock("@/features/os/roteiros/ConversasSidebar", () => ({ ConversasSidebar: () => <div data-testid="sidebar" /> }));
-vi.mock("@/features/os/roteiros/useRoteiroDesktopViewport", () => ({ default: () => false }));
+vi.mock("@/features/os/roteiros/ConversasSidebar", () => ({ ConversasSidebar: ({ onSelect }) => <button type="button" onClick={() => onSelect("proposal-a")}>Abrir proposta do histórico</button> }));
+vi.mock("@/features/os/roteiros/useRoteiroDesktopViewport", () => ({ default: () => true }));
 vi.mock("@/components/os/MobileChatDrawer", () => ({ MobileChatDrawer: () => null }));
 vi.mock("@/components/os/AudioTranscriptionButton", () => ({ AudioTranscriptionButton: () => <span>Áudio</span> }));
 vi.mock("@/components/os/AIMessageContent", () => ({ AIMessageContent: ({ content }) => <span>{content}</span> }));
@@ -50,46 +50,47 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe("Propostas IA - retorno sem recarga e isolamento", () => {
-  it("reutiliza historico, contexto e metadados ao sair e voltar", async () => {
-    const first = mountPage();
-    await screen.findByText("Histórico comercial confirmado");
-    await waitFor(() => expect(screen.getByRole("textbox", { name: "Mensagem para Propostas IA" }).hasAttribute("disabled")).toBe(false));
-    expect(mocks.loadMessages).toHaveBeenCalledTimes(1);
-    expect(mocks.listResources).toHaveBeenCalledTimes(1);
-    first.unmount();
+describe("Propostas abre sempre em um novo chat", () => {
+  it("entra limpa e só carrega a proposta quando o usuário escolhe o histórico", async () => {
     mountPage();
-    expect(screen.getByText("Histórico comercial confirmado")).toBeTruthy();
-    expect(screen.getByRole("textbox", { name: "Mensagem para Propostas IA" }).getAttribute("placeholder")).toBe("Mensagem...");
-    await waitFor(() => expect(screen.getByRole("textbox", { name: "Mensagem para Propostas IA" }).hasAttribute("disabled")).toBe(false));
-    expect(mocks.getOrCreate).toHaveBeenCalledTimes(1);
-    expect(mocks.getById).not.toHaveBeenCalled();
-    expect(mocks.loadMessages).toHaveBeenCalledTimes(1);
-    expect(mocks.listResources).toHaveBeenCalledTimes(1);
-    expect(mocks.getCompany).toHaveBeenCalledTimes(1);
-    expect(screen.queryByTestId("sidebar")).toBeNull();
-  });
 
-  it("nao mostra proposta ou contexto da empresa anterior", async () => {
-    const first = mountPage();
-    await screen.findByText("Histórico comercial confirmado");
-    first.unmount();
-    mocks.profile = { id: "profile-b", user_id: "user-b", empresa_id: "company-b", status: "ativo" };
-    mocks.getOrCreate.mockResolvedValue({ id: "proposal-b", tipo: "proposta", codigo_proposta: "PROP-B" });
-    mocks.loadMessages.mockResolvedValue([{ id: "m2", role: "assistant", conteudo: "Proposta da outra empresa", ordem: 1 }]);
-    mountPage();
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Mensagem para Propostas IA" }).hasAttribute("disabled")).toBe(false));
     expect(screen.queryByText("Histórico comercial confirmado")).toBeNull();
-    await screen.findByText("Proposta da outra empresa");
-    expect(mocks.loadMessages).toHaveBeenCalledTimes(2);
-    expect(mocks.listResources).toHaveBeenCalledTimes(2);
+    expect(mocks.getOrCreate).not.toHaveBeenCalled();
+    expect(mocks.getById).not.toHaveBeenCalled();
+    expect(mocks.loadMessages).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Abrir proposta do histórico" }));
+    await waitFor(() => expect(mocks.getById).toHaveBeenCalledWith("proposal-a"));
+    expect(await screen.findByText("Histórico comercial confirmado")).toBeTruthy();
+    expect(mocks.loadMessages).toHaveBeenCalledWith("proposal-a");
   });
 
-  it("falha de historico nao habilita envio nem cria uma segunda conversa", async () => {
+  it("voltar à tela ou trocar de tenant continua em um chat limpo", async () => {
+    const first = mountPage();
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Mensagem para Propostas IA" }).hasAttribute("disabled")).toBe(false));
+    first.unmount();
+
+    mocks.profile = { id: "profile-b", user_id: "user-b", empresa_id: "company-b", status: "ativo" };
+    mountPage();
+
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Mensagem para Propostas IA" }).hasAttribute("disabled")).toBe(false));
+    expect(screen.queryByText("Histórico comercial confirmado")).toBeNull();
+    expect(screen.queryByText("Proposta da outra empresa")).toBeNull();
+    expect(mocks.getOrCreate).not.toHaveBeenCalled();
+    expect(mocks.loadMessages).not.toHaveBeenCalled();
+  });
+
+  it("falha ao abrir uma conversa do histórico mantém o novo chat protegido", async () => {
     mocks.loadMessages.mockRejectedValue(new Error("Histórico indisponível"));
     mountPage();
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Mensagem para Propostas IA" }).hasAttribute("disabled")).toBe(false));
+
+    fireEvent.click(screen.getByRole("button", { name: "Abrir proposta do histórico" }));
+
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "Mensagem para Propostas IA" }).hasAttribute("disabled")).toBe(true);
-    expect(mocks.getOrCreate).toHaveBeenCalledTimes(1);
+    expect(mocks.getOrCreate).not.toHaveBeenCalled();
     expect(mocks.saveMessage).not.toHaveBeenCalled();
     expect(mocks.invokeAI).not.toHaveBeenCalled();
   });
