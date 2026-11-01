@@ -703,11 +703,22 @@ export default function CycleClientView({ tokenOverride = "", sessionOverride = 
   const nextScheduleItem = Array.isArray(schedule)
     ? schedule.find((item) => item.status !== "realizado") || schedule[0] || null
     : null;
+  const deliverableWaitingCount = Array.isArray(deliverables) ? deliverables.filter((item) => item.statusKey === "aguardando_aprovacao").length : 0;
+  const attentionItems = [
+    scriptWaitingCount ? { key: "scripts", label: `${scriptWaitingCount} ${scriptWaitingCount === 1 ? "roteiro aguardando" : "roteiros aguardando"} aprovação`, target: "portal-scripts" } : null,
+    deliverableWaitingCount ? { key: "deliveries", label: `${deliverableWaitingCount} ${deliverableWaitingCount === 1 ? "entrega aguardando" : "entregas aguardando"} aprovação`, target: "portal-deliverables" } : null,
+    contractSummary.available && !contractSummary.accepted ? { key: "contract", label: "Contrato aguardando seu aceite", target: "portal-contract" } : null,
+    overdueItems.length ? { key: "finance", label: `${overdueItems.length} ${overdueItems.length === 1 ? "cobrança vencida" : "cobranças vencidas"}`, target: "portal-finance" } : null,
+  ].filter(Boolean);
+  const scrollToPortalSection = (id) => {
+    if (typeof document === "undefined") return;
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   return (
     <main className="cycle-client-portal min-h-screen bg-background text-foreground">
       <div className="cycle-client-glow cycle-client-glow--pink" />
       <div className="cycle-client-glow cycle-client-glow--cyan" />
-      <div className="cycle-client-portal-content relative mx-auto flex max-w-6xl flex-col px-3 pb-8 pt-3 sm:px-6 sm:pb-10 sm:pt-7 lg:px-8">
+      <div className={`cycle-client-portal-content relative mx-auto flex max-w-6xl flex-col px-3 pt-3 sm:px-6 sm:pb-10 sm:pt-7 lg:px-8 ${globalMode ? "pb-28" : "pb-8"}`}>
         <header className="cycle-client-brandbar relative z-[300] order-1 mb-3 flex items-center justify-between gap-3 overflow-visible rounded-xl border border-border/70 bg-card/75 px-3 py-2.5 backdrop-blur-xl sm:mb-5 sm:rounded-2xl sm:px-5 sm:py-3">
           <div className="min-w-0">
             {companyLogoUrl && !portalLogoFailed ? <img src={companyLogoUrl} alt={`Logo ${companyName}`} onError={() => setPortalLogoFailed(true)} className="h-10 max-w-[7rem] object-contain object-left sm:h-12 sm:max-w-[10rem]" /> : <p className="max-w-[12rem] truncate text-sm font-black sm:text-base">{companyName}</p>}
@@ -805,7 +816,28 @@ export default function CycleClientView({ tokenOverride = "", sessionOverride = 
           </div>
         ) : null}
 
-        <section className="cycle-client-hero relative order-3 mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.85] shadow-xl shadow-black/5 sm:mb-6 sm:rounded-[1.75rem]">
+        {globalMode ? (
+          <section className="order-3 mb-3 rounded-2xl border border-border/70 bg-card/[0.78] p-3.5 sm:mb-5 sm:p-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[9px] font-black uppercase tracking-[0.18em] text-next-pink">Precisa de você</p>
+                <p className="mt-1 text-sm font-black">{attentionItems.length ? `${attentionItems.length} ${attentionItems.length === 1 ? "ação pendente" : "ações pendentes"}` : "Tudo em dia"}</p>
+              </div>
+              {!attentionItems.length ? <CheckCircle2 className="h-5 w-5 text-emerald-300" /> : <AlertTriangle className="h-5 w-5 text-amber-300" />}
+            </div>
+            {attentionItems.length ? (
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                {attentionItems.map((item) => (
+                  <button key={item.key} type="button" onClick={() => scrollToPortalSection(item.target)} className="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-border bg-background/40 px-3 text-left text-xs font-bold transition hover:border-next-pink/30">
+                    <span>{item.label}</span><ChevronDown className="-rotate-90 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                  </button>
+                ))}
+              </div>
+            ) : <p className="mt-1.5 text-xs text-muted-foreground">Você não tem nenhuma aprovação, cobrança ou aceite pendente agora.</p>}
+          </section>
+        ) : null}
+
+        <section id="portal-home" className="cycle-client-hero relative order-3 mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card/[0.85] shadow-xl shadow-black/5 sm:mb-6 sm:rounded-[1.75rem]">
           <div className="cycle-client-hero-grid" />
 
           <div className="relative z-10 p-3.5 sm:hidden">
@@ -839,7 +871,7 @@ export default function CycleClientView({ tokenOverride = "", sessionOverride = 
                 <strong className="text-[10px] font-black">{metrics.tasksCompleted}/{metrics.tasksTotal}</strong>
               </div>
               <div className="flex items-center justify-between rounded-lg border border-border/70 bg-background/35 px-2 py-1.5">
-                <span className="text-[8px] text-muted-foreground">Entregáveis</span>
+                <span className="text-[8px] text-muted-foreground">Entregas</span>
                 <strong className="text-[10px] font-black">{metrics.deliverablesCompleted}/{metrics.deliverablesTotal}</strong>
               </div>
               <label className="relative flex min-w-0 items-center rounded-lg border border-border/70 bg-background/35 px-2 py-1.5">
@@ -883,7 +915,7 @@ export default function CycleClientView({ tokenOverride = "", sessionOverride = 
                   <strong className="text-sm font-black">{metrics.tasksCompleted}/{metrics.tasksTotal}</strong>
                 </div>
                 <div className="flex items-center justify-between rounded-xl border border-border/70 bg-background/35 px-3 py-2">
-                  <span className="text-[10px] text-muted-foreground">Entregáveis</span>
+                  <span className="text-[10px] text-muted-foreground">Entregas</span>
                   <strong className="text-sm font-black">{metrics.deliverablesCompleted}/{metrics.deliverablesTotal}</strong>
                 </div>
                 <label className="relative flex min-w-0 items-center rounded-xl border border-border/70 bg-background/35 px-3 py-2">
@@ -1269,11 +1301,52 @@ export default function CycleClientView({ tokenOverride = "", sessionOverride = 
           </section>
         ) : null}
 
+        {globalMode ? (
+          <section id="portal-more" className="order-10 mb-3 rounded-2xl border border-border/70 bg-card/[0.78] p-4 sm:mb-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[9px] font-black uppercase tracking-[0.18em] text-next-cyan">Sua conta</p>
+                <h2 className="mt-1 text-base font-black">Portal do Cliente</h2>
+                <p className="mt-1 text-xs text-muted-foreground">Instale o app, gerencie suas notificações ou encerre o acesso neste aparelho.</p>
+              </div>
+              <MoreHorizontal className="h-5 w-5 text-muted-foreground" />
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <ClientPortalInstallTip compact />
+              {onPortalLogout ? (
+                <button type="button" onClick={onPortalLogout} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-border bg-background/50 px-3 text-xs font-bold text-foreground">
+                  <LogOut className="h-4 w-4 text-red-300" /> Sair deste aparelho
+                </button>
+              ) : null}
+            </div>
+          </section>
+        ) : null}
+
         <footer className="order-10 flex flex-col items-center justify-center gap-3 py-7 text-center sm:py-9">
           <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/60">Acompanhamento seguro · atualização automática</p>
           <img src={NEXT_OS_WORDMARK} alt="Next OS" className="h-6 w-auto object-contain opacity-90 sm:h-7" />
         </footer>
       </div>
+
+      {globalMode ? (
+        <nav className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.65rem)] z-[110] grid grid-cols-5 rounded-2xl border border-border/80 bg-card/95 p-1.5 shadow-2xl backdrop-blur-xl sm:hidden" aria-label="Navegação do Portal">
+          {[
+            { key: "home", label: "Início", icon: Home, target: "portal-home" },
+            { key: "deliveries", label: "Entregas", icon: FileCheck2, target: "portal-deliverables" },
+            { key: "agenda", label: "Agenda", icon: CalendarClock, target: "portal-agenda" },
+            { key: "finance", label: "Financeiro", icon: WalletCards, target: "portal-finance" },
+            { key: "more", label: "Mais", icon: MoreHorizontal, target: "portal-more" },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <button key={item.key} type="button" onClick={() => scrollToPortalSection(item.target)} className="flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl text-[9px] font-bold text-muted-foreground transition active:bg-foreground/5 active:text-foreground">
+                <Icon className="h-4 w-4" />
+                {item.label}
+              </button>
+            );
+          })}
+        </nav>
+      ) : null}
 
       {contractModalOpen ? (
         <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/70 p-3 backdrop-blur-sm sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label="Aceite eletrônico do contrato">
