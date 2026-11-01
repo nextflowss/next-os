@@ -28,12 +28,12 @@ export default function MessageActions({ content, clienteNome = "", canal = "", 
   const showPdfActions = isRoteiroContent(normalizedContent);
 
   return (
-    <div className="os-ai-action-strip os-ai-message-actions mt-1.5 flex min-w-0 flex-wrap items-center gap-1.5">
+    <div className="os-ai-action-strip os-ai-message-actions mt-1 flex min-w-0 flex-wrap items-center gap-1">
       {/* Copiar */}
       <button
         type="button"
         onClick={() => onCopy(normalizedContent, msgId)}
-        className="flex items-center gap-1 rounded-lg border border-border bg-secondary px-2 py-1 text-[10px] text-muted-foreground hover:text-foreground transition-colors"
+        className="flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
       >
         {isCopied ? (
           <><Check className="h-2.5 w-2.5 text-green-500" /> Copiado!</>
@@ -48,7 +48,7 @@ export default function MessageActions({ content, clienteNome = "", canal = "", 
           <button
             type="button"
             onClick={() => exportPDFCliente(normalizedContent, clienteNome, canal, pdfPreviewOptions)}
-            className="flex items-center gap-1 rounded-lg border border-next-pink/30 bg-next-pink/10 px-2 py-1 text-[10px] font-semibold text-next-pink hover:bg-next-pink/20 transition-colors"
+            className="flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold text-next-pink transition-colors hover:bg-next-pink/10"
           >
             <Printer className="h-2.5 w-2.5" /> PDF Cliente
           </button>
@@ -57,7 +57,7 @@ export default function MessageActions({ content, clienteNome = "", canal = "", 
           <button
             type="button"
             onClick={() => exportPDFVideomaker(normalizedContent, clienteNome, canal, pdfPreviewOptions)}
-            className="flex items-center gap-1 rounded-lg border border-border bg-secondary px-2 py-1 text-[10px] font-semibold text-foreground hover:border-foreground/30 transition-colors"
+            className="flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold text-foreground transition-colors hover:bg-foreground/5"
           >
             <Printer className="h-2.5 w-2.5" /> PDF Produção
           </button>
