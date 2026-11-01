@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, Copy, Download, Eye, Send, Loader2, Trash2, Printer, User, Pencil, Save, X } from "lucide-react";
+import { CheckCircle2, Copy, Download, Eye, Send, Loader2, Trash2, Printer, Pencil, Save, X } from "lucide-react";
 import { sendMessageToAgent, parseAgentResponse, getSavedRoteiros, saveRoteiros, clearRoteiros } from "./roteiroAgent";
 import { buildRoteiroPackagePdf, exportPDFCliente, exportPDFVideomaker, parseRoteirosFromText } from "./exportRoteirosPDF";
 import { roteiroContentHash, roteiroPdfMatchesApprovedContent, savedRoteiroPdf } from "./roteiroApprovalSync";
@@ -74,16 +74,11 @@ function MessageBubble({ msg, onCopy, copiedId, msgId, clienteNome, canal, pdfPr
   const isUser = msg.role === "user";
 
   return (
-    <div className={`os-ai-message-row flex min-w-0 gap-2 items-end ${isUser ? "os-ai-message-row--user flex-row-reverse" : "os-ai-message-row--assistant"}`}>
-      {isUser
-        ? <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink"><User className="h-4 w-4 text-white" /></div>
-        : <AIAssistantAvatar />}
-      <div className="os-ai-message-stack flex min-w-0 flex-col gap-1" style={{ maxWidth: "92%" }}>
-        <div className={`os-ai-message rounded-2xl px-4 py-3 text-sm leading-relaxed ${
-          isUser
-            ? "os-ai-message--user rounded-tr-sm bg-next-pink text-white"
-            : "os-ai-message--assistant rounded-tl-sm bg-secondary text-foreground"
-        }`}>
+    <div className={`os-ai-message-row flex min-w-0 ${isUser ? "os-ai-message-row--user justify-end" : "os-ai-message-row--assistant justify-start"}`}>
+      <div className={`os-ai-message-stack flex min-w-0 flex-col gap-1 ${isUser ? "max-w-[86%] items-end" : "w-full max-w-full items-start"}`}>
+        <div className={`os-ai-message text-sm ${isUser
+          ? "os-ai-message--user rounded-[1.35rem] bg-foreground/[0.07] px-4 py-2.5 leading-5 text-foreground"
+          : "os-ai-message--assistant w-full px-1 py-0.5 text-foreground"}`}>
           {isUser
             ? <p className="whitespace-pre-wrap break-words">{msg.content}</p>
             : compactRoteiros
@@ -105,7 +100,7 @@ function MessageBubble({ msg, onCopy, copiedId, msgId, clienteNome, canal, pdfPr
           <button
             type="button"
             onClick={() => onCopy(msg.content, msgId, false)}
-            className="os-ai-bubble-copy flex items-center gap-1 self-end rounded-lg border border-next-pink/30 bg-next-pink/10 px-2 py-1 text-[10px] font-semibold text-next-pink hover:bg-next-pink/20"
+            className="os-ai-bubble-copy flex items-center gap-1 self-end rounded-lg px-2 py-1 text-[10px] font-semibold text-muted-foreground transition hover:bg-foreground/5 hover:text-foreground"
           >
             <Copy className="h-2.5 w-2.5" />
             {copiedId === msgId ? "Copiada!" : "Copiar"}
@@ -118,15 +113,10 @@ function MessageBubble({ msg, onCopy, copiedId, msgId, clienteNome, canal, pdfPr
 
 function TypingIndicator() {
   return (
-    <div className="flex gap-3">
-      <AIAssistantAvatar />
-      <div className="rounded-2xl rounded-tl-sm bg-secondary px-4 py-3">
-        <div className="flex gap-1.5 items-center">
-          <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-next-pink [animation-delay:-0.3s]" />
-          <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-next-pink [animation-delay:-0.15s]" />
-          <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-next-pink" />
-        </div>
-      </div>
+    <div className="flex items-center gap-1.5 px-1 py-1 text-muted-foreground" aria-label="Roteiros IA está respondendo">
+      <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-next-pink [animation-delay:-0.3s]" />
+      <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-next-pink [animation-delay:-0.15s]" />
+      <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-next-pink" />
     </div>
   );
 }
@@ -1556,7 +1546,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       {/* Chat box */}
       <div className="os-ai-chat flex min-h-0 min-w-0 flex-1 flex-col rounded-2xl border border-border bg-card overflow-hidden">
         {/* Messages */}
-        <div className="os-ai-chat-messages min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-4 space-y-4">
+        <div className="os-ai-chat-messages min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden space-y-3 px-3 py-4 sm:px-5">
           {loadingHistory && messages.length <= 1 && (
             <div className="flex items-center justify-center py-8 text-xs text-muted-foreground gap-2">
               <Loader2 className="h-4 w-4 animate-spin" /> Carregando histórico...
@@ -1606,7 +1596,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
               )}
             </div>
           )}
-          <div className="os-ai-composer-row flex min-w-0 items-end gap-2">
+          <div className="os-ai-composer-row flex min-w-0 items-end gap-1 rounded-[1.65rem] border border-border bg-secondary/70 p-1.5 pl-2 shadow-sm transition focus-within:border-next-pink/40 focus-within:bg-secondary">
             <textarea
               ref={textareaRef}
               rows={1}
@@ -1615,17 +1605,17 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
               onChange={(e) => setInput(e.target.value)}
               placeholder={conversationError || historyLoadError ? "Tente novamente" :
                 loadingHistory || conversationPending ? "Carregando..." :
-                hasApiKey ? "Mensagem..." : "Configure IA"}
+                hasApiKey ? "Pergunte ao Roteiros IA" : "Configure IA"}
               disabled={!hasApiKey || loading || loadingHistory || historyLoadError}
-              className="os-ai-composer-input min-w-0 flex-1 resize-none rounded-xl border border-border bg-secondary px-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-next-pink/30 disabled:opacity-50"
+              className="os-ai-composer-input min-h-10 min-w-0 flex-1 resize-none border-0 bg-transparent px-2 py-2.5 text-sm leading-5 text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-50"
             />
-            <AudioTranscriptionButton disabled={!hasApiKey || loading || loadingHistory || historyLoadError} onTranscribed={(text) => setInput((current) => current ? `${current}\n${text}` : text)} />
+            <AudioTranscriptionButton compact disabled={!hasApiKey || loading || loadingHistory || historyLoadError} onTranscribed={(text) => setInput((current) => current ? `${current.trimEnd()} ${text}` : text)} />
             <button
               type="button"
               aria-label="Enviar mensagem"
               onClick={() => void handleSend()}
               disabled={!input.trim() || !hasApiKey || loading || loadingHistory || historyLoadError}
-              className="os-ai-send-button flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-next-pink p-3 text-white hover:bg-next-pink/90 disabled:opacity-40"
+              className="os-ai-send-button flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-next-pink text-white transition hover:bg-next-pink/90 disabled:bg-foreground/10 disabled:text-muted-foreground disabled:opacity-100"
             >
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             </button>
