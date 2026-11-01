@@ -140,55 +140,6 @@ function roteiroWorkspaceHref(cliente, ciclo) {
   return `/os/roteiros${params.toString() ? `?${params.toString()}` : ""}`;
 }
 
-function TaskStatusControl({ task, effectiveStatus, disabled = false, editable = false, blockers = [], onChange }) {
-  const label = TASK_STATUS_LABELS[effectiveStatus] || String(effectiveStatus || "pendente").replaceAll("_", " ");
-  const statusClassName = STATUS_C[effectiveStatus] || "border-border text-muted-foreground dark:border-white/10 dark:text-white/40";
-
-  if (!editable) {
-    return (
-      <span className={`inline-flex h-7 min-w-[6.7rem] shrink-0 items-center justify-center rounded-full border px-2.5 text-center text-[10px] font-semibold leading-none ${statusClassName}`}>
-        {label}
-      </span>
-    );
-  }
-
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          disabled={disabled}
-          aria-label={`Alterar status de ${task.titulo}`}
-          title={blockers.length > 0 ? "A conclusão depende de tarefas anteriores." : "Alterar status sem abrir a tarefa"}
-          onClick={(event) => event.stopPropagation()}
-          className={`inline-flex h-7 min-w-[6.7rem] shrink-0 items-center justify-center gap-1 rounded-full border bg-card px-2.5 text-center text-[10px] font-semibold leading-none transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-cyan/30 disabled:cursor-wait disabled:opacity-60 ${statusClassName}`}
-        >
-          <span className="whitespace-nowrap">{label}</span>
-          <ChevronDown className="h-3 w-3 shrink-0 opacity-70" />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        sideOffset={5}
-        onClick={(event) => event.stopPropagation()}
-        className="min-w-[9.5rem] border-border bg-card p-1.5 text-foreground"
-      >
-        {TASK_STATUS_OPTIONS.map((option) => (
-          <DropdownMenuItem
-            key={option.value}
-            onSelect={() => {
-              if (!disabled && option.value !== task.status) void onChange(option.value);
-            }}
-            className={`justify-center rounded-lg px-2.5 py-2 text-center text-[11px] font-semibold ${option.value === task.status ? "bg-next-cyan/10 text-next-cyan" : ""}`}
-          >
-            {option.label}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
 function compactCycleLabel(ciclo, clientName = "", clientAliases = []) {
   const cycleName = String(ciclo?.nome_ciclo || "").trim();
   const monthLabel = ciclo?.mes_referencia ? humanMonthRef(ciclo.mes_referencia) : "";
@@ -789,8 +740,6 @@ export default function OSTarefas() {
       });
     }
   };
-
-  const toggleConcluida = (tarefa) => changeTaskStatus(tarefa, isTaskComplete(tarefa) ? "pendente" : "concluida");
 
   if (loadError && !hasLoadedRef.current) return <LoadingIssueNotice message={loadError} loading={loading} onRetry={() => void load()} />;
   if (loading && !hasLoadedRef.current) return <div className="os-page" role="status"><h1 className="text-2xl font-black">Tarefas</h1><p className="mt-3 flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando tarefas confirmadas...</p></div>;
