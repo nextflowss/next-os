@@ -52,7 +52,7 @@ const PLANS = {
       "Tudo do plano Start",
       "Até 5 usuários",
       "Financeiro completo, Caixa, DRE e rentabilidade",
-      "Central IA para ajudar na operação",
+      "Nex para ajudar na operação",
       "Integração com Facebook e Instagram",
       "WhatsApp integrado",
       "1,5k Créditos de IA por mês",
@@ -98,8 +98,7 @@ const FAQS = [
   ["Como funciona o Google Drive?", "Cada cliente pode ter uma estrutura organizada por ativos fixos e competência, com roteiros, material bruto, seleção para edição e entregáveis finais centralizados no Next OS."],
   ["Posso dividir o trabalho entre videomaker e editor?", "Sim. Você cria usuários, define responsáveis e mantém tarefas, arquivos e etapas vinculados ao mesmo cliente e ciclo."],
   ["O cliente entra no meu sistema?", "Não. O Portal do Cliente usa um link próprio para acompanhar o ciclo e, quando um material estiver aguardando aprovação, o cliente pode aprovar ou solicitar ajuste sem acessar o ambiente interno."],
-  ["Existe taxa de implantação?", "Não. Os quatro planos são contratados sem taxa de implantação."],
-  ["Como funcionam os 7 dias de garantia?", "Você pode testar o Next OS e solicitar o cancelamento dentro dos primeiros 7 dias da contratação. Nesse período, devolvemos o valor do primeiro pagamento."],
+  ["Como funciona a garantia?", "Você tem 30 dias para usar o Next OS com tranquilidade. Se não fizer sentido para sua operação dentro desse período, solicite o cancelamento e devolvemos o valor do primeiro pagamento."],
   ["O pagamento é seguro?", "Sim. O checkout e o processamento do pagamento são realizados pelo Stripe."],
 ];
 
@@ -220,7 +219,7 @@ function HeroProduct() {
             </div>
 
             <div className="rounded-2xl border border-white/8 bg-[#060606] p-3 sm:p-4">
-              <div className="flex items-center gap-2"><div className="rounded-xl border border-next-pink/18 bg-next-pink/10 p-2 text-next-pink"><Bot className="h-4 w-4" /></div><div><p className="text-[9px] uppercase tracking-wide text-white/25">Central IA</p><p className="text-xs font-black">O que precisa da minha atenção?</p></div></div>
+              <div className="flex items-center gap-2"><div className="rounded-xl border border-next-pink/18 bg-next-pink/10 p-2 text-next-pink"><Bot className="h-4 w-4" /></div><div><p className="text-[9px] uppercase tracking-wide text-white/25">Nex</p><p className="text-xs font-black">O que precisa da minha atenção?</p></div></div>
               <div className="mt-4 space-y-2.5">
                 <div className="ml-auto max-w-[88%] rounded-xl bg-next-pink/15 px-3 py-2 text-[9px] leading-4 text-white/70 sm:text-[10px]">Me diga o que devo priorizar hoje.</div>
                 <div className="rounded-xl border border-white/8 bg-white/[.025] p-3 text-[9px] leading-4 text-white/55 sm:text-[10px]">
@@ -431,8 +430,8 @@ export default function NextOSLanding() {
             </ProductWindow>
           </FeatureScene>
 
-          <FeatureScene eyebrow="IA que lê a operação" title="Em vez de abrir módulo por módulo, pergunte." text="No Business, a Central IA ajuda a encontrar atrasos, riscos e prioridades e pode gerar relatórios em PDF para você agir mais rápido.">
-            <ProductWindow title="Central IA" subtitle="Business">
+          <FeatureScene eyebrow="IA que lê a operação" title="Em vez de abrir módulo por módulo, pergunte." text="No Business, o Nex ajuda a encontrar atrasos, riscos e prioridades e pode gerar relatórios em PDF para você agir mais rápido.">
+            <ProductWindow title="Nex" subtitle="Business">
               <div className="space-y-3">
                 <div className="ml-auto max-w-[82%] rounded-2xl bg-next-pink/15 p-3 text-[10px] leading-5 text-white/75">O que está atrasado e o que eu preciso priorizar hoje?</div>
                 <div className="max-w-[95%] rounded-2xl border border-white/10 bg-white/[.025] p-4">
@@ -486,7 +485,7 @@ export default function NextOSLanding() {
                 <div className="flex items-start justify-between gap-4"><div><p className={`text-[10px] font-black uppercase tracking-[.18em] ${plan.featured ? 'text-next-pink' : 'text-next-cyan'}`}>{plan.kicker}</p><h3 className="mt-2 text-3xl font-black">{plan.name}</h3></div>{plan.featured ? <span className="rounded-full border border-next-pink/25 bg-next-pink/10 px-3 py-1 text-[9px] font-black uppercase tracking-wide text-next-pink">Mais escolhido</span> : null}</div>
                 <p className="mt-4 min-h-12 text-sm leading-6 text-white/50">{plan.description}</p>
                 <div className="mt-7 flex min-h-14 items-end gap-2">{plan.contactOnly ? <span className="text-3xl font-black tracking-tight sm:text-4xl">Sob consulta</span> : <><span className="text-4xl font-black tracking-tight sm:text-5xl">{money(plan.monthly)}</span><span className="pb-1.5 text-sm text-white/38">/mês</span></>}</div>
-                <p className="mt-2 text-xs text-white/36">Sem taxa de implantação · 7 dias de garantia</p>
+                <p className="mt-2 text-xs text-white/36">30 dias de garantia ou seu dinheiro de volta</p>
                 <div className="mt-7 flex-1 space-y-3 border-t border-white/10 pt-6">{plan.features.map((feature) => <div key={feature} className="flex items-start gap-2.5 text-sm text-white/72"><span className={`mt-0.5 inline-flex rounded-full border p-0.5 ${plan.featured ? 'border-next-pink/25 text-next-pink' : 'border-next-cyan/25 text-next-cyan'}`}><Check className="h-3 w-3" /></span><span>{feature}</span></div>)}</div>
                 <button disabled={plan.contactOnly} onClick={() => !plan.contactOnly && setSelectedPlan(key)} className={`mt-8 w-full rounded-2xl px-4 py-3.5 text-sm font-black transition duration-300 disabled:cursor-not-allowed disabled:opacity-45 ${plan.featured ? 'bg-next-pink text-white shadow-[0_14px_38px_rgba(236,36,187,.18)] hover:brightness-110' : 'bg-white text-black hover:bg-white/90'}`}>{plan.contactOnly ? "Pro · preço em definição" : `Assinar ${plan.name}`}</button>
               </article>
@@ -525,7 +524,7 @@ export default function NextOSLanding() {
         <div className="fixed inset-0 z-[120] overflow-y-auto bg-black/82 p-4 backdrop-blur-md" onClick={() => !loading && setSelectedPlan(null)}>
           <div className="mx-auto my-8 w-full max-w-lg rounded-[1.75rem] border border-white/10 bg-[#0a0a0a] p-6 shadow-[0_35px_120px_rgba(0,0,0,.6)] sm:p-8" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-start justify-between gap-4">
-              <div><p className="text-[10px] font-black uppercase tracking-[.18em] text-next-pink">Assinar Next OS</p><h2 className="mt-2 text-2xl font-black">Plano {PLANS[selectedPlan].name}</h2><p className="mt-1 text-sm leading-6 text-white/46">Mensalidade de {money(PLANS[selectedPlan].monthly)}/mês, sem taxa de implantação. Você tem 7 dias de garantia para solicitar o cancelamento e o estorno do primeiro pagamento.</p></div>
+              <div><p className="text-[10px] font-black uppercase tracking-[.18em] text-next-pink">Assinar Next OS</p><h2 className="mt-2 text-2xl font-black">Plano {PLANS[selectedPlan].name}</h2><p className="mt-1 text-sm leading-6 text-white/46">Mensalidade de {money(PLANS[selectedPlan].monthly)}/mês. Você tem 30 dias de garantia: se o Next OS não fizer sentido para sua operação nesse período, solicite o cancelamento e devolvemos o valor do primeiro pagamento.</p></div>
               <button type="button" disabled={loading} onClick={() => setSelectedPlan(null)} className="rounded-xl border border-white/10 bg-white/[.025] p-2 text-white/45 hover:text-white"><X className="h-4 w-4" /></button>
             </div>
             <form onSubmit={beginCheckout} className="mt-6 space-y-4">
