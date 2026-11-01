@@ -5,7 +5,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle, CheckCircle2, ChevronRight, Clock,
-  Copy, Download, Loader2, Menu, Plus, Send, User, X, XCircle,
+  Copy, Download, Loader2, Menu, Plus, Send, X, XCircle,
 } from "lucide-react";
 import { AIMessageContent } from "@/components/os/AIMessageContent";
 import { ConversasSidebar } from "@/features/os/roteiros/ConversasSidebar";
@@ -281,7 +281,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
 
   return (
     <div className="os-ai-chat flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card min-h-0">
-      <div className="os-ai-chat-messages min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden space-y-4 p-3 sm:p-4">
+      <div className="os-ai-chat-messages min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden space-y-3 px-3 py-4 sm:px-5">
         {loadingHistory && (
           <div className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" /> Carregando histórico...
