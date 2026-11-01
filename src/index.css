@@ -1269,10 +1269,16 @@ body:has(.os-app-shell) [data-radix-scroll-area-scrollbar]:hover [data-radix-scr
   }
 
   .os-ai-message-stack {
-    max-width: calc(100% - 2.3rem) !important;
+    max-width: 100% !important;
+  }
+
+  .os-ai-message-row--assistant .os-ai-message-stack {
+    width: 100% !important;
+    max-width: 100% !important;
   }
 
   .os-ai-message-row--user .os-ai-message-stack {
+    width: auto !important;
     max-width: 88% !important;
   }
 
@@ -2149,7 +2155,23 @@ html.light body:has(.os-app-shell) .os-action-ai-soft { color: #6d28d9; }
   width: 100%; max-width: 64rem; margin-inline: auto; align-items: center !important;
 }
 .os-ai-page .os-ai-composer-input, .os-roteiros-page .os-ai-composer-input {
-  min-height: 3rem; padding-top: .75rem; padding-bottom: .75rem;
+  min-height: 3rem;
+  padding-top: .75rem;
+  padding-bottom: .75rem;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+.os-ai-page .os-ai-composer-input:focus,
+.os-ai-page .os-ai-composer-input:focus-visible,
+.os-roteiros-page .os-ai-composer-input:focus,
+.os-roteiros-page .os-ai-composer-input:focus-visible {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
 }
 @media (max-width: 639px) {
   .os-list-toolbar-heading h1 { font-size: clamp(1rem, 4.8vw, 1.25rem); }
