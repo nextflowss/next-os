@@ -28,6 +28,7 @@ const WHATSAPP_NOTIFICATION_LABELS = {
   financeiro: "Financeiro",
   contratos: "Contratos",
   ciclos: "Ciclos",
+  comercial: "Comercial",
 };
 const WHATSAPP_NOTIFICATION_TYPES = Object.keys(WHATSAPP_NOTIFICATION_LABELS);
 function emptyDraft(role = "producao", policy) {
