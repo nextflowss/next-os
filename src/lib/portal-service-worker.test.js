@@ -18,7 +18,7 @@ function createWorker() {
   const callbacks = {};
   runInNewContext(source, {
     self: {
-      location: { origin: "******" },
+      location: { origin: "http://localhost" },
       addEventListener: (name, handler) => { callbacks[name] = handler; },
       skipWaiting: () => undefined,
       clients: { claim: () => undefined },
@@ -36,7 +36,7 @@ describe("manifesto global do Portal do Cliente via Service Worker", () => {
     const worker = createWorker();
     let reply;
     worker.fetch({
-      request: { method: "GET", url: "******/portal-client.webmanifest?v=2" },
+      request: { method: "GET", url: "http://localhost/portal-client.webmanifest?v=2" },
       respondWith: (value) => { reply = value; },
     });
     const response = await reply;
@@ -56,7 +56,7 @@ describe("manifesto global do Portal do Cliente via Service Worker", () => {
     const worker = createWorker();
     let reply;
     worker.fetch({
-      request: { method: "GET", url: "******/portal-client.webmanifest?token=../../entrar" },
+      request: { method: "GET", url: "http://localhost/portal-client.webmanifest?token=../../entrar" },
       respondWith: (value) => { reply = value; },
     });
     const response = await reply;
