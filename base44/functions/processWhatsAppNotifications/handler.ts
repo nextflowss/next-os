@@ -264,7 +264,7 @@ function financeNotification(item: any, now: Date): any {
     route: "/os/financeiro/receber",
     priority: "alta",
     requiredModule: "financeiro",
-    ownerIds: [item.responsavel_id],
+    ownerIds: [],
     fallbackRole: "financeiro",
   };
 }
