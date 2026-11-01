@@ -131,7 +131,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
           }
         }
       } catch (e) {
-        console.error("Erro ao inicializar Central IA", safeErrorLog(e, "Inicializacao da Central IA indisponivel."));
+        console.error("Erro ao inicializar Nex", safeErrorLog(e, "Inicializacao do Nex indisponivel."));
       } finally {
         if (mounted) {
           setLoadingHistory(false);
