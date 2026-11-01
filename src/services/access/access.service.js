@@ -125,6 +125,9 @@ export const accessService = {
 };
 
 export const authorizedDataService = {
+  async listResponsibleDirectory(resource) {
+    return accessService.listResponsibleDirectory(resource);
+  },
   async listResources(resources, sort = {}) {
     const result = await invoke("nextosAuthorizedData", { operation: "list_resources", resources, sort });
     const records = result?.resources || {};
