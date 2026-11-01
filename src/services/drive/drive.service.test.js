@@ -129,6 +129,98 @@ describe("driveService", () => {
     expect(mocks.invoke).toHaveBeenCalledTimes(2);
   });
 
+  it("repete a preparacao resumivel apos 503 sem duplicar a transferencia", async () => {
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)", onLine: true });
+    const chunks = [];
+    class GoogleChunkXHR {
+      upload = {};
+      open(method, url) { this.method = method; this.url = url; }
+      setRequestHeader(name, value) { this[name] = value; }
+      send(blob) {
+        chunks.push(blob.size);
+        this.status = 200;
+        this.responseText = JSON.stringify({ id: "reel-07-final" });
+        this.onload();
+      }
+    }
+    vi.stubGlobal("XMLHttpRequest", GoogleChunkXHR);
+
+    const initBodies = [];
+    mocks.invoke.mockImplementation(async (fn, body) => {
+      expect(fn).toBe("uploadDriveFile");
+      if (body.action === "init_resumable") {
+        initBodies.push(body);
+        if (initBodies.length === 1) {
+          throw {
+            response: {
+              status: 503,
+              data: { error: "Falha temporária ao preparar upload.", code: "DRIVE_UPLOAD_FAILED" },
+            },
+          };
+        }
+        return { data: { ok: true, sessionUrl: "https://www.googleapis.com/upload/drive/v3/files?upload_id=reel07" } };
+      }
+      if (body.action === "finalize_resumable") {
+        return { data: { ok: true, fileId: "reel-07-final", webViewLink: "https://drive.google.com/file/d/reel-07-final/view" } };
+      }
+      throw new Error("Ação inesperada");
+    });
+
+    const file = new File([new Uint8Array(1024)], "Reel 07.mp4", { type: "video/mp4" });
+    const saved = await driveService.uploadFile({
+      file,
+      clienteId: "cliente-1",
+      cicloId: "cycle-1",
+      pecaId: "reel07",
+      target: "deliverables_video",
+    });
+
+    expect(saved.fileId).toBe("reel-07-final");
+    expect(initBodies).toHaveLength(2);
+    expect(initBodies[0].uploadId).toBeTruthy();
+    expect(initBodies[1].uploadId).toBe(initBodies[0].uploadId);
+    expect(chunks).toEqual([1024]);
+    expect(mocks.invoke).toHaveBeenCalledTimes(3);
+  });
+
+  it("repete a recuperacao passiva do arquivo final apos falha transitoria", async () => {
+    mocks.invoke
+      .mockRejectedValueOnce({
+        response: {
+          status: 503,
+          data: { error: "Backend temporariamente indisponível.", code: "DRIVE_UPLOAD_FAILED" },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          ok: true,
+          recovered: true,
+          fileId: "reel-07-recuperado",
+          webViewLink: "https://drive.google.com/file/d/reel-07-recuperado/view",
+        },
+      });
+
+    await expect(driveService.recoverPieceFinal({
+      clienteId: "cliente-1",
+      cicloId: "cycle-1",
+      pecaId: "reel07",
+      target: "deliverables_video",
+    })).resolves.toMatchObject({
+      recovered: true,
+      fileId: "reel-07-recuperado",
+    });
+
+    expect(mocks.invoke).toHaveBeenCalledTimes(2);
+    expect(mocks.invoke).toHaveBeenNthCalledWith(1, "uploadDriveFile", expect.objectContaining({
+      action: "recover_piece_final",
+      pecaId: "reel07",
+    }));
+    expect(mocks.invoke).toHaveBeenNthCalledWith(2, "uploadDriveFile", expect.objectContaining({
+      action: "recover_piece_final",
+      pecaId: "reel07",
+    }));
+  });
+
   it("mostra o codigo de erro real da Function sem considerar sucesso nao confirmado", async () => {
     class FailedXHR {
       open() {}
