@@ -3,7 +3,7 @@ import { ListToolbar } from "@/components/os/ListToolbar";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { toast } from "sonner";
-import { authorizedDataService } from "@/services/access/access.service";
+import { accessService, authorizedDataService } from "@/services/access/access.service";
 import { financeiroService } from "@/services/financeiro/financeiro.service";
 import {
   arquivarRegistroFinanceiro,
@@ -38,7 +38,6 @@ import {
 } from "@/features/os/financeiro/dre";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { useAuth } from "@/lib/AuthContext";
-import { useResponsibleDirectory } from "@/hooks/next-os/useNextOS";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -255,8 +254,6 @@ export default function OSFinanceiro() {
   const config = VIEW_CONFIG[view];
   const { canPerform, canAccessModule, accessProfile, isAdmin } = useAuth();
   const hasCashAccess = canAccessModule("financeiro_caixa");
-  const financeResponsibleDirectoryQuery = useResponsibleDirectory("Financeiro");
-  const financeResponsibleDirectory = financeResponsibleDirectoryQuery.data ?? [];
   const companyPlan = String(accessProfile?.empresa_plano || "").toLowerCase();
   const hasAdvancedReportsAccess = ["business", "interno"].includes(companyPlan);
   const hasBalanceAccess = hasAdvancedReportsAccess;
@@ -268,6 +265,7 @@ export default function OSFinanceiro() {
   const [ciclos, setCiclos] = useState([]);
   const [patrimonios, setPatrimonios] = useState([]);
   const [companyBranding, setCompanyBranding] = useState({});
+  const [financeResponsibleDirectory, setFinanceResponsibleDirectory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
   const [statusFilter, setStatusFilter] = useState("abertos");
@@ -285,11 +283,13 @@ export default function OSFinanceiro() {
     setLoading(true);
     try {
       const resources = ["Financeiro", "Cliente", "Contrato", "Catalogo", "Projeto", "CicloMensal", ...(hasBalanceAccess ? ["Patrimonio"] : [])];
-      const [data, branding] = await Promise.all([
+      const [data, branding, responsibleDirectory] = await Promise.all([
         authorizedDataService.listResources(resources),
         authorizedDataService.getCompanyBranding().catch(() => ({})),
+        accessService.listResponsibleDirectory("Financeiro").catch(() => []),
       ]);
       setCompanyBranding(branding || {});
+      setFinanceResponsibleDirectory(Array.isArray(responsibleDirectory) ? responsibleDirectory : []);
       setItems(sortFinancialItems((data.Financeiro || []).filter((item) => item.arquivado !== true)));
       setClientes((data.Cliente || []).filter((item) => item.arquivado !== true));
       setContratos(data.Contrato || []);
