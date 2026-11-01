@@ -11,6 +11,39 @@ function safeText(value: unknown, max = 500) {
   return String(value ?? "").trim().slice(0, max);
 }
 
+function portalNotificationFinanceStage(due: string, now: Date) {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(now);
+  const dueAt = new Date(`${due}T12:00:00-03:00`);
+  const todayAt = new Date(`${today}T12:00:00-03:00`);
+  if (Number.isNaN(dueAt.getTime()) || Number.isNaN(todayAt.getTime())) return null;
+  const daysLate = Math.round((todayAt.getTime() - dueAt.getTime()) / 86400000);
+  if (daysLate <= 0) return null;
+  let stageDay = 1;
+  if (daysLate >= 30) stageDay = 30 + Math.floor((daysLate - 30) / 15) * 15;
+  else if (daysLate >= 20) stageDay = 20;
+  else if (daysLate >= 10) stageDay = 10;
+  else if (daysLate >= 5) stageDay = 5;
+  return {
+    key: `late${stageDay}`,
+    title: stageDay === 1 ? "Cobrança em atraso" : "Lembrete de pagamento",
+    daysLate,
+  };
+}
+
+function portalNotificationRecordingStage(item: any, now: Date) {
+  if (safeText(item?.tipo, 80) !== "gravacao") return null;
+  const date = safeText(item?.data, 20);
+  const time = safeText(item?.hora_inicio, 20);
+  if (!date || !time) return null;
+  const target = new Date(`${date}T${time}:00-03:00`);
+  if (Number.isNaN(target.getTime())) return null;
+  const diff = target.getTime() - now.getTime();
+  if (diff <= 0) return null;
+  if (diff <= 60 * 60 * 1000) return { key: "one_hour", title: "Gravação em 1 hora", priority: "alta" };
+  if (diff <= 24 * 60 * 60 * 1000) return { key: "day_before", title: "Gravação amanhã", priority: "alta" };
+  return null;
+}
+
 const SCRIPTABLE_PIECE_TYPES = new Set([
   "reels", "video_curto", "storytelling", "criativo_campanha",
   "video_institucional", "stories",
