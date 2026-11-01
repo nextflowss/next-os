@@ -1838,7 +1838,7 @@ export async function handleRequest(
         if (!secret) return Response.json({ error: "Configure a chave de segurança do Portal do Cliente antes de compartilhar.", code: "PORTAL_PIN_SECURITY_NOT_CONFIGURED" }, { status: 503 });
         initialPin = generatePortalPin();
         const timestamp = new Date().toISOString();
-        credential = await entities.ClientPortalCredential.create({ empresa_id: empresaId, cliente_id: clientId, pin_hash: await hashPortalPin(initialPin, clientId, secret), pin_updated_at: timestamp, created_at: timestamp, failed_attempts: 0, last_failed_at: "", locked_until: "", share_failed_attempts: 0, share_locked_until: "" });
+        credential = await entities.ClientPortalCredential.create({ empresa_id: empresaId, cliente_id: clientId, pin_hash: await hashPortalPin(initialPin, clientId, secret), pin_updated_at: timestamp, created_at: timestamp, failed_attempts: 0, last_failed_at: "", locked_until: "", share_failed_attempts: 0, share_locked_until: "", ...portalLoginIdentity(client) });
       }
       const clientShares = await entities.CycleShare.filter({ client_id: clientId, empresa_id: empresaId, enabled: true }, "created_at", 20).catch(() => []);
       const cycleShares = await entities.CycleShare.filter({ cycle_id: cycleId, empresa_id: empresaId, enabled: true }, "created_at", 20).catch(() => []);
@@ -1858,10 +1858,11 @@ export async function handleRequest(
       } else if (!share.client_id) {
         share = await entities.CycleShare.update(share.id, { client_id: clientId });
       }
+      if (credential?.id) await entities.ClientPortalCredential.update(credential.id, portalLoginIdentity(client)).catch(() => undefined);
 
       let automaticWhatsApp = false;
       if ((initialPin || shareCreated) && client?.telefone_whatsapp) {
-        const portalUrl = `${nextOSPublicOrigin()}/acompanhar/${share.token}`;
+        const portalUrl = `${nextOSPublicOrigin()}/portal?c=${encodeURIComponent(cycleId)}`;
         const delivery = await sendPortalAccessOnce({
           entities,
           empresaId,
