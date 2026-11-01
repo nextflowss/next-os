@@ -31,7 +31,7 @@ export async function executeNextOSToolCommand(input = {}) {
           metodo_pagamento: data.metodo_pagamento,
           comprovante_url: data.comprovante_url || "",
         },
-        reason: input.reason || "Baixa solicitada pela Central IA e confirmada pelo usuário.",
+        reason: input.reason || "Baixa solicitada pelo Nex e confirmada pelo usuário.",
         origin: "central_ia",
         commandId,
       }
@@ -40,7 +40,7 @@ export async function executeNextOSToolCommand(input = {}) {
           operation: "create_recurring_tasks",
           sourceTaskId: input.id || undefined,
           data,
-          reason: input.reason || "Recorrência solicitada pela Central IA e confirmada pelo usuário.",
+          reason: input.reason || "Recorrência solicitada pelo Nex e confirmada pelo usuário.",
           origin: "central_ia",
           commandId,
         }
@@ -50,7 +50,7 @@ export async function executeNextOSToolCommand(input = {}) {
         action: operation,
         id: input.id || undefined,
         data,
-        reason: input.reason || "Ação solicitada pela Central IA.",
+        reason: input.reason || "Ação solicitada pelo Nex.",
         origin: "central_ia",
         commandId,
       };
