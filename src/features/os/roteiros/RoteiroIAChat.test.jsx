@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   associateConversaContext: vi.fn(),
+  createNewConversa: vi.fn(),
   getConversaById: vi.fn(),
   getOrCreateConversa: vi.fn(),
   getHealth: vi.fn(),
@@ -42,6 +43,7 @@ vi.mock("./RoteiroCard", () => ({
 }));
 vi.mock("./conversaIAService", () => ({
   associateConversaContext: mocks.associateConversaContext,
+  createNewConversa: mocks.createNewConversa,
   downloadConversationText: vi.fn(),
   getConversaById: mocks.getConversaById,
   getOrCreateConversa: mocks.getOrCreateConversa,
@@ -81,6 +83,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
     mocks.getHealth.mockResolvedValue({ openai_configured: true });
     mocks.loadMessages.mockResolvedValue([]);
     mocks.getConversaById.mockResolvedValue({ id: "conversa-avulsa", cliente_id: "", ciclo_mensal_id: "", peca_conteudo_id: "" });
+    mocks.createNewConversa.mockImplementation(async (_tipo, context = {}) => ({ id: context?.pecaId ? "conversa-nova-peca" : "conversa-nova", cliente_id: context?.clienteId || "", ciclo_mensal_id: context?.cicloId || "", peca_conteudo_id: context?.pecaId || "" }));
     mocks.getOrCreateConversa.mockImplementation(async (context = {}) => (
       context?.pecaId
         ? { id: "conversa-peca", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", peca_conteudo_id: "peca-1" }
