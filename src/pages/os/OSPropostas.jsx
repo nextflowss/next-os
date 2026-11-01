@@ -613,7 +613,7 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading, co
       )}
 
       {/* Input */}
-      <div className="os-ai-composer border-t border-border p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4">
+      <div className="os-ai-composer bg-card/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4">
         {historyError ? <p role="alert" className="mb-2 text-xs text-red-400">{historyError} Selecione novamente a conversa para tentar de novo.</p> : null}
         {!ctxLoading && !companyIdentityReady && (
           <div className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
