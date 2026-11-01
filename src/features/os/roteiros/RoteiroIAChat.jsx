@@ -1605,7 +1605,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
               onChange={(e) => setInput(e.target.value)}
               placeholder={conversationError || historyLoadError ? "Tente novamente" :
                 loadingHistory || conversationPending ? "Carregando..." :
-                hasApiKey ? "Pergunte ao Roteiros IA" : "Configure IA"}
+                hasApiKey ? "Mensagem..." : "Configure IA"}
               disabled={!hasApiKey || loading || loadingHistory || historyLoadError}
               className="os-ai-composer-input min-h-10 min-w-0 flex-1 resize-none border-0 bg-transparent px-2 py-2.5 text-sm leading-5 text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-50"
             />
