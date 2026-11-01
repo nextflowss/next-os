@@ -33,19 +33,24 @@ function itemTitle(value: unknown, fallback: string) {
 function eventModule(entity: string, command: string) {
   if (entity === "RoteiroGeracao" || command.includes("script")) return "roteiros_ia";
   if (entity === "PecaConteudo" || command.includes("deliverable") || command === "UploadArquivoNoDrive" || command.startsWith("social_publication")) return "pecas";
+  if (entity === "Cliente") return "clientes";
   if (entity === "Contrato" || entity === "ContratoAceiteEletronico" || command.includes("contract")) return "contratos";
   if (entity === "Financeiro") return "financeiro";
   if (entity === "Tarefa" || entity === "Agenda") return "tarefas";
   return "";
 }
 
-function canSeeOwned(profile: any, role: string, ownerIds: string[]) {
+function canReceiveItem(profile: any, role: string, item: any) {
   if (role === "admin") return true;
   const profileId = safeText(profile?.id, 160);
   const userId = safeText(profile?.user_id, 160);
-  const owners = ownerIds.map((value) => safeText(value, 160)).filter(Boolean);
-  if (!owners.length) return true;
-  return owners.includes(profileId) || owners.includes(userId);
+  const owners = (Array.isArray(item?.ownerIds) ? item.ownerIds : [])
+    .map((value: unknown) => safeText(value, 160))
+    .filter(Boolean);
+  if (owners.length) return owners.includes(profileId) || owners.includes(userId);
+  const fallbackRole = safeText(item?.fallbackRole, 40);
+  if (fallbackRole) return role === fallbackRole;
+  return false;
 }
 
 function agendaNotification(item: any, now: Date) {
@@ -74,48 +79,76 @@ function agendaNotification(item: any, now: Date) {
   };
 }
 
+function financeStage(due: string, now: Date) {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(now);
+  const dueAt = new Date(`${due}T12:00:00-03:00`);
+  const todayAt = new Date(`${today}T12:00:00-03:00`);
+  if (Number.isNaN(dueAt.getTime()) || Number.isNaN(todayAt.getTime())) return null;
+  const daysLate = Math.round((todayAt.getTime() - dueAt.getTime()) / 86400000);
+  if (daysLate < 0) return null;
+  if (daysLate === 0) return { key: "due0", title: "Cobrança vence hoje", daysLate: 0 };
+  let stageDay = 1;
+  if (daysLate >= 30) stageDay = 30 + Math.floor((daysLate - 30) / 15) * 15;
+  else if (daysLate >= 15) stageDay = 15;
+  else if (daysLate >= 7) stageDay = 7;
+  else if (daysLate >= 3) stageDay = 3;
+  return { key: `late${stageDay}`, title: stageDay === 1 ? "Cobrança em atraso" : "Cobrança continua em atraso", daysLate };
+}
+
 function financeNotification(item: any, now: Date) {
   if (!item || item.arquivado === true || item.natureza !== "conta_receber" || ["pago", "cancelado"].includes(String(item.status_pagamento || ""))) return null;
   const due = safeText(item.data_vencimento, 20);
   if (!due) return null;
-  const dueAt = localDateTime(due, "23:59");
-  if (!dueAt) return null;
-  const days = Math.ceil((dueAt.getTime() - now.getTime()) / 86400000);
-  if (days > 7) return null;
-  const overdue = days < 0 || ["atrasado", "inadimplente"].includes(String(item.saude_financeira || "")) || item.status_pagamento === "atrasado";
+  const reminder = financeStage(due, now);
+  if (!reminder) return null;
+  const late = reminder.daysLate > 0 ? ` · ${reminder.daysLate} ${reminder.daysLate === 1 ? "dia" : "dias"} em atraso` : "";
   return {
-    key: `finance:${safeText(item.id, 160)}:${safeText(item.status_pagamento, 40)}:${due}`,
+    key: `finance:${safeText(item.id, 160)}:${due}:${reminder.key}`,
     type: "financeiro",
-    title: overdue ? "Cobrança em atraso" : days <= 1 ? "Cobrança vence em breve" : "Cobrança próxima do vencimento",
-    message: `${safeText(item.registro_financeiro || item.descricao || "Conta a receber", 220)} · vence em ${due}`,
-    createdAt: safeText(item.updated_date || item.created_date, 100) || now.toISOString(),
+    title: reminder.title,
+    message: `${safeText(item.registro_financeiro || item.descricao || "Conta a receber", 220)} · vencimento ${due}${late}`,
+    createdAt: now.toISOString(),
     route: "/os/financeiro/receber",
     entity: "Financeiro",
     recordId: safeText(item.id, 160),
-    priority: overdue || days <= 1 ? "alta" : "normal",
+    priority: "alta",
     requiredModule: "financeiro",
-    ownerIds: [],
+    ownerIds: [item.responsavel_id],
+    fallbackRole: "financeiro",
   };
+}
+
+function taskStage(due: string, now: Date) {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(now);
+  const dueAt = new Date(`${due}T12:00:00-03:00`);
+  const todayAt = new Date(`${today}T12:00:00-03:00`);
+  if (Number.isNaN(dueAt.getTime()) || Number.isNaN(todayAt.getTime())) return null;
+  const daysLate = Math.round((todayAt.getTime() - dueAt.getTime()) / 86400000);
+  if (daysLate < 0) return null;
+  if (daysLate === 0) return { key: "due0", title: "Tarefa vence hoje", daysLate: 0 };
+  let stageDay = 1;
+  if (daysLate >= 7) stageDay = 7 + Math.floor((daysLate - 7) / 7) * 7;
+  else if (daysLate >= 3) stageDay = 3;
+  return { key: `late${stageDay}`, title: stageDay === 1 ? "Tarefa atrasada" : "Tarefa continua atrasada", daysLate };
 }
 
 function taskNotification(item: any, now: Date) {
   if (!item || item.arquivado === true || item.concluida === true || ["concluida", "cancelada"].includes(String(item.status || ""))) return null;
   const due = safeText(item.prazo, 20);
   if (!due) return null;
-  const today = now.toISOString().slice(0, 10);
-  const overdue = due < today;
-  const dueToday = due === today;
-  if (!overdue && !dueToday) return null;
+  const reminder = taskStage(due, now);
+  if (!reminder) return null;
+  const late = reminder.daysLate > 0 ? ` · ${reminder.daysLate} ${reminder.daysLate === 1 ? "dia" : "dias"} em atraso` : "";
   return {
-    key: `task:${safeText(item.id, 160)}:${due}:${safeText(item.status, 40)}`,
+    key: `task:${safeText(item.id, 160)}:${due}:${reminder.key}`,
     type: "tarefa",
-    title: overdue ? "Tarefa atrasada" : "Tarefa vence hoje",
-    message: safeText(item.titulo || "Tarefa", 260),
-    createdAt: safeText(item.updated_date || item.created_date, 100) || now.toISOString(),
+    title: reminder.title,
+    message: `${safeText(item.titulo || "Tarefa", 260)}${late}`,
+    createdAt: now.toISOString(),
     route: `/os/tarefas?tarefa=${encode(item.id)}`,
     entity: "Tarefa",
     recordId: safeText(item.id, 160),
-    priority: overdue || ["alta", "urgente"].includes(String(item.prioridade || "")) ? "alta" : "normal",
+    priority: reminder.daysLate > 0 || ["alta", "urgente"].includes(String(item.prioridade || "")) ? "alta" : "normal",
     requiredModule: "tarefas",
     ownerIds: [...(Array.isArray(item.responsaveis_ids) ? item.responsaveis_ids : []), item.responsavel_id],
   };
