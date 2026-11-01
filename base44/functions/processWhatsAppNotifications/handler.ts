@@ -116,19 +116,37 @@ function profileWantsWhatsAppItem(profile: any, item: any) {
 function agendaNotification(item: any, now: Date): any {
   if (!item || item.arquivado === true || item.status === "cancelado" || item.status === "realizado") return null;
   const date = safeText(item.data, 20);
+  const time = safeText(item.hora_inicio, 10);
   if (!date) return null;
-  const target = localDateTime(date, safeText(item.hora_inicio, 10) || "23:59");
+
+  if (safeText(item.tipo, 80) === "gravacao" && time) {
+    const reminder = portalRecordingReminderStage(date, time, safeText(item.updated_date || item.created_date, 100), now);
+    if (!reminder) return null;
+    return {
+      key: `agenda:${safeText(item.id, 160)}:${date}:${time}:${reminder.key}`,
+      type: "agenda_gravacao",
+      title: reminder.title,
+      message: `${safeText(item.titulo || "Gravação", 240)} · ${date} às ${time}`,
+      createdAt: now.toISOString(),
+      route: `/os/tarefas?view=agenda&agenda=${encode(item.id)}`,
+      priority: reminder.priority,
+      requiredModule: "tarefas",
+      ownerIds: [item.responsavel_id],
+    };
+  }
+
+  const target = localDateTime(date, time || "23:59");
   if (!target) return null;
   const diff = target.getTime() - now.getTime();
   if (diff < -2 * 60 * 60 * 1000 || diff > 48 * 60 * 60 * 1000) return null;
   const hours = Math.max(0, Math.round(diff / 3600000));
   const isSoon = diff <= 2 * 60 * 60 * 1000;
-  const label = item.tipo === "gravacao" ? "Gravação" : item.tipo === "publicacao" ? "Publicação" : item.tipo === "reuniao" ? "Reunião" : item.tipo === "visita" ? "Visita" : "Compromisso";
+  const label = item.tipo === "publicacao" ? "Publicação" : item.tipo === "reuniao" ? "Reunião" : item.tipo === "visita" ? "Visita" : "Compromisso";
   return {
-    key: `agenda:${safeText(item.id, 160)}:${date}:${safeText(item.hora_inicio, 10)}`,
+    key: `agenda:${safeText(item.id, 160)}:${date}:${time}`,
     type: "agenda",
     title: isSoon ? `${label} em breve` : `${label} agendada`,
-    message: `${safeText(item.titulo || label, 240)} · ${date}${item.hora_inicio ? ` às ${item.hora_inicio}` : ""}${hours && !isSoon ? ` · em cerca de ${hours}h` : ""}`,
+    message: `${safeText(item.titulo || label, 240)} · ${date}${time ? ` às ${time}` : ""}${hours && !isSoon ? ` · em cerca de ${hours}h` : ""}`,
     createdAt: now.toISOString(),
     route: `/os/tarefas?view=agenda&agenda=${encode(item.id)}`,
     priority: isSoon ? "alta" : "normal",
