@@ -241,13 +241,14 @@ describe("RoteiroIAChat com contexto opcional", () => {
     expect(mocks.loadMessages).toHaveBeenCalledWith("conversa-avulsa");
   });
 
-  it("abre a tela já com conversa avulsa ativa sem exigir clique em Novo chat", async () => {
+  it("abre a tela limpa sem reutilizar nem criar conversa automaticamente", async () => {
     render(<RoteiroIAChat showHeader={false} onConversaChange={mocks.onConversaChange} />);
 
-    await waitFor(() => expect(mocks.getOrCreateConversa).toHaveBeenCalledWith({}));
     const input = await screen.findByPlaceholderText("Mensagem...");
     expect(input.disabled).toBe(false);
-    expect(mocks.onConversaChange).toHaveBeenCalledWith("conversa-avulsa", expect.objectContaining({ id: "conversa-avulsa" }));
+    expect(mocks.getOrCreateConversa).not.toHaveBeenCalled();
+    expect(mocks.createNewConversa).not.toHaveBeenCalled();
+    expect(mocks.onConversaChange).not.toHaveBeenCalled();
   });
 
   it("associa silenciosamente o contexto conhecido recebido da peça", async () => {
@@ -270,16 +271,23 @@ describe("RoteiroIAChat com contexto opcional", () => {
     expect(screen.queryByText(/associação é obrigatória/i)).toBeNull();
   });
 
-  it("reutiliza a conversa existente resolvida pelo contexto da peça", async () => {
+  it("contexto da peça só cria a nova conversa na primeira mensagem", async () => {
     render(<RoteiroIAChat clienteId="cliente-1" cicloId="ciclo-1" pecaId="peca-1" onConversaChange={mocks.onConversaChange} />);
 
-    await waitFor(() => expect(mocks.getOrCreateConversa).toHaveBeenCalledWith({
+    const input = await screen.findByPlaceholderText("Mensagem...");
+    expect(mocks.getOrCreateConversa).not.toHaveBeenCalled();
+    expect(mocks.createNewConversa).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: "Crie um roteiro" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+
+    await waitFor(() => expect(mocks.createNewConversa).toHaveBeenCalledWith("roteiro", {
       clienteId: "cliente-1",
       cicloId: "ciclo-1",
       pecaId: "peca-1",
     }));
     expect(mocks.associateConversaContext).not.toHaveBeenCalled();
-    expect(mocks.onConversaChange).toHaveBeenCalledWith("conversa-peca", expect.objectContaining({ peca_conteudo_id: "peca-1" }));
+    expect(mocks.onConversaChange).toHaveBeenCalledWith("conversa-nova-peca", expect.objectContaining({ peca_conteudo_id: "peca-1" }));
   });
 
   it("não transforma um chat do ciclo em chat de peça ao abrir um entregável", async () => {
