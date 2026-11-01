@@ -301,10 +301,12 @@ function eventNotification(row: any, lookups: any): any {
   const piece = lookups.pieces.get(id) || lookups.pieces.get(safeText(row?.causation_id, 160)) || null;
   const task = entity === "Tarefa" ? (lookups.tasks.get(id) || after) : null;
   const generation = entity === "RoteiroGeracao" ? lookups.scripts.get(id) : null;
+  const contractId = safeText(after?.contrato_id || before?.contrato_id || (entity === "Contrato" ? id : ""), 160);
+  const contract = contractId ? (lookups.contracts.get(contractId) || (entity === "Contrato" ? { ...before, ...after } : null)) : null;
   const cycleId = safeText(after?.ciclo_mensal_id || task?.ciclo_mensal_id || piece?.ciclo_mensal_id || generation?.ciclo_mensal_id || (entity === "CicloMensal" ? id : ""), 160);
   const cycle = lookups.cycles.get(cycleId) || (entity === "CicloMensal" ? after : null);
-  const clientId = safeText(after?.cliente_id || task?.cliente_id || piece?.cliente_id || generation?.cliente_id || cycle?.cliente_id, 160);
-  const client = lookups.clients.get(clientId) || null;
+  const clientId = safeText(after?.cliente_id || before?.cliente_id || task?.cliente_id || piece?.cliente_id || generation?.cliente_id || contract?.cliente_id || cycle?.cliente_id || (entity === "Cliente" ? id : ""), 160);
+  const client = lookups.clients.get(clientId) || (entity === "Cliente" ? { ...before, ...after } : null);
   const clientName = safeText(client?.nome_fantasia || client?.nome || client?.razao_social, 180);
   const label = safeText(after?.item_title || task?.titulo || piece?.tema_titulo || piece?.nome_peca || (entity === "RoteiroGeracao" ? "Roteiros" : "Entregável"), 180);
   const common: any = {
@@ -317,7 +319,42 @@ function eventNotification(row: any, lookups: any): any {
   if (task) common.ownerIds = responsibleIds(task);
   else if (piece?.responsavel_id) common.ownerIds = [piece.responsavel_id];
   else if (generation?.nextos_owner_user_id) common.ownerIds = [generation.nextos_owner_user_id];
+  else if (entity === "Cliente" && client?.responsavel_interno_id) common.ownerIds = [client.responsavel_interno_id];
+  else if (contract?.responsavel_id) common.ownerIds = [contract.responsavel_id];
+  else if (client?.responsavel_interno_id && entity === "Contrato") common.ownerIds = [client.responsavel_interno_id];
   else if (cycle) common.ownerIds = responsibleIds(cycle);
+
+  if (entity === "Cliente") {
+    const current = { ...before, ...client, ...after };
+    const ownerIds = [current?.responsavel_interno_id].filter(Boolean);
+    const route = `/os/clientes?cliente=${encode(id)}`;
+    if ((String(row?.acao || "") === "create" || command === "nextos_create_Cliente") && String(current?.status || "lead") === "lead") {
+      return {
+        ...common,
+        ownerIds,
+        fallbackRole: "comercial",
+        type: "comercial_lead_novo",
+        title: "Novo lead",
+        message: clientName || safeText(current?.nome || "Novo lead", 180),
+        priority: "alta",
+        route,
+        requiredModule: "clientes",
+      };
+    }
+    if (safeText(before?.responsavel_interno_id, 160) !== safeText(current?.responsavel_interno_id, 160) && ownerIds.length) {
+      return {
+        ...common,
+        ownerIds,
+        fallbackRole: "comercial",
+        type: "comercial_lead_atribuido",
+        title: "Lead atribuído",
+        message: clientName || safeText(current?.nome || "Cliente", 180),
+        priority: "alta",
+        route,
+        requiredModule: "clientes",
+      };
+    }
+  }
 
   if (entity === "Tarefa") {
     const current = { ...before, ...task, ...after };
@@ -385,10 +422,20 @@ function eventNotification(row: any, lookups: any): any {
   if (command === "client_portal_approve_deliverable") return { ...common, type: "entregavel_aprovado", title: `${label} aprovado${clientName ? ` · ${clientName}` : ""}`, message: "O cliente aprovou o entregável.", priority: "normal", route: pieceRoute(piece || { id, ciclo_mensal_id: cycleId }, cycleId) };
   if (["client_portal_request_changes", "client_portal_request_deliverable_changes"].includes(command)) return { ...common, type: "entregavel_ajuste", title: `Ajuste solicitado em ${label}${clientName ? ` · ${clientName}` : ""}`, message: safeText(after?.comentario_cliente || after?.comentario || "O cliente solicitou alterações no entregável.", 500), priority: "alta", route: pieceRoute(piece || { id, ciclo_mensal_id: cycleId }, cycleId) };
   if (command === "client_portal_accept_contract") {
-    const contractId = safeText(after?.contrato_id, 160);
-    return { ...common, type: "contrato_aceito", title: `Contrato aceito${clientName ? ` · ${clientName}` : ""}`, message: safeText(after?.item_title || after?.numero_contrato || "Contrato aceito eletronicamente pelo Portal do Cliente.", 240), priority: "alta", route: contractId ? `/os/contratos?contrato=${encode(contractId)}` : "/os/contratos", requiredModule: "contratos", ownerIds: [] };
+    const acceptedContractId = safeText(after?.contrato_id, 160);
+    const acceptedContract = lookups.contracts.get(acceptedContractId) || null;
+    const ownerIds = responsibleIds(acceptedContract).length
+      ? responsibleIds(acceptedContract)
+      : [client?.responsavel_interno_id].filter(Boolean);
+    return { ...common, type: "comercial_contrato_aceito", title: `Contrato aceito${clientName ? ` · ${clientName}` : ""}`, message: safeText(after?.item_title || after?.numero_contrato || "Contrato aceito eletronicamente pelo Portal do Cliente.", 240), priority: "alta", route: acceptedContractId ? `/os/contratos?contrato=${encode(acceptedContractId)}` : "/os/contratos", requiredModule: "contratos", ownerIds, fallbackRole: "comercial" };
   }
-  if (entity === "Contrato" && String(row?.acao || "") === "update") return { ...common, type: "contrato_alterado", title: `Contrato atualizado${clientName ? ` · ${clientName}` : ""}`, message: "Houve uma alteração em um contrato do Next OS.", priority: "normal", route: `/os/contratos?contrato=${encode(id)}`, requiredModule: "contratos", ownerIds: [] };
+  if (entity === "Contrato" && String(row?.acao || "") === "update") {
+    const current = { ...before, ...contract, ...after };
+    if (String(before?.status_contrato || "") !== "ativo" && String(current?.status_contrato || "") === "ativo") {
+      const ownerIds = responsibleIds(current).length ? responsibleIds(current) : [client?.responsavel_interno_id].filter(Boolean);
+      return { ...common, type: "comercial_contrato_ativado", title: `Contrato ativado${clientName ? ` · ${clientName}` : ""}`, message: safeText(current?.nome_contrato || "Contrato", 220), priority: "alta", route: `/os/contratos?contrato=${encode(id)}`, requiredModule: "contratos", ownerIds, fallbackRole: "comercial" };
+    }
+  }
   if (command === "social_publication_published") return { ...common, type: "publicacao", title: `Conteúdo publicado${clientName ? ` · ${clientName}` : ""}`, message: label || "Publicação concluída", priority: "normal", route: pieceRoute(piece, piece?.ciclo_mensal_id), requiredModule: "pecas" };
   return null;
 }
