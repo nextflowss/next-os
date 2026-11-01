@@ -40,6 +40,13 @@ function eventModule(entity: string, command: string) {
   return "";
 }
 
+function responsibleIds(item: any) {
+  return [...new Set([
+    ...(Array.isArray(item?.responsaveis_ids) ? item.responsaveis_ids : []),
+    item?.responsavel_id,
+  ].map((value) => safeText(value, 160)).filter(Boolean))];
+}
+
 function canReceiveItem(profile: any, role: string, item: any) {
   if (role === "admin") return true;
   const profileId = safeText(profile?.id, 160);
@@ -206,6 +213,22 @@ function eventNotification(row: any, lookups: any) {
       && (safeText(before?.data, 20) !== safeText(after?.data, 20) || safeText(before?.hora_inicio, 20) !== safeText(after?.hora_inicio, 20));
     if ((created || rescheduled) && String(current?.tipo || "") === "gravacao") {
       return { ...common, ownerIds: owners, type: "agenda_gravacao", title: rescheduled ? "Gravação reagendada" : "Gravação agendada", message: `${safeText(current?.titulo || "Gravação", 220)} · ${safeText(current?.data, 20)}${current?.hora_inicio ? ` às ${current.hora_inicio}` : ""}`, priority: rescheduled ? "alta" : "normal", route: `/os/tarefas?view=agenda&agenda=${encode(id)}`, requiredModule: "tarefas" };
+    }
+  }
+
+  if (entity === "CicloMensal") {
+    const current = { ...before, ...cycle, ...after };
+    const owners = responsibleIds(current);
+    const cycleName = safeText(current?.nome_ciclo || current?.mes_referencia || "Ciclo", 220);
+    const route = `/os/ciclos?ciclo=${encode(id)}`;
+    if (String(before?.saude_do_ciclo || "") !== "critico" && String(current?.saude_do_ciclo || "") === "critico") {
+      return { ...common, ownerIds: owners, type: "ciclo_critico", title: "Ciclo em estado crítico", message: `${cycleName}${clientName ? ` · ${clientName}` : ""}`, priority: "alta", route, requiredModule: "ciclos" };
+    }
+    if (String(before?.status_do_ciclo || "") !== "em_andamento" && String(current?.status_do_ciclo || "") === "em_andamento") {
+      return { ...common, ownerIds: owners, type: "ciclo_iniciado", title: "Ciclo iniciado", message: `${cycleName}${clientName ? ` · ${clientName}` : ""}`, priority: "normal", route, requiredModule: "ciclos" };
+    }
+    if (String(before?.status_do_ciclo || "") !== "concluido" && String(current?.status_do_ciclo || "") === "concluido") {
+      return { ...common, ownerIds: owners, type: "ciclo_concluido", title: "Ciclo concluído", message: `${cycleName}${clientName ? ` · ${clientName}` : ""}`, priority: "normal", route, requiredModule: "ciclos" };
     }
   }
 
