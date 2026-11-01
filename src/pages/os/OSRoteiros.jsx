@@ -14,26 +14,9 @@ import { buildMonthlyRoteiroRequest, getMonthlyRoteiroPlan } from "@/features/os
 import { CycleRoteiroContextPanel } from "@/features/os/roteiros/CycleRoteiroContextPanel";
 import { clientDisplayName } from "@/lib/client-display";
 import useRoteiroDesktopViewport from "@/features/os/roteiros/useRoteiroDesktopViewport";
-import { getAISessionScope, fetchAICached, getCachedAIValue, invalidateAICache } from "@/features/os/roteiros/aiHistoryCache";
+import { fetchAICached, getCachedAIValue, invalidateAICache } from "@/features/os/roteiros/aiHistoryCache";
 
 const EMPTY_CONTEXT = { clienteId: "", cicloId: "", pecaId: "" };
-const ACTIVE_CONVERSA_STORAGE_KEY = "nextos_roteiros_active_conversa_id";
-
-function getStoredActiveConversaId() {
-  const scope = getAISessionScope();
-  if (!scope) return null;
-  try { return window.localStorage.getItem(`${ACTIVE_CONVERSA_STORAGE_KEY}:${scope}`) || null; } catch { return null; }
-}
-
-function rememberActiveConversaId(id) {
-  const scope = getAISessionScope();
-  if (!scope) return;
-  const key = `${ACTIVE_CONVERSA_STORAGE_KEY}:${scope}`;
-  try {
-    if (id) window.localStorage.setItem(key, id);
-    else window.localStorage.removeItem(key);
-  } catch {}
-}
 
 export default function OSRoteiros() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -41,7 +24,7 @@ export default function OSRoteiros() {
   const requestedClienteId = searchParams.get("cliente") || "";
   const requestedCicloId = searchParams.get("ciclo") || "";
   const requestedPecaId = searchParams.get("peca") || "";
-  const [activeConversaId, setActiveConversaId] = useState(() => requestedConversaId || (requestedClienteId || requestedCicloId || requestedPecaId ? null : getStoredActiveConversaId()));
+  const [activeConversaId, setActiveConversaId] = useState(() => requestedConversaId || null);
   const [chatKey, setChatKey] = useState(0);           // Force remount on new chat / select
   const [sidebarRefresh, setSidebarRefresh] = useState(0);
   const knownConversationLoadsRef = useRef(new Set());
@@ -250,7 +233,6 @@ export default function OSRoteiros() {
         if (cancelled) return;
         setActiveContext(contextFromConversation(conversa));
         setActiveConversaId(conversa.id);
-        rememberActiveConversaId(conversa.id);
         setChatKey((key) => key + 1);
         setSidebarRefresh((value) => value + 1);
         const next = new URLSearchParams(searchParams);
@@ -285,7 +267,6 @@ export default function OSRoteiros() {
     if (id === null) {
       // Um novo chat dentro do mesmo fluxo não pode perder cliente/ciclo.
       setActiveConversaId(null);
-      rememberActiveConversaId(null);
       setMonthlyRequest(null);
       setChatKey((k) => k + 1);
     } else {
@@ -297,7 +278,6 @@ export default function OSRoteiros() {
       }));
       if (monthlyRequest && monthlyRequest.conversaId !== id) setMonthlyRequest(null);
       setActiveConversaId(id);
-      rememberActiveConversaId(id);
     }
   };
 
@@ -313,7 +293,6 @@ export default function OSRoteiros() {
       const nextContext = contextFromConversation(conversa);
       setActiveContext(nextContext);
       setActiveConversaId(id);
-      rememberActiveConversaId(id);
       setChatKey((k) => k + 1);
       setMobileSidebarOpen(false);
     } catch (error) {
@@ -322,41 +301,19 @@ export default function OSRoteiros() {
   };
 
   const handleNewChat = () => {
-    if (creatingChat || monthlyRequest) return;
+    if (monthlyRequest) return;
     setChatRetryAction({ type: "new" });
-    const previousId = activeConversaId;
-    const previousContext = activeContext;
-    setCreatingChat(true);
+    setCreatingChat(false);
     setNewChatError("");
     setMonthlyRequest(null);
-    setActiveContext(previousContext);
     setActiveConversaId(null);
-    rememberActiveConversaId(null);
     setChatKey((key) => key + 1);
     setMobileSidebarOpen(false);
-
-    // Um novo chat permanece associado ao cliente, ciclo e entregável atuais.
-    void createNewConversa("roteiro", previousContext)
-      .then((conversa) => {
-        setActiveContext(contextFromConversation(conversa));
-        setActiveConversaId(conversa.id);
-        rememberActiveConversaId(conversa.id);
-        setSidebarRefresh((value) => value + 1);
-        setChatKey((key) => key + 1);
-        if (requestedConversaId) {
-          const next = new URLSearchParams(searchParams);
-          next.delete("conversa");
-          setSearchParams(next, { replace: true });
-        }
-      })
-      .catch((error) => {
-        setNewChatError(error?.message || "Não foi possível criar a conversa.");
-        setActiveContext(previousContext);
-        setActiveConversaId(previousId);
-        rememberActiveConversaId(previousId);
-        setChatKey((key) => key + 1);
-      })
-      .finally(() => setCreatingChat(false));
+    if (requestedConversaId) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("conversa");
+      setSearchParams(next, { replace: true });
+    }
   };
 
   const handleGenerateMonth = async () => {
@@ -406,7 +363,6 @@ export default function OSRoteiros() {
       }
       setActiveContext(contextFromConversation(conversa));
       setActiveConversaId(conversa.id);
-      rememberActiveConversaId(conversa.id);
       setMonthlyRequest({
         id: conversa.id + ":" + Date.now(),
         conversaId: conversa.id,
