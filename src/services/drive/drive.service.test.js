@@ -221,6 +221,26 @@ describe("driveService", () => {
     }));
   });
 
+  it("não repete upload quando a conexão Google foi revogada", async () => {
+    mocks.invoke.mockRejectedValue(Object.assign(new Error("A conexão com o Google Workspace foi revogada."), {
+      code: "GOOGLE_REFRESH_REVOKED",
+    }));
+
+    const file = new File([new Uint8Array(1024)], "reel.mp4", { type: "video/mp4" });
+
+    await expect(driveService.uploadFile({
+      file,
+      clienteId: "cliente-1",
+      cicloId: "cycle-1",
+      pecaId: "reel-1",
+      target: "deliverables_video",
+    })).rejects.toMatchObject({
+      code: "GOOGLE_REFRESH_REVOKED",
+    });
+
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
+  });
+
   it("mostra o codigo de erro real da Function sem considerar sucesso nao confirmado", async () => {
     class FailedXHR {
       open() {}
