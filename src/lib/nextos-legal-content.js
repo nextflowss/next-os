@@ -131,9 +131,9 @@ export const NEXTOS_LEGAL_SECTIONS = {
       ]
     ],
     [
-      "6. Preços, contratação e garantia",
+      "6. Preços, contratação e teste gratuito",
       [
-        "Mensalidades, limites, vigência e cancelamento seguem o plano, a página comercial e o contrato aplicável. Em nova contratação realizada pela página comercial, o cliente conta com garantia comercial de 30 dias corridos após o primeiro pagamento. Se solicitar o cancelamento dentro desse período, o valor do primeiro pagamento será devolvido integralmente. O processamento de pagamentos pode ser realizado por fornecedor especializado, sujeito a regras próprias."
+        "Mensalidades, limites, vigência e cancelamento seguem o plano, a página comercial e o contrato aplicável. A página comercial pode oferecer teste gratuito de 7 dias antes da primeira cobrança. Quando o teste exigir cadastro de cartão, a cobrança da mensalidade ocorre somente após o término do período, salvo cancelamento anterior. Direitos legais de cancelamento e reembolso aplicáveis permanecem preservados. O processamento de pagamentos pode ser realizado por fornecedor especializado, sujeito a regras próprias."
       ]
     ],
     [
