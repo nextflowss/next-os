@@ -1,6 +1,8 @@
 import {
   activeGoogleConnection,
   createGoogleOauthState,
+  encryptGoogleSecret,
+  getCompanyGoogleAccess,
   GOOGLE_OAUTH_REDIRECT_URI,
   googleOAuthAuthorizationUrl,
   validateGoogleRedirectUri,
@@ -112,6 +114,55 @@ Deno.test("Google: falha persistente de leitura mantém o diagnóstico de servi�
   assertEquals(error?.code, "GOOGLE_CONNECTION_LOOKUP_FAILED");
   assertEquals(error?.status, 503);
   assert(!String(error?.message || "").includes("falha privada"));
+});
+
+Deno.test("Google: token renovado continua válido mesmo se persistência falhar temporariamente", async () => {
+  const secret = "test-google-token-key";
+  const oldAccess = await encryptGoogleSecret("access-antigo", secret);
+  const refresh = await encryptGoogleSecret("refresh-valido", secret);
+  const updates: Record<string, unknown>[] = [];
+  const connection = {
+    id: "google-next",
+    empresa_id: "next",
+    status: "active",
+    arquivado: false,
+    drive_enabled: true,
+    access_token_ciphertext: oldAccess.ciphertext,
+    access_token_iv: oldAccess.iv,
+    refresh_token_ciphertext: refresh.ciphertext,
+    refresh_token_iv: refresh.iv,
+    token_expires_at: "2026-01-01T00:00:00.000Z",
+  };
+  const entities = { GoogleConnection: {
+    filter: async () => [connection],
+    update: async (_id: string, patch: Record<string, unknown>) => {
+      updates.push(patch);
+      throw new Error("falha transitória ao persistir token");
+    },
+  } };
+  const fetchImpl = async () => new Response(JSON.stringify({
+    access_token: "access-renovado",
+    expires_in: 3600,
+  }), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+  const envGet = (name: string) => ({
+    NEXT_GOOGLE_CLIENT_ID: "client-id",
+    NEXT_GOOGLE_CLIENT_SECRET: "client-secret",
+    NEXTOS_GOOGLE_TOKEN_KEY: secret,
+  } as Record<string, string>)[name];
+
+  const result = await getCompanyGoogleAccess({
+    entities,
+    empresaId: "next",
+    envGet,
+    fetchImpl,
+    requireService: "drive",
+  });
+
+  assertEquals(result.accessToken, "access-renovado");
+  assertEquals(updates.length, 1);
 });
 
 Deno.test("Google: somente callback HTTPS oficial do aplicativo é permitido", () => {
