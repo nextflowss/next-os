@@ -434,8 +434,12 @@ async function uploadDriveFileWithProgress({ files, bundle = false, clienteId, c
       return result;
     } catch (error) {
       lastError = error;
-      const status = Number(error?.status || 0);
-      const retryable = error?.retryable === true || status === 0 || status === 408 || status === 429 || status === 502 || status === 503 || status === 504;
+      const rawStatus = error?.status;
+      const hasStatus = rawStatus !== undefined && rawStatus !== null && rawStatus !== "";
+      const status = hasStatus ? Number(rawStatus) : NaN;
+      const retryable = error?.retryable === true || (hasStatus && (
+        status === 0 || status === 408 || status === 429 || status === 502 || status === 503 || status === 504
+      ));
       if (!retryable || attempt === 2) throw error;
     }
   }
