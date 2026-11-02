@@ -90,5 +90,6 @@ describe("proteção do checkout público do Next OS", () => {
     expect(createSource).not.toContain("stripeSetupLookupKey");
     expect(createSource).not.toMatch(/implantacao:\s*[1-9]/);
     expect(createSource).toContain("stripeMonthlyLookupKey");
+    expect(createSource).toContain('subscription_data[trial_period_days]", "7');
   });
 });
