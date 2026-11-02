@@ -111,7 +111,7 @@ Deno.test("init resumable autenticado chega ao Google e cria a sessao de upload"
   });
 
   let googleCalled = false;
-  s.deps.fetch = async (url: string | URL | Request, init?: RequestInit) => {
+  (s.deps as any).fetch = async (url: string | URL | Request, init?: RequestInit) => {
     googleCalled = true;
     assert(String(url).startsWith("https://www.googleapis.com/upload/drive/v3/files?"));
     const headers = new Headers(init?.headers);
