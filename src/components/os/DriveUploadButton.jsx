@@ -5,7 +5,7 @@ import { driveService } from "@/services/drive/drive.service";
 import { captureOperationalError } from "@/services/diagnostics/diagnostic-events.service";
 import { useAuth } from "@/lib/AuthContext";
 import { getCurrentAccessProfile } from "@/security/access-session";
-import { beginTrackedUpload, failTrackedUpload, finishTrackedUpload, getUploadSnapshot, getTrackedUpload, isActiveUpload, makeUploadKey, makeUploadScope, progressTrackedUpload, subscribeUploadRegistry } from "@/services/drive/upload-registry";
+import { beginTrackedUpload, failTrackedUpload, finishTrackedUpload, getUploadSnapshot, isActiveUpload, makeUploadKey, makeUploadScope, progressTrackedUpload, subscribeUploadRegistry } from "@/services/drive/upload-registry";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
 export function DriveUploadButton({
