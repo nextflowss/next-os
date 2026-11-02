@@ -18,7 +18,6 @@ import { humanMonthRef } from "@/lib/nextos";
 import { atualizarPeca, confirmarAprovacaoPeca, confirmarPublicacaoPeca } from "@/commands/producao/peca.commands";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { clearCycleBundleDeepLink, cycleBundleKey, shouldAutoOpenCycleBundle } from "@/features/os/pecas/deliverablesNavigation";
-import { driveService } from "@/services/drive/drive.service";
 import { EntregaveisToolbar } from "@/features/os/pecas/EntregaveisToolbar";
 import { clientDisplayAliases, clientDisplayName } from "@/lib/client-display";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
@@ -145,9 +144,7 @@ export default function OSPecas() {
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedBundleKey, setSelectedBundleKey] = useState("");
   const [viewMode, setViewMode] = useState("board");
-  const [reconcilingDriveLinks, setReconcilingDriveLinks] = useState(false);
   const statusSyncingRef = useRef(new Set());
-  const reconciledBundleRef = useRef("");
   const queryClient = queryClientInstance;
   const resumeAutomaticStatus = useResumePieceAutomaticStatusMutation();
 
@@ -237,33 +234,7 @@ export default function OSPecas() {
     setModalOpen(true);
   }, [pieceDeepLink, pecas]);
 
-  useEffect(() => {
-    if (!selectedBundle) return;
-    const linkedPieces = selectedBundle.pieces.filter((piece) => safeExternalHref(piece.link_do_arquivo));
-    if (!linkedPieces.length) return;
-    const reconciliationKey = `${selectedBundle.key}:${linkedPieces.map((piece) => `${piece.id}:${piece.link_do_arquivo}`).join("|")}`;
-    if (reconciledBundleRef.current === reconciliationKey) return;
-    reconciledBundleRef.current = reconciliationKey;
-    let cancelled = false;
-    setReconcilingDriveLinks(true);
-    void Promise.allSettled(linkedPieces.map((piece) => driveService.reconcileLinkedFile({ pecaId: piece.id })))
-      .then(async (results) => {
-        if (cancelled) return;
-        const cleared = results.filter((result) => result.status === "fulfilled" && (result.value?.cleared || result.value?.linked === false)).length;
-        if (cleared > 0) {
-          toast.info(cleared === 1 ? "Um arquivo removido do Drive foi desvinculado." : `${cleared} arquivos removidos do Drive foram desvinculados.`);
-          void refetchAll();
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setReconcilingDriveLinks(false);
-      });
-    return () => { cancelled = true; };
-  }, [selectedBundleKey]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const closeSelectedBundle = () => {
-    reconciledBundleRef.current = "";
-    setReconcilingDriveLinks(false);
     setSelectedBundleKey("");
     setViewMode("board");
     if (autoOpenCycleBundle || cycleFilter) {

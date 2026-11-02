@@ -71,12 +71,6 @@ export function usePecas(enabled = true) {
             const pecas = await authorizedDataService.listResource("PecaConteudo", "ordem_da_peca");
             return pecas.filter((item) => item.arquivado !== true).map(normalizePecaStatusRecord);
         },
-        // Entregáveis podem mudar fora desta aba (upload concluído em segundo plano,
-        // Portal, MCP/ChatGPT ou outra sessão). Não manter links finais presos no
-        // cache quente global por 10 minutos.
-        refetchOnMount: "always",
-        refetchOnWindowFocus: "always",
-        refetchOnReconnect: true,
     });
 }
 export function useTarefas(enabled = true) {
