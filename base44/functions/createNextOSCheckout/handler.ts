@@ -217,6 +217,7 @@ export async function handleRequest(req: Request) {
     params.append("subscription_data[metadata][assinatura_saas_id]", String(assinatura.id));
     params.append("subscription_data[metadata][plano]", plano);
     params.append("subscription_data[metadata][admin_email]", adminEmail);
+    params.append("subscription_data[trial_period_days]", "7");
     const monthlyPriceId = await stripePriceByLookupKey(
       plan.stripeMonthlyLookupKey,
       { amount: plan.mensal, recurring: true },
