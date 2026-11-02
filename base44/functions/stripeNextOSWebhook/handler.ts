@@ -170,7 +170,7 @@ async function provisionWorkspace(base44: any, record: any, stripe: { customerId
       suspenso_em: "",
       revogado_em: "",
       ultimo_acesso_em: "",
-      observacoes: "Administrador criado após pagamento confirmado no Stripe.",
+      observacoes: "Administrador criado após ativação da assinatura no Stripe.",
       arquivado: false,
     });
   } else if (native && (!profile.user_id || profile.status === "convidado")) {
@@ -193,10 +193,10 @@ async function provisionWorkspace(base44: any, record: any, stripe: { customerId
       if (upstreamStatus !== 409) {
         await entities.AssinaturaSaaS.update(String(record.id), {
           status: "incompleta",
-          erro_provisionamento: "Pagamento confirmado, mas o convite de acesso ainda não pôde ser enviado.",
+          erro_provisionamento: "A assinatura foi ativada, mas o convite de acesso ainda não pôde ser enviado.",
           atualizado_em: new Date().toISOString(),
         }).catch(() => undefined);
-        throw new StripeWebhookError(502, "Pagamento confirmado, mas o convite de acesso não pôde ser enviado.", "NATIVE_INVITE_FAILED");
+        throw new StripeWebhookError(502, "A assinatura foi ativada, mas o convite de acesso não pôde ser enviado.", "NATIVE_INVITE_FAILED");
       }
     }
   }
@@ -246,7 +246,7 @@ async function provisionWorkspace(base44: any, record: any, stripe: { customerId
       await base44.asServiceRole.integrations.Core.SendEmail({
         to: adminEmail,
         subject: "Seu acesso ao Next OS está liberado",
-        body: `<p>Olá, ${adminNome}.</p><p>O pagamento do Next OS foi confirmado e o workspace <strong>${empresaNome}</strong> foi criado.</p><p><a href="${publicBase}/next-os/ativar?session_id=${encodeURIComponent(String(record.stripe_checkout_session_id))}">Criar sua senha e acessar o Next OS</a></p>`,
+        body: `<p>Olá, ${adminNome}.</p><p>Sua assinatura do Next OS foi ativada e o workspace <strong>${empresaNome}</strong> foi criado.</p><p><a href="${publicBase}/next-os/ativar?session_id=${encodeURIComponent(String(record.stripe_checkout_session_id))}">Criar sua senha e acessar o Next OS</a></p>`,
         from_name: "Next OS",
       });
     } catch {
@@ -374,7 +374,13 @@ export async function handleRequest(req: Request) {
           statusPatch.cobranca_recuperacao_etapa = text(record?.cobranca_recuperacao_etapa, 20) || "nenhuma";
         }
         const updatedRecord = await entities.AssinaturaSaaS.update(String(record.id), statusPatch);
-        if (["canceled", "incomplete_expired"].includes(stripeStatus) && record?.empresa_id) {
+        if (stripeStatus === "trialing" && !record?.provisionado_em) {
+          await provisionWorkspace(base44, { ...record, ...statusPatch, ...(updatedRecord || {}) }, {
+            customerId: typeof object?.customer === "string" ? object.customer : record?.stripe_customer_id || "",
+            subscriptionId,
+            invoiceId: record?.stripe_invoice_id || "",
+          });
+        } else if (["canceled", "incomplete_expired"].includes(stripeStatus) && record?.empresa_id) {
           await entities.Empresa.update(String(record.empresa_id), { status: "suspensa", suspensao_motivo: "assinatura_encerrada" }).catch(() => undefined);
         } else if (["active", "trialing"].includes(stripeStatus) && record?.provisionado_em && (record?.status === "inadimplente" || record?.inadimplencia_desde)) {
           await provisionWorkspace(base44, { ...record, ...statusPatch, ...(updatedRecord || {}) }, {
