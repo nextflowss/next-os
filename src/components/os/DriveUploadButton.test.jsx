@@ -172,19 +172,34 @@ describe("recuperação passiva de arquivo do Drive", () => {
     expect(screen.getByRole("button", { name: "Verificar envio anterior no Drive" })).toBeTruthy();
   });
 
-  it("não dispara notificações repetidas quando o Workspace está expirado", async () => {
-    mocks.recover.mockRejectedValue(Object.assign(new Error("A conexão com o Google Workspace expirou"), {
-      code: "GOOGLE_NOT_CONNECTED",
-    }));
-
+  it("não consulta o Google Drive só por abrir um entregável sem arquivo", async () => {
     const props = { clienteId: "cliente-1", cicloId: "ciclo-1", pecaId: "peca-1", target: "deliverables" };
     const { rerender } = render(<DriveUploadButton {...props} />);
 
-    await waitFor(() => expect(mocks.recover).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.getByRole("button", { name: "Enviar arquivo para o Drive" }).disabled).toBe(false));
     rerender(<DriveUploadButton {...props} />);
-    expect(mocks.recover).toHaveBeenCalledTimes(1);
+
+    expect(mocks.recover).not.toHaveBeenCalled();
+    expect(mocks.reconcile).not.toHaveBeenCalled();
+    expect(mocks.upload).not.toHaveBeenCalled();
     expect(mocks.toastWarning).not.toHaveBeenCalled();
     expect(mocks.toastError).not.toHaveBeenCalled();
+  });
+
+  it("mostra arquivo já vinculado imediatamente sem validar no Google ao abrir", async () => {
+    render(<DriveUploadButton
+      clienteId="cliente-1"
+      cicloId="ciclo-1"
+      pecaId="peca-1"
+      target="deliverables_video"
+      existingUrl="https://drive.google.com/file/d/arquivo-existente/view"
+      existingLabel="Reel 07"
+    />);
+
+    await waitFor(() => expect(screen.getByText("Entregável vinculado")).toBeTruthy());
+    expect(screen.getByRole("link", { name: "Abrir entregável" })).toBeTruthy();
+    expect(mocks.recover).not.toHaveBeenCalled();
+    expect(mocks.reconcile).not.toHaveBeenCalled();
+    expect(mocks.upload).not.toHaveBeenCalled();
   });
 });
