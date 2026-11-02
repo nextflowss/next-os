@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { CheckCircle2, ExternalLink, Loader2, Trash2, UploadCloud } from "lucide-react";
 import { toast } from "sonner";
 import { driveService } from "@/services/drive/drive.service";
@@ -34,74 +34,16 @@ export function DriveUploadButton({
   // nao pode atualizar o cache da empresa que o usuario abriu depois.
   const mayRefreshOriginView = () => !scope || getCurrentAccessProfile()?.empresa_id === empresaId;
   const inputRef = useRef(null);
-  const checkedUrlRef = useRef("");
-  const orphanRecoveryKeyRef = useRef("");
   const uploadAttemptRef = useRef(0);
   const uploadPhaseRef = useRef("idle");
   const pendingRecoveryRef = useRef(null);
   const [uploading, setUploading] = useState(false);
-  const [checking, setChecking] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [removeDialogOpen, setRemoveDialogOpen] = useState(false);
   const [linkCleared, setLinkCleared] = useState(false);
   const [progress, setProgress] = useState(/** @type {{ phase: string, percent: number, loaded?: number, total?: number }} */ ({ phase: "idle", percent: 0 }));
   const [uploadedFile, setUploadedFile] = useState(null);
   const [recoveryAvailable, setRecoveryAvailable] = useState(false);
-
-  useEffect(() => {
-    if (!existingUrl || !pecaId) {
-      checkedUrlRef.current = "";
-      setLinkCleared(false);
-      return;
-    }
-    if (checkedUrlRef.current === existingUrl) return;
-    checkedUrlRef.current = existingUrl;
-    setLinkCleared(false);
-    setChecking(true);
-    void driveService.reconcileLinkedFile({ pecaId })
-      .then((result) => {
-        if (result?.cleared || result?.linked === false) {
-          setUploadedFile(null);
-          setLinkCleared(true);
-          onRemoved?.(result);
-          if (result?.state === "trashed") toast.info("O arquivo estava na lixeira do Drive e foi desvinculado do entregável.");
-          else if (result?.state === "missing") toast.info("O arquivo não existe mais no Drive e o vínculo foi removido.");
-        }
-      })
-      .catch(() => {
-        // Falha temporária do Google não remove um vínculo válido do Next OS.
-      })
-      .finally(() => setChecking(false));
-  }, [existingUrl, pecaId, onRemoved]);
-
-  useEffect(() => {
-    const finalTarget = ["deliverables", "deliverables_flyer", "deliverables_video", "project_deliverables"].includes(String(target || ""));
-    if (!pecaId || !clienteId || (!cicloId && !projetoId) || existingUrl || uploading || trackedUploading || checking || !finalTarget) return;
-    const key = [pecaId, target, cicloId || projetoId].join(":");
-    if (orphanRecoveryKeyRef.current === key) return;
-    orphanRecoveryKeyRef.current = key;
-    setChecking(true);
-    void driveService.recoverPieceFinal({ clienteId, cicloId, projetoId, pecaId, tarefaId, target })
-      .then(async (result) => {
-        if (!result?.webViewLink) return;
-        if (mayRefreshOriginView()) await onUploaded?.(result);
-        if (getTrackedUpload(uploadKey)?.phase === "interrupted") finishTrackedUpload(uploadKey, result);
-        setUploadedFile({
-          name: result?.fileName || existingLabel || "Arquivo final",
-          url: result.webViewLink,
-          replaced: false,
-          fileCount: Number(result?.fileCount || 1),
-          itemKind: result?.itemKind || "file",
-        });
-        toast.info("Arquivo já enviado ao Drive foi recuperado e vinculado ao entregável.");
-      })
-      .catch(() => {
-        // Recuperação automática é uma consulta passiva: Google desconectado ou
-        // falha de rede não deve gerar avisos ao abrir cada entregável.
-        // Uma tentativa explícita de upload continuará exibindo o erro.
-      })
-      .finally(() => setChecking(false));
-  }, [clienteId, cicloId, projetoId, pecaId, tarefaId, target, existingUrl, uploading, trackedUploading, checking, onUploaded, existingLabel, uploadKey]);
 
   const handleFiles = async (fileList) => {
     const files = Array.from(fileList || []).filter((file) => file instanceof File && file.size > 0);
@@ -266,7 +208,7 @@ export function DriveUploadButton({
 
   const effectiveUploading = uploading || trackedUploading;
   const shownProgress = trackedUploading ? trackedJob : progress;
-  const unavailable = disabled || effectiveUploading || checking || !clienteId || (!cicloId && !projetoId) || !target;
+  const unavailable = disabled || effectiveUploading || !clienteId || (!cicloId && !projetoId) || !target;
   const persistedFile = existingUrl && !linkCleared ? { name: existingLabel, url: existingUrl, persisted: true } : null;
   const confirmedTrackedFile = trackedJob?.phase === "done" && trackedJob?.url
     ? { name: trackedJob.fileName, url: trackedJob.url } : null;
@@ -291,22 +233,16 @@ export function DriveUploadButton({
         onChange={(event) => void handleFiles(event.target.files)}
       />
 
-      {checking && existingUrl && !linkCleared ? (
-        <div className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border bg-secondary/50 px-3 text-sm text-muted-foreground" aria-live="polite">
-          <Loader2 className="h-4 w-4 animate-spin" /> Verificando arquivo no Drive...
-        </div>
-      ) : null}
-
       {!effectiveUploading && !visibleFile && recoveryAvailable ? (
         <div className="mb-2 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] p-3">
           <p className="mb-2 text-xs leading-5 text-amber-200">O envio anterior pode ter chegado ao Drive. Verifique antes de enviar novamente para evitar arquivos duplicados.</p>
-          <button type="button" onClick={() => void handleVerifyPreviousUpload()} disabled={checking || disabled}
+          <button type="button" onClick={() => void handleVerifyPreviousUpload()} disabled={disabled}
             className="min-h-10 w-full rounded-lg border border-amber-400/35 px-3 text-xs font-semibold text-amber-200 disabled:opacity-40">
             Verificar envio anterior no Drive
           </button>
         </div>
       ) : null}
-      {!checking && !effectiveUploading && !visibleFile ? (
+      {!effectiveUploading && !visibleFile ? (
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
