@@ -267,13 +267,21 @@ async function reserveNotificationDelivery(
     status: "pending",
   }, "-sent_at", 50).catch(() => []);
   const nowMs = payload.now.getTime();
-  const hasFreshCompetitor = (Array.isArray(pendingRows) ? pendingRows : []).some((row: any) => {
-    if (!row?.id || String(row.id) === String(reservation.id)) return false;
-    const reservedAt = Date.parse(String(row.sent_at || ""));
-    return Number.isFinite(reservedAt) && nowMs - reservedAt <= DELIVERY_RESERVATION_TTL_MS;
-  });
+  const freshReservations = (Array.isArray(pendingRows) ? pendingRows : [])
+    .filter((row: any) => {
+      if (!row?.id) return false;
+      const reservedAt = Date.parse(String(row.sent_at || ""));
+      return Number.isFinite(reservedAt) && nowMs - reservedAt <= DELIVERY_RESERVATION_TTL_MS;
+    })
+    .sort((left: any, right: any) => {
+      const leftAt = Date.parse(String(left?.sent_at || "")) || 0;
+      const rightAt = Date.parse(String(right?.sent_at || "")) || 0;
+      if (leftAt !== rightAt) return leftAt - rightAt;
+      return String(left?.id || "").localeCompare(String(right?.id || ""));
+    });
+  const winner = freshReservations[0];
 
-  if (hasFreshCompetitor) {
+  if (winner?.id && String(winner.id) !== String(reservation.id)) {
     await finalizeReservedDelivery(entities, reservation, {
       ...payload,
       notificationKey: key,
