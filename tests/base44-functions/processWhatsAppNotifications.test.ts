@@ -85,8 +85,19 @@ Deno.test("espelha Central e Portal no WhatsApp sem duplicar notificações", as
       cliente_id: "client-1",
       contrato_id: "contract-1",
       mes_referencia: "2026-10",
-      nome_ciclo: "OUT/NOV 2026",
+      prazo_do_mes: "2026-11-18",
+      nome_ciclo: "Ciclo outubro de 2026 - Cliente Teste",
       status_do_ciclo: "em_andamento",
+      arquivado: false,
+    }]),
+    Contrato: memoryEntity([{
+      id: "contract-1",
+      empresa_id: empresaId,
+      cliente_id: "client-1",
+      data_inicio: "2026-10-19",
+      data_fim: "2027-01-18",
+      duracao_minima_meses: 3,
+      status_contrato: "ativo",
       arquivado: false,
     }]),
     PecaConteudo: memoryEntity([{
@@ -204,14 +215,18 @@ Deno.test("espelha Central e Portal no WhatsApp sem duplicar notificações", as
   assert(adminMessage.includes("*Roteiro aprovado*"));
   assert(adminMessage.includes("*Ajuste solicitado em roteiro*"));
   assert(adminMessage.includes("Cliente: Cliente Teste"));
-  assert(adminMessage.includes("Ciclo: OUT/NOV 2026"));
+  assert(adminMessage.includes("Período: 19/10 a 18/11"));
+  assert(!adminMessage.includes("Ciclo: Ciclo outubro"));
   assert(adminMessage.includes("*Cobrança em atraso*"));
   assert(adminMessage.includes("🔗 *Abrir Next OS*"));
 
   const clientMessage = String(sentMessages.find((item) => item.number === "5598999990000")?.text || "");
   assert(clientMessage.includes("🔔 *Atualizações do seu portal*"));
   assert(clientMessage.includes("*Novo vídeo disponível para aprovação*"));
-  assert(clientMessage.includes("Ciclo: OUT/NOV 2026"));
+  assert(clientMessage.includes("Período: 19/10 a 18/11"));
+  assert(clientMessage.includes("Vídeo: Vídeo campanha"));
+  assert(clientMessage.includes("Aguardando aprovação"));
+  assert(!clientMessage.includes("Ciclo:"));
   assert(clientMessage.includes("*Cobrança em atraso*"));
   assert(clientMessage.includes("https://nextflowss.com/portal?c=cycle-1"));
 
