@@ -359,7 +359,9 @@ function eventNotification(row: any, lookups: any): any {
   const contract = contractId ? (lookups.contracts.get(contractId) || (entity === "Contrato" ? { ...before, ...after } : null)) : null;
   const cycleId = safeText(after?.ciclo_mensal_id || task?.ciclo_mensal_id || piece?.ciclo_mensal_id || generation?.ciclo_mensal_id || (entity === "CicloMensal" ? id : ""), 160);
   const cycle = lookups.cycles.get(cycleId) || (entity === "CicloMensal" ? after : null);
-  const clientId = safeText(after?.cliente_id || before?.cliente_id || task?.cliente_id || piece?.cliente_id || generation?.cliente_id || contract?.cliente_id || cycle?.cliente_id || (entity === "Cliente" ? id : ""), 160);
+  const projectId = safeText(after?.projeto_id || before?.projeto_id || task?.projeto_id || piece?.projeto_id || (entity === "Projeto" ? id : ""), 160);
+  const project = lookups.projects?.get(projectId) || (entity === "Projeto" ? { ...before, ...after } : null);
+  const clientId = safeText(after?.cliente_id || before?.cliente_id || task?.cliente_id || piece?.cliente_id || generation?.cliente_id || contract?.cliente_id || cycle?.cliente_id || project?.cliente_id || (entity === "Cliente" ? id : ""), 160);
   const client = lookups.clients.get(clientId) || (entity === "Cliente" ? { ...before, ...after } : null);
   const clientName = safeText(client?.nome_fantasia || client?.nome || client?.razao_social, 180);
   const label = safeText(after?.item_title || task?.titulo || piece?.tema_titulo || piece?.nome_peca || (entity === "RoteiroGeracao" ? "Roteiros" : "Entregável"), 180);
@@ -377,6 +379,7 @@ function eventNotification(row: any, lookups: any): any {
   else if (contract?.responsavel_id) common.ownerIds = [contract.responsavel_id];
   else if (client?.responsavel_interno_id && entity === "Contrato") common.ownerIds = [client.responsavel_interno_id];
   else if (cycle) common.ownerIds = responsibleIds(cycle);
+  else if (project) common.ownerIds = responsibleIds(project);
 
   if (entity === "Cliente") {
     const current = { ...before, ...client, ...after };
@@ -415,7 +418,8 @@ function eventNotification(row: any, lookups: any): any {
     const owners = responsibleIds(current);
     const route = `/os/tarefas?tarefa=${encode(id)}`;
     const due = safeText(current?.prazo, 20);
-    const taskMessage = `${safeText(current?.titulo || "Tarefa", 220)}${clientName ? ` · ${clientName}` : ""}${due ? ` · prazo ${due}` : ""}`;
+    const context = operationalContext(lookups, current);
+    const taskMessage = `${safeText(current?.titulo || "Tarefa", 220)}${context ? ` · ${context}` : ""}${due ? ` · prazo ${due}` : ""}`;
 
     if (String(row?.acao || "") === "create" || ["CriarTarefa", "nextos_create_Tarefa"].includes(command)) {
       return { ...common, ownerIds: owners, type: "tarefa_atribuida", title: "Nova tarefa atribuída", message: taskMessage, priority: ["alta", "urgente"].includes(String(current?.prioridade || "")) ? "alta" : "normal", route };
@@ -434,7 +438,7 @@ function eventNotification(row: any, lookups: any): any {
     if (concluded && String(current?.tipo || "") === "edicao") {
       const nextOwners = nextTaskOwners(lookups.taskList, cycleId, ["revisao", "aprovacao"]);
       const targetOwners = nextOwners.length ? nextOwners : responsibleIds(cycle);
-      if (targetOwners.length) return { ...common, ownerIds: targetOwners, type: "tarefa_handoff_revisao", title: "Edição concluída", message: `${safeText(current?.titulo || "Edição", 220)} pronta para revisão/aprovação${clientName ? ` · ${clientName}` : ""}`, priority: "alta", route };
+      if (targetOwners.length) return { ...common, ownerIds: targetOwners, type: "tarefa_handoff_revisao", title: "Edição concluída", message: `${safeText(current?.titulo || "Edição", 220)} pronta para revisão/aprovação${context ? ` · ${context}` : ""}`, priority: "alta", route };
     }
   }
 
@@ -443,7 +447,8 @@ function eventNotification(row: any, lookups: any): any {
     const owners = responsibleIds(current);
     const agendaLabel = current?.tipo === "gravacao" ? "Gravação" : current?.tipo === "reuniao" ? "Reunião" : current?.tipo === "publicacao" ? "Publicação" : "Compromisso";
     const route = `/os/tarefas?view=agenda&agenda=${encode(id)}`;
-    const message = `${safeText(current?.titulo || agendaLabel, 220)}${clientName ? ` · ${clientName}` : ""}${current?.data ? ` · ${current.data}` : ""}${current?.hora_inicio ? ` às ${current.hora_inicio}` : ""}`;
+    const context = operationalContext(lookups, current);
+    const message = `${safeText(current?.titulo || agendaLabel, 220)}${context ? ` · ${context}` : ""}${current?.data ? ` · ${current.data}` : ""}${current?.hora_inicio ? ` às ${current.hora_inicio}` : ""}`;
     if (String(row?.acao || "") === "create" || command === "nextos_create_Agenda") {
       return { ...common, ownerIds: owners, type: "agenda_criada", title: `${agendaLabel} agendada`, message, priority: "normal", route };
     }
@@ -461,20 +466,20 @@ function eventNotification(row: any, lookups: any): any {
     const cycleName = safeText(current?.nome_ciclo || current?.mes_referencia || "Ciclo", 220);
     const route = `/os/ciclos?ciclo=${encode(id)}`;
     if (String(before?.status_do_ciclo || "") !== "em_andamento" && String(current?.status_do_ciclo || "") === "em_andamento") {
-      return { ...common, ownerIds: owners, type: "ciclo_iniciado", title: "Ciclo iniciado", message: `${cycleName}${clientName ? ` · ${clientName}` : ""}`, priority: "normal", route };
+      return { ...common, ownerIds: owners, type: "ciclo_iniciado", title: "Ciclo iniciado", message: `${clientName ? `Cliente: ${clientName} · ` : ""}Ciclo: ${cycleName}`, priority: "normal", route };
     }
     if (String(before?.saude_do_ciclo || "") !== "critico" && String(current?.saude_do_ciclo || "") === "critico") {
-      return { ...common, ownerIds: owners, type: "ciclo_critico", title: "Ciclo em estado crítico", message: `${cycleName}${clientName ? ` · ${clientName}` : ""}`, priority: "alta", route };
+      return { ...common, ownerIds: owners, type: "ciclo_critico", title: "Ciclo em estado crítico", message: `${clientName ? `Cliente: ${clientName} · ` : ""}Ciclo: ${cycleName}`, priority: "alta", route };
     }
     if (String(before?.status_do_ciclo || "") !== "concluido" && String(current?.status_do_ciclo || "") === "concluido") {
-      return { ...common, ownerIds: owners, type: "ciclo_concluido", title: "Ciclo concluído", message: `${cycleName}${clientName ? ` · ${clientName}` : ""}`, priority: "normal", route };
+      return { ...common, ownerIds: owners, type: "ciclo_concluido", title: "Ciclo concluído", message: `${clientName ? `Cliente: ${clientName} · ` : ""}Ciclo: ${cycleName}`, priority: "normal", route };
     }
   }
 
-  if (command === "client_portal_approve_script") return { ...common, type: "roteiro_aprovado", title: `Roteiro aprovado${clientName ? ` · ${clientName}` : ""}`, message: label, priority: "normal", route: `/os/roteiros?ciclo=${encode(cycleId)}` };
-  if (command === "client_portal_request_script_changes") return { ...common, type: "roteiro_ajuste", title: `Ajuste solicitado em roteiro${clientName ? ` · ${clientName}` : ""}`, message: safeText(after?.comentario || "O cliente solicitou alterações no roteiro.", 500), priority: "alta", route: `/os/roteiros?ciclo=${encode(cycleId)}` };
-  if (command === "client_portal_approve_deliverable") return { ...common, type: "entregavel_aprovado", title: `${label} aprovado${clientName ? ` · ${clientName}` : ""}`, message: "O cliente aprovou o entregável.", priority: "normal", route: pieceRoute(piece || { id, ciclo_mensal_id: cycleId }, cycleId) };
-  if (["client_portal_request_changes", "client_portal_request_deliverable_changes"].includes(command)) return { ...common, type: "entregavel_ajuste", title: `Ajuste solicitado em ${label}${clientName ? ` · ${clientName}` : ""}`, message: safeText(after?.comentario_cliente || after?.comentario || "O cliente solicitou alterações no entregável.", 500), priority: "alta", route: pieceRoute(piece || { id, ciclo_mensal_id: cycleId }, cycleId) };
+  if (command === "client_portal_approve_script") return { ...common, type: "roteiro_aprovado", title: "Roteiro aprovado", message: `${label}${operationalContext(lookups, generation || cycle || after) ? ` · ${operationalContext(lookups, generation || cycle || after)}` : ""}`, priority: "normal", route: `/os/roteiros?ciclo=${encode(cycleId)}` };
+  if (command === "client_portal_request_script_changes") return { ...common, type: "roteiro_ajuste", title: "Ajuste solicitado em roteiro", message: `${operationalContext(lookups, generation || cycle || after)}${operationalContext(lookups, generation || cycle || after) ? " · " : ""}${safeText(after?.comentario || "O cliente solicitou alterações no roteiro.", 500)}`, priority: "alta", route: `/os/roteiros?ciclo=${encode(cycleId)}` };
+  if (command === "client_portal_approve_deliverable") return { ...common, type: "entregavel_aprovado", title: `${label} aprovado`, message: `${operationalContext(lookups, piece || cycle || project || after)}${operationalContext(lookups, piece || cycle || project || after) ? " · " : ""}O cliente aprovou o entregável.`, priority: "normal", route: pieceRoute(piece || { id, ciclo_mensal_id: cycleId }, cycleId) };
+  if (["client_portal_request_changes", "client_portal_request_deliverable_changes"].includes(command)) return { ...common, type: "entregavel_ajuste", title: `Ajuste solicitado em ${label}`, message: `${operationalContext(lookups, piece || cycle || project || after)}${operationalContext(lookups, piece || cycle || project || after) ? " · " : ""}${safeText(after?.comentario_cliente || after?.comentario || "O cliente solicitou alterações no entregável.", 500)}`, priority: "alta", route: pieceRoute(piece || { id, ciclo_mensal_id: cycleId }, cycleId) };
   if (command === "client_portal_accept_contract") {
     const acceptedContractId = safeText(after?.contrato_id, 160);
     const acceptedContract = lookups.contracts.get(acceptedContractId) || null;
