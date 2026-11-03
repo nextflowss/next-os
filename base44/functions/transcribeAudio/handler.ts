@@ -133,7 +133,7 @@ export async function handleRequest(
       }
       profile = delegated;
     } else {
-      const access = await resolveAccessProfile(user, base44.asServiceRole.entities, { allowBootstrap: true, touchLastAccess: false, empresaId: String(body?.empresaId || "") });
+      const access = await resolveAccessProfile(user, base44.asServiceRole.entities, { allowBootstrap: true, touchLastAccess: false, empresaId: String(form.get("empresaId") || "") });
       if (!access.allowed || !access.rawProfile) return error(403, "Acesso negado.", "FORBIDDEN");
       profile = access.rawProfile;
     }
@@ -143,9 +143,10 @@ export async function handleRequest(
     }
 
     const audio = form.get("audio");
+    const audioMime = audio instanceof File ? String(audio.type || "").split(";")[0].trim().toLowerCase() : "";
     if (
       !(audio instanceof File) ||
-      !ALLOWED.has(audio.type) ||
+      !ALLOWED.has(audioMime) ||
       audio.size === 0 ||
       audio.size > MAX_BYTES
     ) {
@@ -157,8 +158,11 @@ export async function handleRequest(
       return error(503, "A chave da OpenAI ainda não foi configurada para transcrição.", "OPENAI_NOT_CONFIGURED");
     }
 
+    const normalizedAudio = audio.type === audioMime
+      ? audio
+      : new File([await audio.arrayBuffer()], audio.name || "audio.ogg", { type: audioMime });
     const body = new FormData();
-    body.append("file", audio, audio.name || "audio.webm");
+    body.append("file", normalizedAudio, normalizedAudio.name || "audio.webm");
     body.append("model", envGet("OPENAI_TRANSCRIPTION_MODEL") || "gpt-4o-mini-transcribe");
 
     const controller = new AbortController();
