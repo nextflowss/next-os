@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Copy, MessageCircle, ShieldCheck, X } from "lucide-react";
+import { CheckCircle2, Copy, MessageCircle, ShieldCheck, TriangleAlert, X } from "lucide-react";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { buildClientPortalMessage } from "./portalShareMessage";
 import { buildPortalWhatsAppUrl } from "./portalShareNavigation";
@@ -38,8 +38,26 @@ export function PortalShareDialog({ share, onClose }) {
           </button>
         </div>
 
+        {share.automaticWhatsAppStatus === "sent" ? (
+          <div role="status" className="mt-4 flex items-start gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.08] px-3 py-3 text-xs leading-5 text-emerald-200">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
+            <div>
+              <strong className="block text-emerald-200">Mensagem enviada</strong>
+              O Portal foi enviado automaticamente para o WhatsApp cadastrado. Se quiser, você ainda pode reenviar manualmente abaixo.
+            </div>
+          </div>
+        ) : ["failed", "unavailable"].includes(share.automaticWhatsAppStatus) ? (
+          <div role="status" className="mt-4 flex items-start gap-2 rounded-xl border border-amber-500/25 bg-amber-500/[0.07] px-3 py-3 text-xs leading-5 text-amber-100">
+            <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+            <div>
+              <strong className="block text-amber-200">Envio automático não concluído</strong>
+              Você pode enviar manualmente pelo botão abaixo ou copiar a mensagem.
+            </div>
+          </div>
+        ) : null}
+
         {initialPin ? (
-          <div role="status" className="mt-4 flex items-start gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.07] px-3 py-3 text-xs leading-5 text-emerald-200">
+          <div role="status" className="mt-3 flex items-start gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.07] px-3 py-3 text-xs leading-5 text-emerald-200">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
             <div>
               <strong className="block text-foreground">Primeiro acesso</strong>
@@ -47,7 +65,7 @@ export function PortalShareDialog({ share, onClose }) {
             </div>
           </div>
         ) : (
-          <div className="mt-4 rounded-xl border border-border bg-background/40 px-3 py-3 text-xs leading-5 text-muted-foreground">
+          <div className="mt-3 rounded-xl border border-border bg-background/40 px-3 py-3 text-xs leading-5 text-muted-foreground">
             <strong className="block text-foreground">O cliente já possui acesso.</strong>
             Este compartilhamento envia apenas o link do Portal. Se a sessão ainda estiver ativa, ele entra direto; se for necessário autenticar, usa o PIN que já possui.
           </div>
