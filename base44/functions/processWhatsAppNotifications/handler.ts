@@ -159,6 +159,7 @@ function whatsappPreferenceForItem(item: any) {
   const type = safeText(item?.type, 120);
   if (type.startsWith("tarefa")) return "tarefas";
   if (type.startsWith("agenda")) return "agenda";
+  if (type.startsWith("projeto")) return "projetos";
   if (type.includes("aprovacao") || type.includes("roteiro") || type === "entregavel_ajuste" || type === "entregavel_aprovado") return "aprovacoes";
   if (type.includes("entregavel") || type.includes("publicacao")) return "entregaveis";
   if (type.includes("finance")) return "financeiro";
@@ -461,6 +462,11 @@ function eventNotification(row: any, lookups: any): any {
     if (String(row?.acao || "") === "create" || ["CriarTarefa", "nextos_create_Tarefa"].includes(command)) {
       return { ...common, ownerIds: owners, type: "tarefa_atribuida", title: "Nova tarefa", message: taskMessage, priority: ["alta", "urgente"].includes(String(current?.prioridade || "")) ? "alta" : "normal", route };
     }
+    const responsibleEvent = ["responsible_assigned", "responsible_changed"].includes(command)
+      || ["responsible_assigned", "responsible_changed"].includes(String(row?.acao || ""));
+    if (responsibleEvent && owners.length) {
+      return { ...common, ownerIds: owners, type: "tarefa_atribuida", title: "Tarefa atribuída", message: taskMessage, priority: "alta", route };
+    }
     const ownershipTracked = ["responsavel_id", "responsaveis_ids"].some((field) => hasOwn(before, field) || hasOwn(after, field));
     if (ownershipTracked && !sameIds(before, current) && owners.length) {
       return { ...common, ownerIds: owners, type: "tarefa_atribuida", title: "Tarefa atribuída", message: taskMessage, priority: "alta", route };
@@ -530,11 +536,24 @@ function eventNotification(row: any, lookups: any): any {
     const previousStatus = safeText(before?.status || before?.status_anterior, 80);
     const nextStatus = safeText(after?.status || after?.status_novo || current?.status, 80);
     const statusTransition = Boolean(previousStatus && nextStatus && previousStatus !== nextStatus);
+    const route = `/os/projetos?projeto=${encode(id)}`;
+    const context = operationalContext(lookups, current);
+    const deadline = safeText(current?.prazo, 20);
+    const message = [context || `Projeto: ${safeText(current?.nome_projeto || "Projeto", 220)}`, deadline ? `Prazo: ${formatDateShort(deadline)}` : ""].filter(Boolean).join("\n");
+    const created = String(row?.acao || "") === "create" || command === "nextos_create_Projeto";
+    if (created) {
+      return {
+        ...common,
+        ownerIds: owners,
+        type: nextStatus === "em_andamento" ? "projeto_iniciado" : "projeto_criado",
+        title: nextStatus === "em_andamento" ? "Projeto iniciado" : "Novo projeto",
+        message,
+        priority: "normal",
+        route,
+        requiredModule: "projetos",
+      };
+    }
     if (statusTransition) {
-      const route = `/os/projetos?projeto=${encode(id)}`;
-      const context = operationalContext(lookups, current);
-      const deadline = safeText(current?.prazo, 20);
-      const message = [context || `Projeto: ${safeText(current?.nome_projeto || "Projeto", 220)}`, deadline ? `Prazo: ${formatDateShort(deadline)}` : ""].filter(Boolean).join("\n");
       if (nextStatus === "em_andamento") {
         return { ...common, ownerIds: owners, type: "projeto_iniciado", title: "Projeto iniciado", message, priority: "normal", route, requiredModule: "projetos" };
       }
