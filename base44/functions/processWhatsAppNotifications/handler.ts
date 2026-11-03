@@ -281,19 +281,20 @@ export function internalFinanceReminderStage(due: string, now: Date) {
   };
 }
 
-function financeNotification(item: any, now: Date): any {
+function financeNotification(item: any, now: Date, data: any): any {
   if (!item || item.arquivado === true || item.natureza !== "conta_receber" || ["pago", "cancelado"].includes(String(item.status_pagamento || ""))) return null;
   const due = safeText(item.data_vencimento, 20);
   if (!due) return null;
   const reminder = internalFinanceReminderStage(due, now);
   if (!reminder) return null;
   const description = safeText(item.registro_financeiro || item.descricao || "Conta a receber", 220);
+  const context = operationalContext(data?.lookups, item);
   const lateDetail = reminder.daysLate > 0 ? ` · ${reminder.daysLate} ${reminder.daysLate === 1 ? "dia" : "dias"} em atraso` : "";
   return {
     key: `finance:${safeText(item.id, 160)}:${due}:${reminder.key}`,
     type: "financeiro",
     title: reminder.title,
-    message: `${description} · vencimento ${due}${lateDetail}`,
+    message: `${description}${context ? ` · ${context}` : ""} · vencimento ${due}${lateDetail}`,
     createdAt: now.toISOString(),
     route: "/os/financeiro/receber",
     priority: "alta",
@@ -323,18 +324,19 @@ export function internalTaskReminderStage(due: string, now: Date) {
   };
 }
 
-function taskNotification(item: any, now: Date): any {
+function taskNotification(item: any, now: Date, data: any): any {
   if (!item || item.arquivado === true || item.concluida === true || ["concluida", "cancelada"].includes(String(item.status || ""))) return null;
   const due = safeText(item.prazo, 20);
   if (!due) return null;
   const reminder = internalTaskReminderStage(due, now);
   if (!reminder) return null;
+  const context = operationalContext(data?.lookups, item);
   const lateDetail = reminder.daysLate > 0 ? ` · ${reminder.daysLate} ${reminder.daysLate === 1 ? "dia" : "dias"} em atraso` : "";
   return {
     key: `task:${safeText(item.id, 160)}:${due}:${reminder.key}`,
     type: "tarefa",
     title: reminder.title,
-    message: `${safeText(item.titulo || "Tarefa", 260)}${lateDetail}`,
+    message: `${safeText(item.titulo || "Tarefa", 260)}${context ? ` · ${context}` : ""}${lateDetail}`,
     createdAt: now.toISOString(),
     route: `/os/tarefas?tarefa=${encode(item.id)}`,
     priority: reminder.daysLate > 0 || ["alta", "urgente"].includes(String(item.prioridade || "")) ? "alta" : "normal",
