@@ -1937,19 +1937,40 @@ export async function handleRequest(
       if (credential?.id) await entities.ClientPortalCredential.update(credential.id, portalLoginIdentity(client)).catch(() => undefined);
 
       let automaticWhatsApp = false;
-      if ((initialPin || shareCreated) && client?.telefone_whatsapp) {
-        const portalUrl = `${nextOSPublicOrigin()}/portal?c=${encodeURIComponent(cycleId)}`;
+      let whatsappDeliveryStatus = "not_requested";
+      const explicitWhatsAppSend = body?.sendWhatsApp === true;
+      const shouldSendWhatsApp = Boolean(client?.telefone_whatsapp) && (explicitWhatsAppSend || initialPin || shareCreated);
+      if (shouldSendWhatsApp) {
+        const portalUrl = nextOSPublicOrigin() + "/portal?c=" + encodeURIComponent(cycleId);
+        const requestKey = explicitWhatsAppSend
+          ? safeText(body?.shareRequestId || "legacy", 160)
+          : safeText(credential?.pin_updated_at || share.created_at, 120);
         const delivery = await sendPortalAccessOnce({
           entities,
           empresaId,
           client,
           portalUrl,
           initialPin,
-          notificationKey: `portal:access:${clientId}:${safeText(credential?.pin_updated_at || share.created_at, 120)}`,
+          notificationKey: explicitWhatsAppSend
+            ? "portal:manual-share:" + clientId + ":" + cycleId + ":" + requestKey
+            : "portal:access:" + clientId + ":" + requestKey,
         }).catch(() => null);
         automaticWhatsApp = Boolean(delivery?.sent || delivery?.duplicate);
+        whatsappDeliveryStatus = automaticWhatsApp
+          ? "sent"
+          : delivery?.unavailable || delivery?.selfRecipient
+            ? "unavailable"
+            : "failed";
       }
-      return Response.json({ token: share.token, enabled: true, initialPin, pinConfigured: true, permanent: true, automaticWhatsApp });
+      return Response.json({
+        token: share.token,
+        enabled: true,
+        initialPin,
+        pinConfigured: true,
+        permanent: true,
+        automaticWhatsApp,
+        whatsappDeliveryStatus,
+      });
     }
 
     if (operation === "revoke") {
