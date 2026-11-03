@@ -143,7 +143,8 @@ export function cyclePeriodLabelFromCycle(cycle = {}) {
 
 export function cycleNameForPeriod(period, clientName = "Cliente") {
   if (!period) return "";
-  return `Ciclo ${period.label} - ${String(clientName || "Cliente").trim() || "Cliente"}`;
+  const periodName = formatCyclePeriodCompact(period);
+  return `Ciclo ${periodName || period.label} - ${String(clientName || "Cliente").trim() || "Cliente"}`;
 }
 
 function isoDate(year, monthIndex, day) {
