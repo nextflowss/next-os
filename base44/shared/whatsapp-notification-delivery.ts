@@ -94,7 +94,14 @@ export function formatNotificationBatch(
   for (const item of rows) {
     lines.push("");
     lines.push(`${notificationEmoji(item.type)} *${waText(item.title, 220)}*`);
-    if (waText(item.message, 800)) lines.push(`• ${waText(item.message, 800)}`);
+    const message = waText(item.message, 800);
+    if (message) {
+      const messageLines = message.split(/\n+/).map((line) => line.trim()).filter(Boolean);
+      if (messageLines.length) {
+        lines.push(`• ${messageLines[0]}`);
+        for (const line of messageLines.slice(1)) lines.push(`  ${line}`);
+      }
+    }
   }
 
   const link = options.audience === "portal"
