@@ -1324,13 +1324,41 @@ async function ensureProjectInternalCostExpense(entities: any, project: any, now
   });
 }
 
-async function appendEvent(entities: any, input: { empresaId: string; resource: string; id: string; action: string; actor: string; commandId: string; origin: string }, now: () => Date) {
+function notificationEventSnapshot(resource: string, record: any) {
+  if (!record) return {};
+  const fieldsByResource: Record<string, string[]> = {
+    Tarefa: ["titulo", "tipo", "status", "prazo", "cliente_id", "ciclo_mensal_id", "projeto_id"],
+    CicloMensal: ["status_do_ciclo", "saude_do_ciclo", "cliente_id", "contrato_id", "mes_referencia", "prazo_do_mes"],
+    Projeto: ["nome_projeto", "status", "prazo", "data_inicio", "cliente_id", "contrato_id"],
+    PecaConteudo: ["nome_peca", "tema_titulo", "status_da_peca", "cliente_id", "ciclo_mensal_id", "projeto_id"],
+    Agenda: ["titulo", "tipo", "status", "data", "hora_inicio", "cliente_id", "ciclo_mensal_id", "projeto_id"],
+  };
+  const fields = fieldsByResource[resource] || ["cliente_id", "ciclo_mensal_id", "projeto_id"];
+  return Object.fromEntries(fields
+    .filter((field) => Object.prototype.hasOwnProperty.call(record, field))
+    .map((field) => [field, record[field]]));
+}
+
+async function appendEvent(entities: any, input: {
+  empresaId: string;
+  resource: string;
+  id: string;
+  action: string;
+  actor: string;
+  commandId: string;
+  origin: string;
+  before?: any;
+  after?: any;
+}, now: () => Date) {
   const timestamp = now().toISOString();
   return entities.EventoSistema.create({
     empresa_id: input.empresaId,
     entidade: input.resource, registro_id: input.id, acao: input.action === "create" ? "create" : "update",
-    dados_anteriores: "{}",
-    dados_posteriores: JSON.stringify({ operacao: input.action, ator: input.actor, resultado: "sucesso", timestamp }),
+    dados_anteriores: JSON.stringify(notificationEventSnapshot(input.resource, input.before)),
+    dados_posteriores: JSON.stringify({
+      ...notificationEventSnapshot(input.resource, input.after),
+      operacao: input.action, ator: input.actor, resultado: "sucesso", timestamp,
+    }),
     usuario_id: input.actor, origem: input.origin, comando: `nextos_${input.action}_${input.resource}`,
     correlation_id: input.commandId, status_processamento: "nao_aplicavel",
     processado_pelo_agente: false, data_evento: timestamp,
@@ -2682,6 +2710,8 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
           actor: actorIdentifier(user),
           commandId,
           origin: commandOrigin,
+          before: previousRecord,
+          after: record,
         }, now),
         appendResponsibleEvent(entities, {
           empresaId,
