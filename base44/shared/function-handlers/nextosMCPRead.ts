@@ -1,4 +1,5 @@
 import { handleRequest as handleAuthorizedData } from "./nextosAuthorizedData.ts";
+import { contractPeriodForCycle, formatPeriodRangeCompact } from "../contract-period.ts";
 
 const READ_OPERATIONS = new Set([
   "health",
@@ -436,9 +437,9 @@ export async function handleRequest(request: Request, dependencies: MCPGatewayDe
   const resource = resourceMap[operation];
   const contextualOperations = ["list_cycles", "list_tasks", "list_agenda", "list_overdue_tasks", "list_pending_deliverables"];
   const resources = operation === "list_cycles"
-    ? [resource, "Cliente"]
+    ? [resource, "Cliente", "Contrato"]
     : contextualOperations.includes(operation)
-      ? [resource, "Cliente", "CicloMensal", "Projeto"]
+      ? [resource, "Cliente", "CicloMensal", "Projeto", "Contrato"]
       : [resource];
   const result = await callAuthorized(request, {
     operation: "list_resources",
@@ -449,14 +450,30 @@ export async function handleRequest(request: Request, dependencies: MCPGatewayDe
   if (!result.ok) return result.response;
   let rows = listOf(result.data, resource);
   const clientNames = new Map(listOf(result.data, "Cliente").map((item: any) => [String(item?.id || ""), String(item?.nome_fantasia || item?.nome || item?.razao_social || "")]));
-  const cycleNames = new Map(listOf(result.data, "CicloMensal").map((item: any) => [String(item?.id || ""), String(item?.nome_ciclo || item?.mes_referencia || "")]));
+  const contractsById = new Map(listOf(result.data, "Contrato").map((item: any) => [String(item?.id || ""), item]));
+  const monthAbbr = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+  const cyclePeriod = (cycle: any) => {
+    if (!cycle) return "";
+    const contract = contractsById.get(String(cycle?.contrato_id || ""));
+    const period = contract ? contractPeriodForCycle(contract, cycle) : null;
+    const compact = formatPeriodRangeCompact(period);
+    if (compact) return compact;
+    const match = /^(\d{4})-(\d{2})$/.exec(String(cycle?.mes_referencia || ""));
+    return match ? `${monthAbbr[Number(match[2]) - 1] || match[2]}/${match[1]}` : String(cycle?.nome_ciclo || "");
+  };
+  const cyclesById = new Map(listOf(result.data, "CicloMensal").map((item: any) => [String(item?.id || ""), item]));
+  const cycleNames = new Map([...cyclesById.entries()].map(([id, item]) => [id, cyclePeriod(item)]));
   const projectNames = new Map(listOf(result.data, "Projeto").map((item: any) => [String(item?.id || ""), String(item?.nome_projeto || "")]));
-  const enrichContext = (item: any) => ({
-    ...item,
-    cliente_nome: clientNames.get(String(item?.cliente_id || "")) || "",
-    ciclo_nome: cycleNames.get(String(item?.ciclo_mensal_id || item?.id || "")) || "",
-    projeto_nome: projectNames.get(String(item?.projeto_id || item?.id || "")) || "",
-  });
+  const enrichContext = (item: any) => {
+    const cycleId = String(item?.ciclo_mensal_id || (resource === "CicloMensal" ? item?.id : "") || "");
+    return {
+      ...item,
+      cliente_nome: clientNames.get(String(item?.cliente_id || "")) || "",
+      ciclo_nome: cycleNames.get(cycleId) || "",
+      ciclo_periodo: cycleNames.get(cycleId) || "",
+      projeto_nome: projectNames.get(String(item?.projeto_id || item?.id || "")) || "",
+    };
+  };
 
   if (operation === "list_clients") {
     const query = queryText(body?.query);
