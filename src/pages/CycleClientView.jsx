@@ -949,7 +949,7 @@ export default function CycleClientView({ tokenOverride = "", sessionOverride = 
               aria-expanded={tasksVisible}
             >
               <div className="min-w-0">
-                <p className="text-[9px] font-black uppercase tracking-[0.2em] text-next-cyan">Andamento do mês</p>
+                <p className="text-[9px] font-black uppercase tracking-[0.2em] text-next-cyan">Andamento do período</p>
                 <h2 className="mt-0.5 text-base font-black sm:text-lg">Etapas</h2>
                 <p className="mt-0.5 text-[11px] text-muted-foreground">{metrics.tasksCompleted}/{metrics.tasksTotal} concluídas</p>
               </div>
