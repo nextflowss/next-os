@@ -622,6 +622,54 @@ Deno.test("lote do WhatsApp elimina chaves repetidas antes de montar a mensagem"
   eq((text.match(/\*Nova tarefa\*/g) || []).length, 1);
 });
 
+Deno.test("duas execuções concorrentes não enviam a mesma chave duas vezes", async () => {
+  const tokenSecret = "test-whatsapp-concurrent-dedup";
+  const encrypted = await encryptWhatsAppToken("instance-token-concurrent", tokenSecret);
+  const deliveries: any[] = [];
+  const sentMessages: any[] = [];
+  const entities: Record<string, any> = {
+    WhatsAppConnection: memoryEntity([{
+      id: "wa-concurrent",
+      empresa_id: "tenant-concurrent",
+      status: "connected",
+      arquivado: false,
+      primary: true,
+      notificacoes_habilitadas: true,
+      numero_conectado: "5598000000000",
+      server_url: "https://uazapi.test",
+      token_ciphertext: encrypted.ciphertext,
+      token_iv: encrypted.iv,
+    }]),
+    WhatsAppNotificationDelivery: memoryEntity(deliveries),
+  };
+  const fetchImpl = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    sentMessages.push(JSON.parse(String(init?.body || "{}")));
+    return Response.json({ messageid: `msg-concurrent-${sentMessages.length}` });
+  }) as typeof fetch;
+  const makeOptions = (now: Date) => ({
+    entities,
+    empresaId: "tenant-concurrent",
+    audience: "internal" as const,
+    recipientId: "user-concurrent",
+    phone: "5598999999999",
+    items: [{ key: "concurrent-key", type: "tarefa_atribuida", title: "Nova tarefa", message: "Editar Reel 01" }],
+    internalOrigin: "https://nextflowss.com/os",
+    envGet: (name: string) => name === "NEXTOS_WHATSAPP_TOKEN_KEY" ? tokenSecret : undefined,
+    fetchImpl,
+    now,
+  });
+
+  await Promise.all([
+    sendNotificationBatch(makeOptions(new Date("2026-11-03T17:35:00.000Z"))),
+    sendNotificationBatch(makeOptions(new Date("2026-11-03T17:35:00.000Z"))),
+  ]);
+  assert(sentMessages.length <= 1, "execuções concorrentes não podem enviar duas mensagens");
+
+  await sendNotificationBatch(makeOptions(new Date("2026-11-03T17:38:00.000Z")));
+  eq(sentMessages.length, 1);
+  eq(deliveries.filter((item) => item.status === "sent" && item.notification_key === "concurrent-key").length, 1);
+});
+
 Deno.test("eventos técnicos não viram nova tarefa nem ciclo iniciado e eventos equivalentes compartilham chave", () => {
   const task = {
     id: "task-tech",
