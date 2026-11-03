@@ -1836,6 +1836,58 @@ body:has(.os-app-shell) [data-radix-scroll-area-scrollbar]:hover [data-radix-scr
   }
 }
 
+/* Portal do Cliente — login público. */
+.client-portal-login {
+  background:
+    radial-gradient(circle at 18% 8%, hsl(var(--next-pink) / 0.08), transparent 19rem),
+    radial-gradient(circle at 86% 88%, hsl(var(--next-cyan) / 0.07), transparent 22rem),
+    hsl(var(--background));
+}
+
+.client-portal-login-grid {
+  opacity: 0.18;
+  background-image:
+    linear-gradient(hsl(var(--border) / 0.12) 1px, transparent 1px),
+    linear-gradient(90deg, hsl(var(--border) / 0.12) 1px, transparent 1px);
+  background-size: 30px 30px;
+  mask-image: linear-gradient(180deg, black 0%, transparent 72%);
+}
+
+.client-portal-login-card {
+  background:
+    radial-gradient(circle at 88% 4%, hsl(var(--next-pink) / 0.06), transparent 13rem),
+    linear-gradient(145deg, hsl(var(--card) / 0.97), hsl(var(--card) / 0.88));
+  box-shadow:
+    0 28px 80px rgba(0, 0, 0, 0.18),
+    inset 0 1px 0 hsl(var(--foreground) / 0.025);
+}
+
+.client-portal-login-accent {
+  background: linear-gradient(90deg,
+    transparent,
+    hsl(var(--next-pink) / 0.82) 28%,
+    hsl(var(--next-purple) / 0.88) 52%,
+    hsl(var(--next-cyan) / 0.78) 76%,
+    transparent);
+}
+
+@media (max-width: 639px) {
+  .client-portal-login {
+    padding-top: max(1rem, env(safe-area-inset-top, 0px));
+  }
+
+  .client-portal-login-card {
+    margin-top: clamp(0.5rem, 3.5vh, 1.75rem);
+    border-radius: 1.4rem;
+    box-shadow: 0 18px 54px rgba(0, 0, 0, 0.2);
+  }
+
+  .client-portal-login-grid {
+    opacity: 0.11;
+    background-size: 24px 24px;
+  }
+}
+
 /* Portal do Cliente — premium public product surface using the NEXT visual language. */
 .cycle-client-portal {
   position: relative;
