@@ -1228,7 +1228,7 @@ function TarefaModal({ tarefa, clientes, ciclos, contratos, projetos, pecas, tar
   const structuralOriginLabel = tarefa?.peca_conteudo_id
     ? "entregável"
     : tarefa?.ciclo_mensal_id
-      ? "ciclo mensal"
+      ? "ciclo / período"
       : tarefa?.projeto_id
         ? "projeto One-Demand"
         : tarefa?.template_tarefa_id
