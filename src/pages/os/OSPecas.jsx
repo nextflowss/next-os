@@ -14,7 +14,7 @@ import { EditorialCalendar } from "@/features/os/pecas/EditorialCalendar";
 import { responsibleIdentity } from "@/lib/responsible-users";
 import { getDeliverableGroupProgress, getDeliverableProgress, safeExternalHref } from "@/features/os/pecas/deliverableProgress";
 import { formatDateBR } from "@/lib/date-format";
-import { humanMonthRef } from "@/lib/nextos";
+import { cyclePeriodDisplay } from "@/services/contratos/contract-cycle-period";
 import { atualizarPeca, confirmarAprovacaoPeca, confirmarPublicacaoPeca } from "@/commands/producao/peca.commands";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { clearCycleBundleDeepLink, cycleBundleKey, shouldAutoOpenCycleBundle } from "@/features/os/pecas/deliverablesNavigation";
@@ -116,16 +116,8 @@ function pieceResponsibleKey(piece) {
 
 function compactBundleContext(bundle) {
   if (bundle?.projeto?.nome_projeto) return bundle.projeto.nome_projeto;
-  const cycleName = String(bundle?.ciclo?.nome_ciclo || "").trim();
-  const clientName = clientDisplayName(bundle?.cliente, "");
-  const clientAliases = clientDisplayAliases(bundle?.cliente);
-  const monthLabel = bundle?.ciclo?.mes_referencia ? humanMonthRef(bundle.ciclo.mes_referencia) : "";
-  if (!cycleName) return monthLabel || "Sem contexto operacional";
-  const normalizedCycle = cycleName.toLocaleLowerCase("pt-BR");
-  const repeatsClient = [...clientAliases, clientName].filter(Boolean).some((name) => normalizedCycle.includes(String(name).toLocaleLowerCase("pt-BR")));
-  const repeatsMonth = monthLabel && normalizedCycle.includes(monthLabel.toLocaleLowerCase("pt-BR"));
-  if (repeatsClient || repeatsMonth) return monthLabel || "Ciclo mensal";
-  return monthLabel ? `${cycleName} · ${monthLabel}` : cycleName;
+  if (bundle?.ciclo) return cyclePeriodDisplay(bundle.ciclo, bundle.contrato, "compact") || "Período contratual";
+  return "Sem contexto operacional";
 }
 
 export default function OSPecas() {
@@ -150,8 +142,8 @@ export default function OSPecas() {
   const resumeAutomaticStatus = useResumePieceAutomaticStatusMutation();
 
   const {
-    pecas, ciclos, projetos, clientes, tarefas, isLoading, isFetching, error, refetchAll, partialErrors, usingCachedPecas,
-    getClienteById, getCicloById, getProjetoById,
+    pecas, ciclos, contratos, projetos, clientes, tarefas, isLoading, isFetching, error, refetchAll, partialErrors, usingCachedPecas,
+    getClienteById, getCicloById, getContratoById, getProjetoById,
   } = usePecasPageData();
 
   const today = new Date().toISOString().slice(0, 10);
@@ -182,10 +174,11 @@ export default function OSPecas() {
     for (const peca of filteredPecas) {
       const ciclo = getCicloById(peca.ciclo_mensal_id);
       const projeto = getProjetoById(peca.projeto_id);
+      const contrato = getContratoById(ciclo?.contrato_id);
       const cliente = getClienteById(peca.cliente_id || ciclo?.cliente_id || projeto?.cliente_id);
       const key = ciclo?.id ? `cycle:${ciclo.id}` : projeto?.id ? `project:${projeto.id}` : `other:${cliente?.id || peca.cliente_id || "sem-contexto"}`;
       if (!map.has(key)) {
-        map.set(key, { key, ciclo, projeto, cliente, pieces: [] });
+        map.set(key, { key, ciclo, contrato, projeto, cliente, pieces: [] });
       }
       map.get(key).pieces.push(peca);
     }
@@ -194,7 +187,7 @@ export default function OSPecas() {
       pieces: bundle.pieces.sort((a, b) => Number(a.ordem_da_peca || 0) - Number(b.ordem_da_peca || 0)),
       status: bundleBoardStatus(bundle.pieces),
     }));
-  }, [filteredPecas, getCicloById, getProjetoById, getClienteById]);
+  }, [filteredPecas, getCicloById, getContratoById, getProjetoById, getClienteById]);
 
   const grouped = useMemo(() => {
     const map = Object.fromEntries(COLUMNS.map((col) => [col.key, []]));
