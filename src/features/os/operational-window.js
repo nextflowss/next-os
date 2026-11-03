@@ -67,7 +67,9 @@ export function projectInOperationalWindow(project, today, days = OPERATIONAL_WI
     || dateInOperationalWindow(project.updated_date, today, days);
 }
 
-export function taskInOperationalWindow(task, { cycle = null, project = null, today, days = OPERATIONAL_WINDOW_DAYS } = {}) {
+/** @param {any} task @param {{ cycle?: any, project?: any, today?: string, days?: number }} [options] */
+export function taskInOperationalWindow(task, options = {}) {
+  const { cycle = null, project = null, today = "", days = OPERATIONAL_WINDOW_DAYS } = options;
   if (!task || task.arquivado === true) return false;
   if (isOperationalTaskActive(task)) return true;
   if (cycleInOperationalWindow(cycle, today, days) || projectInOperationalWindow(project, today, days)) return true;
@@ -77,7 +79,9 @@ export function taskInOperationalWindow(task, { cycle = null, project = null, to
     || dateInOperationalWindow(task.updated_date, today, days);
 }
 
-export function pieceInOperationalWindow(piece, { cycle = null, project = null, today, days = OPERATIONAL_WINDOW_DAYS } = {}) {
+/** @param {any} piece @param {{ cycle?: any, project?: any, today?: string, days?: number }} [options] */
+export function pieceInOperationalWindow(piece, options = {}) {
+  const { cycle = null, project = null, today = "", days = OPERATIONAL_WINDOW_DAYS } = options;
   if (!piece || piece.arquivado === true) return false;
   if (isOperationalPieceActive(piece)) return true;
   if (cycleInOperationalWindow(cycle, today, days) || projectInOperationalWindow(project, today, days)) return true;
