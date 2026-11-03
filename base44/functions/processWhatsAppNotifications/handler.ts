@@ -534,12 +534,15 @@ function portalItemsForClient(data: any, client: any, now: Date): MirrorNotifica
     if (safeText(script.cliente_id, 120) !== clientId && !cycleIds.has(safeText(script.ciclo_mensal_id, 120))) continue;
     if (!scriptClientPdfUrl(script) || scriptApprovalStatus(script.aprovacao_cliente_status) !== "aguardando_cliente") continue;
     const title = safeText((Array.isArray(script.titulos) && script.titulos.length ? script.titulos.join(" · ") : "Roteiros"), 220);
+    const knownAt = safeText(script.aprovacao_cliente_atualizado_em || script.drive_cliente_pdf_saved_at || script.gerado_em, 80);
+    const reminder = approvalReminderStage(knownAt, now);
+    const context = operationalContext(data.lookups, script, false);
     items.push({
-      key: `portal:script:${script.id}:${safeText(script.aprovacao_cliente_atualizado_em || script.drive_cliente_pdf_saved_at || script.gerado_em, 80)}`,
-      type: "roteiro",
-      title: "Roteiro disponível para aprovação",
-      message: title,
-      createdAt: safeText(script.aprovacao_cliente_atualizado_em || script.drive_cliente_pdf_saved_at || script.gerado_em, 80),
+      key: `portal:script:${script.id}:${knownAt}:${reminder.key}`,
+      type: "roteiro_aprovacao_pendente",
+      title: reminder.daysWaiting > 0 ? "Lembrete: roteiro aguardando aprovação" : "Roteiro disponível para aprovação",
+      message: `${context ? `${context} · ` : ""}${title} · ${reminder.detail}`,
+      createdAt: now.toISOString(),
       priority: "alta",
     });
   }
@@ -551,12 +554,17 @@ function portalItemsForClient(data: any, client: any, now: Date): MirrorNotifica
     const label = safeText(piece.tema_titulo || piece.nome_peca || "Entregável", 220);
     if (status === "aguardando_aprovacao") {
       const video = isVideoDeliverable(piece);
+      const knownAt = safeText(piece.status_recalculado_em || piece.status_override_em || piece.updated_date || piece.created_date, 80);
+      const reminder = approvalReminderStage(knownAt, now);
+      const context = operationalContext(data.lookups, piece, false);
       items.push({
-        key: `portal:piece:approval:${piece.id}:${safeText(piece.status_recalculado_em || piece.status_override_em || piece.updated_date || piece.created_date, 80)}`,
-        type: "entregavel",
-        title: video ? "Novo vídeo disponível" : "Entregável disponível para aprovação",
-        message: label,
-        createdAt: safeText(piece.status_recalculado_em || piece.status_override_em || piece.updated_date || piece.created_date, 80),
+        key: `portal:piece:approval:${piece.id}:${knownAt}:${reminder.key}`,
+        type: "entregavel_aprovacao_pendente",
+        title: reminder.daysWaiting > 0
+          ? `Lembrete: ${video ? "vídeo" : "entregável"} aguardando aprovação`
+          : (video ? "Novo vídeo disponível para aprovação" : "Entregável disponível para aprovação"),
+        message: `${context ? `${context} · ` : ""}${label} · ${reminder.detail}`,
+        createdAt: now.toISOString(),
         priority: "alta",
       });
     } else if (status === "publicado" && piece.data_publicacao_real && String(piece.data_publicacao_real) >= new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10)) {
@@ -569,6 +577,21 @@ function portalItemsForClient(data: any, client: any, now: Date): MirrorNotifica
         priority: "normal",
       });
     }
+  }
+
+  for (const project of data.projects) {
+    if (safeText(project.cliente_id, 120) !== clientId || project.arquivado === true || String(project.status || "") !== "aprovacao") continue;
+    const knownAt = safeText(project.updated_date || project.created_date, 80);
+    const reminder = approvalReminderStage(knownAt, now);
+    const context = operationalContext(data.lookups, project, false);
+    items.push({
+      key: `portal:project:approval:${project.id}:${knownAt}:${reminder.key}`,
+      type: "projeto_aprovacao_pendente",
+      title: reminder.daysWaiting > 0 ? "Lembrete: projeto aguardando aprovação" : "Projeto aguardando aprovação",
+      message: `${context || safeText(project.nome_projeto || "Projeto", 220)} · ${reminder.detail}`,
+      createdAt: now.toISOString(),
+      priority: "alta",
+    });
   }
 
   for (const agenda of data.agenda) {
@@ -588,7 +611,7 @@ function portalItemsForClient(data: any, client: any, now: Date): MirrorNotifica
         key: `portal:recording:${agenda.id}:schedule:${scheduleEvent.id || scheduleEvent.at}`,
         type: "agenda_gravacao",
         title: scheduleEvent.kind === "rescheduled" ? "Gravação reagendada" : "Gravação agendada",
-        message: `${label} · ${date}${time ? ` às ${time}` : ""}`,
+        message: `${label}${operationalContext(data.lookups, agenda, false) ? ` · ${operationalContext(data.lookups, agenda, false)}` : ""} · ${date}${time ? ` às ${time}` : ""}`,
         createdAt: scheduleEvent.at,
         priority: scheduleEvent.kind === "rescheduled" ? "alta" : "normal",
       });
@@ -597,7 +620,7 @@ function portalItemsForClient(data: any, client: any, now: Date): MirrorNotifica
         key: `portal:recording:${agenda.id}:schedule:${safeText(agenda.created_date, 100)}`,
         type: "agenda_gravacao",
         title: "Gravação agendada",
-        message: `${label} · ${date}${time ? ` às ${time}` : ""}`,
+        message: `${label}${operationalContext(data.lookups, agenda, false) ? ` · ${operationalContext(data.lookups, agenda, false)}` : ""} · ${date}${time ? ` às ${time}` : ""}`,
         createdAt: safeText(agenda.created_date, 100),
         priority: "normal",
       });
@@ -610,7 +633,7 @@ function portalItemsForClient(data: any, client: any, now: Date): MirrorNotifica
           key: `portal:recording:${agenda.id}:${date}:${time}:${reminder.key}`,
           type: "agenda_gravacao",
           title: reminder.title,
-          message: `${label} · ${date} às ${time}`,
+          message: `${label}${operationalContext(data.lookups, agenda, false) ? ` · ${operationalContext(data.lookups, agenda, false)}` : ""} · ${date} às ${time}`,
           createdAt: now.toISOString(),
           priority: reminder.priority,
         });
@@ -652,7 +675,7 @@ function portalItemsForClient(data: any, client: any, now: Date): MirrorNotifica
       key: `portal:finance:${finance.id}:${due}:${reminder.key}`,
       type: "financeiro",
       title: reminder.title,
-      message: `${description} · ${detail}`,
+      message: `${description}${operationalContext(data.lookups, finance, false) ? ` · ${operationalContext(data.lookups, finance, false)}` : ""} · ${detail}`,
       createdAt: now.toISOString(),
       priority: reminder.priority,
     });
