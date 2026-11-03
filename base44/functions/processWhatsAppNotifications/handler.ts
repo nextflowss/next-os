@@ -553,12 +553,16 @@ function portalItemsForClient(data: any, client: any, now: Date): MirrorNotifica
     const title = safeText((Array.isArray(script.titulos) && script.titulos.length ? script.titulos.join(" · ") : "Roteiros"), 220);
     const knownAt = safeText(script.aprovacao_cliente_atualizado_em || script.drive_cliente_pdf_saved_at || script.gerado_em, 80);
     const reminder = approvalReminderStage(knownAt, now);
-    const context = operationalContext(data.lookups, script, false);
+    const context = operationalContext(data.lookups, script, false, "\n");
     items.push({
       key: reminder.key === "initial" ? `portal:script:${script.id}:${knownAt}` : `portal:script:${script.id}:${knownAt}:${reminder.key}`,
       type: "roteiro_aprovacao_pendente",
       title: reminder.daysWaiting > 0 ? "Lembrete: roteiro aguardando aprovação" : "Roteiro disponível para aprovação",
-      message: `${context ? `${context} · ` : ""}${title} · ${reminder.detail}`,
+      message: [
+        context,
+        `Roteiro: ${title}`,
+        reminder.daysWaiting > 0 ? `Aguardando há ${reminder.daysWaiting} ${reminder.daysWaiting === 1 ? "dia" : "dias"}` : "Aguardando aprovação",
+      ].filter(Boolean).join("\n"),
       createdAt: now.toISOString(),
       priority: "alta",
     });
@@ -573,14 +577,18 @@ function portalItemsForClient(data: any, client: any, now: Date): MirrorNotifica
       const video = isVideoDeliverable(piece);
       const knownAt = safeText(piece.status_recalculado_em || piece.status_override_em || piece.updated_date || piece.created_date, 80);
       const reminder = approvalReminderStage(knownAt, now);
-      const context = operationalContext(data.lookups, piece, false);
+      const context = operationalContext(data.lookups, piece, false, "\n");
       items.push({
         key: reminder.key === "initial" ? `portal:piece:approval:${piece.id}:${knownAt}` : `portal:piece:approval:${piece.id}:${knownAt}:${reminder.key}`,
         type: "entregavel_aprovacao_pendente",
         title: reminder.daysWaiting > 0
           ? `Lembrete: ${video ? "vídeo" : "entregável"} aguardando aprovação`
           : (video ? "Novo vídeo disponível para aprovação" : "Entregável disponível para aprovação"),
-        message: `${context ? `${context} · ` : ""}${label} · ${reminder.detail}`,
+        message: [
+          context,
+          `${video ? "Vídeo" : "Entregável"}: ${label}`,
+          reminder.daysWaiting > 0 ? `Aguardando há ${reminder.daysWaiting} ${reminder.daysWaiting === 1 ? "dia" : "dias"}` : "Aguardando aprovação",
+        ].filter(Boolean).join("\n"),
         createdAt: now.toISOString(),
         priority: "alta",
       });
@@ -600,12 +608,15 @@ function portalItemsForClient(data: any, client: any, now: Date): MirrorNotifica
     if (safeText(project.cliente_id, 120) !== clientId || project.arquivado === true || String(project.status || "") !== "aprovacao") continue;
     const knownAt = safeText(project.updated_date || project.created_date, 80);
     const reminder = approvalReminderStage(knownAt, now);
-    const context = operationalContext(data.lookups, project, false);
+    const context = operationalContext(data.lookups, project, false, "\n");
     items.push({
       key: `portal:project:approval:${project.id}:${knownAt}:${reminder.key}`,
       type: "projeto_aprovacao_pendente",
       title: reminder.daysWaiting > 0 ? "Lembrete: projeto aguardando aprovação" : "Projeto aguardando aprovação",
-      message: `${context || safeText(project.nome_projeto || "Projeto", 220)} · ${reminder.detail}`,
+      message: [
+        context || `Projeto: ${safeText(project.nome_projeto || "Projeto", 220)}`,
+        reminder.daysWaiting > 0 ? `Aguardando há ${reminder.daysWaiting} ${reminder.daysWaiting === 1 ? "dia" : "dias"}` : "Aguardando aprovação",
+      ].filter(Boolean).join("\n"),
       createdAt: now.toISOString(),
       priority: "alta",
     });
@@ -731,12 +742,16 @@ function approvalItemsForProfile(data: any, now: Date) {
     const cycle = data.lookups.cycles.get(safeText(script.ciclo_mensal_id, 120));
     const owners = script.nextos_owner_user_id ? [script.nextos_owner_user_id] : responsibleIds(cycle);
     const title = safeText((Array.isArray(script.titulos) && script.titulos.length ? script.titulos.join(" · ") : "Roteiros"), 220);
-    const context = operationalContext(data.lookups, script);
+    const context = operationalContext(data.lookups, script, true, "\n");
     items.push({
       key: `approval:script:${script.id}:${knownAt}:${reminder.key}`,
       type: "roteiro_aprovacao_pendente",
       title: "Aprovação pendente · Roteiro",
-      message: `${context ? `${context} · ` : ""}${title} · ${reminder.detail}`,
+      message: [
+        context,
+        `Roteiro: ${title}`,
+        reminder.daysWaiting > 0 ? `Aguardando há ${reminder.daysWaiting} ${reminder.daysWaiting === 1 ? "dia" : "dias"}` : "Aguardando aprovação",
+      ].filter(Boolean).join("\n"),
       createdAt: now.toISOString(),
       route: `/os/roteiros?ciclo=${encode(script.ciclo_mensal_id)}`,
       priority: "alta",
@@ -754,12 +769,16 @@ function approvalItemsForProfile(data: any, now: Date) {
     const owners = responsibleIds(piece).length ? responsibleIds(piece) : (responsibleIds(cycle).length ? responsibleIds(cycle) : responsibleIds(project));
     const label = safeText(piece.tema_titulo || piece.nome_peca || "Entregável", 220);
     const kind = isVideoDeliverable(piece) ? "Vídeo" : "Entregável";
-    const context = operationalContext(data.lookups, piece);
+    const context = operationalContext(data.lookups, piece, true, "\n");
     items.push({
       key: `approval:piece:${piece.id}:${knownAt}:${reminder.key}`,
       type: "entregavel_aprovacao_pendente",
       title: `Aprovação pendente · ${kind}`,
-      message: `${context ? `${context} · ` : ""}${label} · ${reminder.detail}`,
+      message: [
+        context,
+        `${kind}: ${label}`,
+        reminder.daysWaiting > 0 ? `Aguardando há ${reminder.daysWaiting} ${reminder.daysWaiting === 1 ? "dia" : "dias"}` : "Aguardando aprovação",
+      ].filter(Boolean).join("\n"),
       createdAt: now.toISOString(),
       route: pieceRoute(piece, piece.ciclo_mensal_id),
       priority: "alta",
@@ -772,12 +791,15 @@ function approvalItemsForProfile(data: any, now: Date) {
     if (project.arquivado === true || String(project.status || "") !== "aprovacao") continue;
     const knownAt = safeText(project.updated_date || project.created_date, 80);
     const reminder = approvalReminderStage(knownAt, now);
-    const context = operationalContext(data.lookups, project);
+    const context = operationalContext(data.lookups, project, true, "\n");
     items.push({
       key: `approval:project:${project.id}:${knownAt}:${reminder.key}`,
       type: "projeto_aprovacao_pendente",
       title: "Aprovação pendente · Projeto",
-      message: `${context || safeText(project.nome_projeto || "Projeto", 220)} · ${reminder.detail}`,
+      message: [
+        context || `Projeto: ${safeText(project.nome_projeto || "Projeto", 220)}`,
+        reminder.daysWaiting > 0 ? `Aguardando há ${reminder.daysWaiting} ${reminder.daysWaiting === 1 ? "dia" : "dias"}` : "Aguardando aprovação",
+      ].filter(Boolean).join("\n"),
       createdAt: now.toISOString(),
       route: `/os/projetos?projeto=${encode(project.id)}`,
       priority: "alta",
