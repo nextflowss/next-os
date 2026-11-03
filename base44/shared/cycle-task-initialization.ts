@@ -1,12 +1,12 @@
 // Handoff unico, idempotente e no servidor. Nao depende de sete POSTs
 // encadeados no Safari. Nunca sobrescreve tarefas manuais ou concluidas.
 export const CYCLE_TASK_TEMPLATES = [
-  { titulo: "Coletar briefing do mês", tipo: "briefing", ordem: 1 },
+  { titulo: "Coletar briefing do período", tipo: "briefing", ordem: 1 },
   { titulo: "Definir pautas e plano de conteúdo", tipo: "planejamento", ordem: 2 },
   { titulo: "Criar roteiros dos 4 vídeos no Roteiros IA", tipo: "roteiro", ordem: 3 },
   { titulo: "Agendar gravação", tipo: "gravacao", ordem: 4 },
   { titulo: "Gravar, selecionar e enviar materiais para edição", tipo: "gravacao", ordem: 5 },
-  { titulo: "Editar conteúdos do mês", tipo: "edicao", ordem: 6 },
+  { titulo: "Editar conteúdos do período", tipo: "edicao", ordem: 6 },
   { titulo: "Agendar publicações", tipo: "publicacao", ordem: 7 },
 ];
 const VIDEO_TYPES = new Set(["reels", "video_curto", "video_institucional"]);
