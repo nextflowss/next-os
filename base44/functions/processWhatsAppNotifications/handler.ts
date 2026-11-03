@@ -50,6 +50,7 @@ function eventModule(entity: string, command: string) {
   if (entity === "Contrato" || entity === "ContratoAceiteEletronico" || command.includes("contract")) return "contratos";
   if (entity === "Financeiro") return "financeiro";
   if (entity === "Tarefa" || entity === "Agenda") return "tarefas";
+  if (entity === "Projeto") return "projetos";
   return "";
 }
 
@@ -73,6 +74,38 @@ function responsibleIds(item: any) {
   ].map((value) => safeText(value, 160)).filter(Boolean))];
 }
 
+function operationalContext(lookups: any, record: any, includeClient = true) {
+  if (!record) return "";
+  const cycleId = safeText(record?.ciclo_mensal_id || (record?.nome_ciclo ? record?.id : ""), 160);
+  const projectId = safeText(record?.projeto_id || (record?.nome_projeto ? record?.id : ""), 160);
+  const cycle = cycleId ? lookups?.cycles?.get?.(cycleId) : null;
+  const project = projectId ? lookups?.projects?.get?.(projectId) : null;
+  const clientId = safeText(record?.cliente_id || cycle?.cliente_id || project?.cliente_id, 160);
+  const client = clientId ? lookups?.clients?.get?.(clientId) : null;
+  const clientName = safeText(client?.nome_fantasia || client?.nome || client?.razao_social, 180);
+  const cycleName = safeText(cycle?.nome_ciclo || cycle?.mes_referencia || record?.nome_ciclo, 180);
+  const projectName = safeText(project?.nome_projeto || record?.nome_projeto, 180);
+  return [
+    includeClient && clientName ? `Cliente: ${clientName}` : "",
+    cycleName ? `Ciclo: ${cycleName}` : "",
+    !cycleName && projectName ? `Projeto: ${projectName}` : "",
+  ].filter(Boolean).join(" · ");
+}
+
+export function approvalReminderStage(knownAt: string, now: Date) {
+  const known = Date.parse(safeText(knownAt, 100));
+  const daysWaiting = Number.isFinite(known) ? Math.max(0, Math.floor((now.getTime() - known) / 86400000)) : 0;
+  let stageDay = 0;
+  if (daysWaiting >= 7) stageDay = 7 + Math.floor((daysWaiting - 7) / 7) * 7;
+  else if (daysWaiting >= 3) stageDay = 3;
+  else if (daysWaiting >= 1) stageDay = 1;
+  return {
+    key: stageDay === 0 ? "initial" : `day${stageDay}`,
+    daysWaiting,
+    detail: daysWaiting > 0 ? `aguardando há ${daysWaiting} ${daysWaiting === 1 ? "dia" : "dias"}` : "aguardando aprovação",
+  };
+}
+
 function sameIds(left: any, right: any) {
   const a = responsibleIds(left).sort();
   const b = responsibleIds(right).sort();
@@ -93,7 +126,7 @@ function whatsappPreferenceForItem(item: any) {
   const type = safeText(item?.type, 120);
   if (type.startsWith("tarefa")) return "tarefas";
   if (type.startsWith("agenda")) return "agenda";
-  if (type.includes("roteiro") || type === "entregavel_ajuste" || type === "entregavel_aprovado") return "aprovacoes";
+  if (type.includes("aprovacao") || type.includes("roteiro") || type === "entregavel_ajuste" || type === "entregavel_aprovado") return "aprovacoes";
   if (type.includes("entregavel") || type.includes("publicacao")) return "entregaveis";
   if (type.includes("finance")) return "financeiro";
   if (type.includes("lead") || type.includes("comercial")) return "comercial";
