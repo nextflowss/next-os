@@ -538,7 +538,7 @@ function portalItemsForClient(data: any, client: any, now: Date): MirrorNotifica
     const reminder = approvalReminderStage(knownAt, now);
     const context = operationalContext(data.lookups, script, false);
     items.push({
-      key: `portal:script:${script.id}:${knownAt}:${reminder.key}`,
+      key: reminder.key === "initial" ? `portal:script:${script.id}:${knownAt}` : `portal:script:${script.id}:${knownAt}:${reminder.key}`,
       type: "roteiro_aprovacao_pendente",
       title: reminder.daysWaiting > 0 ? "Lembrete: roteiro aguardando aprovação" : "Roteiro disponível para aprovação",
       message: `${context ? `${context} · ` : ""}${title} · ${reminder.detail}`,
@@ -558,7 +558,7 @@ function portalItemsForClient(data: any, client: any, now: Date): MirrorNotifica
       const reminder = approvalReminderStage(knownAt, now);
       const context = operationalContext(data.lookups, piece, false);
       items.push({
-        key: `portal:piece:approval:${piece.id}:${knownAt}:${reminder.key}`,
+        key: reminder.key === "initial" ? `portal:piece:approval:${piece.id}:${knownAt}` : `portal:piece:approval:${piece.id}:${knownAt}:${reminder.key}`,
         type: "entregavel_aprovacao_pendente",
         title: reminder.daysWaiting > 0
           ? `Lembrete: ${video ? "vídeo" : "entregável"} aguardando aprovação`
