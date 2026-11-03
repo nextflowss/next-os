@@ -227,7 +227,7 @@ export function OperationalCycleTaskModal({
   const savePlanning = async () => {
     const normalized = String(draft || "").trim();
     if (normalized.length < 10) {
-      toast.warning("Revise ou escreva as pautas do mês antes de aprovar.");
+      toast.warning("Revise ou escreva as pautas do período antes de aprovar.");
       return;
     }
     const previousBlock = completion.missing.find((item) => String(item).startsWith("Concluir primeiro:"));
@@ -342,8 +342,8 @@ export function OperationalCycleTaskModal({
               <p className="mt-2 max-h-32 overflow-y-auto whitespace-pre-wrap text-sm leading-relaxed text-foreground/80">{ciclo?.briefing_mensal || "Briefing ainda não salvo."}</p>
             </div>
             <label className="block">
-              <span className="mb-1.5 block text-xs font-semibold text-muted-foreground">Pautas do mês</span>
-              <textarea rows={9} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Revise as pautas sugeridas pela IA ou escreva o plano do mês..." className="w-full resize-y rounded-xl border border-border bg-secondary px-3 py-3 text-sm text-foreground outline-none focus:border-next-pink/50" />
+              <span className="mb-1.5 block text-xs font-semibold text-muted-foreground">Pautas do período</span>
+              <textarea rows={9} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Revise as pautas sugeridas pela IA ou escreva o plano do período..." className="w-full resize-y rounded-xl border border-border bg-secondary px-3 py-3 text-sm text-foreground outline-none focus:border-next-pink/50" />
             </label>
             <button type="button" onClick={() => void savePlanning()} disabled={saving || !draft.trim()} className="inline-flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Aprovar planejamento
