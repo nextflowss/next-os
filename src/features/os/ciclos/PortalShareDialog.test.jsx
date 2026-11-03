@@ -46,6 +46,21 @@ describe("Compartilhamento do Portal global", () => {
     expect(decodeURIComponent(link.getAttribute("href"))).toContain("5678");
   });
 
+  it("confirma envio automático em verde e mantém reenvio manual e cópia", () => {
+    render(<PortalShareDialog share={{ ...existing, automaticWhatsAppStatus: "sent" }} onClose={mocks.close} />);
+    expect(screen.getByText("Mensagem enviada")).toBeTruthy();
+    expect(screen.getByText(/enviado automaticamente/i)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Enviar pelo WhatsApp/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Copiar mensagem/i })).toBeTruthy();
+  });
+
+  it("mantém ações manuais quando o envio automático falha", () => {
+    render(<PortalShareDialog share={{ ...existing, automaticWhatsAppStatus: "failed" }} onClose={mocks.close} />);
+    expect(screen.getByText(/Envio automático não concluído/i)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Enviar pelo WhatsApp/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Copiar mensagem/i })).toBeTruthy();
+  });
+
   it("copia a mensagem preparada", async () => {
     render(<PortalShareDialog share={existing} onClose={mocks.close} />);
     fireEvent.click(screen.getByRole("button", { name: /Copiar mensagem/i }));
