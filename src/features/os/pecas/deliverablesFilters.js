@@ -1,6 +1,10 @@
 import { normalizePecaStatus } from "./peca.schema";
 import { OPERATIONAL_WINDOW_KEY, pieceInOperationalWindow } from "@/features/os/operational-window";
 
+export function currentLocalDate(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
 /** UI-only grouping; monthKey is always YYYY-MM, never a locale-dependent date. */
 export function currentLocalMonth(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
