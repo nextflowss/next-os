@@ -272,7 +272,7 @@ export function useOpenContractCycleMutation() {
                 nextOsKeys.pecas(),
                 nextOsKeys.clientes(),
             ]);
-            toast.success(result?.existed ? "Ciclo do mês atualizado." : "Ciclo do mês criado.");
+            toast.success(result?.existed ? "Ciclo atualizado." : "Ciclo criado.");
             if (result?.driveWarning) toast.warning(result.driveWarning.message);
         },
         onError: (error) => toast.error(getErrorMessage(error)),
