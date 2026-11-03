@@ -358,10 +358,14 @@ export default function OSCiclos() {
     return clientes.filter((c) => ids.has(c.id));
   }, [ciclos, clientes]);
 
-  const getPermanentPortalLink = async (ciclo) => {
+  const getPermanentPortalLink = async (ciclo, options = {}) => {
     const result = await invokeNextOSBackendFunction("cycleShare", {
       operation: "get_or_create",
       cycleId: ciclo.id,
+      ...(options.sendWhatsApp ? {
+        sendWhatsApp: true,
+        shareRequestId: options.shareRequestId,
+      } : {}),
     });
     if (!result?.token) throw new Error("Não foi possível gerar o link de acompanhamento.");
     return { result, url: publicUrl(`/portal?c=${encodeURIComponent(ciclo.id)}`) };
@@ -395,17 +399,15 @@ export default function OSCiclos() {
       return;
     }
 
-    // Primeiro prepara o link. A abertura do WhatsApp acontece somente por
-    // um clique em <a href>, sem aba "about:blank" e sem redirect após await.
+    // O clique em "Enviar WhatsApp" pede uma nova tentativa automática.
+    // O identificador permanece igual caso o gateway repita a mesma chamada,
+    // evitando mensagem duplicada por retry técnico.
+    const shareRequestId = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `1793691481285-${Math.random().toString(36).slice(2)}`;
     setSharingId(ciclo.id);
     try {
-      const { result, url } = await getPermanentPortalLink(ciclo);
-      if (result?.automaticWhatsApp === true) {
-        toast.success(result.initialPin
-          ? "Portal e PIN enviados automaticamente no WhatsApp do cliente."
-          : "Portal enviado automaticamente no WhatsApp do cliente.");
-        return;
-      }
+      const { result, url } = await getPermanentPortalLink(ciclo, { sendWhatsApp: true, shareRequestId });
       setPendingPinShare({
         phone,
         cliente,
@@ -413,6 +415,7 @@ export default function OSCiclos() {
         url,
         token: result.token,
         initialPin: result.initialPin || "",
+        automaticWhatsAppStatus: result.whatsappDeliveryStatus || (result.automaticWhatsApp ? "sent" : "failed"),
       });
     } catch (error) {
       toast.error(portalShareErrorMessage(error));
@@ -654,7 +657,7 @@ export default function OSCiclos() {
                       title="Enviar pelo WhatsApp uma mensagem personalizada com o link do Portal do Cliente"
                     >
                       <MessageCircle className="h-3.5 w-3.5" />
-                      {sharingId === ciclo.id ? "Preparando..." : "Enviar WhatsApp"}
+                      {sharingId === ciclo.id ? "Enviando..." : "Enviar WhatsApp"}
                     </button>
                   </div>
                 ) : null}
