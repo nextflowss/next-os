@@ -19,7 +19,7 @@ import { atualizarPeca, confirmarAprovacaoPeca, confirmarPublicacaoPeca } from "
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { clearCycleBundleDeepLink, cycleBundleKey, shouldAutoOpenCycleBundle } from "@/features/os/pecas/deliverablesNavigation";
 import { EntregaveisToolbar } from "@/features/os/pecas/EntregaveisToolbar";
-import { clientDisplayAliases, clientDisplayName } from "@/lib/client-display";
+import { clientDisplayName } from "@/lib/client-display";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 import { monthOptionsForPieces, selectVisiblePieces, countVisiblePieces } from "@/features/os/pecas/deliverablesFilters";
 import { OPERATIONAL_WINDOW_KEY } from "@/features/os/operational-window";
@@ -142,7 +142,7 @@ export default function OSPecas() {
   const resumeAutomaticStatus = useResumePieceAutomaticStatusMutation();
 
   const {
-    pecas, ciclos, contratos, projetos, clientes, tarefas, isLoading, isFetching, error, refetchAll, partialErrors, usingCachedPecas,
+    pecas, ciclos, projetos, clientes, tarefas, isLoading, isFetching, error, refetchAll, partialErrors, usingCachedPecas,
     getClienteById, getCicloById, getContratoById, getProjetoById,
   } = usePecasPageData();
 
