@@ -12,7 +12,7 @@ import { atualizarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth } from "@/lib/nextos";
-import { contractCyclePeriodForDate, contractCyclePeriodForMonth, cycleNameForPeriod, cyclePeriodDisplay, formatCyclePeriodCompact } from "@/services/contratos/contract-cycle-period";
+import { contractCyclePeriodForDate, contractCyclePeriodForMonth, contractCyclePeriods, cycleNameForPeriod, cyclePeriodDisplay, formatCyclePeriodCompact } from "@/services/contratos/contract-cycle-period";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { Archive, AlertTriangle, CheckSquare, Copy, FileText, Layers, MessageCircle, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { GerarTarefasCicloDialog } from "@/features/os/ciclos/GerarTarefasCicloDialog";
@@ -737,6 +737,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
   const selectedContract = contratos.find((item) => item.id === (form.contractId || form.contrato_id));
   const selectedClient = clientes.find((item) => item.id === (selectedContract?.cliente_id || form.cliente_id));
   const selectedProduct = catalogo.find((item) => item.id === (selectedContract?.produto_catalogo_id || form.produto_id));
+  const periodOptions = selectedContract ? contractCyclePeriods(selectedContract) : [];
   useEffect(() => {
     if (modal.mode === "edit" || !selectedContract) return;
     const period = contractCyclePeriodForDate(selectedContract) || contractCyclePeriodForMonth(selectedContract, form.monthRef);
@@ -875,9 +876,8 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
               <input value={form.nome_ciclo || ""} onChange={(event) => setForm((current) => ({ ...current, nome_ciclo: event.target.value }))} className={inputClass} />
             </Field>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              <Field label="Período de referência">
-                <input
-                  type="month"
+              <Field label="Período contratual">
+                <select
                   value={form.mes_referencia || ""}
                   onChange={(event) => {
                     const nextMonth = event.target.value;
@@ -890,13 +890,20 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
                         nome_ciclo: autoName && period
                           ? cycleNameForPeriod(period, selectedClient?.nome || selectedContract?.nome_contrato || "Cliente")
                           : current.nome_ciclo,
-                        prazo_do_mes: period?.endDate || getLastDayOfMonth(nextMonth) || current.prazo_do_mes,
+                        prazo_do_mes: period?.endDate || current.prazo_do_mes,
                       };
                     });
                   }}
                   disabled={papel !== "admin"}
                   className={`${inputClass} ${papel !== "admin" ? "cursor-default opacity-70" : ""}`}
-                />
+                >
+                  {!periodOptions.some((period) => period.monthRef === form.mes_referencia) && form.mes_referencia ? (
+                    <option value={form.mes_referencia}>{cyclePeriodDisplay(form, selectedContract) || "Período atual"}</option>
+                  ) : null}
+                  {periodOptions.map((period) => (
+                    <option key={period.monthRef} value={period.monthRef}>{formatCyclePeriodCompact(period)}</option>
+                  ))}
+                </select>
               </Field>
               <Field label="Fechamento do período">
                 <input type="date" value={form.prazo_do_mes || ""} onChange={(event) => setForm((current) => ({ ...current, prazo_do_mes: event.target.value }))} className={inputClass} />
@@ -931,8 +938,21 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
               />
             </Field>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              <Field label="Período de referência">
-                <input type="month" value={form.monthRef || ""} onChange={(event) => setForm((current) => { const period = selectedContract ? contractCyclePeriodForMonth(selectedContract, event.target.value) : null; return { ...current, monthRef: event.target.value, dueDate: period?.endDate || getLastDayOfMonth(event.target.value) || current.dueDate }; })} className={inputClass} />
+              <Field label="Período contratual">
+                <select
+                  value={form.monthRef || ""}
+                  onChange={(event) => setForm((current) => {
+                    const period = selectedContract ? contractCyclePeriodForMonth(selectedContract, event.target.value) : null;
+                    return { ...current, monthRef: event.target.value, dueDate: period?.endDate || current.dueDate };
+                  })}
+                  disabled={!selectedContract}
+                  className={inputClass}
+                >
+                  {!selectedContract ? <option value="">Selecione um contrato primeiro</option> : null}
+                  {periodOptions.map((period) => (
+                    <option key={period.monthRef} value={period.monthRef}>{formatCyclePeriodCompact(period)}</option>
+                  ))}
+                </select>
               </Field>
               <Field label="Fechamento do período">
                 <input type="date" value={form.dueDate || ""} onChange={(event) => setForm((current) => ({ ...current, dueDate: event.target.value }))} className={inputClass} />
