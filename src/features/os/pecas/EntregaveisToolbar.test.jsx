@@ -36,7 +36,9 @@ describe("cabecalho piloto de Entregaveis", () => {
     expect(header).toBeTruthy();
     expect(within(header).getByRole("heading", { name: "Entregáveis" })).toBeTruthy();
     expect(within(header).getByRole("searchbox", { name: "Buscar entregáveis" })).toBeTruthy();
-    expect(within(header).getByRole("combobox", { name: "Mês dos entregáveis" }).value).toBe("2026-10");
+    const period = within(header).getByRole("combobox", { name: "Mês dos entregáveis" });
+    expect(period.value).toBe("2026-10");
+    expect(within(period).getByRole("option", { name: "Últimos 30 dias" })).toBeTruthy();
     expect(within(header).getByRole("button", { name: "Atualizar entregáveis" })).toBeTruthy();
     expect(within(header).getByRole("button", { name: "Novo entregável" })).toBeTruthy();
     const trigger = within(header).getByRole("button", { name: "Filtros" });
