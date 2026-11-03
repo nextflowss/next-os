@@ -27,7 +27,7 @@ import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
 import { useResponsibleDirectory } from "@/hooks/next-os/useNextOS";
 import { recommendedCategoryForTaskType, responsibleIdentity } from "@/lib/responsible-users";
 import { formatDateBR } from "@/lib/date-format";
-import { humanMonthRef } from "@/lib/nextos";
+import { cyclePeriodDisplay } from "@/services/contratos/contract-cycle-period";
 import { AgendaTaskModal, agendaSummary, WeeklyTaskAgenda } from "@/features/os/tarefas/TaskAgenda";
 import { OperationalCycleTaskModal, isOperationalCycleTask } from "@/features/os/tarefas/OperationalCycleTaskModal";
 import { formControlClassName } from "@/components/shared/FormField";
@@ -77,20 +77,17 @@ function whatsappHref(value = "", message = "") {
   return `https://wa.me/${digits}${message ? `?text=${encodeURIComponent(message)}` : ""}`;
 }
 
-function monthlyBriefingMessage(cliente, ciclo) {
-  const month = String(ciclo?.mes_referencia || "").match(/^(\d{4})-(\d{2})$/);
-  const monthLabel = month
-    ? new Date(Number(month[1]), Number(month[2]) - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" })
-    : "próximo mês";
+function monthlyBriefingMessage(cliente, ciclo, contrato) {
+  const periodLabel = cyclePeriodDisplay(ciclo, contrato, "numeric") || "próximo período";
   const firstName = String(cliente?.nome || "").trim().split(/\s+/)[0] || "tudo bem";
-  return `Olá, ${firstName}! 👋\n\nVamos preparar os vídeos de *${monthLabel}*. Conta pra gente o que está acontecendo no seu negócio:\n\n*1. Qual é a sua principal prioridade neste mês?*\nPor exemplo: fazer mais pessoas conhecerem a empresa, trazer clientes para a loja ou receber mais contatos no WhatsApp. Escolha o que é mais importante agora.\n\n*2. O que você quer destacar nos vídeos?*\nPode indicar até 3 produtos, serviços ou assuntos. Se tiver promoção, lançamento ou evento, mande os detalhes, incluindo valores e datas quando houver.\n\n*3. O que os clientes mais perguntam ou comentam no atendimento?*\nConte 1 ou 2 situações reais. Pode ser uma dúvida, reclamação ou algo que faz a pessoa desistir da compra. Vale contar do jeito que o cliente falou.\n\n*4. O que conseguimos mostrar na gravação?*\nPode ser um produto funcionando, um bastidor, um resultado real ou uma história de cliente. Diga também quem pode participar.\n\n*5. Tem algo que não podemos falar ou mostrar?*\nAlgum preço, pessoa, informação ou assunto que devemos evitar?\n\nPode responder por número, em *texto ou áudio*. Se não souber algum ponto, pode dizer “preciso de sugestão”.\n\nSe tiver algum vídeo que gostou, mande também. *Você conta o que acontece no negócio; a Next organiza as ideias e prepara os roteiros.* 🙌`;
+  return `Olá, ${firstName}! 👋\n\nVamos preparar os vídeos do período *${periodLabel}*. Conta pra gente o que está acontecendo no seu negócio:\n\n*1. Qual é a sua principal prioridade neste período?*\nPor exemplo: fazer mais pessoas conhecerem a empresa, trazer clientes para a loja ou receber mais contatos no WhatsApp. Escolha o que é mais importante agora.\n\n*2. O que você quer destacar nos vídeos?*\nPode indicar até 3 produtos, serviços ou assuntos. Se tiver promoção, lançamento ou evento, mande os detalhes, incluindo valores e datas quando houver.\n\n*3. O que os clientes mais perguntam ou comentam no atendimento?*\nConte 1 ou 2 situações reais. Pode ser uma dúvida, reclamação ou algo que faz a pessoa desistir da compra. Vale contar do jeito que o cliente falou.\n\n*4. O que conseguimos mostrar na gravação?*\nPode ser um produto funcionando, um bastidor, um resultado real ou uma história de cliente. Diga também quem pode participar.\n\n*5. Tem algo que não podemos falar ou mostrar?*\nAlgum preço, pessoa, informação ou assunto que devemos evitar?\n\nPode responder por número, em *texto ou áudio*. Se não souber algum ponto, pode dizer “preciso de sugestão”.\n\nSe tiver algum vídeo que gostou, mande também. *Você conta o que acontece no negócio; a Next organiza as ideias e prepara os roteiros.* 🙌`;
 }
 
 function isBriefingContactTask(task = {}) {
   return Number(task.ordem || 0) === 1 || task.tipo === "briefing" || /coletar .*pauta|briefing.*mês/i.test(String(task.titulo || ""));
 }
 
-function recordingSchedulingMessage(cliente, ciclo, event) {
+function recordingSchedulingMessage(cliente, ciclo, event, contrato) {
   const firstName = String(cliente?.nome || "").trim().split(/\s+/)[0] || "tudo bem";
   const scheduledDate = event?.data ? formatDateBR(event.data) : "";
   const scheduledTime = String(event?.hora_inicio || "").trim();
@@ -100,8 +97,8 @@ function recordingSchedulingMessage(cliente, ciclo, event) {
     return `Olá, ${firstName}! 👋\n\nSua gravação está agendada para *${scheduleLabel}*. Podemos confirmar esse horário?\n\nSe precisar ajustar, me avise por aqui.`;
   }
 
-  const cycleLabel = String(ciclo?.nome_ciclo || "").trim();
-  return `Olá, ${firstName}! 👋\n\nVamos agendar a gravação${cycleLabel ? ` referente ao *${cycleLabel}*` : ""}. Qual dia e horário funcionam melhor para você?`;
+  const periodLabel = cyclePeriodDisplay(ciclo, contrato, "numeric");
+  return `Olá, ${firstName}! 👋\n\nVamos agendar a gravação${periodLabel ? ` do período *${periodLabel}*` : ""}. Qual dia e horário funcionam melhor para você?`;
 }
 
 function isSchedulingTask(task = {}) {
@@ -140,16 +137,8 @@ function roteiroWorkspaceHref(cliente, ciclo) {
   return `/os/roteiros${params.toString() ? `?${params.toString()}` : ""}`;
 }
 
-function compactCycleLabel(ciclo, clientName = "", clientAliases = []) {
-  const cycleName = String(ciclo?.nome_ciclo || "").trim();
-  const monthLabel = ciclo?.mes_referencia ? humanMonthRef(ciclo.mes_referencia) : "";
-  if (!cycleName) return monthLabel || "Ciclo mensal";
-  const normalizedCycle = cycleName.toLocaleLowerCase("pt-BR");
-  const repeatsClient = [...clientAliases, clientName].filter(Boolean).some((name) => normalizedCycle.includes(String(name).toLocaleLowerCase("pt-BR")));
-  if (repeatsClient) return monthLabel || "Ciclo mensal";
-  return monthLabel && !normalizedCycle.includes(monthLabel.toLocaleLowerCase("pt-BR"))
-    ? `${cycleName} · ${monthLabel}`
-    : cycleName;
+function compactCycleLabel(ciclo, contrato) {
+  return cyclePeriodDisplay(ciclo, contrato, "compact") || "Período contratual";
 }
 
 const PIECE_TYPE_META = {
@@ -211,6 +200,7 @@ export default function OSTarefas() {
   const [tarefas, setTarefas] = useState(() => cached("Tarefa") || []);
   const [clientes, setClientes] = useState(() => cached("Cliente") || []);
   const [ciclos, setCiclos] = useState(() => cached("CicloMensal") || []);
+  const [contratos, setContratos] = useState(() => cached("Contrato") || []);
   const [projetos, setProjetos] = useState(() => cached("Projeto") || []);
   const [pecas, setPecas] = useState(() => cached("PecaConteudo") || []);
   const [roteiroGeracoes, setRoteiroGeracoes] = useState(() => cached("RoteiroGeracao") || []);
@@ -262,10 +252,10 @@ export default function OSTarefas() {
     setDetailsLoading(true);
     if (!hasLoadedRef.current) setLoading(true);
     const essential = ["Tarefa", "Cliente", "CicloMensal"];
-    const secondary = ["Projeto", "PecaConteudo", "RoteiroGeracao", "Agenda"];
+    const secondary = ["Projeto", "PecaConteudo", "RoteiroGeracao", "Agenda", "Contrato"];
     // Escopo exato para Tarefas: outros modulos continuam com seu cache completo.
     const cycleId = cycleFilter !== "todos" ? cycleFilter : "";
-    const labels = { Cliente: "Clientes", CicloMensal: "Ciclos", Projeto: "Projetos", PecaConteudo: "Entregáveis", RoteiroGeracao: "Histórico de roteiros", Agenda: "Agenda" };
+    const labels = { Cliente: "Clientes", CicloMensal: "Ciclos", Projeto: "Projetos", PecaConteudo: "Entregáveis", RoteiroGeracao: "Histórico de roteiros", Agenda: "Agenda", Contrato: "Contratos" };
     const fetchResource = (resource) => {
       const approvalResource = resource === "Tarefa" || resource === "RoteiroGeracao";
       const updatedAt = queryClient.getQueryState(operationalKey(resource, { cycleId }))?.dataUpdatedAt || 0;
@@ -292,6 +282,7 @@ export default function OSTarefas() {
       setPecas((rows) => rowsAfterRead(rows, later[1]));
       setRoteiroGeracoes((rows) => rowsAfterRead(rows, later[2]));
       setAgenda((rows) => rowsAfterRead(rows, later[3]));
+      setContratos((rows) => rowsAfterRead(rows, later[4]));
       const laterErrors = secondary.filter((_, index) => later[index].status === "rejected").map((item) => labels[item]);
       setPartialLoadErrors([...errors, ...laterErrors]);
       // Cache serve para leitura; conclusao automatica exige todas as
@@ -359,7 +350,7 @@ export default function OSTarefas() {
       if (event.kind === "confirmed" && event.record?.id) {
         const setters = {
           Tarefa: setTarefas, CicloMensal: setCiclos, PecaConteudo: setPecas,
-          Agenda: setAgenda, RoteiroGeracao: setRoteiroGeracoes,
+          Agenda: setAgenda, RoteiroGeracao: setRoteiroGeracoes, Contrato: setContratos,
         };
         const setter = setters[event.resource];
         if (!setter) return;
@@ -521,6 +512,7 @@ export default function OSTarefas() {
 
   const getCliente = (id) => clientes.find((item) => item.id === id);
   const getCiclo = (id) => ciclos.find((item) => item.id === id);
+  const getContrato = (id) => contratos.find((item) => item.id === id);
   const getProjeto = (id) => projetos.find((item) => item.id === id);
   const getPeca = (id) => pecas.find((item) => item.id === id);
 
@@ -778,7 +770,7 @@ export default function OSTarefas() {
               }
             }} className="bg-card border border-border rounded-xl px-4 py-2.5 text-foreground text-sm w-full">
               <option value="todos">Ciclos</option>
-              {ciclos.map((ciclo) => <option key={ciclo.id} value={ciclo.id}>{ciclo.nome_ciclo}</option>)}
+              {ciclos.map((ciclo) => <option key={ciclo.id} value={ciclo.id}>{compactCycleLabel(ciclo, getContrato(ciclo.contrato_id))}</option>)}
             </select>
             <select value={projectFilter} onChange={(event) => {
               const value = event.target.value;
@@ -835,9 +827,8 @@ export default function OSTarefas() {
             const open = groupOpenState[group.key] ?? (cycleFilter !== "todos" || projectFilter !== "todos");
             const progress = group.total ? Math.round((group.completed / group.total) * 100) : 0;
             const clientName = clientDisplayName(group.cliente, "Sem cliente");
-            const clientAliases = clientDisplayAliases(group.cliente);
             const contextTitle = group.ciclo
-              ? compactCycleLabel(group.ciclo, clientName, clientAliases)
+              ? compactCycleLabel(group.ciclo, getContrato(group.ciclo.contrato_id))
               : group.projeto?.nome_projeto || "Sem contexto operacional";
             const contextLabel = group.kind === "cycle" ? "Ciclo" : group.kind === "project" ? "Projeto" : "Grupo";
             return (
@@ -923,15 +914,16 @@ export default function OSTarefas() {
                       const schedulingEvents = taskSupportsAgenda(tarefa) ? taskAgendaEvents(tarefa, agenda) : [];
                       const schedulingEvent = schedulingEvents[0] || null;
                       const taskClientName = clientDisplayName(cliente, "Sem cliente");
+                      const contrato = getContrato(ciclo?.contrato_id);
                       const taskContextTitle = ciclo
-                        ? compactCycleLabel(ciclo, taskClientName, clientDisplayAliases(cliente))
+                        ? compactCycleLabel(ciclo, contrato)
                         : projeto?.nome_projeto || "";
                       const statusLabel = TASK_STATUS_LABELS[effectiveStatus] || String(effectiveStatus || "pendente").replaceAll("_", " ");
                       const statusClassName = STATUS_C[effectiveStatus] || "border-border bg-secondary text-muted-foreground";
                       const canEditTask = canPerform("update", "Tarefa");
-                      const briefingWhatsAppUrl = isBriefingContactTask(tarefa) ? whatsappHref(cliente?.telefone_whatsapp, monthlyBriefingMessage(cliente, ciclo)) : "";
+                      const briefingWhatsAppUrl = isBriefingContactTask(tarefa) ? whatsappHref(cliente?.telefone_whatsapp, monthlyBriefingMessage(cliente, ciclo, contrato)) : "";
                       const recordingWhatsAppUrl = taskSupportsAgenda(tarefa) && tarefa.tipo === "gravacao"
-                        ? whatsappHref(cliente?.telefone_whatsapp, recordingSchedulingMessage(cliente, ciclo, schedulingEvent))
+                        ? whatsappHref(cliente?.telefone_whatsapp, recordingSchedulingMessage(cliente, ciclo, schedulingEvent, contrato))
                         : "";
                       const hasTaskMenu = canEditTask || Boolean(
                         briefingWhatsAppUrl
@@ -1414,13 +1406,13 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
           <Field label="Título *">
             <input readOnly={structuralContextLocked} value={form.titulo || ""} onChange={(event) => setForm((current) => ({ ...current, titulo: event.target.value }))} className={structuralContextLocked ? lockedInputClass : editableInputClass} />
           </Field>
-          <Field label="Ciclo mensal">
+          <Field label="Ciclo / período">
             <select disabled={structuralContextLocked} value={form.ciclo_mensal_id || ""} onChange={(event) => {
               const cycle = ciclos.find((item) => item.id === event.target.value);
               setForm((current) => ({ ...current, ciclo_mensal_id: event.target.value, projeto_id: event.target.value ? "" : current.projeto_id, cliente_id: cycle?.cliente_id || current.cliente_id }));
             }} className={structuralContextLocked ? lockedInputClass : editableInputClass}>
               <option value="">Sem ciclo</option>
-              {ciclos.map((ciclo) => <option key={ciclo.id} value={ciclo.id}>{ciclo.nome_ciclo}</option>)}
+              {ciclos.map((ciclo) => <option key={ciclo.id} value={ciclo.id}>{compactCycleLabel(ciclo, getContrato(ciclo.contrato_id))}</option>)}
             </select>
           </Field>
           <Field label="Projeto One-Demand">
