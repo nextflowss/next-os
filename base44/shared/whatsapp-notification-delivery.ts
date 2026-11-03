@@ -294,7 +294,13 @@ export async function sendNotificationBatch(
 
   const keys = items.map((item) => waText(item.key, 700)).filter(Boolean);
   const alreadySent = await sentNotificationKeys(entities, empresaId, audience, recipientId, keys);
-  const pending = items.filter((item) => item.key && !alreadySent.has(waText(item.key, 700)));
+  const seenPending = new Set<string>();
+  const pending = items.filter((item) => {
+    const key = waText(item.key, 700);
+    if (!key || alreadySent.has(key) || seenPending.has(key)) return false;
+    seenPending.add(key);
+    return true;
+  });
   if (!pending.length) return { sent: 0, skipped: items.length, unavailable: false };
 
   let sent = 0;
