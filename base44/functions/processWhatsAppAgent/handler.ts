@@ -125,6 +125,10 @@ function validIsoDate(value: unknown) {
   return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : "";
 }
 
+function normalizedMediaMime(value: unknown) {
+  return waText(value, 160).split(";")[0].trim().toLowerCase();
+}
+
 function safeMediaFilename(snapshot: any, mimetype: string) {
   const supplied = waText(snapshot?.media_filename, 200).replace(/[^a-zA-Z0-9._ -]/g, "_");
   if (supplied) return supplied;
@@ -189,7 +193,7 @@ async function downloadWhatsAppMedia(
     }),
   });
   const fileUrl = waText(metadata?.fileURL, 5000);
-  const mimetype = waText(metadata?.mimetype || snapshot?.media_mimetype, 160) || "application/octet-stream";
+  const mimetype = normalizedMediaMime(metadata?.mimetype || snapshot?.media_mimetype) || "application/octet-stream";
   if (!fileUrl) throw new WhatsAppAgentError(502, "A Uazapi não retornou o arquivo recebido.", "WHATSAPP_MEDIA_URL_MISSING");
 
   const response = await fetchImpl(fileUrl, { signal: AbortSignal.timeout(20_000) });
