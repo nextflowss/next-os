@@ -31,7 +31,7 @@ import { cycleDeliverablesHref } from "@/features/os/pecas/deliverablesNavigatio
 import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 import { CompactActionsMenu } from "@/components/os/CompactActionsMenu";
 import { FilterDisclosure } from "@/components/os/FilterDisclosure";
-import { clientDisplayAliases, clientDisplayName } from "@/lib/client-display";
+import { clientDisplayName } from "@/lib/client-display";
 import { publicUrl } from "@/lib/public-origin";
 import { copyDeferredTextFromGesture, copyTextToClipboard } from "@/lib/clipboard";
 import { PortalShareDialog } from "@/features/os/ciclos/PortalShareDialog";
