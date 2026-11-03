@@ -16,12 +16,12 @@ import { buildContractFinancialSchedule, isSameContractScheduleInstallment } fro
 import { contractCyclePeriodForDate, contractCyclePeriodForMonth, cycleNameForPeriod, paymentDueDateAfterPeriod } from "@/services/contratos/contract-cycle-period";
 
 export const DEFAULT_MONTHLY_TASK_TEMPLATES = [
-  { titulo: "Coletar briefing do mês", tipo: "briefing", ordem: 1 },
+  { titulo: "Coletar briefing do período", tipo: "briefing", ordem: 1 },
   { titulo: "Definir pautas e plano de conteúdo", tipo: "planejamento", ordem: 2 },
   { titulo: "Criar roteiros dos 4 vídeos no Roteiros IA", tipo: "roteiro", ordem: 3 },
   { titulo: "Agendar gravação", tipo: "gravacao", ordem: 4 },
   { titulo: "Gravar, selecionar e enviar materiais para edição", tipo: "gravacao", ordem: 5 },
-  { titulo: "Editar conteúdos do mês", tipo: "edicao", ordem: 6 },
+  { titulo: "Editar conteúdos do período", tipo: "edicao", ordem: 6 },
   { titulo: "Agendar publicações", tipo: "publicacao", ordem: 7 },
 ];
 
@@ -498,7 +498,7 @@ export async function createPiecesForCycle({ cycle, product, overwrite = false }
   if (pieces.length === 0) {
     const piece = unwrapCommandResult(await criarPeca({
       ...baseProps,
-      nome_peca: "Criar conteúdo do mês",
+      nome_peca: "Criar conteúdo do período",
       ordem_da_peca: 1,
       tipo_de_peca: "outro",
     }, { deferProductionSync: true }));
