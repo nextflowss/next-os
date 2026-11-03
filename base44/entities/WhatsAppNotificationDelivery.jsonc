@@ -31,6 +31,7 @@
       "type": "string",
       "title": "Status",
       "enum": [
+        "pending",
         "sent",
         "failed"
       ]
