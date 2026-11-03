@@ -1,4 +1,5 @@
 import {
+  approvalReminderStage,
   canReceiveInternalItem,
   internalFinanceReminderStage,
   internalTaskReminderStage,
@@ -88,4 +89,14 @@ Deno.test("Gravação criada muito perto do horário não gera lembrete duplicad
     ),
     null,
   );
+});
+
+Deno.test("Aprovação pendente cobra na entrada, 1, 3, 7 dias e depois semanalmente", () => {
+  const started = "2026-11-01T12:00:00-03:00";
+  eq(approvalReminderStage(started, at("2026-11-01T13:00:00-03:00")).key, "initial");
+  eq(approvalReminderStage(started, at("2026-11-02T12:00:00-03:00")).key, "day1");
+  eq(approvalReminderStage(started, at("2026-11-03T12:00:00-03:00")).key, "day1");
+  eq(approvalReminderStage(started, at("2026-11-04T12:00:00-03:00")).key, "day3");
+  eq(approvalReminderStage(started, at("2026-11-08T12:00:00-03:00")).key, "day7");
+  eq(approvalReminderStage(started, at("2026-11-15T12:00:00-03:00")).key, "day14");
 });
