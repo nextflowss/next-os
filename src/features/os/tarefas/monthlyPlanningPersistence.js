@@ -28,7 +28,7 @@ export async function persistMonthlyPlanning({
 }) {
   const text = String(planning || "").trim();
   if (text.length < 10) {
-    throw planningError("input", "Revise as pautas do mês antes de aprovar.");
+    throw planningError("input", "Revise as pautas do período antes de aprovar.");
   }
   if (!cycle?.id || !task?.id || String(task.ciclo_mensal_id || cycle.id) !== String(cycle.id)) {
     throw planningError("input", "A tarefa de planejamento não pertence a este ciclo.");
