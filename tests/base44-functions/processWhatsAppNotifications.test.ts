@@ -280,9 +280,21 @@ Deno.test("primeira notificação do Portal cria acesso e envia link + PIN autom
       id: "cycle-pin",
       empresa_id: empresaId,
       cliente_id: "client-pin",
+      contrato_id: "contract-pin",
       mes_referencia: "2026-10",
-      nome_ciclo: "OUT/NOV 2026",
+      prazo_do_mes: "2026-11-18",
+      nome_ciclo: "Ciclo outubro de 2026 - Cliente Primeiro Acesso",
       status_do_ciclo: "em_andamento",
+      arquivado: false,
+    }]),
+    Contrato: memoryEntity([{
+      id: "contract-pin",
+      empresa_id: empresaId,
+      cliente_id: "client-pin",
+      data_inicio: "2026-10-19",
+      data_fim: "2027-01-18",
+      duracao_minima_meses: 3,
+      status_contrato: "ativo",
       arquivado: false,
     }]),
     PecaConteudo: memoryEntity([{
@@ -347,7 +359,9 @@ Deno.test("primeira notificação do Portal cria acesso e envia link + PIN autom
   assert(/\n\d{4}\n/.test(text), "mensagem deve conter PIN de quatro dígitos no primeiro envio");
   assert(text.includes("https://nextflowss.com/portal?c=cycle-pin"));
   assert(text.includes("*Novo vídeo disponível para aprovação*"));
-  assert(text.includes("Ciclo: OUT/NOV 2026"));
+  assert(text.includes("Período: 19/10 a 18/11"));
+  assert(text.includes("Vídeo: Vídeo de estreia"));
+  assert(!text.includes("Ciclo:"));
 });
 
 
