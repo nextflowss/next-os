@@ -1,4 +1,5 @@
-import { handleRequest } from "../../base44/functions/processWhatsAppNotifications/handler.ts";
+import { eventNotification, handleRequest } from "../../base44/functions/processWhatsAppNotifications/handler.ts";
+import { sendNotificationBatch } from "../../base44/shared/whatsapp-notification-delivery.ts";
 import { encryptWhatsAppToken } from "../../base44/shared/whatsapp-uazapi.ts";
 
 function assert(condition: unknown, message = "assertion failed"): asserts condition {
@@ -569,7 +570,7 @@ Deno.test("respeita preferências e envia nova tarefa somente ao responsável ha
   eq(body.internalSent, 1);
   eq(sentMessages.length, 1);
   eq(sentMessages[0].number, "5598991111111");
-  assert(String(sentMessages[0].text || "").includes("*Nova tarefa atribuída*"));
+  assert(String(sentMessages[0].text || "").includes("*Nova tarefa*"));
   assert(String(sentMessages[0].text || "").includes("Editar Reel 01"));
   assert(String(sentMessages[0].text || "").includes("🔔 *Next OS*"));
 });
