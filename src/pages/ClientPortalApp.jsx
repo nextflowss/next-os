@@ -251,7 +251,7 @@ export default function ClientPortalApp() {
           {!remembered ? (
             <label className="block">
               <span className="mb-1.5 block text-[11px] font-bold text-foreground/70">E-mail, CPF ou CNPJ</span>
-              <div className="group flex min-h-13 items-center gap-2.5 rounded-2xl border border-border/80 bg-background/55 px-3 transition focus-within:border-next-pink/45 focus-within:bg-background/75 focus-within:ring-4 focus-within:ring-next-pink/[0.06]">
+              <div className="group flex min-h-[3.25rem] items-center gap-2.5 rounded-2xl border border-border/80 bg-background/55 px-3 transition focus-within:border-next-pink/45 focus-within:bg-background/75 focus-within:ring-4 focus-within:ring-next-pink/[0.06]">
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-secondary/70 text-muted-foreground transition group-focus-within:text-next-pink">
                   <UserRound className="h-4 w-4" />
                 </span>
@@ -280,7 +280,7 @@ export default function ClientPortalApp() {
 
           <label className="block">
             <span className="mb-1.5 block text-[11px] font-bold text-foreground/70">PIN de 4 números</span>
-            <div className="group flex min-h-13 items-center gap-2.5 rounded-2xl border border-border/80 bg-background/55 px-3 transition focus-within:border-next-pink/45 focus-within:bg-background/75 focus-within:ring-4 focus-within:ring-next-pink/[0.06]">
+            <div className="group flex min-h-[3.25rem] items-center gap-2.5 rounded-2xl border border-border/80 bg-background/55 px-3 transition focus-within:border-next-pink/45 focus-within:bg-background/75 focus-within:ring-4 focus-within:ring-next-pink/[0.06]">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-secondary/70 text-muted-foreground transition group-focus-within:text-next-pink">
                 <KeyRound className="h-4 w-4" />
               </span>
