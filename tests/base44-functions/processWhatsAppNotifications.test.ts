@@ -85,6 +85,7 @@ Deno.test("espelha Central e Portal no WhatsApp sem duplicar notificações", as
       cliente_id: "client-1",
       contrato_id: "contract-1",
       mes_referencia: "2026-10",
+      nome_ciclo: "OUT/NOV 2026",
       status_do_ciclo: "em_andamento",
       arquivado: false,
     }]),
@@ -200,14 +201,17 @@ Deno.test("espelha Central e Portal no WhatsApp sem duplicar notificações", as
 
   const adminMessage = String(sentMessages.find((item) => item.number === "559891733625")?.text || "");
   assert(adminMessage.includes("🔔 *Central de notificações*"));
-  assert(adminMessage.includes("*Roteiro aprovado · Cliente Teste*"));
-  assert(adminMessage.includes("*Ajuste solicitado em roteiro · Cliente Teste*"));
+  assert(adminMessage.includes("*Roteiro aprovado*"));
+  assert(adminMessage.includes("*Ajuste solicitado em roteiro*"));
+  assert(adminMessage.includes("Cliente: Cliente Teste"));
+  assert(adminMessage.includes("Ciclo: OUT/NOV 2026"));
   assert(adminMessage.includes("*Cobrança em atraso*"));
   assert(adminMessage.includes("🔗 *Abrir Next OS*"));
 
   const clientMessage = String(sentMessages.find((item) => item.number === "5598999990000")?.text || "");
   assert(clientMessage.includes("🔔 *Atualizações do seu portal*"));
-  assert(clientMessage.includes("*Novo vídeo disponível*"));
+  assert(clientMessage.includes("*Novo vídeo disponível para aprovação*"));
+  assert(clientMessage.includes("Ciclo: OUT/NOV 2026"));
   assert(clientMessage.includes("*Cobrança em atraso*"));
   assert(clientMessage.includes("https://nextflowss.com/portal?c=cycle-1"));
 
@@ -262,6 +266,7 @@ Deno.test("primeira notificação do Portal cria acesso e envia link + PIN autom
       empresa_id: empresaId,
       cliente_id: "client-pin",
       mes_referencia: "2026-10",
+      nome_ciclo: "OUT/NOV 2026",
       status_do_ciclo: "em_andamento",
       arquivado: false,
     }]),
@@ -326,7 +331,8 @@ Deno.test("primeira notificação do Portal cria acesso e envia link + PIN autom
   assert(text.includes("🔐 *PIN de acesso*"));
   assert(/\n\d{4}\n/.test(text), "mensagem deve conter PIN de quatro dígitos no primeiro envio");
   assert(text.includes("https://nextflowss.com/portal?c=cycle-pin"));
-  assert(text.includes("*Novo vídeo disponível*"));
+  assert(text.includes("*Novo vídeo disponível para aprovação*"));
+  assert(text.includes("Ciclo: OUT/NOV 2026"));
 });
 
 
