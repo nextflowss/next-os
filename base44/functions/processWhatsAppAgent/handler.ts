@@ -583,6 +583,35 @@ function formatWhatsAppMessage(value: unknown) {
     .trim();
 }
 
+export function splitWhatsAppReply(value: unknown, maxLength = 900, maxParts = 4) {
+  const formatted = formatWhatsAppMessage(value);
+  if (!formatted) return [];
+  if (formatted.length <= maxLength) return [formatted];
+
+  const parts: string[] = [];
+  let remaining = formatted;
+  while (remaining && parts.length < maxParts) {
+    if (remaining.length <= maxLength) {
+      parts.push(remaining.trim());
+      remaining = "";
+      break;
+    }
+    let cut = remaining.lastIndexOf("\n\n", maxLength);
+    if (cut < Math.floor(maxLength * 0.45)) cut = remaining.lastIndexOf("\n", maxLength);
+    if (cut < Math.floor(maxLength * 0.45)) cut = remaining.lastIndexOf(" ", maxLength);
+    if (cut < Math.floor(maxLength * 0.45)) cut = maxLength;
+    const part = remaining.slice(0, cut).trim();
+    if (part) parts.push(part);
+    remaining = remaining.slice(cut).trim();
+  }
+
+  if (remaining && parts.length) {
+    const last = parts.length - 1;
+    const suffix = "\n\n↳ Há mais detalhes. Peça para continuar.";
+    if (parts[last].length + suffix.length <= maxLength) parts[last] += suffix;
+  }
+  return parts;
+}
 function formatMCPRead(operation: string, data: Record<string, any>) {
   if (operation === "list_agenda") {
     const rows = Array.isArray(data.agenda) ? data.agenda : [];
@@ -1067,13 +1096,15 @@ async function sendReply(
     token = legacyUazapiInstanceToken(envGet);
   }
   if (!baseUrl || !token) throw new WhatsAppAgentError(503, "A conexão do WhatsApp não está disponível.", "WHATSAPP_REPLY_CONNECTION_UNAVAILABLE");
-  const formatted = formatWhatsAppMessage(message);
-  const delay = Math.min(1600, Math.max(700, Math.round(formatted.length * 1.5)));
-  await uazapiJson(fetchImpl, `${baseUrl}/send/text`, {
-    method: "POST",
-    token,
-    body: JSON.stringify({ number: chatPhone, text: waText(formatted, 4000), delay }),
-  });
+  const parts = splitWhatsAppReply(message);
+  for (const formatted of parts) {
+    const delay = Math.min(1200, Math.max(450, Math.round(formatted.length * 1.15)));
+    await uazapiJson(fetchImpl, `${baseUrl}/send/text`, {
+      method: "POST",
+      token,
+      body: JSON.stringify({ number: chatPhone, text: waText(formatted, 1200), delay }),
+    });
+  }
 }
 
 async function sendConfirmationPrompt(
