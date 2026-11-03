@@ -11,8 +11,8 @@ import { useAuth } from "@/lib/AuthContext";
 import { atualizarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
-import { createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth, humanMonthRef } from "@/lib/nextos";
-import { contractCyclePeriodForDate, contractCyclePeriodForMonth, cycleNameForPeriod, cyclePeriodDisplay, cyclePeriodLabelFromCycle } from "@/services/contratos/contract-cycle-period";
+import { createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth } from "@/lib/nextos";
+import { contractCyclePeriodForDate, contractCyclePeriodForMonth, cycleNameForPeriod, cyclePeriodDisplay, formatCyclePeriodCompact } from "@/services/contratos/contract-cycle-period";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { Archive, AlertTriangle, CheckSquare, Copy, FileText, Layers, MessageCircle, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { GerarTarefasCicloDialog } from "@/features/os/ciclos/GerarTarefasCicloDialog";
@@ -79,16 +79,7 @@ const SAUDE_LABELS = {
 };
 
 function cycleCardTitle(ciclo, cliente) {
-  const cycleName = String(ciclo?.nome_ciclo || "").trim();
-  const clientName = clientDisplayName(cliente, "");
-  const clientAliases = clientDisplayAliases(cliente);
-  const monthLabel = ciclo?.mes_referencia ? cyclePeriodLabelFromCycle(ciclo) : "";
-  if (!cycleName) return clientName || "Ciclo";
-  const normalizedCycle = cycleName.toLocaleLowerCase("pt-BR");
-  const repeatsClient = [...clientAliases, clientName].filter(Boolean).some((name) => normalizedCycle.includes(String(name).toLocaleLowerCase("pt-BR")));
-  const repeatsMonth = monthLabel && normalizedCycle.includes(monthLabel.toLocaleLowerCase("pt-BR"));
-  if (clientName && (repeatsClient || repeatsMonth)) return clientName;
-  return cycleName;
+  return clientDisplayName(cliente, String(ciclo?.nome_ciclo || "Ciclo").trim() || "Ciclo");
 }
 
 function normalizeWhatsAppNumber(value) {
@@ -427,10 +418,10 @@ export default function OSCiclos() {
   return (
     <div className="os-page">
       {/* Header */}
-      <ListToolbar title="Produção do mês" search={search} onSearchChange={setSearch} searchLabel="Buscar mês ou cliente"
+      <ListToolbar title="Ciclos de produção" search={search} onSearchChange={setSearch} searchLabel="Buscar período ou cliente"
         actions={<>{canPerform("create", "CicloMensal") && papel === "admin" ? <button
-          aria-label="Novo mês de produção"
-          title="Novo mês de produção"
+          aria-label="Novo ciclo de produção"
+          title="Novo ciclo de produção"
           onClick={() => setModal({ mode: "create", monthRef: getCurrentMonthRef(), dueDate: getLastDayOfMonth(getCurrentMonthRef()) })}
           className="os-mobile-compact-action flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90"
         >
@@ -491,14 +482,14 @@ export default function OSCiclos() {
       ) : !hasLoadedCycles ? (
         <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">Não foi possível consultar a lista. Tente novamente acima; nenhum ciclo foi removido.</div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">Nenhum mês de produção encontrado.</div>
+        <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">Nenhum ciclo de produção encontrado.</div>
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {filtered.map((ciclo) => {
             const cliente = getCliente(ciclo.cliente_id);
             const contrato = getContrato(ciclo.contrato_id);
             const produto = getProduto(ciclo.produto_id || contrato?.produto_catalogo_id);
-            const periodDisplay = cyclePeriodDisplay(ciclo, contrato) || cyclePeriodLabelFromCycle(ciclo) || humanMonthRef(ciclo.mes_referencia);
+            const periodDisplay = cyclePeriodDisplay(ciclo, contrato) || "Período contratual";
             const liveSummary = getSummary(ciclo);
             const summary = ciclo.arquivado === true ? {
               ...liveSummary,
@@ -562,7 +553,7 @@ export default function OSCiclos() {
                 {/* Alerts */}
                 {semTarefas && !isArchived && !hasResponsible ? (
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/25 bg-amber-400/[0.06] px-3 py-2.5 text-xs">
-                    <span className="text-amber-300">Mês criado automaticamente. Defina os responsáveis para iniciar a produção.</span>
+                    <span className="text-amber-300">Ciclo criado automaticamente. Defina os responsáveis para iniciar a produção.</span>
                     {papel === "admin" ? (
                       <button type="button" onClick={() => setModal({ ...ciclo, mode: "edit" })} className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 font-semibold text-amber-300 transition hover:bg-amber-400/15">
                         <Pencil className="h-3.5 w-3.5" /> Definir responsáveis
@@ -874,7 +865,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
     <div className="os-modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}>
       <div className="os-modal-panel max-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(event) => event.stopPropagation()}>
         <div className="mb-6 flex items-center justify-between">
-          <h2 className="text-xl font-black text-foreground">{modal.mode === "edit" ? "Editar ciclo" : "Novo ciclo do mês"}</h2>
+          <h2 className="text-xl font-black text-foreground">{modal.mode === "edit" ? "Editar ciclo" : "Novo ciclo"}</h2>
           <button onClick={onClose} className="text-foreground/40 transition-colors hover:text-foreground"><X className="h-5 w-5" /></button>
         </div>
 
@@ -918,8 +909,8 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
             </div>
             <DriveFolderLink
               url={form.pasta_drive || (form.driveFolderId ? `https://drive.google.com/drive/folders/${form.driveFolderId}` : "")}
-              label={`Pasta mensal ${form.mes_referencia || ""}`.trim()}
-              description="Este link é gerado automaticamente a partir de mes_referencia e não pode ser editado."
+              label="Pasta do ciclo"
+              description="Este link é gerado automaticamente a partir do período do ciclo e não pode ser editado."
               loading={saving}
               onCreate={Number(form.driveStructureVersion || 0) < 8 || form.driveStructureStatus === "error" || !form.driveFolderId ? () => void handleRetryDrive() : undefined}
               createLabel={form.driveStructureStatus === "error" ? "Tentar criar estrutura novamente" : form.driveFolderId ? "Atualizar estrutura do Drive" : "Criar estrutura do Drive"}
@@ -951,7 +942,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
               <p className="text-sm font-semibold text-foreground">Prévia do fluxo que será criado</p>
               <p className="mt-1 text-sm text-muted-foreground">Cliente: <strong className="text-foreground">{selectedClient?.nome || "—"}</strong></p>
               <p className="text-sm text-muted-foreground">Plano: <strong className="text-foreground">{selectedProduct?.nome_produto || "—"}</strong></p>
-              <p className="text-sm text-muted-foreground">Período: <strong className="text-foreground">{contractCyclePeriodForMonth(selectedContract, form.monthRef)?.label || humanMonthRef(form.monthRef)}</strong></p>
+              <p className="text-sm text-muted-foreground">Período: <strong className="text-foreground">{formatCyclePeriodCompact(contractCyclePeriodForMonth(selectedContract, form.monthRef)) || "—"}</strong></p>
             </div>
           </div>
         )}
