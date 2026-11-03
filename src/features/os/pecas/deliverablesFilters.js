@@ -1,4 +1,5 @@
 import { normalizePecaStatus } from "./peca.schema";
+import { OPERATIONAL_WINDOW_KEY, pieceInOperationalWindow } from "@/features/os/operational-window";
 
 /** UI-only grouping; monthKey is always YYYY-MM, never a locale-dependent date. */
 export function currentLocalMonth(date = new Date()) {
@@ -36,16 +37,19 @@ export function matchesPieceStatus(piece, selection) {
 
 export function selectVisiblePieces(pecas, {
   month, status = "ativos", cycleId = "", projectId = "", clientId = "todos",
-  ownerId = "todos", search = "", getCycle, getProject, responsibleKey,
+  ownerId = "todos", search = "", getCycle, getProject, responsibleKey, today = currentLocalDate(),
 }) {
   const term = String(search).trim().toLocaleLowerCase("pt-BR");
   return pecas.filter((piece) => {
     const cycle = getCycle(piece.ciclo_mensal_id);
     const project = getProject(piece.projeto_id);
     const client = piece.cliente_id || cycle?.cliente_id || project?.cliente_id;
-    const monthMatches = month === "todos" || (month === "sem_ciclo"
-      ? !piece.ciclo_mensal_id
-      : pieceMonth(piece, cycle) === month);
+    const monthMatches = month === "todos"
+      || (month === OPERATIONAL_WINDOW_KEY
+        ? pieceInOperationalWindow(piece, { cycle, project, today })
+        : month === "sem_ciclo"
+          ? !piece.ciclo_mensal_id
+          : pieceMonth(piece, cycle) === month);
     return monthMatches && matchesPieceStatus(piece, status)
       && (!cycleId || piece.ciclo_mensal_id === cycleId)
       && (!projectId || piece.projeto_id === projectId)
