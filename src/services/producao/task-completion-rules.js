@@ -63,7 +63,7 @@ export function getTaskCompletionRequirements({ task = {}, tasks = [], agenda = 
 
   if (task?.tipo === "planejamento" && !text(task?.peca_conteudo_id)) {
     const planning = text(cycle?.pautas_mes) || text(task?.descricao) || text(task?.checklist);
-    if (planning.length < 10) missing.push("Registrar ou revisar as pautas do mês");
+    if (planning.length < 10) missing.push("Registrar ou revisar as pautas do período");
   }
 
   if (task?.tipo === "roteiro" && cycleId && !text(task?.peca_conteudo_id)) {
