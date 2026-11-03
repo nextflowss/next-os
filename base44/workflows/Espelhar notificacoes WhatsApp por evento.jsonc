@@ -1,0 +1,37 @@
+{
+  "name": "Espelhar notificacoes WhatsApp por evento",
+  "description": "Dispara o worker de notifica\u00e7\u00f5es imediatamente quando um evento operacional \u00e9 registrado no Next OS.",
+  "trigger": {
+    "condition": "${ ((.trigger.data.empresa_id != null) and (.trigger.data.entidade != \"WhatsAppWebhook\")) }",
+    "config": {
+      "trigger_type": "entity",
+      "events": [
+        "create"
+      ],
+      "entity_name": "EventoSistema"
+    }
+  },
+  "definition": {
+    "document": {
+      "dsl": "1.0.0",
+      "name": "espelhar_notificacoes_whatsapp_evento",
+      "version": "1.0",
+      "namespace": "base44"
+    },
+    "do": [
+      {
+        "run_notifications": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "processWhatsAppNotifications",
+            "args": {
+              "mode": "event_notification_mirror",
+              "empresaId": "${ .trigger.data.empresa_id }"
+            }
+          },
+          "then": "end"
+        }
+      }
+    ]
+  }
+}
