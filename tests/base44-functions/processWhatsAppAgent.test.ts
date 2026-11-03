@@ -1386,3 +1386,14 @@ Deno.test("resposta para WhatsApp converte Markdown em leitura mobile e envia di
   assert(combined.includes("• Status: Pendente"));
   assert(combined.includes("• *Tarefas pendentes/em andamento:* 2"));
 });
+
+Deno.test("Nex divide resposta longa em no máximo quatro mensagens legíveis", () => {
+  const long = [
+    "📌 *Prioridades*",
+    ...Array.from({ length: 24 }, (_, index) => `• Item ${index + 1} com detalhes operacionais suficientes para ocupar espaço na mensagem.`),
+  ].join("\n");
+  const parts = splitWhatsAppReply(long, 500, 4);
+  assert(parts.length >= 2 && parts.length <= 4);
+  for (const part of parts) assert(part.length <= 500);
+  assert(parts[0].includes("*Prioridades*"));
+});
