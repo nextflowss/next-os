@@ -670,54 +670,6 @@ Deno.test("duas execuções concorrentes não enviam a mesma chave duas vezes", 
   eq(deliveries.filter((item) => item.status === "sent" && item.notification_key === "concurrent-key").length, 1);
 });
 
-Deno.test("duas execuções concorrentes enviam a mesma chave no máximo uma vez", async () => {
-  const tokenSecret = "test-whatsapp-concurrency";
-  const encrypted = await encryptWhatsAppToken("instance-token-concurrency", tokenSecret);
-  const deliveries: any[] = [];
-  const sentMessages: any[] = [];
-  const entities: Record<string, any> = {
-    WhatsAppConnection: memoryEntity([{
-      id: "wa-concurrency",
-      empresa_id: "tenant-concurrency",
-      status: "connected",
-      arquivado: false,
-      primary: true,
-      notificacoes_habilitadas: true,
-      numero_conectado: "5598000000000",
-      server_url: "https://uazapi.test",
-      token_ciphertext: encrypted.ciphertext,
-      token_iv: encrypted.iv,
-    }]),
-    WhatsAppNotificationDelivery: memoryEntity(deliveries),
-  };
-  const fetchImpl = (async (_input: RequestInfo | URL, init?: RequestInit) => {
-    sentMessages.push(JSON.parse(String(init?.body || "{}")));
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    return Response.json({ messageid: "msg-concurrency" });
-  }) as typeof fetch;
-  const common = {
-    entities,
-    empresaId: "tenant-concurrency",
-    audience: "internal" as const,
-    recipientId: "user-concurrency",
-    phone: "5598999999999",
-    items: [{ key: "same-concurrent-key", type: "tarefa_atribuida", title: "Nova tarefa", message: "Editar Reel 01" }],
-    internalOrigin: "https://nextflowss.com/os",
-    envGet: (name: string) => name === "NEXTOS_WHATSAPP_TOKEN_KEY" ? tokenSecret : undefined,
-    fetchImpl,
-    now: new Date("2026-11-03T18:00:00.000Z"),
-  };
-
-  const [first, second] = await Promise.all([
-    sendNotificationBatch(common),
-    sendNotificationBatch(common),
-  ]);
-
-  eq(first.sent + second.sent, 1);
-  eq(sentMessages.length, 1);
-  eq(deliveries.filter((item) => item.status === "sent" && item.notification_key === "same-concurrent-key").length, 1);
-});
-
 Deno.test("eventos técnicos não viram nova tarefa nem ciclo iniciado e eventos equivalentes compartilham chave", () => {
   const task = {
     id: "task-tech",
