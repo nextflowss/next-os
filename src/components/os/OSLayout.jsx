@@ -62,7 +62,7 @@ const OS_PAGE_TITLES = [
   ["/os/propostas", "Propostas"],
   ["/os/contratos", "Contratos"],
   ["/os/projetos", "Projetos"],
-  ["/os/ciclos", "Produção do mês"],
+  ["/os/ciclos", "Ciclos de produção"],
   ["/os/tarefas", "Tarefas"],
   ["/os/pecas", "Entregas"],
   ["/os/mensuracao", "Resultados"],
@@ -96,7 +96,7 @@ const navGroups = [
   ] },
   { label: "Operação", icon: CheckSquare, items: [
     { icon: Briefcase, label: "Projetos", to: "/os/projetos", module: "projetos" },
-    { icon: RefreshCw, label: "Produção do mês", to: "/os/ciclos", module: "ciclos" },
+    { icon: RefreshCw, label: "Ciclos de produção", to: "/os/ciclos", module: "ciclos" },
     { icon: CheckSquare, label: "Tarefas", to: "/os/tarefas", module: "tarefas" },
     { icon: Sparkles, label: "Roteiros IA", to: "/os/roteiros", module: "roteiros_ia" },
     { icon: Film, label: "Entregas", to: "/os/pecas", module: "pecas" },
