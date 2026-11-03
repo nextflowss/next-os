@@ -92,7 +92,11 @@ export function contractCyclePeriodForDate(contract = {}, dateIso = new Date().t
 
 export function contractCyclePeriodForCycle(cycle = {}, contract = {}) {
   const dueDate = String(cycle?.prazo_do_mes || "").slice(0, 10);
+  const contractStart = String(contract?.data_inicio || "").slice(0, 10);
+  const contractEnd = String(contract?.data_fim || "").slice(0, 10);
   if (validIsoDate(dueDate)) {
+    if (validIsoDate(contractStart) && dueDate < contractStart) return null;
+    if (validIsoDate(contractEnd) && dueDate > contractEnd) return null;
     const byDue = contractCyclePeriodForDate(contract, dueDate);
     if (byDue) return byDue;
   }
@@ -128,8 +132,15 @@ export function formatCyclePeriodCompact(period) {
 
 export function cyclePeriodDisplay(cycle = {}, contract = {}, style = "compact") {
   const period = contractCyclePeriodForCycle(cycle, contract);
-  if (!period) return "";
-  return style === "numeric" ? formatCyclePeriodNumeric(period) : formatCyclePeriodCompact(period);
+  if (period) return style === "numeric" ? formatCyclePeriodNumeric(period) : formatCyclePeriodCompact(period);
+  const dueDate = String(cycle?.prazo_do_mes || "").slice(0, 10);
+  const contractStart = String(contract?.data_inicio || "").slice(0, 10);
+  const contractEnd = String(contract?.data_fim || "").slice(0, 10);
+  if (validIsoDate(dueDate) && (
+    (validIsoDate(contractStart) && dueDate < contractStart)
+    || (validIsoDate(contractEnd) && dueDate > contractEnd)
+  )) return "Fora da vigência do contrato";
+  return "";
 }
 
 export function cyclePeriodLabelFromCycle(cycle = {}) {
