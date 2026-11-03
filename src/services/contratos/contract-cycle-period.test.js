@@ -48,7 +48,7 @@ describe("contract cycle periods", () => {
 
   it("gera nome abreviado e vencimento depois do fechamento do periodo", () => {
     const first = contractCyclePeriodAtIndex(claudioContract, 0);
-    expect(cycleNameForPeriod(first, "Claudio Veiculos")).toBe("Ciclo out/nov 2026 - Claudio Veiculos");
+    expect(cycleNameForPeriod(first, "Claudio Veiculos")).toBe("Ciclo 19 out → 18 nov - Claudio Veiculos");
     expect(paymentDueDateAfterPeriod(first.endDate, 20)).toBe("2026-11-20");
   });
 
