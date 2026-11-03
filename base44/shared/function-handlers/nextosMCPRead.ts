@@ -434,14 +434,29 @@ export async function handleRequest(request: Request, dependencies: MCPGatewayDe
   }
 
   const resource = resourceMap[operation];
+  const contextualOperations = ["list_cycles", "list_tasks", "list_agenda", "list_overdue_tasks", "list_pending_deliverables"];
+  const resources = operation === "list_cycles"
+    ? [resource, "Cliente"]
+    : contextualOperations.includes(operation)
+      ? [resource, "Cliente", "CicloMensal", "Projeto"]
+      : [resource];
   const result = await callAuthorized(request, {
     operation: "list_resources",
-    resources: [resource],
+    resources: [...new Set(resources)],
     sort: { [resource]: operation === "financial_summary" ? "data_vencimento" :
       ["list_overdue_tasks", "list_pending_deliverables"].includes(operation) ? "prazo" : "-created_date" },
   }, delegate);
   if (!result.ok) return result.response;
   let rows = listOf(result.data, resource);
+  const clientNames = new Map(listOf(result.data, "Cliente").map((item: any) => [String(item?.id || ""), String(item?.nome_fantasia || item?.nome || item?.razao_social || "")]));
+  const cycleNames = new Map(listOf(result.data, "CicloMensal").map((item: any) => [String(item?.id || ""), String(item?.nome_ciclo || item?.mes_referencia || "")]));
+  const projectNames = new Map(listOf(result.data, "Projeto").map((item: any) => [String(item?.id || ""), String(item?.nome_projeto || "")]));
+  const enrichContext = (item: any) => ({
+    ...item,
+    cliente_nome: clientNames.get(String(item?.cliente_id || "")) || "",
+    ciclo_nome: cycleNames.get(String(item?.ciclo_mensal_id || item?.id || "")) || "",
+    projeto_nome: projectNames.get(String(item?.projeto_id || item?.id || "")) || "",
+  });
 
   if (operation === "list_clients") {
     const query = queryText(body?.query);
@@ -455,12 +470,14 @@ export async function handleRequest(request: Request, dependencies: MCPGatewayDe
   }
   if (operation === "list_cycles") {
     if (body?.status) rows = rows.filter((item) => String(item?.status_do_ciclo || "") === String(body.status));
+    rows = rows.map(enrichContext);
     return Response.json({ cycles: limited(rows, body?.limit), total: rows.length });
   }
   if (operation === "list_tasks") {
     const query = queryText(body?.query);
     if (query) rows = rows.filter((item) => contains(item?.titulo, query) || contains(item?.descricao, query));
     if (body?.status) rows = rows.filter((item) => String(item?.status || "") === String(body.status));
+    rows = rows.map(enrichContext);
     return Response.json({ tasks: limited(rows, body?.limit), total: rows.length });
   }
   if (operation === "list_agenda") {
@@ -470,11 +487,12 @@ export async function handleRequest(request: Request, dependencies: MCPGatewayDe
     }
     rows = rows.filter((item) => String(item?.status || "").toLowerCase() !== "cancelado");
     if (requestedDate) rows = rows.filter((item) => String(item?.data || "").slice(0, 10) === requestedDate);
+    rows = rows.map(enrichContext);
     return Response.json({ agenda: limited(rows, body?.limit), total: rows.length, date: requestedDate || null });
   }
   if (operation === "list_overdue_tasks") {
     const today = now().toISOString().slice(0, 10);
-    rows = rows.filter((item) => isIncompleteTask(item) && isPastDue(item?.prazo, today));
+    rows = rows.filter((item) => isIncompleteTask(item) && isPastDue(item?.prazo, today)).map(enrichContext);
     return Response.json({ overdue_tasks: limited(rows, body?.limit), total: rows.length, reference_date: today });
   }
   if (operation === "list_pending_deliverables") {
@@ -483,6 +501,7 @@ export async function handleRequest(request: Request, dependencies: MCPGatewayDe
     if (body?.overdue_only === true) {
       rows = rows.filter((item) => isPastDue(item?.prazo || item?.data_publicacao_prevista, today));
     }
+    rows = rows.map(enrichContext);
     return Response.json({ pending_deliverables: limited(rows, body?.limit), total: rows.length, reference_date: today });
   }
 
