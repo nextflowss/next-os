@@ -807,7 +807,10 @@ export async function handleRequest(request: Request, dependencies: ProcessWhats
     const now = deps.now?.() || new Date();
     let empresaIds: string[] = [];
 
-    if (entityHook && body?.payload_too_large !== true) {
+    const requestedEmpresaId = safeText(body?.empresaId, 120);
+    if (requestedEmpresaId) empresaIds = [requestedEmpresaId];
+
+    if (!empresaIds.length && entityHook && body?.payload_too_large !== true) {
       const empresaId = safeText(body?.data?.empresa_id, 120);
       if (empresaId) empresaIds = [empresaId];
     }
@@ -827,13 +830,16 @@ export async function handleRequest(request: Request, dependencies: ProcessWhats
         results.push({ empresaId, error: safeText((error as Error)?.message, 500) || "notification_mirror_failed" });
       }
     }
-    return Response.json({
+    const summary = {
       ok: true,
+      mode,
       tenants: results.length,
       internalSent: results.reduce((sum: number, item: any) => sum + Number(item.internalSent || 0), 0),
       portalSent: results.reduce((sum: number, item: any) => sum + Number(item.portalSent || 0), 0),
       results,
-    });
+    };
+    console.log("[processWhatsAppNotifications]", JSON.stringify(summary));
+    return Response.json(summary);
   } finally {
     base44.cleanup?.();
   }
