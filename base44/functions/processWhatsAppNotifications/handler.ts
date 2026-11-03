@@ -1,5 +1,6 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { canAccessModule, normalizeRole, planHasCapability } from "../../shared/nextos-access.ts";
+import { contractPeriodForCycle, formatPeriodRangeNumeric } from "../../shared/contract-period.ts";
 import {
   ensureClientPortalAccess,
   nextOSPublicOrigin,
@@ -74,7 +75,23 @@ function responsibleIds(item: any) {
   ].map((value) => safeText(value, 160)).filter(Boolean))];
 }
 
-function operationalContext(lookups: any, record: any, includeClient = true) {
+function fallbackMonthReference(value: unknown) {
+  const match = /^(\d{4})-(\d{2})$/.exec(safeText(value, 20));
+  if (!match) return "";
+  const month = Number(match[2]);
+  const abbr = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"][month - 1];
+  return abbr ? `${abbr}/${match[1]}` : "";
+}
+
+function cyclePeriodReference(lookups: any, cycle: any) {
+  if (!cycle) return "";
+  const contractId = safeText(cycle?.contrato_id, 160);
+  const contract = contractId ? lookups?.contracts?.get?.(contractId) : null;
+  const period = contract ? contractPeriodForCycle(contract, cycle) : null;
+  return formatPeriodRangeNumeric(period) || fallbackMonthReference(cycle?.mes_referencia);
+}
+
+function operationalContext(lookups: any, record: any, includeClient = true, separator = " · ") {
   if (!record) return "";
   const cycleId = safeText(record?.ciclo_mensal_id || (record?.nome_ciclo ? record?.id : ""), 160);
   const projectId = safeText(record?.projeto_id || (record?.nome_projeto ? record?.id : ""), 160);
@@ -83,13 +100,13 @@ function operationalContext(lookups: any, record: any, includeClient = true) {
   const clientId = safeText(record?.cliente_id || cycle?.cliente_id || project?.cliente_id, 160);
   const client = clientId ? lookups?.clients?.get?.(clientId) : null;
   const clientName = safeText(client?.nome_fantasia || client?.nome || client?.razao_social, 180);
-  const cycleName = safeText(cycle?.nome_ciclo || cycle?.mes_referencia || record?.nome_ciclo, 180);
+  const periodLabel = cyclePeriodReference(lookups, cycle);
   const projectName = safeText(project?.nome_projeto || record?.nome_projeto, 180);
   return [
     includeClient && clientName ? `Cliente: ${clientName}` : "",
-    cycleName ? `Ciclo: ${cycleName}` : "",
-    !cycleName && projectName ? `Projeto: ${projectName}` : "",
-  ].filter(Boolean).join(" · ");
+    periodLabel ? `Período: ${periodLabel}` : "",
+    !periodLabel && projectName ? `Projeto: ${projectName}` : "",
+  ].filter(Boolean).join(separator);
 }
 
 export function approvalReminderStage(knownAt: string, now: Date) {
