@@ -623,7 +623,8 @@ function formatMCPRead(operation: string, data: Record<string, any>) {
         const time = waText(item?.hora_inicio, 20) || "--:--";
         const end = waText(item?.hora_fim, 20);
         const place = waText(item?.local, 100);
-        return `• ${time}${end ? `–${end}` : ""} · ${waText(item?.titulo, 120)}${place ? ` · ${place}` : ""}`;
+        const context = [waText(item?.cliente_nome, 100), waText(item?.ciclo_nome || item?.projeto_nome, 100)].filter(Boolean).join(" · ");
+        return `• ${time}${end ? `–${end}` : ""} · ${waText(item?.titulo, 120)}${context ? ` · ${context}` : ""}${place ? ` · ${place}` : ""}`;
       }),
       ...(rows.length > 4 ? [`+${rows.length - 4} outro(s). Peça detalhes se quiser.`] : []),
     ].join("\n");
@@ -635,7 +636,7 @@ function formatMCPRead(operation: string, data: Record<string, any>) {
       "⏰ *Tarefas atrasadas*",
       `*Total:* ${rows.length}`,
       "",
-      ...rows.slice(0, 4).map((item: any) => `• ${waText(item?.titulo, 120)} · ${brDate(item?.prazo)}`),
+      ...rows.slice(0, 4).map((item: any) => { const context = [waText(item?.cliente_nome, 100), waText(item?.ciclo_nome || item?.projeto_nome, 100)].filter(Boolean).join(" · "); return `• ${waText(item?.titulo, 120)}${context ? ` · ${context}` : ""} · ${brDate(item?.prazo)}`; }),
       ...(rows.length > 4 ? ["", `↳ +${rows.length - 4} outra(s). Peça detalhes se quiser.`] : []),
     ].join("\n");
   }
@@ -646,7 +647,7 @@ function formatMCPRead(operation: string, data: Record<string, any>) {
       "📦 *Entregáveis pendentes*",
       `*Total:* ${rows.length}`,
       "",
-      ...rows.slice(0, 4).map((item: any) => `• ${waText(item?.nome_peca || item?.tema_titulo, 120)} · ${waText(item?.status_da_peca, 50) || "pendente"}`),
+      ...rows.slice(0, 4).map((item: any) => { const context = [waText(item?.cliente_nome, 100), waText(item?.ciclo_nome || item?.projeto_nome, 100)].filter(Boolean).join(" · "); return `• ${waText(item?.nome_peca || item?.tema_titulo, 120)}${context ? ` · ${context}` : ""} · ${waText(item?.status_da_peca, 50) || "pendente"}`; }),
       ...(rows.length > 4 ? ["", `↳ +${rows.length - 4} outro(s). Peça detalhes se quiser.`] : []),
     ].join("\n");
   }
