@@ -72,4 +72,18 @@ describe("contract cycle periods", () => {
     expect(formatCyclePeriodCompact(period)).toBe("19 dez 2026 → 18 jan 2027");
     expect(formatCyclePeriodNumeric(period)).toBe("19/12/2026 a 18/01/2027");
   });
+
+  it("não encaixa ciclo histórico anterior ao contrato no primeiro período válido", () => {
+    const contract = {
+      data_inicio: "2026-09-01",
+      data_fim: "2027-02-28",
+      duracao_minima_meses: 6,
+    };
+    const legacyCycle = {
+      mes_referencia: "2026-08",
+      prazo_do_mes: "2026-08-31",
+    };
+    expect(contractCyclePeriodForCycle(legacyCycle, contract)).toBeNull();
+    expect(cyclePeriodDisplay(legacyCycle, contract)).toBe("Fora da vigência do contrato");
+  });
 });
