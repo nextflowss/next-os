@@ -1,5 +1,5 @@
 import { currentLocalMonth, pieceMonth } from "@/features/os/pecas/deliverablesFilters";
-import { OPERATIONAL_WINDOW_KEY, cycleInOperationalWindow, projectInOperationalWindow, taskInOperationalWindow, pieceInOperationalWindow } from "@/features/os/operational-window";
+import { OPERATIONAL_WINDOW_KEY, cycleInOperationalWindow, taskInOperationalWindow, pieceInOperationalWindow } from "@/features/os/operational-window";
 
 const monthKey = (value) => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(value || "").slice(0, 7)) ? String(value).slice(0, 7) : "";
 export const cycleMonth = (cycle) => monthKey(cycle?.mes_referencia) || monthKey(cycle?.prazo_do_mes);
