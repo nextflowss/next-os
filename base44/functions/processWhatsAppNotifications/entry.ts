@@ -1,1 +1,844 @@
-export { default, handleRequest } from "./handler.ts";
+import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
+import { canAccessModule, normalizeRole, planHasCapability } from "../../shared/nextos-access.ts";
+import {
+  ensureClientPortalAccess,
+  nextOSPublicOrigin,
+  sendNotificationBatch,
+  type MirrorNotificationItem,
+} from "../../shared/whatsapp-notification-delivery.ts";
+
+export type ProcessWhatsAppNotificationsDependencies = {
+  createClient?: (request: Request) => any;
+  envGet?: (name: string) => string | undefined;
+  fetchImpl?: typeof fetch;
+  now?: () => Date;
+};
+
+const defaultDependencies: ProcessWhatsAppNotificationsDependencies = {
+  createClient: createClientFromRequest,
+};
+
+function safeText(value: unknown, max = 1000) {
+  return String(value ?? "").trim().slice(0, max);
+}
+
+function parseJson(value: unknown) {
+  try { return JSON.parse(String(value || "{}")); } catch { return {}; }
+}
+
+function localDateTime(date: string, time = "23:59") {
+  const parsed = new Date(`${date}T${time || "23:59"}:00-03:00`);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function encode(value: unknown) {
+  return encodeURIComponent(safeText(value, 300));
+}
+
+function pieceRoute(piece: any, cycleId = "") {
+  const id = safeText(piece?.id, 160);
+  const cycle = safeText(cycleId || piece?.ciclo_mensal_id, 160);
+  if (cycle && id) return `/os/pecas?ciclo=${encode(cycle)}&peca=${encode(id)}&abrir=grupo`;
+  if (cycle) return `/os/pecas?ciclo=${encode(cycle)}&abrir=grupo`;
+  return "/os/pecas";
+}
+
+function eventModule(entity: string, command: string) {
+  if (entity === "RoteiroGeracao" || command.includes("script")) return "roteiros_ia";
+  if (entity === "PecaConteudo" || command.includes("deliverable") || command === "UploadArquivoNoDrive" || command.startsWith("social_publication")) return "pecas";
+  if (entity === "Cliente") return "clientes";
+  if (entity === "Contrato" || entity === "ContratoAceiteEletronico" || command.includes("contract")) return "contratos";
+  if (entity === "Financeiro") return "financeiro";
+  if (entity === "Tarefa" || entity === "Agenda") return "tarefas";
+  return "";
+}
+
+export function canReceiveInternalItem(profile: any, role: string, item: any) {
+  if (role === "admin") return true;
+  const profileId = safeText(profile?.id, 160);
+  const userId = safeText(profile?.user_id, 160);
+  const owners = (Array.isArray(item?.ownerIds) ? item.ownerIds : [])
+    .map((value: unknown) => safeText(value, 160))
+    .filter(Boolean);
+  if (owners.length) return owners.includes(profileId) || owners.includes(userId);
+  const fallbackRole = safeText(item?.fallbackRole, 40);
+  if (fallbackRole) return role === fallbackRole;
+  return false;
+}
+
+function responsibleIds(item: any) {
+  return [...new Set([
+    ...(Array.isArray(item?.responsaveis_ids) ? item.responsaveis_ids : []),
+    item?.responsavel_id,
+  ].map((value) => safeText(value, 160)).filter(Boolean))];
+}
+
+function sameIds(left: any, right: any) {
+  const a = responsibleIds(left).sort();
+  const b = responsibleIds(right).sort();
+  return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
+function nextTaskOwners(tasks: any[], cycleId: string, types: string[]) {
+  const wanted = new Set(types);
+  const next = tasks
+    .filter((task) => safeText(task?.ciclo_mensal_id, 160) === cycleId)
+    .filter((task) => task?.arquivado !== true && !["concluida", "cancelada"].includes(String(task?.status || "")))
+    .filter((task) => wanted.has(String(task?.tipo || "")))
+    .sort((a, b) => Number(a?.ordem || 9999) - Number(b?.ordem || 9999))[0];
+  return responsibleIds(next);
+}
+
+function whatsappPreferenceForItem(item: any) {
+  const type = safeText(item?.type, 120);
+  if (type.startsWith("tarefa")) return "tarefas";
+  if (type.startsWith("agenda")) return "agenda";
+  if (type.includes("roteiro") || type === "entregavel_ajuste" || type === "entregavel_aprovado") return "aprovacoes";
+  if (type.includes("entregavel") || type.includes("publicacao")) return "entregaveis";
+  if (type.includes("finance")) return "financeiro";
+  if (type.includes("lead") || type.includes("comercial")) return "comercial";
+  if (type.includes("contrato")) return "contratos";
+  if (type.includes("ciclo")) return "ciclos";
+  return "";
+}
+
+function profileWantsWhatsAppItem(profile: any, item: any) {
+  if (profile?.whatsapp_notificacoes_habilitadas !== true) return false;
+  if (normalizeRole(profile?.papel) === "admin") return true;
+  const preference = whatsappPreferenceForItem(item);
+  if (!preference) return true;
+  const selected = Array.isArray(profile?.whatsapp_notificacoes_tipos)
+    ? profile.whatsapp_notificacoes_tipos.map((value: unknown) => safeText(value, 80)).filter(Boolean)
+    : [];
+  return selected.includes(preference);
+}
+
+function agendaNotification(item: any, now: Date): any {
+  if (!item || item.arquivado === true || item.status === "cancelado" || item.status === "realizado") return null;
+  const date = safeText(item.data, 20);
+  const time = safeText(item.hora_inicio, 10);
+  if (!date) return null;
+
+  if (safeText(item.tipo, 80) === "gravacao" && time) {
+    const reminder = portalRecordingReminderStage(date, time, safeText(item.updated_date || item.created_date, 100), now);
+    if (!reminder) return null;
+    return {
+      key: `agenda:${safeText(item.id, 160)}:${date}:${time}:${reminder.key}`,
+      type: "agenda_gravacao",
+      title: reminder.title,
+      message: `${safeText(item.titulo || "Gravação", 240)} · ${date} às ${time}`,
+      createdAt: now.toISOString(),
+      route: `/os/tarefas?view=agenda&agenda=${encode(item.id)}`,
+      priority: reminder.priority,
+      requiredModule: "tarefas",
+      ownerIds: [item.responsavel_id],
+    };
+  }
+
+  const target = localDateTime(date, time || "23:59");
+  if (!target) return null;
+  const diff = target.getTime() - now.getTime();
+  if (diff < -2 * 60 * 60 * 1000 || diff > 48 * 60 * 60 * 1000) return null;
+  const hours = Math.max(0, Math.round(diff / 3600000));
+  const isSoon = diff <= 2 * 60 * 60 * 1000;
+  const label = item.tipo === "publicacao" ? "Publicação" : item.tipo === "reuniao" ? "Reunião" : item.tipo === "visita" ? "Visita" : "Compromisso";
+  return {
+    key: `agenda:${safeText(item.id, 160)}:${date}:${time}`,
+    type: "agenda",
+    title: isSoon ? `${label} em breve` : `${label} agendada`,
+    message: `${safeText(item.titulo || label, 240)} · ${date}${time ? ` às ${time}` : ""}${hours && !isSoon ? ` · em cerca de ${hours}h` : ""}`,
+    createdAt: now.toISOString(),
+    route: `/os/tarefas?view=agenda&agenda=${encode(item.id)}`,
+    priority: isSoon ? "alta" : "normal",
+    requiredModule: "tarefas",
+    ownerIds: [item.responsavel_id],
+  };
+}
+
+export function portalRecordingReminderStage(date: string, time: string, knownAt: string, now: Date) {
+  const target = localDateTime(date, time);
+  const known = new Date(knownAt);
+  if (!target || Number.isNaN(known.getTime())) return null;
+  const diff = target.getTime() - now.getTime();
+  if (diff <= 0) return null;
+
+  // Não duplica lembrete quando a gravação acabou de ser criada/reagendada.
+  const lead = target.getTime() - known.getTime();
+  if (diff <= 60 * 60 * 1000 && lead >= 2 * 60 * 60 * 1000) {
+    return { key: "one_hour", title: "Gravação em 1 hora", priority: "alta" as const };
+  }
+  if (diff <= 24 * 60 * 60 * 1000 && diff > 60 * 60 * 1000 && lead >= 30 * 60 * 60 * 1000) {
+    return { key: "day_before", title: "Gravação amanhã", priority: "alta" as const };
+  }
+  return null;
+}
+
+function latestRecordingScheduleEvent(events: any[], agenda: any) {
+  const agendaId = safeText(agenda?.id, 160);
+  const candidates = (Array.isArray(events) ? events : [])
+    .filter((event: any) => safeText(event?.entidade, 120) === "Agenda" && safeText(event?.registro_id, 160) === agendaId)
+    .map((event: any) => {
+      const before = parseJson(event?.dados_anteriores);
+      const after = parseJson(event?.dados_posteriores);
+      const current = { ...before, ...after, ...agenda };
+      const created = String(event?.acao || "") === "create" || safeText(event?.comando, 160) === "nextos_create_Agenda";
+      const rescheduled = !created
+        && String(current?.status || "") !== "cancelado"
+        && (safeText(before?.data, 20) !== safeText(after?.data || agenda?.data, 20)
+          || safeText(before?.hora_inicio, 20) !== safeText(after?.hora_inicio || agenda?.hora_inicio, 20));
+      if (!created && !rescheduled) return null;
+      return {
+        id: safeText(event?.id || event?.correlation_id || event?.registro_id, 240),
+        at: safeText(event?.data_evento || event?.created_date, 100),
+        kind: created ? "created" : "rescheduled",
+      };
+    })
+    .filter(Boolean)
+    .sort((a: any, b: any) => String(b.at || "").localeCompare(String(a.at || "")));
+  return candidates[0] || null;
+}
+
+export function portalFinanceReminderStage(due: string, now: Date) {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(now);
+  const dueAt = new Date(`${due}T12:00:00-03:00`);
+  const todayAt = new Date(`${today}T12:00:00-03:00`);
+  if (Number.isNaN(dueAt.getTime()) || Number.isNaN(todayAt.getTime())) return null;
+  const daysFromDue = Math.round((todayAt.getTime() - dueAt.getTime()) / 86400000);
+
+  // Cliente só entra na régua depois que a cobrança realmente venceu.
+  if (daysFromDue <= 0) return null;
+
+  // Régua: 1º, 5º, 10º, 20º e 30º dia de atraso.
+  // Depois de 30 dias, um novo estágio a cada 15 dias.
+  let stageDay = 1;
+  if (daysFromDue >= 30) stageDay = 30 + Math.floor((daysFromDue - 30) / 15) * 15;
+  else if (daysFromDue >= 20) stageDay = 20;
+  else if (daysFromDue >= 10) stageDay = 10;
+  else if (daysFromDue >= 5) stageDay = 5;
+
+  return {
+    key: `late${stageDay}`,
+    title: stageDay === 1 ? "Cobrança em atraso" : "Lembrete de pagamento",
+    detail: `${daysFromDue} ${daysFromDue === 1 ? "dia" : "dias"} em atraso`,
+    priority: "alta" as const,
+    daysLate: daysFromDue,
+  };
+}
+
+export function internalFinanceReminderStage(due: string, now: Date) {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(now);
+  const dueAt = new Date(`${due}T12:00:00-03:00`);
+  const todayAt = new Date(`${today}T12:00:00-03:00`);
+  if (Number.isNaN(dueAt.getTime()) || Number.isNaN(todayAt.getTime())) return null;
+  const daysLate = Math.round((todayAt.getTime() - dueAt.getTime()) / 86400000);
+  if (daysLate < 0) return null;
+  if (daysLate === 0) return { key: "due0", title: "Cobrança vence hoje", daysLate: 0 };
+
+  let stageDay = 1;
+  if (daysLate >= 30) stageDay = 30 + Math.floor((daysLate - 30) / 15) * 15;
+  else if (daysLate >= 15) stageDay = 15;
+  else if (daysLate >= 7) stageDay = 7;
+  else if (daysLate >= 3) stageDay = 3;
+
+  return {
+    key: `late${stageDay}`,
+    title: stageDay === 1 ? "Cobrança em atraso" : "Cobrança continua em atraso",
+    daysLate,
+  };
+}
+
+function financeNotification(item: any, now: Date): any {
+  if (!item || item.arquivado === true || item.natureza !== "conta_receber" || ["pago", "cancelado"].includes(String(item.status_pagamento || ""))) return null;
+  const due = safeText(item.data_vencimento, 20);
+  if (!due) return null;
+  const reminder = internalFinanceReminderStage(due, now);
+  if (!reminder) return null;
+  const description = safeText(item.registro_financeiro || item.descricao || "Conta a receber", 220);
+  const lateDetail = reminder.daysLate > 0 ? ` · ${reminder.daysLate} ${reminder.daysLate === 1 ? "dia" : "dias"} em atraso` : "";
+  return {
+    key: `finance:${safeText(item.id, 160)}:${due}:${reminder.key}`,
+    type: "financeiro",
+    title: reminder.title,
+    message: `${description} · vencimento ${due}${lateDetail}`,
+    createdAt: now.toISOString(),
+    route: "/os/financeiro/receber",
+    priority: "alta",
+    requiredModule: "financeiro",
+    ownerIds: [],
+    fallbackRole: "financeiro",
+  };
+}
+
+export function internalTaskReminderStage(due: string, now: Date) {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(now);
+  const dueAt = new Date(`${due}T12:00:00-03:00`);
+  const todayAt = new Date(`${today}T12:00:00-03:00`);
+  if (Number.isNaN(dueAt.getTime()) || Number.isNaN(todayAt.getTime())) return null;
+  const daysLate = Math.round((todayAt.getTime() - dueAt.getTime()) / 86400000);
+  if (daysLate < 0) return null;
+  if (daysLate === 0) return { key: "due0", title: "Tarefa vence hoje", daysLate: 0 };
+
+  let stageDay = 1;
+  if (daysLate >= 7) stageDay = 7 + Math.floor((daysLate - 7) / 7) * 7;
+  else if (daysLate >= 3) stageDay = 3;
+
+  return {
+    key: `late${stageDay}`,
+    title: stageDay === 1 ? "Tarefa atrasada" : "Tarefa continua atrasada",
+    daysLate,
+  };
+}
+
+function taskNotification(item: any, now: Date): any {
+  if (!item || item.arquivado === true || item.concluida === true || ["concluida", "cancelada"].includes(String(item.status || ""))) return null;
+  const due = safeText(item.prazo, 20);
+  if (!due) return null;
+  const reminder = internalTaskReminderStage(due, now);
+  if (!reminder) return null;
+  const lateDetail = reminder.daysLate > 0 ? ` · ${reminder.daysLate} ${reminder.daysLate === 1 ? "dia" : "dias"} em atraso` : "";
+  return {
+    key: `task:${safeText(item.id, 160)}:${due}:${reminder.key}`,
+    type: "tarefa",
+    title: reminder.title,
+    message: `${safeText(item.titulo || "Tarefa", 260)}${lateDetail}`,
+    createdAt: now.toISOString(),
+    route: `/os/tarefas?tarefa=${encode(item.id)}`,
+    priority: reminder.daysLate > 0 || ["alta", "urgente"].includes(String(item.prioridade || "")) ? "alta" : "normal",
+    requiredModule: "tarefas",
+    ownerIds: [...(Array.isArray(item.responsaveis_ids) ? item.responsaveis_ids : []), item.responsavel_id],
+  };
+}
+
+function eventNotification(row: any, lookups: any): any {
+  const command = safeText(row?.comando, 160);
+  const entity = safeText(row?.entidade, 120);
+  const before = parseJson(row?.dados_anteriores);
+  const after = parseJson(row?.dados_posteriores);
+  const when = safeText(row?.data_evento || row?.created_date, 100);
+  const id = safeText(row?.registro_id, 160);
+  const piece = lookups.pieces.get(id) || lookups.pieces.get(safeText(row?.causation_id, 160)) || null;
+  const task = entity === "Tarefa" ? (lookups.tasks.get(id) || after) : null;
+  const generation = entity === "RoteiroGeracao" ? lookups.scripts.get(id) : null;
+  const contractId = safeText(after?.contrato_id || before?.contrato_id || (entity === "Contrato" ? id : ""), 160);
+  const contract = contractId ? (lookups.contracts.get(contractId) || (entity === "Contrato" ? { ...before, ...after } : null)) : null;
+  const cycleId = safeText(after?.ciclo_mensal_id || task?.ciclo_mensal_id || piece?.ciclo_mensal_id || generation?.ciclo_mensal_id || (entity === "CicloMensal" ? id : ""), 160);
+  const cycle = lookups.cycles.get(cycleId) || (entity === "CicloMensal" ? after : null);
+  const clientId = safeText(after?.cliente_id || before?.cliente_id || task?.cliente_id || piece?.cliente_id || generation?.cliente_id || contract?.cliente_id || cycle?.cliente_id || (entity === "Cliente" ? id : ""), 160);
+  const client = lookups.clients.get(clientId) || (entity === "Cliente" ? { ...before, ...after } : null);
+  const clientName = safeText(client?.nome_fantasia || client?.nome || client?.razao_social, 180);
+  const label = safeText(after?.item_title || task?.titulo || piece?.tema_titulo || piece?.nome_peca || (entity === "RoteiroGeracao" ? "Roteiros" : "Entregável"), 180);
+  const common: any = {
+    key: `event:${safeText(row?.id || row?.correlation_id || id, 240)}`,
+    createdAt: when,
+    requiredModule: eventModule(entity, command),
+    ownerIds: [],
+  };
+
+  if (task) common.ownerIds = responsibleIds(task);
+  else if (piece?.responsavel_id) common.ownerIds = [piece.responsavel_id];
+  else if (generation?.nextos_owner_user_id) common.ownerIds = [generation.nextos_owner_user_id];
+  else if (entity === "Cliente" && client?.responsavel_interno_id) common.ownerIds = [client.responsavel_interno_id];
+  else if (contract?.responsavel_id) common.ownerIds = [contract.responsavel_id];
+  else if (client?.responsavel_interno_id && entity === "Contrato") common.ownerIds = [client.responsavel_interno_id];
+  else if (cycle) common.ownerIds = responsibleIds(cycle);
+
+  if (entity === "Cliente") {
+    const current = { ...before, ...client, ...after };
+    const ownerIds = [current?.responsavel_interno_id].filter(Boolean);
+    const route = `/os/clientes?cliente=${encode(id)}`;
+    if ((String(row?.acao || "") === "create" || command === "nextos_create_Cliente") && String(current?.status || "lead") === "lead") {
+      return {
+        ...common,
+        ownerIds,
+        fallbackRole: "comercial",
+        type: "comercial_lead_novo",
+        title: "Novo lead",
+        message: clientName || safeText(current?.nome || "Novo lead", 180),
+        priority: "alta",
+        route,
+        requiredModule: "clientes",
+      };
+    }
+    if (safeText(before?.responsavel_interno_id, 160) !== safeText(current?.responsavel_interno_id, 160) && ownerIds.length) {
+      return {
+        ...common,
+        ownerIds,
+        fallbackRole: "comercial",
+        type: "comercial_lead_atribuido",
+        title: "Lead atribuído",
+        message: clientName || safeText(current?.nome || "Cliente", 180),
+        priority: "alta",
+        route,
+        requiredModule: "clientes",
+      };
+    }
+  }
+
+  if (entity === "Tarefa") {
+    const current = { ...before, ...task, ...after };
+    const owners = responsibleIds(current);
+    const route = `/os/tarefas?tarefa=${encode(id)}`;
+    const due = safeText(current?.prazo, 20);
+    const taskMessage = `${safeText(current?.titulo || "Tarefa", 220)}${clientName ? ` · ${clientName}` : ""}${due ? ` · prazo ${due}` : ""}`;
+
+    if (String(row?.acao || "") === "create" || ["CriarTarefa", "nextos_create_Tarefa"].includes(command)) {
+      return { ...common, ownerIds: owners, type: "tarefa_atribuida", title: "Nova tarefa atribuída", message: taskMessage, priority: ["alta", "urgente"].includes(String(current?.prioridade || "")) ? "alta" : "normal", route };
+    }
+    if (!sameIds(before, current) && owners.length) {
+      return { ...common, ownerIds: owners, type: "tarefa_atribuida", title: "Você recebeu uma tarefa", message: taskMessage, priority: "alta", route };
+    }
+    if (safeText(before?.prazo, 20) && safeText(before?.prazo, 20) !== due) {
+      return { ...common, ownerIds: owners, type: "tarefa_prazo", title: "Prazo da tarefa alterado", message: taskMessage, priority: "alta", route };
+    }
+    const concluded = command === "ConcluirTarefa" || (String(before?.status || "") !== "concluida" && String(current?.status || "") === "concluida");
+    if (concluded && String(current?.tipo || "") === "gravacao") {
+      const nextOwners = nextTaskOwners(lookups.taskList, cycleId, ["edicao"]);
+      if (nextOwners.length) return { ...common, ownerIds: nextOwners, type: "tarefa_handoff_edicao", title: "Material liberado para edição", message: taskMessage, priority: "alta", route };
+    }
+    if (concluded && String(current?.tipo || "") === "edicao") {
+      const nextOwners = nextTaskOwners(lookups.taskList, cycleId, ["revisao", "aprovacao"]);
+      const targetOwners = nextOwners.length ? nextOwners : responsibleIds(cycle);
+      if (targetOwners.length) return { ...common, ownerIds: targetOwners, type: "tarefa_handoff_revisao", title: "Edição concluída", message: `${safeText(current?.titulo || "Edição", 220)} pronta para revisão/aprovação${clientName ? ` · ${clientName}` : ""}`, priority: "alta", route };
+    }
+  }
+
+  if (entity === "Agenda") {
+    const current = { ...before, ...after };
+    const owners = responsibleIds(current);
+    const agendaLabel = current?.tipo === "gravacao" ? "Gravação" : current?.tipo === "reuniao" ? "Reunião" : current?.tipo === "publicacao" ? "Publicação" : "Compromisso";
+    const route = `/os/tarefas?view=agenda&agenda=${encode(id)}`;
+    const message = `${safeText(current?.titulo || agendaLabel, 220)}${clientName ? ` · ${clientName}` : ""}${current?.data ? ` · ${current.data}` : ""}${current?.hora_inicio ? ` às ${current.hora_inicio}` : ""}`;
+    if (String(row?.acao || "") === "create" || command === "nextos_create_Agenda") {
+      return { ...common, ownerIds: owners, type: "agenda_criada", title: `${agendaLabel} agendada`, message, priority: "normal", route };
+    }
+    if (String(current?.status || "") === "cancelado" && String(before?.status || "") !== "cancelado") {
+      return { ...common, ownerIds: owners, type: "agenda_cancelada", title: `${agendaLabel} cancelada`, message, priority: "alta", route };
+    }
+    if (safeText(before?.data, 20) !== safeText(current?.data, 20) || safeText(before?.hora_inicio, 20) !== safeText(current?.hora_inicio, 20)) {
+      return { ...common, ownerIds: owners, type: "agenda_reagendada", title: `${agendaLabel} reagendada`, message, priority: "alta", route };
+    }
+  }
+
+  if (entity === "CicloMensal") {
+    const current = { ...before, ...cycle, ...after };
+    const owners = responsibleIds(current);
+    const cycleName = safeText(current?.nome_ciclo || current?.mes_referencia || "Ciclo", 220);
+    const route = `/os/ciclos?ciclo=${encode(id)}`;
+    if (String(before?.status_do_ciclo || "") !== "em_andamento" && String(current?.status_do_ciclo || "") === "em_andamento") {
+      return { ...common, ownerIds: owners, type: "ciclo_iniciado", title: "Ciclo iniciado", message: `${cycleName}${clientName ? ` · ${clientName}` : ""}`, priority: "normal", route };
+    }
+    if (String(before?.saude_do_ciclo || "") !== "critico" && String(current?.saude_do_ciclo || "") === "critico") {
+      return { ...common, ownerIds: owners, type: "ciclo_critico", title: "Ciclo em estado crítico", message: `${cycleName}${clientName ? ` · ${clientName}` : ""}`, priority: "alta", route };
+    }
+    if (String(before?.status_do_ciclo || "") !== "concluido" && String(current?.status_do_ciclo || "") === "concluido") {
+      return { ...common, ownerIds: owners, type: "ciclo_concluido", title: "Ciclo concluído", message: `${cycleName}${clientName ? ` · ${clientName}` : ""}`, priority: "normal", route };
+    }
+  }
+
+  if (command === "client_portal_approve_script") return { ...common, type: "roteiro_aprovado", title: `Roteiro aprovado${clientName ? ` · ${clientName}` : ""}`, message: label, priority: "normal", route: `/os/roteiros?ciclo=${encode(cycleId)}` };
+  if (command === "client_portal_request_script_changes") return { ...common, type: "roteiro_ajuste", title: `Ajuste solicitado em roteiro${clientName ? ` · ${clientName}` : ""}`, message: safeText(after?.comentario || "O cliente solicitou alterações no roteiro.", 500), priority: "alta", route: `/os/roteiros?ciclo=${encode(cycleId)}` };
+  if (command === "client_portal_approve_deliverable") return { ...common, type: "entregavel_aprovado", title: `${label} aprovado${clientName ? ` · ${clientName}` : ""}`, message: "O cliente aprovou o entregável.", priority: "normal", route: pieceRoute(piece || { id, ciclo_mensal_id: cycleId }, cycleId) };
+  if (["client_portal_request_changes", "client_portal_request_deliverable_changes"].includes(command)) return { ...common, type: "entregavel_ajuste", title: `Ajuste solicitado em ${label}${clientName ? ` · ${clientName}` : ""}`, message: safeText(after?.comentario_cliente || after?.comentario || "O cliente solicitou alterações no entregável.", 500), priority: "alta", route: pieceRoute(piece || { id, ciclo_mensal_id: cycleId }, cycleId) };
+  if (command === "client_portal_accept_contract") {
+    const acceptedContractId = safeText(after?.contrato_id, 160);
+    const acceptedContract = lookups.contracts.get(acceptedContractId) || null;
+    const ownerIds = responsibleIds(acceptedContract).length
+      ? responsibleIds(acceptedContract)
+      : [client?.responsavel_interno_id].filter(Boolean);
+    return { ...common, type: "comercial_contrato_aceito", title: `Contrato aceito${clientName ? ` · ${clientName}` : ""}`, message: safeText(after?.item_title || after?.numero_contrato || "Contrato aceito eletronicamente pelo Portal do Cliente.", 240), priority: "alta", route: acceptedContractId ? `/os/contratos?contrato=${encode(acceptedContractId)}` : "/os/contratos", requiredModule: "contratos", ownerIds, fallbackRole: "comercial" };
+  }
+  if (entity === "Contrato" && String(row?.acao || "") === "update") {
+    const current = { ...before, ...contract, ...after };
+    if (String(before?.status_contrato || "") !== "ativo" && String(current?.status_contrato || "") === "ativo") {
+      const ownerIds = responsibleIds(current).length ? responsibleIds(current) : [client?.responsavel_interno_id].filter(Boolean);
+      return { ...common, type: "comercial_contrato_ativado", title: `Contrato ativado${clientName ? ` · ${clientName}` : ""}`, message: safeText(current?.nome_contrato || "Contrato", 220), priority: "alta", route: `/os/contratos?contrato=${encode(id)}`, requiredModule: "contratos", ownerIds, fallbackRole: "comercial" };
+    }
+  }
+  if (command === "social_publication_published") return { ...common, type: "publicacao", title: `Conteúdo publicado${clientName ? ` · ${clientName}` : ""}`, message: label || "Publicação concluída", priority: "normal", route: pieceRoute(piece, piece?.ciclo_mensal_id), requiredModule: "pecas" };
+  return null;
+}
+
+function pieceWorkflowStatus(value: unknown) {
+  const status = safeText(value, 80);
+  if (["briefing", "roteiro", "revisao_interna", "revisao"].includes(status)) return "producao";
+  if (status === "aprovacao") return "aguardando_aprovacao";
+  return status || "producao";
+}
+
+function scriptClientPdfUrl(item: any) {
+  const clientUrl = safeText(item?.drive_cliente_pdf_url, 5000);
+  if (clientUrl) return clientUrl;
+  const productionUrl = safeText(item?.drive_producao_pdf_url, 5000);
+  return productionUrl ? "" : safeText(item?.drive_pdf_url, 5000);
+}
+
+function scriptApprovalStatus(value: unknown) {
+  const status = safeText(value, 80);
+  return ["aguardando_cliente", "ajuste_solicitado", "aprovado"].includes(status) ? status : "aguardando_cliente";
+}
+
+function isVideoDeliverable(item: any) {
+  return ["video_curto", "reels", "storytelling", "video_institucional"].includes(safeText(item?.tipo_de_peca, 80));
+}
+
+function portalItemsForClient(data: any, client: any, now: Date): MirrorNotificationItem[] {
+  const clientId = safeText(client?.id, 120);
+  const cycles = data.cycles.filter((item: any) => safeText(item.cliente_id, 120) === clientId && item.arquivado !== true && item.status_do_ciclo !== "cancelado");
+  const cycleIds = new Set(cycles.map((item: any) => safeText(item.id, 120)));
+  const contractIds = new Set(cycles.map((item: any) => safeText(item.contrato_id, 120)).filter(Boolean));
+  const items: MirrorNotificationItem[] = [];
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(now);
+
+  for (const script of data.scripts) {
+    if (safeText(script.cliente_id, 120) !== clientId && !cycleIds.has(safeText(script.ciclo_mensal_id, 120))) continue;
+    if (!scriptClientPdfUrl(script) || scriptApprovalStatus(script.aprovacao_cliente_status) !== "aguardando_cliente") continue;
+    const title = safeText((Array.isArray(script.titulos) && script.titulos.length ? script.titulos.join(" · ") : "Roteiros"), 220);
+    items.push({
+      key: `portal:script:${script.id}:${safeText(script.aprovacao_cliente_atualizado_em || script.drive_cliente_pdf_saved_at || script.gerado_em, 80)}`,
+      type: "roteiro",
+      title: "Roteiro disponível para aprovação",
+      message: title,
+      createdAt: safeText(script.aprovacao_cliente_atualizado_em || script.drive_cliente_pdf_saved_at || script.gerado_em, 80),
+      priority: "alta",
+    });
+  }
+
+  for (const piece of data.pieces) {
+    if (safeText(piece.cliente_id, 120) !== clientId && !cycleIds.has(safeText(piece.ciclo_mensal_id, 120))) continue;
+    if (piece.arquivado === true || piece.status_da_peca === "cancelado") continue;
+    const status = pieceWorkflowStatus(piece.status_da_peca);
+    const label = safeText(piece.tema_titulo || piece.nome_peca || "Entregável", 220);
+    if (status === "aguardando_aprovacao") {
+      const video = isVideoDeliverable(piece);
+      items.push({
+        key: `portal:piece:approval:${piece.id}:${safeText(piece.status_recalculado_em || piece.status_override_em || piece.updated_date || piece.created_date, 80)}`,
+        type: "entregavel",
+        title: video ? "Novo vídeo disponível" : "Entregável disponível para aprovação",
+        message: label,
+        createdAt: safeText(piece.status_recalculado_em || piece.status_override_em || piece.updated_date || piece.created_date, 80),
+        priority: "alta",
+      });
+    } else if (status === "publicado" && piece.data_publicacao_real && String(piece.data_publicacao_real) >= new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10)) {
+      items.push({
+        key: `portal:piece:published:${piece.id}:${piece.data_publicacao_real}`,
+        type: "publicacao",
+        title: "Conteúdo publicado",
+        message: label,
+        createdAt: safeText(piece.updated_date || `${piece.data_publicacao_real}T12:00:00.000Z`, 80),
+        priority: "normal",
+      });
+    }
+  }
+
+  for (const agenda of data.agenda) {
+    const agendaClientId = safeText(agenda.cliente_id, 120) || safeText(data.cycleById.get(safeText(agenda.ciclo_mensal_id, 120))?.cliente_id, 120);
+    if (agendaClientId !== clientId || agenda.arquivado === true || ["realizado", "cancelado"].includes(String(agenda.status || "")) || !agenda.data) continue;
+    if (safeText(agenda.tipo, 80) !== "gravacao") continue;
+
+    const date = safeText(agenda.data, 20);
+    const time = safeText(agenda.hora_inicio, 20);
+    const label = safeText(agenda.titulo || "Gravação", 220);
+    const scheduleEvent = latestRecordingScheduleEvent(data.events, agenda);
+    const knownAt = safeText(scheduleEvent?.at || agenda.updated_date || agenda.created_date, 100);
+    const recentThreshold = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
+
+    if (scheduleEvent?.at && scheduleEvent.at >= recentThreshold) {
+      items.push({
+        key: `portal:recording:${agenda.id}:schedule:${scheduleEvent.id || scheduleEvent.at}`,
+        type: "agenda_gravacao",
+        title: scheduleEvent.kind === "rescheduled" ? "Gravação reagendada" : "Gravação agendada",
+        message: `${label} · ${date}${time ? ` às ${time}` : ""}`,
+        createdAt: scheduleEvent.at,
+        priority: scheduleEvent.kind === "rescheduled" ? "alta" : "normal",
+      });
+    } else if (!scheduleEvent && safeText(agenda.created_date, 100) >= recentThreshold) {
+      items.push({
+        key: `portal:recording:${agenda.id}:schedule:${safeText(agenda.created_date, 100)}`,
+        type: "agenda_gravacao",
+        title: "Gravação agendada",
+        message: `${label} · ${date}${time ? ` às ${time}` : ""}`,
+        createdAt: safeText(agenda.created_date, 100),
+        priority: "normal",
+      });
+    }
+
+    if (time && knownAt) {
+      const reminder = portalRecordingReminderStage(date, time, knownAt, now);
+      if (reminder) {
+        items.push({
+          key: `portal:recording:${agenda.id}:${date}:${time}:${reminder.key}`,
+          type: "agenda_gravacao",
+          title: reminder.title,
+          message: `${label} · ${date} às ${time}`,
+          createdAt: now.toISOString(),
+          priority: reminder.priority,
+        });
+      }
+    }
+  }
+
+  const recentPortalEventSince = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
+  for (const event of data.events) {
+    if (safeText(event?.entidade, 120) !== "Agenda" || safeText(event?.data_evento || event?.created_date, 100) < recentPortalEventSince) continue;
+    const before = parseJson(event?.dados_anteriores);
+    const after = parseJson(event?.dados_posteriores);
+    const eventClientId = safeText(after?.cliente_id || before?.cliente_id || data.cycleById.get(safeText(after?.ciclo_mensal_id || before?.ciclo_mensal_id, 120))?.cliente_id, 120);
+    if (eventClientId !== clientId) continue;
+    const cancelled = String(after?.status || "") === "cancelado" && String(before?.status || "") !== "cancelado";
+    if (!cancelled) continue;
+    const label = after?.tipo === "gravacao" ? "Gravação" : after?.tipo === "reuniao" ? "Reunião" : after?.tipo === "publicacao" ? "Publicação" : "Compromisso";
+    items.push({
+      key: `portal:agenda:cancelled:${safeText(event?.id || event?.correlation_id || event?.registro_id, 240)}`,
+      type: "agenda",
+      title: `${label} cancelada`,
+      message: `${safeText(after?.titulo || before?.titulo || label, 220)}${after?.data || before?.data ? ` · ${after?.data || before?.data}` : ""}${after?.hora_inicio || before?.hora_inicio ? ` às ${after?.hora_inicio || before?.hora_inicio}` : ""}`,
+      createdAt: safeText(event?.data_evento || event?.created_date, 80) || now.toISOString(),
+      priority: "alta",
+    });
+  }
+
+  for (const finance of data.finance) {
+    const financeClientId = safeText(finance.cliente_id, 120);
+    if (financeClientId !== clientId && !contractIds.has(safeText(finance.contrato_id, 120)) && !cycleIds.has(safeText(finance.ciclo_mensal_id, 120))) continue;
+    if (finance.arquivado === true || String(finance.natureza || "") !== "conta_receber" || ["pago", "cancelado"].includes(String(finance.status_pagamento || ""))) continue;
+    const due = safeText(finance.data_vencimento, 20);
+    if (!due) continue;
+    const reminder = portalFinanceReminderStage(due, now);
+    if (!reminder) continue;
+    const description = safeText(finance.registro_financeiro || finance.descricao || "Cobrança", 220);
+    const detail = `vencimento ${due} · ${reminder.detail}`;
+    items.push({
+      key: `portal:finance:${finance.id}:${due}:${reminder.key}`,
+      type: "financeiro",
+      title: reminder.title,
+      message: `${description} · ${detail}`,
+      createdAt: now.toISOString(),
+      priority: reminder.priority,
+    });
+  }
+
+  for (const document of data.contractDocuments) {
+    if (safeText(document.cliente_id, 120) !== clientId || document.status_documento !== "emitido") continue;
+    const accepted = data.acceptedDocumentIds.has(safeText(document.id, 120));
+    if (accepted) continue;
+    items.push({
+      key: `portal:contract:${document.id}:${safeText(document.document_version, 120)}`,
+      type: "contrato",
+      title: "Contrato disponível para aceite",
+      message: safeText(document.nome_contrato || document.numero_contrato || "Contrato", 220),
+      createdAt: safeText(document.generated_at, 80),
+      priority: "alta",
+    });
+  }
+
+  return items
+    .filter((item, index, all) => all.findIndex((candidate) => candidate.key === item.key) === index)
+    .sort((a, b) => {
+      const priority = { alta: 2, normal: 1 };
+      const diff = (priority[b.priority as keyof typeof priority] || 0) - (priority[a.priority as keyof typeof priority] || 0);
+      return diff || String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+    });
+}
+
+function internalItemsForProfile(data: any, profile: any, now: Date): MirrorNotificationItem[] {
+  // Não retrodispara um mês inteiro na primeira ativação do espelho.
+  // Pendências vivas (tarefas/financeiro/agenda) continuam entrando abaixo.
+  const since = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
+  const role = normalizeRole(profile.papel) || "producao";
+  const eventItems = data.events
+    .filter((row: any) => safeText(row.data_evento || row.created_date, 100) >= since)
+    .map((row: any) => eventNotification(row, data.lookups))
+    .filter(Boolean);
+  const agendaItems = canAccessModule(profile, "tarefas") ? data.agenda.map((item: any) => agendaNotification(item, now)).filter(Boolean) : [];
+  const taskItems = canAccessModule(profile, "tarefas") ? data.tasks.map((item: any) => taskNotification(item, now)).filter(Boolean) : [];
+  const financeItems = canAccessModule(profile, "financeiro") ? data.finance.map((item: any) => financeNotification(item, now)).filter(Boolean) : [];
+
+  return [...agendaItems, ...taskItems, ...financeItems, ...eventItems]
+    .filter((item: any) => !item.requiredModule || canAccessModule(profile, item.requiredModule))
+    .filter((item: any) => profileWantsWhatsAppItem(profile, item))
+    .filter((item: any) => canReceiveInternalItem(profile, role, item))
+    .filter((item: any, index: number, all: any[]) => all.findIndex((candidate: any) => candidate.key === item.key) === index)
+    .map((item: any) => ({
+      key: item.key,
+      type: item.type,
+      title: item.title,
+      message: item.message,
+      createdAt: item.createdAt,
+      route: item.route,
+      priority: item.priority,
+    }))
+    .sort((a: any, b: any) => {
+      const priority = { alta: 2, normal: 1 };
+      const diff = (priority[b.priority as keyof typeof priority] || 0) - (priority[a.priority as keyof typeof priority] || 0);
+      return diff || String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+    });
+}
+
+async function loadTenantData(entities: any, empresaId: string) {
+  const [users, clients, contracts, cycles, pieces, scripts, agenda, tasks, finance, events, contractDocuments, acceptances] = await Promise.all([
+    entities.UsuarioAcesso.filter({ empresa_id: empresaId, status: "ativo", arquivado: false }, "nome", 500).catch(() => []),
+    entities.Cliente.filter({ empresa_id: empresaId }, "nome", 500).catch(() => []),
+    entities.Contrato?.filter ? entities.Contrato.filter({ empresa_id: empresaId }, "-updated_date", 500).catch(() => []) : Promise.resolve([]),
+    entities.CicloMensal.filter({ empresa_id: empresaId }, "-mes_referencia", 500).catch(() => []),
+    entities.PecaConteudo.filter({ empresa_id: empresaId }, "-updated_date", 800).catch(() => []),
+    entities.RoteiroGeracao.filter({ empresa_id: empresaId }, "-gerado_em", 500).catch(() => []),
+    entities.Agenda.filter({ empresa_id: empresaId }, "data", 800).catch(() => []),
+    entities.Tarefa.filter({ empresa_id: empresaId }, "prazo", 800).catch(() => []),
+    entities.Financeiro.filter({ empresa_id: empresaId }, "data_vencimento", 800).catch(() => []),
+    entities.EventoSistema.filter({ empresa_id: empresaId }, "-data_evento", 500).catch(() => []),
+    entities.ContratoDocumento.filter({ empresa_id: empresaId, status_documento: "emitido" }, "-generated_at", 500).catch(() => []),
+    entities.ContratoAceiteEletronico.filter({ empresa_id: empresaId, status: "aceito" }, "-aceito_em", 500).catch(() => []),
+  ]);
+
+  const normalized = {
+    users: Array.isArray(users) ? users : [],
+    clients: Array.isArray(clients) ? clients : [],
+    contracts: Array.isArray(contracts) ? contracts : [],
+    cycles: Array.isArray(cycles) ? cycles : [],
+    pieces: Array.isArray(pieces) ? pieces : [],
+    scripts: Array.isArray(scripts) ? scripts : [],
+    agenda: Array.isArray(agenda) ? agenda : [],
+    tasks: Array.isArray(tasks) ? tasks : [],
+    finance: Array.isArray(finance) ? finance : [],
+    events: Array.isArray(events) ? events : [],
+    contractDocuments: Array.isArray(contractDocuments) ? contractDocuments : [],
+    acceptances: Array.isArray(acceptances) ? acceptances : [],
+  };
+  const cycleById = new Map(normalized.cycles.map((item: any) => [safeText(item.id, 120), item]));
+  return {
+    ...normalized,
+    cycleById,
+    acceptedDocumentIds: new Set(normalized.acceptances.map((item: any) => safeText(item.contrato_documento_id, 120)).filter(Boolean)),
+    lookups: {
+      clients: new Map(normalized.clients.map((item: any) => [safeText(item.id, 120), item])),
+      contracts: new Map(normalized.contracts.map((item: any) => [safeText(item.id, 120), item])),
+      cycles: cycleById,
+      pieces: new Map(normalized.pieces.map((item: any) => [safeText(item.id, 120), item])),
+      scripts: new Map(normalized.scripts.map((item: any) => [safeText(item.id, 120), item])),
+      tasks: new Map(normalized.tasks.map((item: any) => [safeText(item.id, 120), item])),
+      taskList: normalized.tasks,
+    },
+  };
+}
+
+async function processTenant(
+  entities: any,
+  empresaId: string,
+  deps: ProcessWhatsAppNotificationsDependencies,
+  now: Date,
+) {
+  const company = await entities.Empresa.get(empresaId).catch(() => null);
+  if (!company || company.arquivado === true || company.status !== "ativa" || !planHasCapability(company.plano, "whatsapp")) {
+    return { empresaId, internalSent: 0, portalSent: 0, skipped: "plan_not_available" };
+  }
+  const data = await loadTenantData(entities, empresaId);
+  const envGet = deps.envGet || Deno.env.get;
+  const fetchImpl = deps.fetchImpl || fetch;
+  const origin = nextOSPublicOrigin(envGet);
+  let internalSent = 0;
+  let portalSent = 0;
+
+  for (const profile of data.users) {
+    if (profile?.whatsapp_notificacoes_habilitadas !== true) continue;
+    const phone = safeText(profile.whatsapp_numero_autorizado, 120);
+    if (!phone) continue;
+    const items = internalItemsForProfile(data, profile, now);
+    if (!items.length) continue;
+    const firstRoute = safeText(items[0]?.route, 500);
+    const result = await sendNotificationBatch({
+      entities,
+      empresaId,
+      audience: "internal",
+      recipientId: safeText(profile.id, 120),
+      phone,
+      items,
+      internalOrigin: items.length === 1 && firstRoute ? `${origin}${firstRoute}` : `${origin}/os`,
+      envGet,
+      fetchImpl,
+      now,
+    });
+    internalSent += Number(result.sent || 0);
+  }
+
+  for (const client of data.clients) {
+    if (client?.arquivado === true || client?.status === "encerrado" || !safeText(client.telefone_whatsapp, 120)) continue;
+    const items = portalItemsForClient(data, client, now);
+    if (!items.length) continue;
+    const anchorCycle = data.cycles.find((cycle: any) => safeText(cycle.cliente_id, 120) === safeText(client.id, 120) && cycle.arquivado !== true && cycle.status_do_ciclo !== "cancelado");
+    if (!anchorCycle) continue;
+    const access = await ensureClientPortalAccess(entities, empresaId, client, anchorCycle, envGet).catch(() => null);
+    if (!access?.portalUrl || access?.pinConfigured === false) continue;
+    const result = await sendNotificationBatch({
+      entities,
+      empresaId,
+      audience: "portal",
+      recipientId: safeText(client.id, 120),
+      phone: safeText(client.telefone_whatsapp, 120),
+      items,
+      portalUrl: access.portalUrl,
+      initialPin: access.initialPin || "",
+      envGet,
+      fetchImpl,
+      now,
+    });
+    portalSent += Number(result.sent || 0);
+  }
+
+  return { empresaId, internalSent, portalSent };
+}
+
+export async function handleRequest(request: Request, dependencies: ProcessWhatsAppNotificationsDependencies = {}) {
+  const deps = { ...defaultDependencies, ...dependencies };
+  const base44 = (deps.createClient || createClientFromRequest)(request);
+  try {
+    const body = await request.json().catch(() => ({})) as Record<string, any>;
+    const entityHook = body?.event?.entity_name === "EventoSistema" && body?.event?.type === "create";
+    const mode = safeText(body?.mode, 80) || (entityHook ? "event_notification_mirror" : "");
+    if (!["scheduled_notification_mirror", "event_notification_mirror", "manual_notification_mirror"].includes(mode)) {
+      return Response.json({ error: "Invalid processing mode.", code: "INVALID_MODE" }, { status: 400 });
+    }
+
+    const user = await base44.auth.me().catch(() => null);
+    if (!user || String(user.role || "").toLowerCase() !== "admin") {
+      return Response.json({ error: "Administrator access required.", code: "ADMIN_REQUIRED" }, { status: 403 });
+    }
+
+    const entities = base44.asServiceRole.entities;
+    const now = deps.now?.() || new Date();
+    let empresaIds: string[] = [];
+
+    if (entityHook && body?.payload_too_large !== true) {
+      const empresaId = safeText(body?.data?.empresa_id, 120);
+      if (empresaId) empresaIds = [empresaId];
+    }
+    if (!empresaIds.length) {
+      const connections = await entities.WhatsAppConnection.filter({ status: "connected", arquivado: false }, "-updated_date", 500).catch(() => []);
+      empresaIds = [...new Set((Array.isArray(connections) ? connections : [])
+        .filter((item: any) => item?.primary !== false && item?.notificacoes_habilitadas !== false)
+        .map((item: any) => safeText(item.empresa_id, 120))
+        .filter(Boolean))];
+    }
+
+    const results = [];
+    for (const empresaId of empresaIds) {
+      try {
+        results.push(await processTenant(entities, empresaId, deps, now));
+      } catch (error) {
+        results.push({ empresaId, error: safeText((error as Error)?.message, 500) || "notification_mirror_failed" });
+      }
+    }
+    return Response.json({
+      ok: true,
+      tenants: results.length,
+      internalSent: results.reduce((sum: number, item: any) => sum + Number(item.internalSent || 0), 0),
+      portalSent: results.reduce((sum: number, item: any) => sum + Number(item.portalSent || 0), 0),
+      results,
+    });
+  } finally {
+    base44.cleanup?.();
+  }
+}
+
+export default async function handler(request: Request) {
+  return handleRequest(request);
+}
