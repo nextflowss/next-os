@@ -529,7 +529,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                 <span className="text-[10px] font-medium text-muted-foreground">Exceções</span>
               </summary>
               <div className="space-y-3 border-t border-border px-3 py-3 sm:px-4">
-                <p className="text-xs leading-relaxed text-muted-foreground">O roteiro principal do mês fica na pasta de roteiros do ciclo. Use estas opções só para uma exceção deste entregável.</p>
+                <p className="text-xs leading-relaxed text-muted-foreground">O roteiro principal do ciclo fica na pasta de roteiros do ciclo. Use estas opções só para uma exceção deste entregável.</p>
                 <Link
                   to={`/os/roteiros?cliente=${encodeURIComponent(selectedCliente?.id || "")}&ciclo=${encodeURIComponent(selectedCycle?.id || "")}&peca=${encodeURIComponent(peca.id)}`}
                   className="inline-flex items-center gap-2 rounded-xl border border-next-pink/25 bg-next-pink/10 px-3 py-2 text-xs font-semibold text-next-pink"
