@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   contractCyclePeriodAtIndex,
+  contractCyclePeriodForCycle,
   contractCyclePeriodForDate,
   contractCyclePeriodForMonth,
   contractCyclePeriods,
+  cyclePeriodDisplay,
+  formatCyclePeriodCompact,
+  formatCyclePeriodNumeric,
   cycleNameForPeriod,
   paymentDueDateAfterPeriod,
 } from "@/services/contratos/contract-cycle-period";
@@ -46,5 +50,26 @@ describe("contract cycle periods", () => {
     const first = contractCyclePeriodAtIndex(claudioContract, 0);
     expect(cycleNameForPeriod(first, "Claudio Veiculos")).toBe("Ciclo out/nov 2026 - Claudio Veiculos");
     expect(paymentDueDateAfterPeriod(first.endDate, 20)).toBe("2026-11-20");
+  });
+
+  it("apresenta o periodo real por data sem caixa alta", () => {
+    const cycle = {
+      contrato_id: "contract-1",
+      mes_referencia: "2026-10",
+      prazo_do_mes: "2026-11-18",
+    };
+    const period = contractCyclePeriodForCycle(cycle, claudioContract);
+    expect(period).toMatchObject({ startDate: "2026-10-19", endDate: "2026-11-18" });
+    expect(formatCyclePeriodNumeric(period)).toBe("19/10 a 18/11");
+    expect(formatCyclePeriodCompact(period)).toBe("19 out → 18 nov");
+    expect(cyclePeriodDisplay(cycle, claudioContract)).toBe("19 out → 18 nov");
+    expect(cyclePeriodDisplay(cycle, claudioContract, "numeric")).toBe("19/10 a 18/11");
+    expect(cyclePeriodDisplay(cycle, claudioContract)).not.toMatch(/[A-Z]{3}/);
+  });
+
+  it("inclui o ano apenas quando o periodo atravessa o ano", () => {
+    const period = contractCyclePeriodAtIndex(claudioContract, 2);
+    expect(formatCyclePeriodCompact(period)).toBe("19 dez 2026 → 18 jan 2027");
+    expect(formatCyclePeriodNumeric(period)).toBe("19/12/2026 a 18/01/2027");
   });
 });
