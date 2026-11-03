@@ -33,7 +33,7 @@ import { OperationalCycleTaskModal, isOperationalCycleTask } from "@/features/os
 import { formControlClassName } from "@/components/shared/FormField";
 import { FilterDisclosure } from "@/components/os/FilterDisclosure";
 import { getTaskCompletionRequirements, isAutoCompletableOperationalTask } from "@/services/producao/task-completion-rules";
-import { clientDisplayAliases, clientDisplayName } from "@/lib/client-display";
+import { clientDisplayName } from "@/lib/client-display";
 import { changedTaskFields, taskEditablePayload, rowsAfterRead } from "@/features/os/tarefas/task-state-consistency";
 import { confirmTaskWrite, mayHaveCommittedTaskWrite } from "@/services/producao/task-write-confirmation";
 import { authorizedDataService, getAuthorizedDeliveryGeneration } from "@/services/access/access.service";
@@ -1146,6 +1146,7 @@ export default function OSTarefas() {
             tarefa={modal.id ? modal : null}
             clientes={clientes}
             ciclos={ciclos}
+            contratos={contratos}
             projetos={projetos}
             pecas={pecas}
             tarefas={tarefas}
@@ -1178,7 +1179,7 @@ export default function OSTarefas() {
   );
 }
 
-function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensureDrive, onClose, onSave, onFailure, onMutationStateChange }) {
+function TarefaModal({ tarefa, clientes, ciclos, contratos, projetos, pecas, tarefas, ensureDrive, onClose, onSave, onFailure, onMutationStateChange }) {
   const { canPerform, isAdmin } = useAuth();
   const canSave = canPerform(tarefa?.id ? "update" : "create", "Tarefa");
   const canArchive = canPerform("archive", "Tarefa");
@@ -1412,7 +1413,7 @@ function TarefaModal({ tarefa, clientes, ciclos, projetos, pecas, tarefas, ensur
               setForm((current) => ({ ...current, ciclo_mensal_id: event.target.value, projeto_id: event.target.value ? "" : current.projeto_id, cliente_id: cycle?.cliente_id || current.cliente_id }));
             }} className={structuralContextLocked ? lockedInputClass : editableInputClass}>
               <option value="">Sem ciclo</option>
-              {ciclos.map((ciclo) => <option key={ciclo.id} value={ciclo.id}>{compactCycleLabel(ciclo, getContrato(ciclo.contrato_id))}</option>)}
+              {ciclos.map((ciclo) => <option key={ciclo.id} value={ciclo.id}>{compactCycleLabel(ciclo, contratos.find((item) => item.id === ciclo.contrato_id))}</option>)}
             </select>
           </Field>
           <Field label="Projeto One-Demand">
