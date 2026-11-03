@@ -677,7 +677,7 @@ function formatMCPRead(operation: string, data: Record<string, any>) {
       "🔄 *Ciclos*",
       `*Total:* ${rows.length}`,
       "",
-      ...rows.slice(0, 4).map((item: any) => `• ${waText(item?.nome_ciclo, 120)}${item?.cliente_nome ? ` · ${waText(item.cliente_nome, 100)}` : ""} · ${waText(item?.status_do_ciclo, 50)}`),
+      ...rows.slice(0, 4).map((item: any) => `• ${waText(item?.ciclo_periodo || item?.ciclo_nome || item?.nome_ciclo, 120)}${item?.cliente_nome ? ` · ${waText(item.cliente_nome, 100)}` : ""} · ${waText(item?.status_do_ciclo, 50)}`),
       ...(rows.length > 4 ? ["", `↳ +${rows.length - 4} outro(s). Peça detalhes se quiser.`] : []),
     ].join("\n");
   }
