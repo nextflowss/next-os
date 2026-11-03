@@ -15,7 +15,7 @@
     "document": {
       "dsl": "1.0.0",
       "name": "espelhar_notificacoes_whatsapp_evento",
-      "version": "1.0",
+      "version": "1.1",
       "namespace": "base44"
     },
     "do": [
@@ -25,8 +25,7 @@
           "with": {
             "function_name": "processWhatsAppNotifications",
             "args": {
-              "mode": "event_notification_mirror",
-              "empresaId": "${ .trigger.data.empresa_id }"
+              "mode": "event_notification_mirror"
             }
           },
           "then": "end"
