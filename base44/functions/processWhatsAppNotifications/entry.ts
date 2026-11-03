@@ -371,7 +371,7 @@ function taskNotification(item: any, now: Date, data: any): any {
   };
 }
 
-function eventNotification(row: any, lookups: any): any {
+export function eventNotification(row: any, lookups: any): any {
   const command = safeText(row?.comando, 160);
   const entity = safeText(row?.entidade, 120);
   const before = parseJson(row?.dados_anteriores);
