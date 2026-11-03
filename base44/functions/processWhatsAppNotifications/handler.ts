@@ -900,18 +900,22 @@ async function processTenant(
     const items = portalItemsForClient(data, client, now);
     if (!items.length) continue;
     const anchorCycle = data.cycles.find((cycle: any) => safeText(cycle.cliente_id, 120) === safeText(client.id, 120) && cycle.arquivado !== true && cycle.status_do_ciclo !== "cancelado");
-    if (!anchorCycle) continue;
-    const access = await ensureClientPortalAccess(entities, empresaId, client, anchorCycle, envGet).catch(() => null);
-    if (!access?.portalUrl || access?.pinConfigured === false) continue;
+    const access = anchorCycle
+      ? await ensureClientPortalAccess(entities, empresaId, client, anchorCycle, envGet).catch(() => null)
+      : null;
+    const sendItems = access?.portalUrl
+      ? items
+      : items.filter((item: any) => safeText(item?.type, 120).includes("aprovacao_pendente"));
+    if (!sendItems.length || (anchorCycle && access?.pinConfigured === false)) continue;
     const result = await sendNotificationBatch({
       entities,
       empresaId,
       audience: "portal",
       recipientId: safeText(client.id, 120),
       phone: safeText(client.telefone_whatsapp, 120),
-      items,
-      portalUrl: access.portalUrl,
-      initialPin: access.initialPin || "",
+      items: sendItems,
+      portalUrl: access?.portalUrl || "",
+      initialPin: access?.initialPin || "",
       envGet,
       fetchImpl,
       now,
