@@ -404,7 +404,7 @@ export default function OSCiclos() {
     // evitando mensagem duplicada por retry técnico.
     const shareRequestId = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
       ? crypto.randomUUID()
-      : `1793691481285-${Math.random().toString(36).slice(2)}`;
+      : String(Date.now()) + "-" + Math.random().toString(36).slice(2);
     setSharingId(ciclo.id);
     try {
       const { result, url } = await getPermanentPortalLink(ciclo, { sendWhatsApp: true, shareRequestId });
