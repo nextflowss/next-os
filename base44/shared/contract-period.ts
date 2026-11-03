@@ -86,3 +86,48 @@ export function contractPeriodForDate(contract: any, targetDate: string) {
   }
   return null;
 }
+
+export function contractPeriodForCycle(contract: any, cycle: any) {
+  const dueDate = String(cycle?.prazo_do_mes || "").slice(0, 10);
+  if (validIso(dueDate)) {
+    const byDue = contractPeriodForDate(contract, dueDate);
+    if (byDue) return byDue;
+  }
+
+  const monthRef = String(cycle?.mes_referencia || "").slice(0, 7);
+  if (!/^\d{4}-\d{2}$/.test(monthRef)) return null;
+
+  const duration = Number(contract?.duracao_minima_meses || 0);
+  const max = Number.isInteger(duration) && duration > 0 ? Math.min(duration, 120) : 120;
+  for (let index = 0; index < max; index += 1) {
+    const period = contractPeriodAtIndex(contract, index);
+    if (!period) break;
+    if (period.monthRef === monthRef) return period;
+  }
+  return null;
+}
+
+function dateParts(value: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || "").slice(0, 10));
+  if (!match) return null;
+  return { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) };
+}
+
+export function formatPeriodRangeNumeric(period: any) {
+  const start = dateParts(String(period?.startDate || ""));
+  const end = dateParts(String(period?.endDate || ""));
+  if (!start || !end) return "";
+  const startShort = `${String(start.day).padStart(2, "0")}/${String(start.month).padStart(2, "0")}`;
+  const endShort = `${String(end.day).padStart(2, "0")}/${String(end.month).padStart(2, "0")}`;
+  if (start.year === end.year) return `${startShort} a ${endShort}`;
+  return `${startShort}/${start.year} a ${endShort}/${end.year}`;
+}
+
+export function formatPeriodRangeCompact(period: any) {
+  const start = dateParts(String(period?.startDate || ""));
+  const end = dateParts(String(period?.endDate || ""));
+  if (!start || !end) return "";
+  const startLabel = `${start.day} ${MONTH_ABBR[start.month - 1]}${start.year !== end.year ? ` ${start.year}` : ""}`;
+  const endLabel = `${end.day} ${MONTH_ABBR[end.month - 1]}${start.year !== end.year ? ` ${end.year}` : ""}`;
+  return `${startLabel} → ${endLabel}`;
+}
