@@ -91,6 +91,24 @@ Deno.test("aceita audio/ogg", async () => {
   assertEquals(response.status, 200);
 });
 
+Deno.test("aceita audio/ogg do WhatsApp com codecs=opus", async () => {
+  let submitted: FormData | undefined;
+  const response = await result(await handleRequest(
+    audioRequest("audio/ogg; codecs=opus", "ogg-opus", "whatsapp.ogg"),
+    dependencies({
+      fetch: async (_input, init) => {
+        submitted = init?.body as FormData;
+        return new Response(JSON.stringify({ text: "Nex, teste de áudio." }));
+      },
+    }),
+  ));
+
+  assertEquals(response.status, 200);
+  const sentFile = submitted?.get("file");
+  if (!(sentFile instanceof File)) throw new Error("arquivo normalizado não enviado");
+  assertEquals(sentFile.type, "audio/ogg");
+});
+
 Deno.test("aceita os demais MIME já permitidos", async () => {
   const mimeTypes = ["audio/mpeg", "audio/mp3", "audio/wav", "audio/flac", "audio/x-m4a", "audio/m4a"];
 
