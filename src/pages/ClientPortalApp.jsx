@@ -224,7 +224,7 @@ export default function ClientPortalApp() {
   return (
     <main className="client-portal-login relative flex min-h-[100dvh] items-start justify-center overflow-hidden bg-background px-4 pb-6 pt-[max(1.25rem,env(safe-area-inset-top))] text-foreground sm:items-center sm:p-6">
       <div className="client-portal-login-grid pointer-events-none absolute inset-0" />
-      <div className="pointer-events-none absolute -left-28 -top-20 h-72 w-72 rounded-full bg-next-pink/12 blur-3xl" />
+      <div className="pointer-events-none absolute -left-28 -top-20 h-72 w-72 rounded-full bg-next-pink/[0.12] blur-3xl" />
       <div className="pointer-events-none absolute -right-28 bottom-[-3rem] h-80 w-80 rounded-full bg-next-cyan/10 blur-3xl" />
 
       <section className="client-portal-login-card relative mt-[clamp(0rem,5vh,2.5rem)] w-full max-w-md overflow-hidden rounded-[1.75rem] border border-border/70 bg-card/90 p-4 shadow-2xl backdrop-blur-xl sm:mt-0 sm:p-6">
@@ -233,7 +233,7 @@ export default function ClientPortalApp() {
         <div className="flex items-center justify-between gap-4">
           <NextLogo size="sm" className="max-w-[5.75rem]" />
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-next-pink/20 bg-next-pink/10 text-next-pink shadow-[0_8px_26px_hsl(var(--next-pink)/0.12)]">
-            <LockKeyhole className="h-4.5 w-4.5" />
+            <LockKeyhole className="h-[18px] w-[18px]" />
           </div>
         </div>
 
@@ -331,11 +331,11 @@ export default function ClientPortalApp() {
           )}
         </form>
 
-        <div className="mt-4 flex items-center gap-2.5 rounded-2xl border border-emerald-400/12 bg-emerald-400/[0.045] px-3.5 py-3">
+        <div className="mt-4 flex items-center gap-2.5 rounded-2xl border border-emerald-400/[0.12] bg-emerald-400/[0.045] px-3.5 py-3">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-400/10 text-emerald-300">
             <ShieldCheck className="h-4 w-4" />
           </span>
-          <p className="text-[11px] leading-4.5 text-muted-foreground">
+          <p className="text-[11px] leading-[1.125rem] text-muted-foreground">
             Sessão segura por até <strong className="font-bold text-foreground/80">7 dias</strong>. Depois, basta informar o PIN novamente.
           </p>
         </div>
