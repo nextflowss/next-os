@@ -82,7 +82,7 @@ describe("OSDashboard", () => {
     expect(screen.getByRole("link", { name: /Atrasos/ }).getAttribute("href")).toBe("/os/hoje");
     expect(screen.getAllByRole("link").some((link) => link.getAttribute("href") === "/os/ciclos")).toBe(true);
     expect(screen.getAllByRole("link").some((link) => link.getAttribute("href") === "/os/tarefas")).toBe(true);
-    expect(screen.getAllByRole("link").some((link) => link.getAttribute("href") === `/os/pecas?mes=${today.slice(0, 7)}`)).toBe(true);
+    expect(screen.getAllByRole("link").some((link) => link.getAttribute("href") === "/os/pecas?mes=30d")).toBe(true);
   });
 
   it("mostra quatro entregáveis vencidos sem somar novamente os dois ciclos-pai", () => {
@@ -116,8 +116,10 @@ describe("OSDashboard", () => {
       ],
     });
     renderPage();
-    const selector = screen.getByRole("combobox", { name: "Mês da visão geral" });
-    expect(/** @type {HTMLSelectElement} */ (selector).value).toBe(month);
+    const selector = screen.getByRole("combobox", { name: "Período da visão geral" });
+    expect(/** @type {HTMLSelectElement} */ (selector).value).toBe("30d");
+    expect(screen.getByTestId("pipeline-chart").getAttribute("data-total")).toBe("5");
+    fireEvent.change(selector, { target: { value: month } });
     expect(screen.getByTestId("pipeline-chart").getAttribute("data-total")).toBe("2");
     expect(screen.getByRole("link", { name: /Produção: 1/ })).toBeTruthy();
     fireEvent.change(selector, { target: { value: previous } });
@@ -152,6 +154,7 @@ describe("OSDashboard", () => {
       ],
     });
     renderPage();
+    fireEvent.change(screen.getByRole("combobox", { name: "Período da visão geral" }), { target: { value: month } });
     const section = screen.getByText("Desempenho da equipe").closest("section");
     const scope = within(section);
     expect(scope.getByText("Ana")).toBeTruthy();
