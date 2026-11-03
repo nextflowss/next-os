@@ -761,6 +761,7 @@ export function useContratosPageData() {
 export function usePecasPageData() {
     const pecasQuery = usePecas();
     const ciclosQuery = useCiclosMensais();
+    const contratosQuery = useContratos();
     const projetosQuery = useProjetos();
     const clientesQuery = useClientes();
     const tarefasQuery = useTarefas();
@@ -768,15 +769,18 @@ export function usePecasPageData() {
     // mostrar entregáveis, nem incluir o recurso na leitura agrupada.
     const pecas = pecasQuery.data ?? [];
     const ciclos = ciclosQuery.data ?? [];
+    const contratos = contratosQuery.data ?? [];
     const projetos = projetosQuery.data ?? [];
     const clientes = clientesQuery.data ?? [];
     const tarefas = tarefasQuery.data ?? [];
     const clientesById = useMemo(() => new Map(clientes.map((cliente) => [cliente.id, cliente])), [clientes]);
     const ciclosById = useMemo(() => new Map(ciclos.map((ciclo) => [ciclo.id, ciclo])), [ciclos]);
+    const contratosById = useMemo(() => new Map(contratos.map((contrato) => [contrato.id, contrato])), [contratos]);
     const projetosById = useMemo(() => new Map(projetos.map((projeto) => [projeto.id, projeto])), [projetos]);
     const pageLoadingState = getDeliverablesLoadingState(pecasQuery, {
         Clientes: clientesQuery,
         Ciclos: ciclosQuery,
+        Contratos: contratosQuery,
         Projetos: projetosQuery,
         Tarefas: tarefasQuery,
     });
@@ -793,17 +797,19 @@ export function usePecasPageData() {
     return {
         pecas,
         ciclos,
+        contratos,
         projetos,
         clientes,
         tarefas,
         stats,
         ...pageLoadingState,
         refetchAll: async () => Promise.all([
-            pecasQuery.refetch(), ciclosQuery.refetch(), projetosQuery.refetch(),
+            pecasQuery.refetch(), ciclosQuery.refetch(), contratosQuery.refetch(), projetosQuery.refetch(),
             clientesQuery.refetch(), tarefasQuery.refetch(),
         ]),
         getClienteById: (id) => (id ? clientesById.get(id) ?? null : null),
         getCicloById: (id) => (id ? ciclosById.get(id) ?? null : null),
+        getContratoById: (id) => (id ? contratosById.get(id) ?? null : null),
         getProjetoById: (id) => (id ? projetosById.get(id) ?? null : null),
     };
 }
