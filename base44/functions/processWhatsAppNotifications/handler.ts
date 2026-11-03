@@ -27,6 +27,22 @@ function parseJson(value: unknown) {
   try { return JSON.parse(String(value || "{}")); } catch { return {}; }
 }
 
+function hasOwn(value: any, key: string) {
+  return Boolean(value && Object.prototype.hasOwnProperty.call(value, key));
+}
+
+function formatDateShort(value: unknown) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(safeText(value, 20));
+  return match ? `${match[3]}/${match[2]}` : safeText(value, 20);
+}
+
+function eventDedupKey(row: any, entity: string, id: string, command: string) {
+  const timestamp = Date.parse(safeText(row?.data_evento || row?.created_date, 100));
+  const bucket = Number.isFinite(timestamp) ? Math.floor(timestamp / 300000) : safeText(row?.id || row?.correlation_id, 120);
+  const action = command || safeText(row?.acao, 120) || "evento";
+  return `event:${entity || "evento"}:${id || "sem-registro"}:${action}:${bucket}`;
+}
+
 function localDateTime(date: string, time = "23:59") {
   const parsed = new Date(`${date}T${time || "23:59"}:00-03:00`);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
@@ -88,7 +104,7 @@ function cyclePeriodReference(lookups: any, cycle: any) {
   const contractId = safeText(cycle?.contrato_id, 160);
   const contract = contractId ? lookups?.contracts?.get?.(contractId) : null;
   const period = contract ? contractPeriodForCycle(contract, cycle) : null;
-  return formatPeriodRangeNumeric(period) || fallbackMonthReference(cycle?.mes_referencia);
+  return formatPeriodRangeNumeric(period);
 }
 
 function operationalContext(lookups: any, record: any, includeClient = true, separator = " · ") {
@@ -383,7 +399,7 @@ function eventNotification(row: any, lookups: any): any {
   const clientName = safeText(client?.nome_fantasia || client?.nome || client?.razao_social, 180);
   const label = safeText(after?.item_title || task?.titulo || piece?.tema_titulo || piece?.nome_peca || (entity === "RoteiroGeracao" ? "Roteiros" : "Entregável"), 180);
   const common: any = {
-    key: `event:${safeText(row?.id || row?.correlation_id || id, 240)}`,
+    key: eventDedupKey(row, entity, id, command),
     createdAt: when,
     requiredModule: eventModule(entity, command),
     ownerIds: [],
@@ -436,18 +452,28 @@ function eventNotification(row: any, lookups: any): any {
     const route = `/os/tarefas?tarefa=${encode(id)}`;
     const due = safeText(current?.prazo, 20);
     const context = operationalContext(lookups, current);
-    const taskMessage = `${safeText(current?.titulo || "Tarefa", 220)}${context ? ` · ${context}` : ""}${due ? ` · prazo ${due}` : ""}`;
+    const taskMessage = [
+      safeText(current?.titulo || "Tarefa", 220),
+      context,
+      due ? `Prazo: ${formatDateShort(due)}` : "",
+    ].filter(Boolean).join("\n");
 
     if (String(row?.acao || "") === "create" || ["CriarTarefa", "nextos_create_Tarefa"].includes(command)) {
-      return { ...common, ownerIds: owners, type: "tarefa_atribuida", title: "Nova tarefa atribuída", message: taskMessage, priority: ["alta", "urgente"].includes(String(current?.prioridade || "")) ? "alta" : "normal", route };
+      return { ...common, ownerIds: owners, type: "tarefa_atribuida", title: "Nova tarefa", message: taskMessage, priority: ["alta", "urgente"].includes(String(current?.prioridade || "")) ? "alta" : "normal", route };
     }
-    if (!sameIds(before, current) && owners.length) {
-      return { ...common, ownerIds: owners, type: "tarefa_atribuida", title: "Você recebeu uma tarefa", message: taskMessage, priority: "alta", route };
+    const ownershipTracked = ["responsavel_id", "responsaveis_ids"].some((field) => hasOwn(before, field) || hasOwn(after, field));
+    if (ownershipTracked && !sameIds(before, current) && owners.length) {
+      return { ...common, ownerIds: owners, type: "tarefa_atribuida", title: "Tarefa atribuída", message: taskMessage, priority: "alta", route };
     }
-    if (safeText(before?.prazo, 20) && safeText(before?.prazo, 20) !== due) {
-      return { ...common, ownerIds: owners, type: "tarefa_prazo", title: "Prazo da tarefa alterado", message: taskMessage, priority: "alta", route };
+    const deadlineTracked = hasOwn(before, "prazo") || hasOwn(after, "prazo");
+    if (deadlineTracked && safeText(before?.prazo, 20) && safeText(before?.prazo, 20) !== due) {
+      return { ...common, ownerIds: owners, type: "tarefa_prazo", title: "Prazo alterado", message: taskMessage, priority: "alta", route };
     }
-    const concluded = command === "ConcluirTarefa" || (String(before?.status || "") !== "concluida" && String(current?.status || "") === "concluida");
+    const previousTaskStatus = safeText(before?.status || before?.status_anterior, 80);
+    const nextTaskStatus = safeText(after?.status || after?.status_novo || current?.status, 80);
+    const taskStatusTracked = ["status", "status_anterior"].some((field) => hasOwn(before, field))
+      || ["status", "status_novo"].some((field) => hasOwn(after, field));
+    const concluded = command === "ConcluirTarefa" || (taskStatusTracked && previousTaskStatus !== "concluida" && nextTaskStatus === "concluida");
     if (concluded && String(current?.tipo || "") === "gravacao") {
       const nextOwners = nextTaskOwners(lookups.taskList, cycleId, ["edicao"]);
       if (nextOwners.length) return { ...common, ownerIds: nextOwners, type: "tarefa_handoff_edicao", title: "Material liberado para edição", message: taskMessage, priority: "alta", route };
@@ -480,17 +506,44 @@ function eventNotification(row: any, lookups: any): any {
   if (entity === "CicloMensal") {
     const current = { ...before, ...cycle, ...after };
     const owners = responsibleIds(current);
-    const periodLabel = cyclePeriodReference(lookups, current) || fallbackMonthReference(current?.mes_referencia) || "Período não definido";
+    const periodLabel = cyclePeriodReference(lookups, current) || "Período não definido";
     const route = `/os/ciclos?ciclo=${encode(id)}`;
     const message = [clientName ? `Cliente: ${clientName}` : "", `Período: ${periodLabel}`].filter(Boolean).join("\n");
-    if (String(before?.status_do_ciclo || "") !== "em_andamento" && String(current?.status_do_ciclo || "") === "em_andamento") {
+    const previousCycleStatus = safeText(before?.status_do_ciclo || before?.status_anterior || before?.status, 80);
+    const nextCycleStatus = safeText(after?.status_do_ciclo || after?.status_novo || after?.status || current?.status_do_ciclo, 80);
+    const statusTransition = Boolean(previousCycleStatus && nextCycleStatus && previousCycleStatus !== nextCycleStatus);
+    if (statusTransition && nextCycleStatus === "em_andamento") {
       return { ...common, ownerIds: owners, type: "ciclo_iniciado", title: "Ciclo iniciado", message, priority: "normal", route };
     }
-    if (String(before?.saude_do_ciclo || "") !== "critico" && String(current?.saude_do_ciclo || "") === "critico") {
+    const healthTracked = hasOwn(before, "saude_do_ciclo") || hasOwn(after, "saude_do_ciclo");
+    if (healthTracked && String(before?.saude_do_ciclo || "") !== "critico" && String(after?.saude_do_ciclo || current?.saude_do_ciclo || "") === "critico") {
       return { ...common, ownerIds: owners, type: "ciclo_critico", title: "Ciclo em estado crítico", message, priority: "alta", route };
     }
-    if (String(before?.status_do_ciclo || "") !== "concluido" && String(current?.status_do_ciclo || "") === "concluido") {
+    if (statusTransition && nextCycleStatus === "concluido") {
       return { ...common, ownerIds: owners, type: "ciclo_concluido", title: "Ciclo concluído", message, priority: "normal", route };
+    }
+  }
+
+  if (entity === "Projeto") {
+    const current = { ...before, ...project, ...after };
+    const owners = responsibleIds(current);
+    const previousStatus = safeText(before?.status || before?.status_anterior, 80);
+    const nextStatus = safeText(after?.status || after?.status_novo || current?.status, 80);
+    const statusTransition = Boolean(previousStatus && nextStatus && previousStatus !== nextStatus);
+    if (statusTransition) {
+      const route = `/os/projetos?projeto=${encode(id)}`;
+      const context = operationalContext(lookups, current);
+      const deadline = safeText(current?.prazo, 20);
+      const message = [context || `Projeto: ${safeText(current?.nome_projeto || "Projeto", 220)}`, deadline ? `Prazo: ${formatDateShort(deadline)}` : ""].filter(Boolean).join("\n");
+      if (nextStatus === "em_andamento") {
+        return { ...common, ownerIds: owners, type: "projeto_iniciado", title: "Projeto iniciado", message, priority: "normal", route, requiredModule: "projetos" };
+      }
+      if (nextStatus === "aprovacao") {
+        return { ...common, ownerIds: owners, type: "projeto_aprovacao", title: "Projeto aguardando aprovação", message, priority: "alta", route, requiredModule: "projetos" };
+      }
+      if (nextStatus === "concluido") {
+        return { ...common, ownerIds: owners, type: "projeto_concluido", title: "Projeto concluído", message, priority: "normal", route, requiredModule: "projetos" };
+      }
     }
   }
 
@@ -980,6 +1033,22 @@ export async function handleRequest(request: Request, dependencies: ProcessWhats
     const user = await base44.auth.me().catch(() => null);
     if (!user || String(user.role || "").toLowerCase() !== "admin") {
       return Response.json({ error: "Administrator access required.", code: "ADMIN_REQUIRED" }, { status: 403 });
+    }
+
+    if (entityHook && body?.payload_too_large !== true) {
+      const hookEntity = safeText(body?.data?.entidade, 120);
+      const hookCommand = safeText(body?.data?.comando, 160);
+      if (hookEntity === "WhatsAppWebhook" || hookCommand.startsWith("whatsapp_webhook")) {
+        return Response.json({
+          ok: true,
+          mode,
+          tenants: 0,
+          internalSent: 0,
+          portalSent: 0,
+          results: [],
+          skipped: "whatsapp_feedback_event",
+        });
+      }
     }
 
     const entities = base44.asServiceRole.entities;
