@@ -474,16 +474,14 @@ function nexIntroduction(profile: any) {
         ];
 
   return [
-    "👋 *Eu sou o Nex, assistente do Next OS.*",
-    "O Next OS centraliza a operação da empresa, e eu te ajudo a consultar e operar o que o seu perfil tem permissão para acessar — direto pelo WhatsApp.",
+    "👋 *Sou o Nex.*",
+    "Consulto e opero o Next OS pelo WhatsApp, respeitando as permissões do seu perfil.",
     "",
-    "📌 *Posso te ajudar com:*",
-    ...roleExamples,
-    "• preparar alterações no sistema; ações sensíveis só são executadas depois da sua confirmação.",
+    "📌 *Posso:*",
+    ...roleExamples.slice(0, 2),
+    "• preparar alterações; ações sensíveis pedem sua confirmação.",
     "",
-    "Você pode falar normalmente. Ex.: *“Nex, o que está atrasado?”*, *“Nex, tenho algo na agenda amanhã?”* ou *“Nex, me dá um resumo da operação.”*",
-    "",
-    "*O que você quer ver primeiro?*",
+    "Ex.: *“Nex, o que está atrasado?”* ou *“Nex, resumo da operação.”*",
   ].join("\n");
 }
 
@@ -592,13 +590,13 @@ function formatMCPRead(operation: string, data: Record<string, any>) {
     return [
       `📅 *Agenda — ${brDate(data.date)}*`,
       "",
-      ...rows.slice(0, 8).map((item: any) => {
+      ...rows.slice(0, 4).map((item: any) => {
         const time = waText(item?.hora_inicio, 20) || "--:--";
         const end = waText(item?.hora_fim, 20);
         const place = waText(item?.local, 100);
         return `• ${time}${end ? `–${end}` : ""} · ${waText(item?.titulo, 120)}${place ? ` · ${place}` : ""}`;
       }),
-      ...(rows.length > 8 ? [`+${rows.length - 8} outro(s).`] : []),
+      ...(rows.length > 4 ? [`+${rows.length - 4} outro(s). Peça detalhes se quiser.`] : []),
     ].join("\n");
   }
   if (operation === "list_overdue_tasks") {
@@ -608,8 +606,8 @@ function formatMCPRead(operation: string, data: Record<string, any>) {
       "⏰ *Tarefas atrasadas*",
       `*Total:* ${rows.length}`,
       "",
-      ...rows.slice(0, 8).map((item: any) => `• ${waText(item?.titulo, 120)} · ${brDate(item?.prazo)}`),
-      ...(rows.length > 8 ? ["", `↳ +${rows.length - 8} outra(s). Peça detalhes se quiser ver todas.`] : []),
+      ...rows.slice(0, 4).map((item: any) => `• ${waText(item?.titulo, 120)} · ${brDate(item?.prazo)}`),
+      ...(rows.length > 4 ? ["", `↳ +${rows.length - 4} outra(s). Peça detalhes se quiser.`] : []),
     ].join("\n");
   }
   if (operation === "list_pending_deliverables") {
@@ -619,8 +617,8 @@ function formatMCPRead(operation: string, data: Record<string, any>) {
       "📦 *Entregáveis pendentes*",
       `*Total:* ${rows.length}`,
       "",
-      ...rows.slice(0, 8).map((item: any) => `• ${waText(item?.nome_peca || item?.tema_titulo, 120)} · ${waText(item?.status_da_peca, 50) || "pendente"}`),
-      ...(rows.length > 8 ? ["", `↳ +${rows.length - 8} outro(s). Peça detalhes se quiser ver todos.`] : []),
+      ...rows.slice(0, 4).map((item: any) => `• ${waText(item?.nome_peca || item?.tema_titulo, 120)} · ${waText(item?.status_da_peca, 50) || "pendente"}`),
+      ...(rows.length > 4 ? ["", `↳ +${rows.length - 4} outro(s). Peça detalhes se quiser.`] : []),
     ].join("\n");
   }
   if (operation === "financial_summary") {
@@ -638,8 +636,8 @@ function formatMCPRead(operation: string, data: Record<string, any>) {
       "👥 *Clientes*",
       `*Total:* ${rows.length}`,
       "",
-      ...rows.slice(0, 8).map((item: any) => `• ${waText(item?.nome, 120)} · ${waText(item?.status, 40)}`),
-      ...(rows.length > 8 ? ["", `↳ +${rows.length - 8} outro(s).`] : []),
+      ...rows.slice(0, 4).map((item: any) => `• ${waText(item?.nome, 120)} · ${waText(item?.status, 40)}`),
+      ...(rows.length > 4 ? ["", `↳ +${rows.length - 4} outro(s). Peça detalhes se quiser.`] : []),
     ].join("\n");
   }
   if (operation === "list_cycles") {
@@ -649,8 +647,8 @@ function formatMCPRead(operation: string, data: Record<string, any>) {
       "🔄 *Ciclos*",
       `*Total:* ${rows.length}`,
       "",
-      ...rows.slice(0, 8).map((item: any) => `• ${waText(item?.nome_ciclo, 120)} · ${waText(item?.status_do_ciclo, 50)}`),
-      ...(rows.length > 8 ? ["", `↳ +${rows.length - 8} outro(s).`] : []),
+      ...rows.slice(0, 4).map((item: any) => `• ${waText(item?.nome_ciclo, 120)}${item?.cliente_nome ? ` · ${waText(item.cliente_nome, 100)}` : ""} · ${waText(item?.status_do_ciclo, 50)}`),
+      ...(rows.length > 4 ? ["", `↳ +${rows.length - 4} outro(s). Peça detalhes se quiser.`] : []),
     ].join("\n");
   }
   if (operation === "company_summary") {
@@ -1007,9 +1005,11 @@ async function runCentralAgent(
         "- Use o padrão de relatório mobile do Next OS: título principal com 1 emoji + *negrito*, depois uma linha curta de contexto quando fizer sentido.",
         "- Cada seção deve ter no máximo 1 emoji e o título sempre em *negrito* (ex.: 📌 *Prioridades*, 💰 *Financeiro*, 📅 *Agenda*).",
         "- Não coloque emoji em cada bullet. Use poucos emojis, apenas para separar visualmente os blocos.",
-        "- Responda em tamanho médio: objetivo, mas não telegráfico.",
+        "- Responda curto por padrão: normalmente 2 a 6 linhas.",
+        "- Comece pela resposta direta; evite introduções e explicações repetidas.",
         "- Separe as seções com uma linha em branco e use bullets simples com •.",
-        "- Em relatórios/listas, mostre até 6 itens mais relevantes com os dados que ajudam a decidir (status, responsável, prazo ou prioridade quando úteis).",
+        "- Em relatórios/listas, mostre no máximo 4 itens mais relevantes por vez, com status, responsável, prazo ou prioridade somente quando ajudarem a decidir.",
+        "- Se houver muita informação, organize em blocos curtos separados por linha em branco; o WhatsApp pode enviar esses blocos em 2 a 4 mensagens sequenciais.",
         "- Se houver mais registros, informe quantos ficaram fora e ofereça detalhar.",
         "- Não use tabela Markdown nem parágrafo longo.",
         "- Em consulta sem alteração, não escreva 'sem ação executada' nem mensagens técnicas equivalentes.",
