@@ -91,14 +91,6 @@ function responsibleIds(item: any) {
   ].map((value) => safeText(value, 160)).filter(Boolean))];
 }
 
-function fallbackMonthReference(value: unknown) {
-  const match = /^(\d{4})-(\d{2})$/.exec(safeText(value, 20));
-  if (!match) return "";
-  const month = Number(match[2]);
-  const abbr = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"][month - 1];
-  return abbr ? `${abbr}/${match[1]}` : "";
-}
-
 function cyclePeriodReference(lookups: any, cycle: any) {
   if (!cycle) return "";
   const contractId = safeText(cycle?.contrato_id, 160);
