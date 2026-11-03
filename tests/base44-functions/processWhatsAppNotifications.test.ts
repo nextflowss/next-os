@@ -575,3 +575,181 @@ Deno.test("respeita preferências e envia nova tarefa somente ao responsável ha
   assert(String(sentMessages[0].text || "").includes("🔔 *Next OS*"));
 });
 
+Deno.test("lote do WhatsApp elimina chaves repetidas antes de montar a mensagem", async () => {
+  const tokenSecret = "test-whatsapp-batch-dedup";
+  const encrypted = await encryptWhatsAppToken("instance-token-dedup", tokenSecret);
+  const deliveries: any[] = [];
+  const sentMessages: any[] = [];
+  const entities: Record<string, any> = {
+    WhatsAppConnection: memoryEntity([{
+      id: "wa-dedup",
+      empresa_id: "tenant-dedup",
+      status: "connected",
+      arquivado: false,
+      primary: true,
+      notificacoes_habilitadas: true,
+      numero_conectado: "5598000000000",
+      server_url: "https://uazapi.test",
+      token_ciphertext: encrypted.ciphertext,
+      token_iv: encrypted.iv,
+    }]),
+    WhatsAppNotificationDelivery: memoryEntity(deliveries),
+  };
+
+  const result = await sendNotificationBatch({
+    entities,
+    empresaId: "tenant-dedup",
+    audience: "internal",
+    recipientId: "user-dedup",
+    phone: "5598999999999",
+    items: [
+      { key: "same-key", type: "tarefa_atribuida", title: "Nova tarefa", message: "Editar Reel 01" },
+      { key: "same-key", type: "tarefa_atribuida", title: "Nova tarefa", message: "Editar Reel 01" },
+    ],
+    internalOrigin: "https://nextflowss.com/os",
+    envGet: (name: string) => name === "NEXTOS_WHATSAPP_TOKEN_KEY" ? tokenSecret : undefined,
+    fetchImpl: (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      sentMessages.push(JSON.parse(String(init?.body || "{}")));
+      return Response.json({ messageid: "msg-dedup" });
+    }) as typeof fetch,
+    now: new Date("2026-11-03T17:35:00.000Z"),
+  });
+
+  eq(result.sent, 1);
+  eq(sentMessages.length, 1);
+  eq(deliveries.filter((item) => item.status === "sent").length, 1);
+  const text = String(sentMessages[0]?.text || "");
+  eq((text.match(/\*Nova tarefa\*/g) || []).length, 1);
+});
+
+Deno.test("eventos técnicos não viram nova tarefa nem ciclo iniciado e eventos equivalentes compartilham chave", () => {
+  const task = {
+    id: "task-tech",
+    cliente_id: "client-tech",
+    ciclo_mensal_id: "cycle-tech",
+    titulo: "Editar vídeo",
+    status: "pendente",
+    prazo: "2026-11-18",
+    responsavel_id: "owner-1",
+    responsaveis_ids: ["owner-1"],
+  };
+  const cycle = {
+    id: "cycle-tech",
+    cliente_id: "client-tech",
+    contrato_id: "contract-tech",
+    mes_referencia: "2026-10",
+    prazo_do_mes: "2026-11-18",
+    status_do_ciclo: "em_andamento",
+    responsavel_id: "owner-1",
+    responsaveis_ids: ["owner-1"],
+  };
+  const lookups: any = {
+    pieces: new Map(),
+    tasks: new Map([["task-tech", task]]),
+    scripts: new Map(),
+    contracts: new Map([["contract-tech", { id: "contract-tech", data_inicio: "2026-10-19", data_fim: "2027-01-18", duracao_minima_meses: 3 }]]),
+    cycles: new Map([["cycle-tech", cycle]]),
+    projects: new Map(),
+    clients: new Map([["client-tech", { id: "client-tech", nome: "Cliente Tech" }]]),
+    taskList: [task],
+  };
+
+  const technicalTask = eventNotification({
+    id: "evt-task-tech",
+    entidade: "Tarefa",
+    registro_id: "task-tech",
+    acao: "update",
+    comando: "nextos_update_Tarefa",
+    dados_anteriores: "{}",
+    dados_posteriores: JSON.stringify({ operacao: "update" }),
+    data_evento: "2026-11-03T17:31:00.000Z",
+  }, lookups);
+  eq(technicalTask, null);
+
+  const technicalCycle = eventNotification({
+    id: "evt-cycle-tech",
+    entidade: "CicloMensal",
+    registro_id: "cycle-tech",
+    acao: "update",
+    comando: "nextos_update_CicloMensal",
+    dados_anteriores: "{}",
+    dados_posteriores: JSON.stringify({ operacao: "update" }),
+    data_evento: "2026-11-03T17:31:00.000Z",
+  }, lookups);
+  eq(technicalCycle, null);
+
+  const first = eventNotification({
+    id: "evt-task-create-1",
+    entidade: "Tarefa",
+    registro_id: "task-tech",
+    acao: "create",
+    comando: "nextos_create_Tarefa",
+    dados_anteriores: "{}",
+    dados_posteriores: JSON.stringify(task),
+    data_evento: "2026-11-03T17:31:00.000Z",
+  }, lookups);
+  const second = eventNotification({
+    id: "evt-task-create-2",
+    entidade: "Tarefa",
+    registro_id: "task-tech",
+    acao: "create",
+    comando: "nextos_create_Tarefa",
+    dados_anteriores: "{}",
+    dados_posteriores: JSON.stringify(task),
+    data_evento: "2026-11-03T17:32:30.000Z",
+  }, lookups);
+  assert(first);
+  assert(second);
+  eq(first.key, second.key);
+});
+
+Deno.test("projeto notifica criação, início, aprovação e conclusão com responsável", () => {
+  const baseProject = {
+    id: "project-1",
+    cliente_id: "client-project",
+    nome_projeto: "Campanha de inauguração",
+    responsavel_id: "owner-project",
+    responsaveis_ids: ["owner-project"],
+    prazo: "2026-11-20",
+  };
+  const lookups: any = {
+    pieces: new Map(),
+    tasks: new Map(),
+    scripts: new Map(),
+    contracts: new Map(),
+    cycles: new Map(),
+    projects: new Map([["project-1", { ...baseProject, status: "planejamento" }]]),
+    clients: new Map([["client-project", { id: "client-project", nome: "Cliente Projeto" }]]),
+    taskList: [],
+  };
+
+  const created = eventNotification({
+    id: "evt-project-create",
+    entidade: "Projeto",
+    registro_id: "project-1",
+    acao: "create",
+    comando: "nextos_create_Projeto",
+    dados_anteriores: "{}",
+    dados_posteriores: JSON.stringify({ ...baseProject, status: "planejamento" }),
+    data_evento: "2026-11-03T17:40:00.000Z",
+  }, lookups);
+  eq(created?.type, "projeto_criado");
+  eq(created?.title, "Novo projeto");
+  eq(created?.ownerIds, ["owner-project"]);
+
+  const transition = (from: string, to: string) => eventNotification({
+    id: `evt-project-${to}`,
+    entidade: "Projeto",
+    registro_id: "project-1",
+    acao: "update",
+    comando: "nextos_update_Projeto",
+    dados_anteriores: JSON.stringify({ ...baseProject, status: from }),
+    dados_posteriores: JSON.stringify({ ...baseProject, status: to }),
+    data_evento: "2026-11-03T17:41:00.000Z",
+  }, lookups);
+
+  eq(transition("planejamento", "em_andamento")?.type, "projeto_iniciado");
+  eq(transition("em_andamento", "aprovacao")?.type, "projeto_aprovacao");
+  eq(transition("aprovacao", "concluido")?.type, "projeto_concluido");
+});
+
