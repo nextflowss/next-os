@@ -146,10 +146,11 @@ function profileWantsWhatsAppItem(profile: any, item: any) {
   return selected.includes(preference);
 }
 
-function agendaNotification(item: any, now: Date): any {
+function agendaNotification(item: any, now: Date, data: any): any {
   if (!item || item.arquivado === true || item.status === "cancelado" || item.status === "realizado") return null;
   const date = safeText(item.data, 20);
   const time = safeText(item.hora_inicio, 10);
+  const context = operationalContext(data?.lookups, item);
   if (!date) return null;
 
   if (safeText(item.tipo, 80) === "gravacao" && time) {
@@ -159,7 +160,7 @@ function agendaNotification(item: any, now: Date): any {
       key: `agenda:${safeText(item.id, 160)}:${date}:${time}:${reminder.key}`,
       type: "agenda_gravacao",
       title: reminder.title,
-      message: `${safeText(item.titulo || "Gravação", 240)} · ${date} às ${time}`,
+      message: `${safeText(item.titulo || "Gravação", 240)}${context ? ` · ${context}` : ""} · ${date} às ${time}`,
       createdAt: now.toISOString(),
       route: `/os/tarefas?view=agenda&agenda=${encode(item.id)}`,
       priority: reminder.priority,
@@ -179,7 +180,7 @@ function agendaNotification(item: any, now: Date): any {
     key: `agenda:${safeText(item.id, 160)}:${date}:${time}`,
     type: "agenda",
     title: isSoon ? `${label} em breve` : `${label} agendada`,
-    message: `${safeText(item.titulo || label, 240)} · ${date}${time ? ` às ${time}` : ""}${hours && !isSoon ? ` · em cerca de ${hours}h` : ""}`,
+    message: `${safeText(item.titulo || label, 240)}${context ? ` · ${context}` : ""} · ${date}${time ? ` às ${time}` : ""}${hours && !isSoon ? ` · em cerca de ${hours}h` : ""}`,
     createdAt: now.toISOString(),
     route: `/os/tarefas?view=agenda&agenda=${encode(item.id)}`,
     priority: isSoon ? "alta" : "normal",
