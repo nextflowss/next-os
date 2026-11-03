@@ -1,5 +1,6 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { canAccessModule, normalizeRole, planHasCapability } from "../../shared/nextos-access.ts";
+import { contractPeriodForCycle, formatPeriodRangeNumeric } from "../../shared/contract-period.ts";
 import {
   ensureClientPortalAccess,
   nextOSPublicOrigin,
@@ -74,7 +75,23 @@ function responsibleIds(item: any) {
   ].map((value) => safeText(value, 160)).filter(Boolean))];
 }
 
-function operationalContext(lookups: any, record: any, includeClient = true) {
+function fallbackMonthReference(value: unknown) {
+  const match = /^(\d{4})-(\d{2})$/.exec(safeText(value, 20));
+  if (!match) return "";
+  const month = Number(match[2]);
+  const abbr = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"][month - 1];
+  return abbr ? `${abbr}/${match[1]}` : "";
+}
+
+function cyclePeriodReference(lookups: any, cycle: any) {
+  if (!cycle) return "";
+  const contractId = safeText(cycle?.contrato_id, 160);
+  const contract = contractId ? lookups?.contracts?.get?.(contractId) : null;
+  const period = contract ? contractPeriodForCycle(contract, cycle) : null;
+  return formatPeriodRangeNumeric(period) || fallbackMonthReference(cycle?.mes_referencia);
+}
+
+function operationalContext(lookups: any, record: any, includeClient = true, separator = " · ") {
   if (!record) return "";
   const cycleId = safeText(record?.ciclo_mensal_id || (record?.nome_ciclo ? record?.id : ""), 160);
   const projectId = safeText(record?.projeto_id || (record?.nome_projeto ? record?.id : ""), 160);
@@ -83,13 +100,13 @@ function operationalContext(lookups: any, record: any, includeClient = true) {
   const clientId = safeText(record?.cliente_id || cycle?.cliente_id || project?.cliente_id, 160);
   const client = clientId ? lookups?.clients?.get?.(clientId) : null;
   const clientName = safeText(client?.nome_fantasia || client?.nome || client?.razao_social, 180);
-  const cycleName = safeText(cycle?.nome_ciclo || cycle?.mes_referencia || record?.nome_ciclo, 180);
+  const periodLabel = cyclePeriodReference(lookups, cycle);
   const projectName = safeText(project?.nome_projeto || record?.nome_projeto, 180);
   return [
     includeClient && clientName ? `Cliente: ${clientName}` : "",
-    cycleName ? `Ciclo: ${cycleName}` : "",
-    !cycleName && projectName ? `Projeto: ${projectName}` : "",
-  ].filter(Boolean).join(" · ");
+    periodLabel ? `Período: ${periodLabel}` : "",
+    !periodLabel && projectName ? `Projeto: ${projectName}` : "",
+  ].filter(Boolean).join(separator);
 }
 
 export function approvalReminderStage(knownAt: string, now: Date) {
@@ -463,16 +480,17 @@ function eventNotification(row: any, lookups: any): any {
   if (entity === "CicloMensal") {
     const current = { ...before, ...cycle, ...after };
     const owners = responsibleIds(current);
-    const cycleName = safeText(current?.nome_ciclo || current?.mes_referencia || "Ciclo", 220);
+    const periodLabel = cyclePeriodReference(lookups, current) || fallbackMonthReference(current?.mes_referencia) || "Período não definido";
     const route = `/os/ciclos?ciclo=${encode(id)}`;
+    const message = [clientName ? `Cliente: ${clientName}` : "", `Período: ${periodLabel}`].filter(Boolean).join("\n");
     if (String(before?.status_do_ciclo || "") !== "em_andamento" && String(current?.status_do_ciclo || "") === "em_andamento") {
-      return { ...common, ownerIds: owners, type: "ciclo_iniciado", title: "Ciclo iniciado", message: `${clientName ? `Cliente: ${clientName} · ` : ""}Ciclo: ${cycleName}`, priority: "normal", route };
+      return { ...common, ownerIds: owners, type: "ciclo_iniciado", title: "Ciclo iniciado", message, priority: "normal", route };
     }
     if (String(before?.saude_do_ciclo || "") !== "critico" && String(current?.saude_do_ciclo || "") === "critico") {
-      return { ...common, ownerIds: owners, type: "ciclo_critico", title: "Ciclo em estado crítico", message: `${clientName ? `Cliente: ${clientName} · ` : ""}Ciclo: ${cycleName}`, priority: "alta", route };
+      return { ...common, ownerIds: owners, type: "ciclo_critico", title: "Ciclo em estado crítico", message, priority: "alta", route };
     }
     if (String(before?.status_do_ciclo || "") !== "concluido" && String(current?.status_do_ciclo || "") === "concluido") {
-      return { ...common, ownerIds: owners, type: "ciclo_concluido", title: "Ciclo concluído", message: `${clientName ? `Cliente: ${clientName} · ` : ""}Ciclo: ${cycleName}`, priority: "normal", route };
+      return { ...common, ownerIds: owners, type: "ciclo_concluido", title: "Ciclo concluído", message, priority: "normal", route };
     }
   }
 
@@ -536,12 +554,16 @@ function portalItemsForClient(data: any, client: any, now: Date): MirrorNotifica
     const title = safeText((Array.isArray(script.titulos) && script.titulos.length ? script.titulos.join(" · ") : "Roteiros"), 220);
     const knownAt = safeText(script.aprovacao_cliente_atualizado_em || script.drive_cliente_pdf_saved_at || script.gerado_em, 80);
     const reminder = approvalReminderStage(knownAt, now);
-    const context = operationalContext(data.lookups, script, false);
+    const context = operationalContext(data.lookups, script, false, "\n");
     items.push({
       key: reminder.key === "initial" ? `portal:script:${script.id}:${knownAt}` : `portal:script:${script.id}:${knownAt}:${reminder.key}`,
       type: "roteiro_aprovacao_pendente",
       title: reminder.daysWaiting > 0 ? "Lembrete: roteiro aguardando aprovação" : "Roteiro disponível para aprovação",
-      message: `${context ? `${context} · ` : ""}${title} · ${reminder.detail}`,
+      message: [
+        context,
+        `Roteiro: ${title}`,
+        reminder.daysWaiting > 0 ? `Aguardando há ${reminder.daysWaiting} ${reminder.daysWaiting === 1 ? "dia" : "dias"}` : "Aguardando aprovação",
+      ].filter(Boolean).join("\n"),
       createdAt: now.toISOString(),
       priority: "alta",
     });
@@ -556,14 +578,18 @@ function portalItemsForClient(data: any, client: any, now: Date): MirrorNotifica
       const video = isVideoDeliverable(piece);
       const knownAt = safeText(piece.status_recalculado_em || piece.status_override_em || piece.updated_date || piece.created_date, 80);
       const reminder = approvalReminderStage(knownAt, now);
-      const context = operationalContext(data.lookups, piece, false);
+      const context = operationalContext(data.lookups, piece, false, "\n");
       items.push({
         key: reminder.key === "initial" ? `portal:piece:approval:${piece.id}:${knownAt}` : `portal:piece:approval:${piece.id}:${knownAt}:${reminder.key}`,
         type: "entregavel_aprovacao_pendente",
         title: reminder.daysWaiting > 0
           ? `Lembrete: ${video ? "vídeo" : "entregável"} aguardando aprovação`
           : (video ? "Novo vídeo disponível para aprovação" : "Entregável disponível para aprovação"),
-        message: `${context ? `${context} · ` : ""}${label} · ${reminder.detail}`,
+        message: [
+          context,
+          `${video ? "Vídeo" : "Entregável"}: ${label}`,
+          reminder.daysWaiting > 0 ? `Aguardando há ${reminder.daysWaiting} ${reminder.daysWaiting === 1 ? "dia" : "dias"}` : "Aguardando aprovação",
+        ].filter(Boolean).join("\n"),
         createdAt: now.toISOString(),
         priority: "alta",
       });
@@ -583,12 +609,15 @@ function portalItemsForClient(data: any, client: any, now: Date): MirrorNotifica
     if (safeText(project.cliente_id, 120) !== clientId || project.arquivado === true || String(project.status || "") !== "aprovacao") continue;
     const knownAt = safeText(project.updated_date || project.created_date, 80);
     const reminder = approvalReminderStage(knownAt, now);
-    const context = operationalContext(data.lookups, project, false);
+    const context = operationalContext(data.lookups, project, false, "\n");
     items.push({
       key: `portal:project:approval:${project.id}:${knownAt}:${reminder.key}`,
       type: "projeto_aprovacao_pendente",
       title: reminder.daysWaiting > 0 ? "Lembrete: projeto aguardando aprovação" : "Projeto aguardando aprovação",
-      message: `${context || safeText(project.nome_projeto || "Projeto", 220)} · ${reminder.detail}`,
+      message: [
+        context || `Projeto: ${safeText(project.nome_projeto || "Projeto", 220)}`,
+        reminder.daysWaiting > 0 ? `Aguardando há ${reminder.daysWaiting} ${reminder.daysWaiting === 1 ? "dia" : "dias"}` : "Aguardando aprovação",
+      ].filter(Boolean).join("\n"),
       createdAt: now.toISOString(),
       priority: "alta",
     });
@@ -714,12 +743,16 @@ function approvalItemsForProfile(data: any, now: Date) {
     const cycle = data.lookups.cycles.get(safeText(script.ciclo_mensal_id, 120));
     const owners = script.nextos_owner_user_id ? [script.nextos_owner_user_id] : responsibleIds(cycle);
     const title = safeText((Array.isArray(script.titulos) && script.titulos.length ? script.titulos.join(" · ") : "Roteiros"), 220);
-    const context = operationalContext(data.lookups, script);
+    const context = operationalContext(data.lookups, script, true, "\n");
     items.push({
       key: `approval:script:${script.id}:${knownAt}:${reminder.key}`,
       type: "roteiro_aprovacao_pendente",
       title: "Aprovação pendente · Roteiro",
-      message: `${context ? `${context} · ` : ""}${title} · ${reminder.detail}`,
+      message: [
+        context,
+        `Roteiro: ${title}`,
+        reminder.daysWaiting > 0 ? `Aguardando há ${reminder.daysWaiting} ${reminder.daysWaiting === 1 ? "dia" : "dias"}` : "Aguardando aprovação",
+      ].filter(Boolean).join("\n"),
       createdAt: now.toISOString(),
       route: `/os/roteiros?ciclo=${encode(script.ciclo_mensal_id)}`,
       priority: "alta",
@@ -737,12 +770,16 @@ function approvalItemsForProfile(data: any, now: Date) {
     const owners = responsibleIds(piece).length ? responsibleIds(piece) : (responsibleIds(cycle).length ? responsibleIds(cycle) : responsibleIds(project));
     const label = safeText(piece.tema_titulo || piece.nome_peca || "Entregável", 220);
     const kind = isVideoDeliverable(piece) ? "Vídeo" : "Entregável";
-    const context = operationalContext(data.lookups, piece);
+    const context = operationalContext(data.lookups, piece, true, "\n");
     items.push({
       key: `approval:piece:${piece.id}:${knownAt}:${reminder.key}`,
       type: "entregavel_aprovacao_pendente",
       title: `Aprovação pendente · ${kind}`,
-      message: `${context ? `${context} · ` : ""}${label} · ${reminder.detail}`,
+      message: [
+        context,
+        `${kind}: ${label}`,
+        reminder.daysWaiting > 0 ? `Aguardando há ${reminder.daysWaiting} ${reminder.daysWaiting === 1 ? "dia" : "dias"}` : "Aguardando aprovação",
+      ].filter(Boolean).join("\n"),
       createdAt: now.toISOString(),
       route: pieceRoute(piece, piece.ciclo_mensal_id),
       priority: "alta",
@@ -755,12 +792,15 @@ function approvalItemsForProfile(data: any, now: Date) {
     if (project.arquivado === true || String(project.status || "") !== "aprovacao") continue;
     const knownAt = safeText(project.updated_date || project.created_date, 80);
     const reminder = approvalReminderStage(knownAt, now);
-    const context = operationalContext(data.lookups, project);
+    const context = operationalContext(data.lookups, project, true, "\n");
     items.push({
       key: `approval:project:${project.id}:${knownAt}:${reminder.key}`,
       type: "projeto_aprovacao_pendente",
       title: "Aprovação pendente · Projeto",
-      message: `${context || safeText(project.nome_projeto || "Projeto", 220)} · ${reminder.detail}`,
+      message: [
+        context || `Projeto: ${safeText(project.nome_projeto || "Projeto", 220)}`,
+        reminder.daysWaiting > 0 ? `Aguardando há ${reminder.daysWaiting} ${reminder.daysWaiting === 1 ? "dia" : "dias"}` : "Aguardando aprovação",
+      ].filter(Boolean).join("\n"),
       createdAt: now.toISOString(),
       route: `/os/projetos?projeto=${encode(project.id)}`,
       priority: "alta",
