@@ -176,6 +176,117 @@ async function recordDelivery(
   }).catch(() => undefined);
 }
 
+const DELIVERY_RESERVATION_TTL_MS = 2 * 60 * 1000;
+
+async function finalizeReservedDelivery(
+  entities: any,
+  reservation: any,
+  payload: {
+    empresaId: string;
+    audience: NotificationAudience;
+    recipientId: string;
+    phone: string;
+    notificationKey: string;
+    status: "sent" | "failed";
+    sentAt: string;
+    providerMessageId?: string;
+    errorCode?: string;
+  },
+) {
+  if (reservation?.id) {
+    const updated = await entities.WhatsAppNotificationDelivery.update(reservation.id, {
+      status: payload.status,
+      sent_at: payload.sentAt,
+      provider_message_id: waText(payload.providerMessageId, 240),
+      error_code: waText(payload.errorCode, 300),
+    }).then(() => true).catch(() => false);
+    if (updated) return;
+  }
+  await recordDelivery(entities, payload);
+}
+
+async function reserveNotificationDelivery(
+  entities: any,
+  payload: {
+    empresaId: string;
+    audience: NotificationAudience;
+    recipientId: string;
+    phone: string;
+    notificationKey: string;
+    now: Date;
+  },
+) {
+  const key = waText(payload.notificationKey, 700);
+  if (!key) return { reservation: null, reason: "invalid" as const };
+
+  const existing = await sentNotificationKeys(
+    entities,
+    payload.empresaId,
+    payload.audience,
+    payload.recipientId,
+    [key],
+  );
+  if (existing.has(key)) return { reservation: null, reason: "duplicate" as const };
+
+  const reservation = await entities.WhatsAppNotificationDelivery.create({
+    empresa_id: payload.empresaId,
+    audience: payload.audience,
+    recipient_id: payload.recipientId,
+    recipient_phone_last4: normalizeWhatsAppPhone(payload.phone).slice(-4),
+    notification_key: key,
+    status: "pending",
+    sent_at: payload.now.toISOString(),
+    provider_message_id: "",
+    error_code: "",
+  }).catch(() => null);
+  if (!reservation?.id) return { reservation: null, reason: "reservation_failed" as const };
+
+  const sentAfterClaim = await sentNotificationKeys(
+    entities,
+    payload.empresaId,
+    payload.audience,
+    payload.recipientId,
+    [key],
+  );
+  if (sentAfterClaim.has(key)) {
+    await finalizeReservedDelivery(entities, reservation, {
+      ...payload,
+      notificationKey: key,
+      status: "failed",
+      sentAt: payload.now.toISOString(),
+      errorCode: "DUPLICATE_AFTER_RESERVATION",
+    });
+    return { reservation: null, reason: "duplicate" as const };
+  }
+
+  const pendingRows = await entities.WhatsAppNotificationDelivery.filter({
+    empresa_id: payload.empresaId,
+    audience: payload.audience,
+    recipient_id: payload.recipientId,
+    notification_key: key,
+    status: "pending",
+  }, "-sent_at", 50).catch(() => []);
+  const nowMs = payload.now.getTime();
+  const hasFreshCompetitor = (Array.isArray(pendingRows) ? pendingRows : []).some((row: any) => {
+    if (!row?.id || String(row.id) === String(reservation.id)) return false;
+    const reservedAt = Date.parse(String(row.sent_at || ""));
+    return Number.isFinite(reservedAt) && nowMs - reservedAt <= DELIVERY_RESERVATION_TTL_MS;
+  });
+
+  if (hasFreshCompetitor) {
+    await finalizeReservedDelivery(entities, reservation, {
+      ...payload,
+      notificationKey: key,
+      status: "failed",
+      sentAt: payload.now.toISOString(),
+      errorCode: "DELIVERY_RESERVATION_CONTENDED",
+    });
+    return { reservation: null, reason: "contended" as const };
+  }
+
+  return { reservation, reason: "claimed" as const };
+}
+
 export async function sendPortalAccessOnce(options: {
   entities: any;
   empresaId: string;
@@ -195,13 +306,26 @@ export async function sendPortalAccessOnce(options: {
   const key = waText(options.notificationKey, 700);
   if (!recipientId || !phone || !key || !options.portalUrl) return { sent: false, unavailable: true };
 
-  const existing = await sentNotificationKeys(options.entities, options.empresaId, "portal", recipientId, [key]);
-  if (existing.has(key)) return { sent: false, duplicate: true };
-
   const transport = await transportForTenant(options.entities, options.empresaId, envGet).catch(() => null);
   if (!transport) return { sent: false, unavailable: true };
   if (phone === normalizeWhatsAppPhone(transport.connection?.numero_conectado)) {
     return { sent: false, unavailable: false, selfRecipient: true };
+  }
+
+  const claim = await reserveNotificationDelivery(options.entities, {
+    empresaId: options.empresaId,
+    audience: "portal",
+    recipientId,
+    phone,
+    notificationKey: key,
+    now,
+  });
+  if (!claim.reservation) {
+    return {
+      sent: false,
+      duplicate: claim.reason === "duplicate" || claim.reason === "contended",
+      unavailable: claim.reason === "reservation_failed",
+    };
   }
 
   const clientName = waText(options.client?.nome_fantasia || options.client?.nome || "cliente", 160);
@@ -228,7 +352,7 @@ export async function sendPortalAccessOnce(options: {
         delay: Math.min(1800, Math.max(700, Math.round(message.length * 1.4))),
       }),
     });
-    await recordDelivery(options.entities, {
+    await finalizeReservedDelivery(options.entities, claim.reservation, {
       empresaId: options.empresaId,
       audience: "portal",
       recipientId,
@@ -240,7 +364,7 @@ export async function sendPortalAccessOnce(options: {
     });
     return { sent: true };
   } catch (error) {
-    await recordDelivery(options.entities, {
+    await finalizeReservedDelivery(options.entities, claim.reservation, {
       empresaId: options.empresaId,
       audience: "portal",
       recipientId,
@@ -295,18 +419,33 @@ export async function sendNotificationBatch(
   const keys = items.map((item) => waText(item.key, 700)).filter(Boolean);
   const alreadySent = await sentNotificationKeys(entities, empresaId, audience, recipientId, keys);
   const seenPending = new Set<string>();
-  const pending = items.filter((item) => {
+  const candidates = items.filter((item) => {
     const key = waText(item.key, 700);
     if (!key || alreadySent.has(key) || seenPending.has(key)) return false;
     seenPending.add(key);
     return true;
   });
-  if (!pending.length) return { sent: 0, skipped: items.length, unavailable: false };
+  if (!candidates.length) return { sent: 0, skipped: items.length, unavailable: false };
+
+  const reserved: Array<{ item: MirrorNotificationItem; reservation: any }> = [];
+  for (const item of candidates) {
+    const claim = await reserveNotificationDelivery(entities, {
+      empresaId,
+      audience,
+      recipientId,
+      phone,
+      notificationKey: waText(item.key, 700),
+      now,
+    });
+    if (claim.reservation) reserved.push({ item, reservation: claim.reservation });
+  }
+  if (!reserved.length) return { sent: 0, skipped: items.length, unavailable: false };
 
   let sent = 0;
-  for (let index = 0; index < pending.length; index += 8) {
-    const batch = pending.slice(index, index + 8);
-    const message = formatNotificationBatch(batch, {
+  for (let index = 0; index < reserved.length; index += 8) {
+    const batch = reserved.slice(index, index + 8);
+    const batchItems = batch.map((entry) => entry.item);
+    const message = formatNotificationBatch(batchItems, {
       audience,
       portalUrl,
       internalOrigin,
@@ -321,13 +460,13 @@ export async function sendNotificationBatch(
         body: JSON.stringify({ number: phone, text: message, delay }),
       });
       const messageId = providerMessageId(provider);
-      for (const item of batch) {
-        await recordDelivery(entities, {
+      for (const entry of batch) {
+        await finalizeReservedDelivery(entities, entry.reservation, {
           empresaId,
           audience,
           recipientId,
           phone,
-          notificationKey: waText(item.key, 700),
+          notificationKey: waText(entry.item.key, 700),
           status: "sent",
           sentAt: now.toISOString(),
           providerMessageId: messageId,
@@ -336,13 +475,13 @@ export async function sendNotificationBatch(
       }
     } catch (error) {
       const errorCode = waText((error as any)?.code || (error as any)?.message || "SEND_FAILED", 300);
-      for (const item of batch) {
-        await recordDelivery(entities, {
+      for (const entry of batch) {
+        await finalizeReservedDelivery(entities, entry.reservation, {
           empresaId,
           audience,
           recipientId,
           phone,
-          notificationKey: waText(item.key, 700),
+          notificationKey: waText(entry.item.key, 700),
           status: "failed",
           sentAt: now.toISOString(),
           errorCode,
