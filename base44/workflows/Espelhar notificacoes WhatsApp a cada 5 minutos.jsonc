@@ -1,0 +1,43 @@
+{
+  "name": "Espelhar notificacoes WhatsApp a cada 5 minutos",
+  "description": "Fallback peri\u00f3dico para tarefas, agenda, cobran\u00e7as, entregas, aprova\u00e7\u00f5es, contratos e ciclos.",
+  "trigger": {
+    "condition": null,
+    "config": {
+      "trigger_type": "scheduled",
+      "events": [],
+      "schedule_mode": "recurring",
+      "cron_expression": "*/5 * * * *",
+      "one_time_date": null,
+      "timezone": "America/Fortaleza",
+      "interval_value": null,
+      "interval_unit": null,
+      "interval_anchor": null,
+      "ends_type": "never",
+      "ends_on_date": null,
+      "ends_after_count": null
+    }
+  },
+  "definition": {
+    "document": {
+      "dsl": "1.0.0",
+      "name": "espelhar_notificacoes_whatsapp_agendado",
+      "version": "1.0",
+      "namespace": "base44"
+    },
+    "do": [
+      {
+        "run_notifications": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "processWhatsAppNotifications",
+            "args": {
+              "mode": "scheduled_notification_mirror"
+            }
+          },
+          "then": "end"
+        }
+      }
+    ]
+  }
+}
