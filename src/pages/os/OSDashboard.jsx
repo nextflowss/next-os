@@ -30,6 +30,7 @@ import { selectDashboardMonth, compactMonthLabel } from "@/features/os/dashboard
 import { buildTimePerformance } from "@/features/os/dashboard/time-performance";
 import { buildTeamPerformance } from "@/features/os/dashboard/team-performance";
 import { useAuth } from "@/lib/AuthContext";
+import { OPERATIONAL_WINDOW_KEY, dateInOperationalWindow } from "@/features/os/operational-window";
 
 function useCurrentDateKey() {
   const [today, setToday] = useState(() => localDateKey());
@@ -43,7 +44,7 @@ function useCurrentDateKey() {
 export default function OSDashboard() {
   const { isAdmin } = useAuth();
   const today = useCurrentDateKey();
-  const [month, setMonth] = useState(() => today.slice(0, 7));
+  const [month, setMonth] = useState(OPERATIONAL_WINDOW_KEY);
   const {
     clientes,
     ciclos,
@@ -62,11 +63,14 @@ export default function OSDashboard() {
     partialLoading,
     refetchAll,
   } = useDashboardPageData(month);
-  const monthData = useMemo(() => selectDashboardMonth({ ciclos, tarefas, pecas, month }), [ciclos, tarefas, pecas, month]);
+  const monthData = useMemo(() => selectDashboardMonth({ ciclos, projetos, tarefas, pecas, month, today }), [ciclos, projetos, tarefas, pecas, month, today]);
   const overview = useMemo(() => buildProductionOverview({ clientes, ciclos: monthData.ciclos, tarefas: monthData.tarefas, pecas: monthData.pecas, responsibleDirectory, today }), [clientes, monthData, responsibleDirectory, today]);
   const charts = useMemo(() => buildManagementCharts({ overview, pecas: monthData.pecas, today, month }), [overview, monthData.pecas, today, month]);
-  const timePerformance = useMemo(() => buildTimePerformance({ entries: timeEntries, tasks: tarefas, projects: projetos, responsibleDirectory }), [timeEntries, tarefas, projetos, responsibleDirectory]);
-  const teamPerformance = useMemo(() => buildTeamPerformance({ tasks: monthData.tarefas, entries: timeEntries, responsibleDirectory, today }), [monthData.tarefas, timeEntries, responsibleDirectory, today]);
+  const scopedTimeEntries = useMemo(() => month === OPERATIONAL_WINDOW_KEY
+    ? timeEntries.filter((entry) => dateInOperationalWindow(entry.inicio_em, today))
+    : timeEntries, [timeEntries, month, today]);
+  const timePerformance = useMemo(() => buildTimePerformance({ entries: scopedTimeEntries, tasks: monthData.tarefas, projects: projetos, responsibleDirectory }), [scopedTimeEntries, monthData.tarefas, projetos, responsibleDirectory]);
+  const teamPerformance = useMemo(() => buildTeamPerformance({ tasks: monthData.tarefas, entries: scopedTimeEntries, responsibleDirectory, today }), [monthData.tarefas, scopedTimeEntries, responsibleDirectory, today]);
   const partialByEntity = {
     clientes: scope.truncated.includes("clientes"),
     ciclos: scope.truncated.includes("ciclos"),
@@ -85,8 +89,8 @@ export default function OSDashboard() {
   return (
     <div className="os-page os-month-dashboard space-y-3">
       <ListToolbar title="Visão Geral" actions={<>
-        <select value={month} onChange={(event) => setMonth(event.target.value)} aria-label="Mês da visão geral" className="h-10 rounded-lg border border-border bg-secondary px-2 text-xs font-semibold">
-          {monthData.months.map((key) => <option key={key} value={key}>{compactMonthLabel(key)}</option>)}
+        <select value={month} onChange={(event) => setMonth(event.target.value)} aria-label="Período da visão geral" className="h-10 rounded-lg border border-border bg-secondary px-2 text-xs font-semibold">
+          {monthData.months.map((key) => <option key={key} value={key}>{key === OPERATIONAL_WINDOW_KEY ? "Últimos 30 dias" : compactMonthLabel(key)}</option>)}
         </select>
         <button type="button" aria-label="Atualizar visão geral" title="Atualizar" onClick={() => void refetchAll()} disabled={isFetching} className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-secondary disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} /></button>
       </>} />
@@ -97,11 +101,11 @@ export default function OSDashboard() {
         <>
           <ProductionKpiGrid items={kpis} partialByEntity={partialByEntity} />
           <DataScopeNotice scope={scope} partialError={partialError} partialLoading={partialLoading} />
-          <p className="text-[11px] text-muted-foreground">Competência {compactMonthLabel(month)} · status atual{monthData.undated ? ` · ${monthData.undated} registro(s) sem período fora do painel` : ""}</p>
+          <p className="text-[11px] text-muted-foreground">{month === OPERATIONAL_WINDOW_KEY ? "Últimos 30 dias · itens ainda ativos continuam visíveis mesmo se começaram antes" : `Competência ${compactMonthLabel(month)} · status atual`}{monthData.undated ? ` · ${monthData.undated} registro(s) sem período fora do painel` : ""}</p>
 
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
             <div className="xl:col-span-2">
-              <DashboardSection title="Prazos do mês"
+              <DashboardSection title={month === OPERATIONAL_WINDOW_KEY ? "Prazos dos últimos 30 dias" : "Prazos do mês"}
                 action={<Link to={`/os/pecas?mes=${month}`} className="text-xs font-semibold text-next-pink hover:text-foreground">Entregáveis →</Link>}>
                 <DeadlineTrendChart items={charts.deadlines} hasData={charts.hasDeadlines} />
               </DashboardSection>
@@ -123,7 +127,7 @@ export default function OSDashboard() {
 
           <DashboardSection
             title="Horas reais × estimadas"
-            description="Tempo efetivamente apontado na competência, comparado com a estimativa das tarefas que já receberam horas."
+            description={month === OPERATIONAL_WINDOW_KEY ? "Tempo apontado nos últimos 30 dias, comparado com a estimativa das tarefas do período operacional." : "Tempo efetivamente apontado na competência, comparado com a estimativa das tarefas que já receberam horas."}
             action={<Link to="/os/tarefas" className="text-xs font-semibold text-next-pink hover:text-foreground">Registrar horas →</Link>}
           >
             {timeError ? (
@@ -163,7 +167,7 @@ export default function OSDashboard() {
               {overview.workload.length > 6 ? <p className="mt-3 text-xs text-muted-foreground">Mais {overview.workload.length - 6} responsável(is).</p> : null}
             </DashboardSection>
 
-            {month === today.slice(0, 7) ? <DashboardSection
+            {[OPERATIONAL_WINDOW_KEY, today.slice(0, 7)].includes(month) ? <DashboardSection
               title="Entregas da semana"
               description="O que estava previsto, o que foi concluído e o que precisa de atenção."
               action={<Link to={`/os/pecas?mes=${month}`} className="text-xs font-semibold text-next-pink hover:text-foreground">Abrir entregáveis →</Link>}
