@@ -41,9 +41,15 @@ export function buildManagementCharts({ overview, pecas = [], today = localDateK
   }));
 
   const monthly = /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
-  const initialWeek = monthly ? weekMonday(`${month}-01`) : addDaysToDateKey(weekMonday(today), -14);
+  const operationalWindow = month === "30d";
+  const initialWeek = monthly
+    ? weekMonday(`${month}-01`)
+    : operationalWindow
+      ? addDaysToDateKey(weekMonday(today), -28)
+      : addDaysToDateKey(weekMonday(today), -14);
   const lastDay = monthly ? localDateKey(new Date(Number(month.slice(0, 4)), Number(month.slice(5)), 0, 12)) : "";
-  const weeks = Array.from({ length: 6 }, (_, index) => addDaysToDateKey(initialWeek, index * 7))
+  const weekCount = operationalWindow ? 5 : 6;
+  const weeks = Array.from({ length: weekCount }, (_, index) => addDaysToDateKey(initialWeek, index * 7))
     .filter((week) => !monthly || week <= lastDay);
   const rows = weeks.map((week) => ({
     key: week, semana: labelOfWeek(week), previstos: 0, publicados: 0,
