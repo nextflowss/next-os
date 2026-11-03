@@ -12,7 +12,7 @@ import { atualizarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth, humanMonthRef } from "@/lib/nextos";
-import { contractCyclePeriodForDate, contractCyclePeriodForMonth, cycleNameForPeriod, cyclePeriodLabelFromCycle } from "@/services/contratos/contract-cycle-period";
+import { contractCyclePeriodForDate, contractCyclePeriodForMonth, cycleNameForPeriod, cyclePeriodDisplay, cyclePeriodLabelFromCycle } from "@/services/contratos/contract-cycle-period";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { Archive, AlertTriangle, CheckSquare, Copy, FileText, Layers, MessageCircle, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { GerarTarefasCicloDialog } from "@/features/os/ciclos/GerarTarefasCicloDialog";
@@ -498,6 +498,7 @@ export default function OSCiclos() {
             const cliente = getCliente(ciclo.cliente_id);
             const contrato = getContrato(ciclo.contrato_id);
             const produto = getProduto(ciclo.produto_id || contrato?.produto_catalogo_id);
+            const periodDisplay = cyclePeriodDisplay(ciclo, contrato) || cyclePeriodLabelFromCycle(ciclo) || humanMonthRef(ciclo.mes_referencia);
             const liveSummary = getSummary(ciclo);
             const summary = ciclo.arquivado === true ? {
               ...liveSummary,
@@ -535,7 +536,7 @@ export default function OSCiclos() {
                     <div className="mt-1 flex items-center gap-2 flex-wrap text-xs text-muted-foreground">
                       {showClientMeta ? <span>{clientLabel}</span> : null}
                       {showClientMeta ? <span>·</span> : null}
-                      <span>{cyclePeriodLabelFromCycle(ciclo) || humanMonthRef(ciclo.mes_referencia)} · prazo {formatDateBR(ciclo.prazo_do_mes)}</span>
+                      <span>{periodDisplay} · prazo {formatDateBR(ciclo.prazo_do_mes)}</span>
                     </div>
                     <div className="mt-1 text-xs text-muted-foreground">
                       {hasResponsible
@@ -588,7 +589,7 @@ export default function OSCiclos() {
                 <div className="mt-3">
                   <DriveFolderLink
                     url={ciclo.pasta_drive || (ciclo.driveFolderId ? `https://drive.google.com/drive/folders/${ciclo.driveFolderId}` : "")}
-                    label={`Drive · ${cyclePeriodLabelFromCycle(ciclo) || humanMonthRef(ciclo.mes_referencia) || ciclo.mes_referencia || "mês"}`}
+                    label={`Drive · ${periodDisplay || ciclo.mes_referencia || "período"}`}
                     loading={driveSyncingId === ciclo.id}
                     onCreate={Number(ciclo.driveStructureVersion || 0) < 8 || ciclo.driveStructureStatus === "error" || !ciclo.driveFolderId ? () => void handleEnsureDrive(ciclo) : undefined}
                     createLabel={ciclo.driveStructureStatus === "error" ? "Tentar preparar pasta novamente" : ciclo.driveFolderId ? "Atualizar pasta do Drive" : "Criar pasta no Drive"}
