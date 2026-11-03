@@ -1,4 +1,4 @@
-import { handleRequest } from "../../base44/functions/processWhatsAppAgent/handler.ts";
+import { handleRequest, splitWhatsAppReply } from "../../base44/functions/processWhatsAppAgent/handler.ts";
 
 function assert(condition: unknown, message = "Assertion failed"): asserts condition {
   if (!condition) throw new Error(message);
@@ -376,11 +376,11 @@ Deno.test("Nex explica o que faz de forma objetiva sem gastar MCP ou IA", async 
   assertEquals(aiCalls, 0);
   assertEquals(state.sent.length, 1);
   const text = String(state.sent[0].text || "");
-  assert(text.includes("Eu sou o Nex, assistente do Next OS"));
-  assert(text.includes("Next OS centraliza a operação da empresa"));
+  assert(text.includes("Sou o Nex"));
+  assert(text.includes("Consulto e opero o Next OS"));
   assert(text.includes("financeiro e contratos"));
   assert(text.includes("ações sensíveis"));
-  assert(text.includes("O que você quer ver primeiro?"));
+  assert(!text.includes("O que você quer ver primeiro?"));
 });
 
 Deno.test("apresentacao do Nex respeita o papel de producao", async () => {
@@ -1370,16 +1370,19 @@ Deno.test("resposta para WhatsApp converte Markdown em leitura mobile e envia di
   assert(presences.length >= 1);
   assertEquals(presences[0].presence, "composing");
   assertEquals(presences[0].delay, 6500);
-  assertEquals(state.sent.length, 1);
-  const sent = state.sent[0];
-  assert(Number(sent.delay) >= 700);
-  assert(Number(sent.delay) <= 1600);
-  assert(!String(sent.text).includes("##"));
-  assert(!String(sent.text).includes("**"));
-  assert(!String(sent.text).includes("|---"));
-  assert(!String(sent.text).includes("| Cliente |"));
-  assert(String(sent.text).includes("*Relatório de tarefas*"));
-  assert(String(sent.text).includes("*1. Gilielton Sousa Silva — Ajustar Câmera do iPhone*"));
-  assert(String(sent.text).includes("• Status: Pendente"));
-  assert(String(sent.text).includes("• *Tarefas pendentes/em andamento:* 2"));
+  assert(state.sent.length >= 1 && state.sent.length <= 4);
+  for (const sent of state.sent) {
+    assert(Number(sent.delay) >= 450);
+    assert(Number(sent.delay) <= 1200);
+    assert(String(sent.text).length <= 1200);
+  }
+  const combined = state.sent.map((item) => String(item.text || "")).join("\n");
+  assert(!combined.includes("##"));
+  assert(!combined.includes("**"));
+  assert(!combined.includes("|---"));
+  assert(!combined.includes("| Cliente |"));
+  assert(combined.includes("*Relatório de tarefas*"));
+  assert(combined.includes("*1. Gilielton Sousa Silva — Ajustar Câmera do iPhone*"));
+  assert(combined.includes("• Status: Pendente"));
+  assert(combined.includes("• *Tarefas pendentes/em andamento:* 2"));
 });
