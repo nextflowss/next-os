@@ -480,16 +480,17 @@ function eventNotification(row: any, lookups: any): any {
   if (entity === "CicloMensal") {
     const current = { ...before, ...cycle, ...after };
     const owners = responsibleIds(current);
-    const cycleName = safeText(current?.nome_ciclo || current?.mes_referencia || "Ciclo", 220);
+    const periodLabel = cyclePeriodReference(lookups, current) || fallbackMonthReference(current?.mes_referencia) || "Período não definido";
     const route = `/os/ciclos?ciclo=${encode(id)}`;
+    const message = [clientName ? `Cliente: ${clientName}` : "", `Período: ${periodLabel}`].filter(Boolean).join("\n");
     if (String(before?.status_do_ciclo || "") !== "em_andamento" && String(current?.status_do_ciclo || "") === "em_andamento") {
-      return { ...common, ownerIds: owners, type: "ciclo_iniciado", title: "Ciclo iniciado", message: `${clientName ? `Cliente: ${clientName} · ` : ""}Ciclo: ${cycleName}`, priority: "normal", route };
+      return { ...common, ownerIds: owners, type: "ciclo_iniciado", title: "Ciclo iniciado", message, priority: "normal", route };
     }
     if (String(before?.saude_do_ciclo || "") !== "critico" && String(current?.saude_do_ciclo || "") === "critico") {
-      return { ...common, ownerIds: owners, type: "ciclo_critico", title: "Ciclo em estado crítico", message: `${clientName ? `Cliente: ${clientName} · ` : ""}Ciclo: ${cycleName}`, priority: "alta", route };
+      return { ...common, ownerIds: owners, type: "ciclo_critico", title: "Ciclo em estado crítico", message, priority: "alta", route };
     }
     if (String(before?.status_do_ciclo || "") !== "concluido" && String(current?.status_do_ciclo || "") === "concluido") {
-      return { ...common, ownerIds: owners, type: "ciclo_concluido", title: "Ciclo concluído", message: `${clientName ? `Cliente: ${clientName} · ` : ""}Ciclo: ${cycleName}`, priority: "normal", route };
+      return { ...common, ownerIds: owners, type: "ciclo_concluido", title: "Ciclo concluído", message, priority: "normal", route };
     }
   }
 
