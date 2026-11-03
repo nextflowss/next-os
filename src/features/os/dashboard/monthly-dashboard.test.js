@@ -34,6 +34,15 @@ describe("Visao Geral por competencia mensal", () => {
     expect(compactMonthLabel("2026-10")).toBe("out/26");
   });
 
+  it("ultimos 30 dias inclui ciclo anterior ainda ativo na virada do mes", () => {
+    const data = selectDashboardMonth({ ciclos, tarefas, pecas, month: "30d", today: "2026-11-03" });
+    expect(data.ciclos.map((row) => row.id)).toEqual(["oct"]);
+    expect(data.pecas.map((row) => row.id)).toEqual(["oct-pub", "oct-late", "oct-no-date", "avulso", "unknown"]);
+    expect(data.tarefas.map((row) => row.id)).toEqual(["task-oct", "task-linked", "task-unknown"]);
+    expect(data.months[0]).toBe("30d");
+    expect(compactMonthLabel("30d")).toBe("30 dias");
+  });
+
   it("mantem o mesmo conjunto para totais, grafico de etapas e prazos", () => {
     const data = selectDashboardMonth({ ciclos, tarefas, pecas, month: "2026-10" });
     const overview = buildProductionOverview({ ...data, today: "2026-10-23" });
