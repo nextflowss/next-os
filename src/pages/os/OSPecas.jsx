@@ -21,7 +21,8 @@ import { clearCycleBundleDeepLink, cycleBundleKey, shouldAutoOpenCycleBundle } f
 import { EntregaveisToolbar } from "@/features/os/pecas/EntregaveisToolbar";
 import { clientDisplayAliases, clientDisplayName } from "@/lib/client-display";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
-import { currentLocalMonth, monthOptionsForPieces, selectVisiblePieces, countVisiblePieces } from "@/features/os/pecas/deliverablesFilters";
+import { monthOptionsForPieces, selectVisiblePieces, countVisiblePieces } from "@/features/os/pecas/deliverablesFilters";
+import { OPERATIONAL_WINDOW_KEY } from "@/features/os/operational-window";
 
 const BOARD_STATUS_ORDER = ["producao", "aguardando_aprovacao", "aprovado", "publicado", "cancelado"];
 const COLUMNS = PECA_STATUS_OPTIONS
@@ -139,7 +140,7 @@ export default function OSPecas() {
   const [clienteFilter, setClienteFilter] = useState("todos");
   const [responsavelFilter, setResponsavelFilter] = useState("todos");
   const [statusFilter, setStatusFilter] = useState("ativos");
-  const [monthFilter, setMonthFilter] = useState(() => currentLocalMonth());
+  const [monthFilter, setMonthFilter] = useState(OPERATIONAL_WINDOW_KEY);
   const [selectedPeca, setSelectedPeca] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedBundleKey, setSelectedBundleKey] = useState("");
@@ -167,7 +168,7 @@ export default function OSPecas() {
 
   // Links diretos sempre mostram o ciclo/projeto solicitado, mesmo de meses antigos.
   const requestedMonth = searchParams.get("mes") || "";
-  const activeMonth = cycleFilter || projectFilter ? "todos" : /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth) ? requestedMonth : monthFilter;
+  const activeMonth = cycleFilter || projectFilter ? "todos" : (requestedMonth === OPERATIONAL_WINDOW_KEY || /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth)) ? requestedMonth : monthFilter;
   const availableMonths = useMemo(() => monthOptionsForPieces(pecas, getCicloById), [pecas, getCicloById]);
   const filteredPecas = useMemo(() => selectVisiblePieces(pecas, {
     month: activeMonth, status: statusFilter, cycleId: cycleFilter, projectId: projectFilter,
