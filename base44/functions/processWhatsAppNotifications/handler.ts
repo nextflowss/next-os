@@ -704,6 +704,73 @@ function portalItemsForClient(data: any, client: any, now: Date): MirrorNotifica
     });
 }
 
+function approvalItemsForProfile(data: any, now: Date) {
+  const items: any[] = [];
+
+  for (const script of data.scripts) {
+    if (!scriptClientPdfUrl(script) || scriptApprovalStatus(script.aprovacao_cliente_status) !== "aguardando_cliente") continue;
+    const knownAt = safeText(script.aprovacao_cliente_atualizado_em || script.drive_cliente_pdf_saved_at || script.gerado_em, 80);
+    const reminder = approvalReminderStage(knownAt, now);
+    const cycle = data.lookups.cycles.get(safeText(script.ciclo_mensal_id, 120));
+    const owners = script.nextos_owner_user_id ? [script.nextos_owner_user_id] : responsibleIds(cycle);
+    const title = safeText((Array.isArray(script.titulos) && script.titulos.length ? script.titulos.join(" · ") : "Roteiros"), 220);
+    const context = operationalContext(data.lookups, script);
+    items.push({
+      key: `approval:script:${script.id}:${knownAt}:${reminder.key}`,
+      type: "roteiro_aprovacao_pendente",
+      title: "Aprovação pendente · Roteiro",
+      message: `${context ? `${context} · ` : ""}${title} · ${reminder.detail}`,
+      createdAt: now.toISOString(),
+      route: `/os/roteiros?ciclo=${encode(script.ciclo_mensal_id)}`,
+      priority: "alta",
+      requiredModule: "roteiros_ia",
+      ownerIds: owners,
+    });
+  }
+
+  for (const piece of data.pieces) {
+    if (piece.arquivado === true || pieceWorkflowStatus(piece.status_da_peca) !== "aguardando_aprovacao") continue;
+    const knownAt = safeText(piece.status_recalculado_em || piece.status_override_em || piece.updated_date || piece.created_date, 80);
+    const reminder = approvalReminderStage(knownAt, now);
+    const cycle = data.lookups.cycles.get(safeText(piece.ciclo_mensal_id, 120));
+    const project = data.lookups.projects.get(safeText(piece.projeto_id, 120));
+    const owners = responsibleIds(piece).length ? responsibleIds(piece) : (responsibleIds(cycle).length ? responsibleIds(cycle) : responsibleIds(project));
+    const label = safeText(piece.tema_titulo || piece.nome_peca || "Entregável", 220);
+    const kind = isVideoDeliverable(piece) ? "Vídeo" : "Entregável";
+    const context = operationalContext(data.lookups, piece);
+    items.push({
+      key: `approval:piece:${piece.id}:${knownAt}:${reminder.key}`,
+      type: "entregavel_aprovacao_pendente",
+      title: `Aprovação pendente · ${kind}`,
+      message: `${context ? `${context} · ` : ""}${label} · ${reminder.detail}`,
+      createdAt: now.toISOString(),
+      route: pieceRoute(piece, piece.ciclo_mensal_id),
+      priority: "alta",
+      requiredModule: "pecas",
+      ownerIds: owners,
+    });
+  }
+
+  for (const project of data.projects) {
+    if (project.arquivado === true || String(project.status || "") !== "aprovacao") continue;
+    const knownAt = safeText(project.updated_date || project.created_date, 80);
+    const reminder = approvalReminderStage(knownAt, now);
+    const context = operationalContext(data.lookups, project);
+    items.push({
+      key: `approval:project:${project.id}:${knownAt}:${reminder.key}`,
+      type: "projeto_aprovacao_pendente",
+      title: "Aprovação pendente · Projeto",
+      message: `${context || safeText(project.nome_projeto || "Projeto", 220)} · ${reminder.detail}`,
+      createdAt: now.toISOString(),
+      route: `/os/projetos?projeto=${encode(project.id)}`,
+      priority: "alta",
+      requiredModule: "projetos",
+      ownerIds: responsibleIds(project),
+    });
+  }
+
+  return items;
+}
 function internalItemsForProfile(data: any, profile: any, now: Date): MirrorNotificationItem[] {
   // Não retrodispara um mês inteiro na primeira ativação do espelho.
   // Pendências vivas (tarefas/financeiro/agenda) continuam entrando abaixo.
@@ -713,11 +780,12 @@ function internalItemsForProfile(data: any, profile: any, now: Date): MirrorNoti
     .filter((row: any) => safeText(row.data_evento || row.created_date, 100) >= since)
     .map((row: any) => eventNotification(row, data.lookups))
     .filter(Boolean);
-  const agendaItems = canAccessModule(profile, "tarefas") ? data.agenda.map((item: any) => agendaNotification(item, now)).filter(Boolean) : [];
-  const taskItems = canAccessModule(profile, "tarefas") ? data.tasks.map((item: any) => taskNotification(item, now)).filter(Boolean) : [];
-  const financeItems = canAccessModule(profile, "financeiro") ? data.finance.map((item: any) => financeNotification(item, now)).filter(Boolean) : [];
+  const agendaItems = canAccessModule(profile, "tarefas") ? data.agenda.map((item: any) => agendaNotification(item, now, data)).filter(Boolean) : [];
+  const taskItems = canAccessModule(profile, "tarefas") ? data.tasks.map((item: any) => taskNotification(item, now, data)).filter(Boolean) : [];
+  const financeItems = canAccessModule(profile, "financeiro") ? data.finance.map((item: any) => financeNotification(item, now, data)).filter(Boolean) : [];
+  const approvalItems = approvalItemsForProfile(data, now);
 
-  return [...agendaItems, ...taskItems, ...financeItems, ...eventItems]
+  return [...agendaItems, ...taskItems, ...financeItems, ...approvalItems, ...eventItems]
     .filter((item: any) => !item.requiredModule || canAccessModule(profile, item.requiredModule))
     .filter((item: any) => profileWantsWhatsAppItem(profile, item))
     .filter((item: any) => canReceiveInternalItem(profile, role, item))
@@ -739,11 +807,12 @@ function internalItemsForProfile(data: any, profile: any, now: Date): MirrorNoti
 }
 
 async function loadTenantData(entities: any, empresaId: string) {
-  const [users, clients, contracts, cycles, pieces, scripts, agenda, tasks, finance, events, contractDocuments, acceptances] = await Promise.all([
+  const [users, clients, contracts, cycles, projects, pieces, scripts, agenda, tasks, finance, events, contractDocuments, acceptances] = await Promise.all([
     entities.UsuarioAcesso.filter({ empresa_id: empresaId, status: "ativo", arquivado: false }, "nome", 500).catch(() => []),
     entities.Cliente.filter({ empresa_id: empresaId }, "nome", 500).catch(() => []),
     entities.Contrato?.filter ? entities.Contrato.filter({ empresa_id: empresaId }, "-updated_date", 500).catch(() => []) : Promise.resolve([]),
     entities.CicloMensal.filter({ empresa_id: empresaId }, "-mes_referencia", 500).catch(() => []),
+    entities.Projeto?.filter ? entities.Projeto.filter({ empresa_id: empresaId }, "-updated_date", 500).catch(() => []) : Promise.resolve([]),
     entities.PecaConteudo.filter({ empresa_id: empresaId }, "-updated_date", 800).catch(() => []),
     entities.RoteiroGeracao.filter({ empresa_id: empresaId }, "-gerado_em", 500).catch(() => []),
     entities.Agenda.filter({ empresa_id: empresaId }, "data", 800).catch(() => []),
@@ -759,6 +828,7 @@ async function loadTenantData(entities: any, empresaId: string) {
     clients: Array.isArray(clients) ? clients : [],
     contracts: Array.isArray(contracts) ? contracts : [],
     cycles: Array.isArray(cycles) ? cycles : [],
+    projects: Array.isArray(projects) ? projects : [],
     pieces: Array.isArray(pieces) ? pieces : [],
     scripts: Array.isArray(scripts) ? scripts : [],
     agenda: Array.isArray(agenda) ? agenda : [],
@@ -777,6 +847,7 @@ async function loadTenantData(entities: any, empresaId: string) {
       clients: new Map(normalized.clients.map((item: any) => [safeText(item.id, 120), item])),
       contracts: new Map(normalized.contracts.map((item: any) => [safeText(item.id, 120), item])),
       cycles: cycleById,
+      projects: new Map(normalized.projects.map((item: any) => [safeText(item.id, 120), item])),
       pieces: new Map(normalized.pieces.map((item: any) => [safeText(item.id, 120), item])),
       scripts: new Map(normalized.scripts.map((item: any) => [safeText(item.id, 120), item])),
       tasks: new Map(normalized.tasks.map((item: any) => [safeText(item.id, 120), item])),
