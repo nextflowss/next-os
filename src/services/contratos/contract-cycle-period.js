@@ -90,6 +90,48 @@ export function contractCyclePeriodForDate(contract = {}, dateIso = new Date().t
   return periods.find((period) => target >= period.startDate && target <= period.endDate) || null;
 }
 
+export function contractCyclePeriodForCycle(cycle = {}, contract = {}) {
+  const dueDate = String(cycle?.prazo_do_mes || "").slice(0, 10);
+  if (validIsoDate(dueDate)) {
+    const byDue = contractCyclePeriodForDate(contract, dueDate);
+    if (byDue) return byDue;
+  }
+  const monthRef = String(cycle?.mes_referencia || "").slice(0, 7);
+  return contractCyclePeriodForMonth(contract, monthRef);
+}
+
+function dateParts(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || "").slice(0, 10));
+  if (!match) return null;
+  return { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) };
+}
+
+export function formatCyclePeriodNumeric(period) {
+  const start = dateParts(period?.startDate);
+  const end = dateParts(period?.endDate);
+  if (!start || !end) return "";
+  const startShort = `${String(start.day).padStart(2, "0")}/${String(start.month).padStart(2, "0")}`;
+  const endShort = `${String(end.day).padStart(2, "0")}/${String(end.month).padStart(2, "0")}`;
+  return start.year === end.year
+    ? `${startShort} a ${endShort}`
+    : `${startShort}/${start.year} a ${endShort}/${end.year}`;
+}
+
+export function formatCyclePeriodCompact(period) {
+  const start = dateParts(period?.startDate);
+  const end = dateParts(period?.endDate);
+  if (!start || !end) return "";
+  const startYear = start.year !== end.year ? ` ${start.year}` : "";
+  const endYear = start.year !== end.year ? ` ${end.year}` : "";
+  return `${start.day} ${MONTH_ABBR[start.month - 1]}${startYear} → ${end.day} ${MONTH_ABBR[end.month - 1]}${endYear}`;
+}
+
+export function cyclePeriodDisplay(cycle = {}, contract = {}, style = "compact") {
+  const period = contractCyclePeriodForCycle(cycle, contract);
+  if (!period) return "";
+  return style === "numeric" ? formatCyclePeriodNumeric(period) : formatCyclePeriodCompact(period);
+}
+
 export function cyclePeriodLabelFromCycle(cycle = {}) {
   const startMonth = String(cycle?.mes_referencia || "").slice(0, 7);
   const dueDate = String(cycle?.prazo_do_mes || "").slice(0, 10);
