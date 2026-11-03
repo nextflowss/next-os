@@ -48,4 +48,11 @@ describe("Entregáveis - isolamento mensal", () => {
     expect(filter({ month: "sem_ciclo" }).map((p) => p.id)).toEqual(["f", "g", "h"]);
     expect(monthOptionsForPieces(pieces, getCycle, "2026-10")).toEqual(["2026-10", "2026-09"]);
   });
+
+  it("ultimos 30 dias preserva trabalho aberto do ciclo anterior e exclui historico antigo", () => {
+    cycles.out.status_do_ciclo = "em_andamento";
+    cycles.set.status_do_ciclo = "concluido";
+    const visible = filter({ month: "30d", today: "2026-11-03" }).map((p) => p.id);
+    expect(visible).toEqual(["a", "b", "c", "f", "h"]);
+  });
 });
