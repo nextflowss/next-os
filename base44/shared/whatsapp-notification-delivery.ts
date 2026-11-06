@@ -357,7 +357,6 @@ export async function sendPortalAccessOnce(options: {
       body: JSON.stringify({
         number: phone,
         text: message,
-        linkPreview: false,
         delay: Math.min(1800, Math.max(700, Math.round(message.length * 1.4))),
       }),
     });
