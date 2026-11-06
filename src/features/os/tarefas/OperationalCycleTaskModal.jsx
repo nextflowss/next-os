@@ -18,6 +18,7 @@ import { unwrapCommandResult } from "@/services/core/command-result";
 import { getLatestProductionScriptLink, getTaskDriveShortcuts, resolveDriveFolderForTask, resolveDriveUploadTarget } from "@/services/drive/driveFolders";
 import { TaskTimeTrackingPanel } from "@/features/os/tarefas/TaskTimeTrackingPanel";
 import CycleScriptStatus from "@/components/os/CycleScriptStatus";
+import { getCycleScriptApproval } from "@/services/producao/cycle-script-approval";
 import {
   activeCyclePieces,
   getTaskCompletionRequirements,
@@ -163,6 +164,14 @@ export function OperationalCycleTaskModal({
     cycle: ciclo,
     generations: roteiroGeracoes,
   }), [task, tarefas, agenda, pecas, ciclo, roteiroGeracoes]);
+
+  const scriptApproval = useMemo(() => getCycleScriptApproval(
+    roteiroGeracoes,
+    ciclo?.id || "",
+    ciclo?.cliente_id || task?.cliente_id || "",
+    ciclo?.empresa_id || task?.empresa_id || "",
+  ), [roteiroGeracoes, ciclo?.id, ciclo?.cliente_id, ciclo?.empresa_id, task?.cliente_id, task?.empresa_id]);
+  const hasRoteiroPdf = scriptApproval.scripts.length > 0;
 
   const cyclePieces = useMemo(() => activeCyclePieces(pecas, ciclo?.id || ""), [pecas, ciclo?.id]);
 
@@ -364,10 +373,14 @@ export function OperationalCycleTaskModal({
               <Sparkles className="h-4 w-4" /> Abrir pacote de roteiros
             </Link>
             {task.status !== "concluida" && <button type="button" onClick={() => void completeManualTask()} disabled={saving || !completion.ready || !completionAllowed} className="inline-flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm font-semibold text-foreground disabled:opacity-50">
-              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Concluir roteiro aprovado
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} {hasRoteiroPdf ? "Concluir roteiro aprovado" : "Concluir roteiro manualmente"}
             </button>}
             {completion.missing.length > 0 && <p className="text-xs text-muted-foreground">{completion.missing.join(" · ")}</p>}
-            <p className="text-xs leading-relaxed text-muted-foreground">Você não precisa abrir nem vincular vídeo por vídeo. O Next organiza o pacote internamente. Se o cliente solicitar ajuste no Portal, esta mesma tarefa volta para Em andamento com o comentário registrado.</p>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {hasRoteiroPdf
+                ? "Existe PDF no fluxo do Next OS; a conclusão respeita a aprovação da versão atual pelo cliente."
+                : "Nenhum PDF foi criado no Next OS. Se os roteiros foram definidos na hora da gravação ou fora do app, você pode concluir esta etapa manualmente."}
+            </p>
           </div>
         ) : null}
 
