@@ -39,12 +39,26 @@ describe("task completion rules", () => {
     expect(getTaskCompletionRequirements({ task, generations: [{ ciclo_mensal_id: "c1", drive_cliente_pdf_url: "pdf", aprovacao_cliente_status: status }] }).ready).toBe(false);
   });
 
-  it("não usa outro ciclo ou empresa nem uma aprovação anterior à revisão", () => {
+  it("ignora PDFs de outro ciclo, empresa ou cliente para permitir conclusão manual do ciclo atual", () => {
     const task = { ciclo_mensal_id: "c1", empresa_id: "e1", cliente_id: "client-1", tipo: "roteiro" };
     const script = { ciclo_mensal_id: "c1", empresa_id: "e1", cliente_id: "client-1", drive_cliente_pdf_url: "pdf", aprovacao_cliente_status: "aprovado" };
-    for (const override of [{ ciclo_mensal_id: "c2" }, { empresa_id: "e2" }, { cliente_id: "client-2" }, { aprovacao_cliente_em: "2026-10-01", ultima_revisao_em: "2026-10-02" }]) {
-      expect(getTaskCompletionRequirements({ task, generations: [{ ...script, ...override }] }).ready).toBe(false);
+    for (const override of [{ ciclo_mensal_id: "c2" }, { empresa_id: "e2" }, { cliente_id: "client-2" }]) {
+      expect(getTaskCompletionRequirements({ task, generations: [{ ...script, ...override }] }).ready).toBe(true);
     }
+  });
+
+  it("não libera PDF do ciclo atual quando a aprovação é anterior à última revisão", () => {
+    const task = { ciclo_mensal_id: "c1", empresa_id: "e1", cliente_id: "client-1", tipo: "roteiro" };
+    const script = {
+      ciclo_mensal_id: "c1",
+      empresa_id: "e1",
+      cliente_id: "client-1",
+      drive_cliente_pdf_url: "pdf",
+      aprovacao_cliente_status: "aprovado",
+      aprovacao_cliente_em: "2026-10-01",
+      ultima_revisao_em: "2026-10-02",
+    };
+    expect(getTaskCompletionRequirements({ task, generations: [script] }).ready).toBe(false);
   });
 
   it("preserva etapas anteriores e não conclui edição vazia", () => {
