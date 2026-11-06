@@ -428,13 +428,67 @@ export function internalTaskReminderStage(due: string, now: Date) {
   };
 }
 
-function taskNotification(item: any, now: Date, data: any): any {
+export function internalInProgressTaskReminderStage(due: string, now: Date) {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(now);
+  const dueAt = new Date(`${due}T12:00:00-03:00`);
+  const todayAt = new Date(`${today}T12:00:00-03:00`);
+  if (Number.isNaN(dueAt.getTime()) || Number.isNaN(todayAt.getTime())) return null;
+  const daysLate = Math.round((todayAt.getTime() - dueAt.getTime()) / 86400000);
+  // Tarefa já iniciada tem tolerância operacional. Só pedir revisão a partir do 3º dia.
+  if (daysLate < 3) return null;
+  const stageDay = daysLate >= 7 ? 7 + Math.floor((daysLate - 7) / 7) * 7 : 3;
+  return { key: `review${stageDay}`, daysLate };
+}
+
+function hasFutureRecordingAgenda(item: any, now: Date, data: any) {
+  if (safeText(item?.tipo, 80) !== "gravacao") return false;
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(now);
+  const taskId = safeText(item?.id, 120);
+  const cycleId = safeText(item?.ciclo_mensal_id, 120);
+  return (Array.isArray(data?.agenda) ? data.agenda : []).some((event: any) => {
+    if (!event || event.arquivado === true || event.status === "cancelado" || event.tipo !== "gravacao") return false;
+    const eventDate = safeText(event.data, 20);
+    if (!eventDate || eventDate < today) return false;
+    const eventTaskId = safeText(event.tarefa_id, 120);
+    if (eventTaskId) return eventTaskId === taskId;
+    return Boolean(cycleId && safeText(event.ciclo_mensal_id, 120) === cycleId);
+  });
+}
+
+export function taskNotification(item: any, now: Date, data: any): any {
   if (!item || item.arquivado === true || item.concluida === true || ["concluida", "cancelada"].includes(String(item.status || ""))) return null;
   const due = safeText(item.prazo, 20);
   if (!due) return null;
+  const context = operationalContext(data?.lookups, item);
+  const status = safeText(item.status, 80);
+
+  if (status === "em_andamento") {
+    if (hasFutureRecordingAgenda(item, now, data)) return null;
+    const reminder = internalInProgressTaskReminderStage(due, now);
+    if (!reminder) return null;
+    const isRecording = safeText(item.tipo, 80) === "gravacao";
+    return {
+      key: `task-progress:${safeText(item.id, 160)}:${due}:${reminder.key}`,
+      type: "tarefa",
+      title: isRecording ? "Gravação em andamento · definir próxima data" : "Tarefa em andamento · revisar prazo",
+      message: [
+        safeText(item.titulo || "Tarefa", 260),
+        context,
+        `Prazo anterior vencido há ${reminder.daysLate} ${reminder.daysLate === 1 ? "dia" : "dias"}`,
+        isRecording
+          ? "Sua ação: agendar a próxima gravação ou atualizar o prazo da tarefa."
+          : "Sua ação: atualizar o prazo se a atividade continuar em execução.",
+      ].filter(Boolean).join("\n"),
+      createdAt: now.toISOString(),
+      route: `/os/tarefas?tarefa=${encode(item.id)}`,
+      priority: "normal",
+      requiredModule: "tarefas",
+      ownerIds: [...(Array.isArray(item.responsaveis_ids) ? item.responsaveis_ids : []), item.responsavel_id],
+    };
+  }
+
   const reminder = internalTaskReminderStage(due, now);
   if (!reminder) return null;
-  const context = operationalContext(data?.lookups, item);
   const lateDetail = reminder.daysLate > 0 ? ` · ${reminder.daysLate} ${reminder.daysLate === 1 ? "dia" : "dias"} em atraso` : "";
   return {
     key: `task:${safeText(item.id, 160)}:${due}:${reminder.key}`,
