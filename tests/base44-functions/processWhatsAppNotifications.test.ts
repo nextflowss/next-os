@@ -1,4 +1,4 @@
-import { eventNotification, handleRequest } from "../../base44/functions/processWhatsAppNotifications/handler.ts";
+import { eventNotification, handleRequest, taskNotification } from "../../base44/functions/processWhatsAppNotifications/handler.ts";
 import { sendNotificationBatch } from "../../base44/shared/whatsapp-notification-delivery.ts";
 import { encryptWhatsAppToken } from "../../base44/shared/whatsapp-uazapi.ts";
 
@@ -750,6 +750,59 @@ Deno.test("eventos técnicos não viram nova tarefa nem ciclo iniciado e eventos
   assert(first);
   assert(second);
   eq(first.key, second.key);
+});
+
+Deno.test("gravação em andamento com próxima data agendada não vira tarefa atrasada", () => {
+  const task = {
+    id: "task-recording",
+    tipo: "gravacao",
+    titulo: "Gravar conteúdos",
+    status: "em_andamento",
+    prazo: "2026-11-01",
+    ciclo_mensal_id: "cycle-recording",
+    cliente_id: "client-recording",
+    responsavel_id: "owner-recording",
+  };
+  const lookups = {
+    cycles: new Map([["cycle-recording", {
+      id: "cycle-recording",
+      cliente_id: "client-recording",
+      contrato_id: "contract-recording",
+      mes_referencia: "2026-11",
+      prazo_do_mes: "2026-11-30",
+    }]]),
+    contracts: new Map([["contract-recording", {
+      id: "contract-recording",
+      data_inicio: "2026-11-01",
+      data_fim: "2027-04-30",
+      duracao_minima_meses: 6,
+    }]]),
+    projects: new Map(),
+    clients: new Map([["client-recording", { id: "client-recording", nome: "Cliente Gravação" }]]),
+  };
+  const now = new Date("2026-11-06T12:00:00-03:00");
+
+  const scheduled = taskNotification(task, now, {
+    lookups,
+    agenda: [{
+      id: "agenda-next",
+      tipo: "gravacao",
+      status: "agendado",
+      data: "2026-11-10",
+      tarefa_id: "task-recording",
+      ciclo_mensal_id: "cycle-recording",
+      arquivado: false,
+    }],
+  });
+  eq(scheduled, null);
+
+  const needsReview = taskNotification(task, now, { lookups, agenda: [] });
+  eq(needsReview?.title, "Gravação em andamento · definir próxima data");
+  assert(String(needsReview?.message || "").includes("agendar a próxima gravação"));
+  eq(needsReview?.priority, "normal");
+
+  const pending = taskNotification({ ...task, status: "pendente" }, now, { lookups, agenda: [] });
+  assert(String(pending?.title || "").includes("atrasada"));
 });
 
 Deno.test("projeto notifica criação, início, aprovação e conclusão com responsável", () => {
