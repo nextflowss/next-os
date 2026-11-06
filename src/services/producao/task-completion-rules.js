@@ -67,7 +67,16 @@ export function getTaskCompletionRequirements({ task = {}, tasks = [], agenda = 
   }
 
   if (task?.tipo === "roteiro" && cycleId && !text(task?.peca_conteudo_id)) {
-    missing.push(...getCycleScriptApproval(generations, cycleId, text(cycle?.cliente_id || task?.cliente_id), text(cycle?.empresa_id || task?.empresa_id)).missing);
+    const scriptApproval = getCycleScriptApproval(
+      generations,
+      cycleId,
+      text(cycle?.cliente_id || task?.cliente_id),
+      text(cycle?.empresa_id || task?.empresa_id),
+    );
+    // Se nenhum PDF foi criado no Next OS, o roteiro pode ter sido preparado
+    // diretamente na gravação/fora do app. Nesse caso a conclusão manual é válida.
+    // Se existe PDF no fluxo, preservamos a aprovação do cliente como requisito.
+    if (scriptApproval.scripts.length > 0) missing.push(...scriptApproval.missing);
   }
 
   if (isRecordingScheduleTask(task)) {
