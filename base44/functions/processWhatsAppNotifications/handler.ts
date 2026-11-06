@@ -308,7 +308,7 @@ function brazilBillingNonBusinessDates(year: number) {
   ]);
 }
 
-export function isBillingBusinessWindow(now: Date) {
+export function isBillingBusinessWindow(now: Date, extraHolidays: string[] = []) {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/Fortaleza",
     year: "numeric",
@@ -325,14 +325,18 @@ export function isBillingBusinessWindow(now: Date) {
   const year = Number(value("year"));
   const date = `${value("year")}-${value("month")}-${value("day")}`;
   if (Number.isFinite(year) && brazilBillingNonBusinessDates(year).has(date)) return false;
+  const localHolidays = new Set((Array.isArray(extraHolidays) ? extraHolidays : [])
+    .map((item) => safeText(item, 20).slice(0, 10))
+    .filter(Boolean));
+  if (localHolidays.has(date)) return false;
   const hour = Number(value("hour"));
   const minute = Number(value("minute"));
   const minutes = hour * 60 + minute;
   return minutes >= 8 * 60 && minutes < 18 * 60;
 }
 
-export function portalFinanceReminderStage(due: string, now: Date) {
-  if (!isBillingBusinessWindow(now)) return null;
+export function portalFinanceReminderStage(due: string, now: Date, extraHolidays: string[] = []) {
+  if (!isBillingBusinessWindow(now, extraHolidays)) return null;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(now);
   const dueAt = new Date(`${due}T12:00:00-03:00`);
   const todayAt = new Date(`${today}T12:00:00-03:00`);
@@ -684,7 +688,7 @@ function isVideoDeliverable(item: any) {
   return ["video_curto", "reels", "storytelling", "video_institucional"].includes(safeText(item?.tipo_de_peca, 80));
 }
 
-function portalItemsForClient(data: any, client: any, now: Date): MirrorNotificationItem[] {
+function portalItemsForClient(data: any, client: any, now: Date, company: any = null): MirrorNotificationItem[] {
   const clientId = safeText(client?.id, 120);
   const cycles = data.cycles.filter((item: any) => safeText(item.cliente_id, 120) === clientId && item.arquivado !== true && item.status_do_ciclo !== "cancelado");
   const cycleIds = new Set(cycles.map((item: any) => safeText(item.id, 120)));
@@ -840,7 +844,7 @@ function portalItemsForClient(data: any, client: any, now: Date): MirrorNotifica
     if (finance.arquivado === true || String(finance.natureza || "") !== "conta_receber" || ["pago", "cancelado"].includes(String(finance.status_pagamento || ""))) continue;
     const due = safeText(finance.data_vencimento, 20);
     if (!due) continue;
-    const reminder = portalFinanceReminderStage(due, now);
+    const reminder = portalFinanceReminderStage(due, now, Array.isArray(company?.feriados_cobranca) ? company.feriados_cobranca : []);
     if (!reminder) continue;
     const description = safeText(finance.registro_financeiro || finance.descricao || "Cobrança", 220);
     const detail = `vencimento ${due} · ${reminder.detail}`;
@@ -1084,7 +1088,7 @@ async function processTenant(
 
   for (const client of data.clients) {
     if (client?.arquivado === true || client?.status === "encerrado" || !safeText(client.telefone_whatsapp, 120)) continue;
-    const items = portalItemsForClient(data, client, now);
+    const items = portalItemsForClient(data, client, now, company);
     if (!items.length) continue;
     const anchorCycle = data.cycles.find((cycle: any) => safeText(cycle.cliente_id, 120) === safeText(client.id, 120) && cycle.arquivado !== true && cycle.status_do_ciclo !== "cancelado");
     const access = anchorCycle
