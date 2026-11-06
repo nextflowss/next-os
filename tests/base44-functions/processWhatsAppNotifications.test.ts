@@ -210,11 +210,12 @@ Deno.test("espelha Central e Portal no WhatsApp sem duplicar notificações", as
   assert(firstBody.internalSent >= 3, "admin deveria receber aprovação, ajuste e cobrança");
   assert(firstBody.portalSent >= 2, "cliente deveria receber vídeo e cobrança");
   eq(sentMessages.length, 2, "deve agrupar em uma mensagem por destinatário nesta execução");
+  assert(sentMessages.every((item) => item.linkPreview === false), "notificações automáticas devem sair sem prévia de link");
 
   const adminMessage = String(sentMessages.find((item) => item.number === "559891733625")?.text || "");
   assert(adminMessage.includes("🔔 *Central de notificações*"));
-  assert(adminMessage.includes("*Roteiro aprovado*"));
-  assert(adminMessage.includes("*Ajuste solicitado em roteiro*"));
+  assert(adminMessage.includes("*Cliente aprovou o roteiro*"));
+  assert(adminMessage.includes("*Cliente solicitou ajuste no roteiro*"));
   assert(adminMessage.includes("Cliente: Cliente Teste"));
   assert(adminMessage.includes("Período: 19/10 a 18/11"));
   assert(!adminMessage.includes("Ciclo: Ciclo outubro"));
