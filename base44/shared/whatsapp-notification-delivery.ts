@@ -136,17 +136,24 @@ export async function sentNotificationKeys(
   recipientId: string,
   keys: string[],
 ) {
-  const wanted = new Set(keys.map((key) => waText(key, 700)).filter(Boolean));
-  if (!wanted.size) return new Set<string>();
-  const rows = await entities.WhatsAppNotificationDelivery.filter({
-    empresa_id: empresaId,
-    audience,
-    recipient_id: recipientId,
-    status: "sent",
-  }, "-sent_at", 500).catch(() => []);
-  return new Set((Array.isArray(rows) ? rows : [])
-    .map((row: any) => waText(row.notification_key, 700))
-    .filter((key: string) => wanted.has(key)));
+  const wanted = [...new Set(keys.map((key) => waText(key, 700)).filter(Boolean))];
+  if (!wanted.length) return new Set<string>();
+
+  // Consulta a chave exata para não depender de uma varredura ampla do histórico.
+  // Como cada lote tem no máximo 8 itens, o custo é pequeno e a deduplicação fica
+  // determinística mesmo depois de deploys/reexecuções do espelho.
+  const found = new Set<string>();
+  await Promise.all(wanted.map(async (key) => {
+    const rows = await entities.WhatsAppNotificationDelivery.filter({
+      empresa_id: empresaId,
+      audience,
+      recipient_id: recipientId,
+      notification_key: key,
+      status: "sent",
+    }, "-sent_at", 1).catch(() => []);
+    if (Array.isArray(rows) && rows.length) found.add(key);
+  }));
+  return found;
 }
 
 async function recordDelivery(
