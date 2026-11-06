@@ -455,7 +455,7 @@ function hasFutureRecordingAgenda(item: any, now: Date, data: any) {
   });
 }
 
-function taskNotification(item: any, now: Date, data: any): any {
+export function taskNotification(item: any, now: Date, data: any): any {
   if (!item || item.arquivado === true || item.concluida === true || ["concluida", "cancelada"].includes(String(item.status || ""))) return null;
   const due = safeText(item.prazo, 20);
   if (!due) return null;
