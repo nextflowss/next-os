@@ -558,10 +558,16 @@ export function eventNotification(row: any, lookups: any): any {
     }
   }
 
-  if (command === "client_portal_approve_script") return { ...common, type: "roteiro_aprovado", title: "Roteiro aprovado", message: `${label}${operationalContext(lookups, generation || cycle || after) ? ` · ${operationalContext(lookups, generation || cycle || after)}` : ""}`, priority: "normal", route: `/os/roteiros?ciclo=${encode(cycleId)}` };
-  if (command === "client_portal_request_script_changes") return { ...common, type: "roteiro_ajuste", title: "Ajuste solicitado em roteiro", message: `${operationalContext(lookups, generation || cycle || after)}${operationalContext(lookups, generation || cycle || after) ? " · " : ""}${safeText(after?.comentario || "O cliente solicitou alterações no roteiro.", 500)}`, priority: "alta", route: `/os/roteiros?ciclo=${encode(cycleId)}` };
-  if (command === "client_portal_approve_deliverable") return { ...common, type: "entregavel_aprovado", title: `${label} aprovado`, message: `${operationalContext(lookups, piece || cycle || project || after)}${operationalContext(lookups, piece || cycle || project || after) ? " · " : ""}O cliente aprovou o entregável.`, priority: "normal", route: pieceRoute(piece || { id, ciclo_mensal_id: cycleId }, cycleId) };
-  if (["client_portal_request_changes", "client_portal_request_deliverable_changes"].includes(command)) return { ...common, type: "entregavel_ajuste", title: `Ajuste solicitado em ${label}`, message: `${operationalContext(lookups, piece || cycle || project || after)}${operationalContext(lookups, piece || cycle || project || after) ? " · " : ""}${safeText(after?.comentario_cliente || after?.comentario || "O cliente solicitou alterações no entregável.", 500)}`, priority: "alta", route: pieceRoute(piece || { id, ciclo_mensal_id: cycleId }, cycleId) };
+  if (command === "client_portal_approve_script") return { ...common, type: "roteiro_aprovado", title: "Cliente aprovou o roteiro", message: [operationalContext(lookups, generation || cycle || after, true, "\n"), label ? `Roteiro: ${label}` : "", "O cliente aprovou o roteiro."].filter(Boolean).join("\n"), priority: "normal", route: `/os/roteiros?ciclo=${encode(cycleId)}` };
+  if (command === "client_portal_request_script_changes") return { ...common, type: "roteiro_ajuste", title: "Cliente solicitou ajuste no roteiro", message: [operationalContext(lookups, generation || cycle || after, true, "\n"), safeText(after?.comentario || "O cliente solicitou alterações no roteiro.", 500), "Sua ação: revisar o ajuste solicitado."].filter(Boolean).join("\n"), priority: "alta", route: `/os/roteiros?ciclo=${encode(cycleId)}` };
+  if (command === "client_portal_approve_deliverable") {
+    const kind = isVideoDeliverable(piece || after) ? "vídeo" : "entregável";
+    return { ...common, type: "entregavel_aprovado", title: `Cliente aprovou o ${kind}`, message: [operationalContext(lookups, piece || cycle || project || after, true, "\n"), label ? `${kind === "vídeo" ? "Vídeo" : "Entregável"}: ${label}` : "", `O cliente aprovou o ${kind}.`].filter(Boolean).join("\n"), priority: "normal", route: pieceRoute(piece || { id, ciclo_mensal_id: cycleId }, cycleId) };
+  }
+  if (["client_portal_request_changes", "client_portal_request_deliverable_changes"].includes(command)) {
+    const kind = isVideoDeliverable(piece || after) ? "vídeo" : "entregável";
+    return { ...common, type: "entregavel_ajuste", title: `Cliente solicitou ajuste no ${kind}`, message: [operationalContext(lookups, piece || cycle || project || after, true, "\n"), label ? `${kind === "vídeo" ? "Vídeo" : "Entregável"}: ${label}` : "", safeText(after?.comentario_cliente || after?.comentario || `O cliente solicitou alterações no ${kind}.`, 500), "Sua ação: revisar e realizar o ajuste solicitado."].filter(Boolean).join("\n"), priority: "alta", route: pieceRoute(piece || { id, ciclo_mensal_id: cycleId }, cycleId) };
+  }
   if (command === "client_portal_accept_contract") {
     const acceptedContractId = safeText(after?.contrato_id, 160);
     const acceptedContract = lookups.contracts.get(acceptedContractId) || null;
@@ -811,11 +817,12 @@ function approvalItemsForProfile(data: any, now: Date) {
     items.push({
       key: `approval:script:${script.id}:${knownAt}:${reminder.key}`,
       type: "roteiro_aprovacao_pendente",
-      title: "Aprovação pendente · Roteiro",
+      title: "Cliente ainda não aprovou o roteiro",
       message: [
         context,
         `Roteiro: ${title}`,
-        reminder.daysWaiting > 0 ? `Aguardando há ${reminder.daysWaiting} ${reminder.daysWaiting === 1 ? "dia" : "dias"}` : "Aguardando aprovação",
+        reminder.daysWaiting > 0 ? `Enviado para aprovação há ${reminder.daysWaiting} ${reminder.daysWaiting === 1 ? "dia" : "dias"}` : "Enviado para aprovação",
+        "Sua ação: acompanhar a aprovação com o cliente.",
       ].filter(Boolean).join("\n"),
       createdAt: now.toISOString(),
       route: `/os/roteiros?ciclo=${encode(script.ciclo_mensal_id)}`,
@@ -838,11 +845,12 @@ function approvalItemsForProfile(data: any, now: Date) {
     items.push({
       key: `approval:piece:${piece.id}:${knownAt}:${reminder.key}`,
       type: "entregavel_aprovacao_pendente",
-      title: `Aprovação pendente · ${kind}`,
+      title: `Cliente ainda não aprovou o ${kind.toLocaleLowerCase("pt-BR")}`,
       message: [
         context,
         `${kind}: ${label}`,
-        reminder.daysWaiting > 0 ? `Aguardando há ${reminder.daysWaiting} ${reminder.daysWaiting === 1 ? "dia" : "dias"}` : "Aguardando aprovação",
+        reminder.daysWaiting > 0 ? `Enviado para aprovação há ${reminder.daysWaiting} ${reminder.daysWaiting === 1 ? "dia" : "dias"}` : "Enviado para aprovação",
+        "Sua ação: acompanhar a aprovação com o cliente.",
       ].filter(Boolean).join("\n"),
       createdAt: now.toISOString(),
       route: pieceRoute(piece, piece.ciclo_mensal_id),
@@ -860,10 +868,11 @@ function approvalItemsForProfile(data: any, now: Date) {
     items.push({
       key: `approval:project:${project.id}:${knownAt}:${reminder.key}`,
       type: "projeto_aprovacao_pendente",
-      title: "Aprovação pendente · Projeto",
+      title: "Cliente ainda não aprovou o projeto",
       message: [
         context || `Projeto: ${safeText(project.nome_projeto || "Projeto", 220)}`,
-        reminder.daysWaiting > 0 ? `Aguardando há ${reminder.daysWaiting} ${reminder.daysWaiting === 1 ? "dia" : "dias"}` : "Aguardando aprovação",
+        reminder.daysWaiting > 0 ? `Enviado para aprovação há ${reminder.daysWaiting} ${reminder.daysWaiting === 1 ? "dia" : "dias"}` : "Enviado para aprovação",
+        "Sua ação: acompanhar a aprovação com o cliente.",
       ].filter(Boolean).join("\n"),
       createdAt: now.toISOString(),
       route: `/os/projetos?projeto=${encode(project.id)}`,
