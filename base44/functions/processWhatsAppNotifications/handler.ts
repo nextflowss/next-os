@@ -258,7 +258,81 @@ function latestRecordingScheduleEvent(events: any[], agenda: any) {
   return candidates[0] || null;
 }
 
+function easterSundayUtc(year: number) {
+  const a = year % 19;
+  const b = Math.floor(year / 100);
+  const c = year % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31);
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
+}
+
+function dateOffsetUtc(date: Date, days: number) {
+  const shifted = new Date(date.getTime());
+  shifted.setUTCDate(shifted.getUTCDate() + days);
+  return shifted;
+}
+
+function isoDateUtc(date: Date) {
+  return date.toISOString().slice(0, 10);
+}
+
+function brazilBillingNonBusinessDates(year: number) {
+  const fixed = [
+    `${year}-01-01`,
+    `${year}-04-21`,
+    `${year}-05-01`,
+    `${year}-09-07`,
+    `${year}-10-12`,
+    `${year}-11-02`,
+    `${year}-11-15`,
+    `${year}-11-20`,
+    `${year}-12-25`,
+  ];
+  const easter = easterSundayUtc(year);
+  return new Set([
+    ...fixed,
+    isoDateUtc(dateOffsetUtc(easter, -48)),
+    isoDateUtc(dateOffsetUtc(easter, -47)),
+    isoDateUtc(dateOffsetUtc(easter, -2)),
+    isoDateUtc(dateOffsetUtc(easter, 60)),
+  ]);
+}
+
+export function isBillingBusinessWindow(now: Date) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Fortaleza",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(now);
+  const value = (type: string) => parts.find((part) => part.type === type)?.value || "";
+  const weekday = value("weekday");
+  if (weekday === "Sat" || weekday === "Sun") return false;
+  const year = Number(value("year"));
+  const date = `${value("year")}-${value("month")}-${value("day")}`;
+  if (Number.isFinite(year) && brazilBillingNonBusinessDates(year).has(date)) return false;
+  const hour = Number(value("hour"));
+  const minute = Number(value("minute"));
+  const minutes = hour * 60 + minute;
+  return minutes >= 8 * 60 && minutes < 18 * 60;
+}
+
 export function portalFinanceReminderStage(due: string, now: Date) {
+  if (!isBillingBusinessWindow(now)) return null;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(now);
   const dueAt = new Date(`${due}T12:00:00-03:00`);
   const todayAt = new Date(`${today}T12:00:00-03:00`);
