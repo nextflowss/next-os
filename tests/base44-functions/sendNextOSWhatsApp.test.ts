@@ -653,6 +653,7 @@ Deno.test("envia link do portal pela Uazapi somente no tenant da plataforma", as
   assertEquals(providerUrl, "https://next-os.uazapi.com/send/text");
   assertEquals(providerBody.number, "5598999991234");
   assert(String(providerBody.text).includes("Portal do Cliente"));
+  assertEquals(Object.prototype.hasOwnProperty.call(providerBody, "linkPreview"), false, "envio comum deve preservar o comportamento normal de prévia");
   assertEquals(events.length, 1);
   assert(events[0].dados_posteriores.includes("uazapi"));
 });
