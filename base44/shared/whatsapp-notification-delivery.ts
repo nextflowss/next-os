@@ -357,6 +357,7 @@ export async function sendPortalAccessOnce(options: {
       body: JSON.stringify({
         number: phone,
         text: message,
+        linkPreview: false,
         delay: Math.min(1800, Math.max(700, Math.round(message.length * 1.4))),
       }),
     });
@@ -465,7 +466,7 @@ export async function sendNotificationBatch(
       const provider = await uazapiJson(fetchImpl, `${transport.baseUrl}/send/text`, {
         method: "POST",
         token: transport.token,
-        body: JSON.stringify({ number: phone, text: message, delay }),
+        body: JSON.stringify({ number: phone, text: message, linkPreview: false, delay }),
       });
       const messageId = providerMessageId(provider);
       for (const entry of batch) {
