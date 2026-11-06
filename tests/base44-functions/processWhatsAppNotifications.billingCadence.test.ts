@@ -19,9 +19,9 @@ Deno.test("régua de cobrança não notifica antes nem no dia do vencimento", ()
   eq(portalFinanceReminderStage("2026-11-05", at("2026-11-05")), null);
 });
 
-Deno.test("régua mantém a mesma chave durante a janela para impedir spam a cada 5 minutos", () => {
+Deno.test("régua mantém a mesma chave durante a janela e pausa no fim de semana", () => {
   eq(portalFinanceReminderStage("2026-11-05", at("2026-11-06"))?.key, "late1");
-  eq(portalFinanceReminderStage("2026-11-05", at("2026-11-07"))?.key, "late1");
+  eq(portalFinanceReminderStage("2026-11-05", at("2026-11-07")), null);
   eq(portalFinanceReminderStage("2026-11-05", at("2026-11-09"))?.key, "late1");
 });
 
@@ -57,4 +57,10 @@ Deno.test("cobrança não sai em feriado nacional", () => {
   eq(isBillingBusinessWindow(atTime("2026-11-20", "10:00")), false);
   eq(isBillingBusinessWindow(atTime("2026-12-25", "10:00")), false);
   eq(portalFinanceReminderStage("2026-11-01", atTime("2026-11-20", "10:00")), null);
+});
+
+Deno.test("empresa pode acrescentar feriados estaduais e municipais", () => {
+  const local = ["2026-11-06"];
+  eq(isBillingBusinessWindow(atTime("2026-11-06", "10:00"), local), false);
+  eq(portalFinanceReminderStage("2026-11-01", atTime("2026-11-06", "10:00"), local), null);
 });
