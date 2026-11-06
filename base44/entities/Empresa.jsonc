@@ -111,6 +111,15 @@
       "type": "boolean",
       "title": "Arquivado",
       "default": false
+    },
+    "feriados_cobranca": {
+      "type": "array",
+      "title": "Feriados locais para bloqueio de cobran\u00e7a",
+      "items": {
+        "type": "string",
+        "format": "date"
+      },
+      "default": []
     }
   },
   "required": [
