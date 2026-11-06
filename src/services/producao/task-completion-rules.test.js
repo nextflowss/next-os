@@ -17,11 +17,20 @@ describe("task completion rules", () => {
     expect(isAutoCompletableOperationalTask({ ciclo_mensal_id: "c1", peca_conteudo_id: "p1", tipo: "roteiro" })).toBe(false);
   });
 
-  it("libera roteiro aprovado sem criar entregáveis antecipadamente", () => {
+  it("permite conclusão manual do roteiro quando nenhum PDF foi criado no Next OS", () => {
+    const task = { id: "t1", ciclo_mensal_id: "c1", tipo: "roteiro", ordem: 3 };
+    expect(getTaskCompletionRequirements({ task, generations: [], pieces: [] }).ready).toBe(true);
+    expect(getTaskCompletionRequirements({
+      task,
+      generations: [],
+      pieces: [{ ciclo_mensal_id: "c1", tipo_de_peca: "reels", status_roteiro: "gerado" }],
+    }).ready).toBe(true);
+  });
+
+  it("quando existe PDF, mantém a aprovação do cliente como requisito", () => {
     const task = { id: "t1", ciclo_mensal_id: "c1", tipo: "roteiro", ordem: 3 };
     const generations = [{ id: "g1", ciclo_mensal_id: "c1", drive_cliente_pdf_url: "https://drive.google.com/file/d/pdf/view", aprovacao_cliente_status: "aprovado" }];
     expect(getTaskCompletionRequirements({ task, generations, pieces: [] }).ready).toBe(true);
-    expect(getTaskCompletionRequirements({ task, generations: [], pieces: [{ ciclo_mensal_id: "c1", tipo_de_peca: "reels", status_roteiro: "gerado" }] }).ready).toBe(false);
     expect(getTaskCompletionRequirements({ task, generations: [...generations, { ...generations[0], id: "g2", aprovacao_cliente_status: "aguardando_cliente" }] }).ready).toBe(false);
   });
 
