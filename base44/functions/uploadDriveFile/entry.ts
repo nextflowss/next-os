@@ -438,7 +438,7 @@ async function initiateResumableUpload(options: {
     fields: "id,name,mimeType,size,webViewLink,thumbnailLink,parents,appProperties",
     supportsAllDrives: "true",
   });
-  const response = await fetchImpl(`${DRIVE_UPLOAD_API}?${params}`, {
+  const initRequest: RequestInit = {
     method: "POST",
     headers: {
       authorization: `Bearer ${accessToken}`,
@@ -447,7 +447,28 @@ async function initiateResumableUpload(options: {
       "x-upload-content-length": String(fileSize),
     },
     body: JSON.stringify(metadata),
-  });
+  };
+  let response: Response | null = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const candidate = await fetchImpl(`${DRIVE_UPLOAD_API}?${params}`, initRequest);
+      const retryable = candidate.status === 429 || candidate.status >= 500;
+      if (!retryable || attempt === 1) {
+        response = candidate;
+        break;
+      }
+    } catch {
+      if (attempt === 1) break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  if (!response) {
+    throw new SafeFunctionError(
+      503,
+      "Não foi possível iniciar o envio ao Google Drive. Tente novamente.",
+      "DRIVE_RESUMABLE_INIT_FAILED",
+    );
+  }
   const payload = await readJson(response);
   const sessionUrl = String(response.headers.get("location") || "");
   if (!response.ok || !sessionUrl) {
