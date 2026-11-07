@@ -22,7 +22,7 @@
     "document": {
       "dsl": "1.0.0",
       "name": "simulacao_whatsapp_lote",
-      "version": "2.0",
+      "version": "3.0",
       "namespace": "base44"
     },
     "do": [
@@ -35,11 +35,16 @@
               "operation": "test_messages",
               "phone": "5598988153492",
               "messages": [
-                "\u23f0 *Lembrete*\n\n\ud83d\udccc *Tarefa vence hoje*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Finalizar legenda\n\nCliente: Dgustar\nPer\u00edodo: 01/11 a 30/11  Prazo: 07/11\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
-                "\u23f0 *Lembrete*\n\n\ud83d\udccc *Tarefa atrasada*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Selecionar materiais\n\nCliente: Claudio Veiculos\nPer\u00edodo: 19/10 a 18/11  Prazo: 05/11\n2 dias em atraso\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
-                "\u23f0 *Lembrete*\n\n\ud83d\udccc *Tarefa continua atrasada*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Agendar publica\u00e7\u00f5es\n\nCliente: Z\u00e9phones\nPer\u00edodo: 01/10 a 31/10  Prazo: 31/10\n7 dias em atraso\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
-                "\u23f0 *Lembrete*\n\n\ud83d\udccc *Tarefa em andamento \u00b7 revisar prazo*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Criar roteiros dos 4 v\u00eddeos\n\nCliente: Claudio Veiculos\nPer\u00edodo: 19/10 a 18/11\nPrazo anterior vencido h\u00e1 7 dias\nA\u00e7\u00e3o: atualizar o prazo se a atividade continuar em execu\u00e7\u00e3o.\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
-                "\u23f0 *Lembrete*\n\n\ud83d\udccc *Grava\u00e7\u00e3o em andamento \u00b7 definir pr\u00f3xima data*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Gravar, selecionar e enviar materiais para edi\u00e7\u00e3o\n\nCliente: Claudio Veiculos\nPer\u00edodo: 19/10 a 18/11\nPrazo anterior vencido h\u00e1 7 dias\nA\u00e7\u00e3o: agendar a pr\u00f3xima grava\u00e7\u00e3o ou atualizar o prazo da tarefa.\n\n\ud83d\udd17 *Abrir Next OS*\n******/os"
+                "\ud83d\udccc *Aviso*\n\n\ud83d\udccc *Material liberado para edi\u00e7\u00e3o*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Materiais da grava\u00e7\u00e3o liberados\n\nCliente: Dgustar\nPer\u00edodo: 01/11 a 30/11  Prazo: 09/11\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
+                "\ud83d\udccc *Aviso*\n\n\ud83d\udccc *Edi\u00e7\u00e3o conclu\u00edda*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Reel 01 pronto para revis\u00e3o/aprova\u00e7\u00e3o\n\nCliente: Dgustar\nPer\u00edodo: 01/11 a 30/11\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
+                "\ud83d\udcc5 *Agenda*\n\n\ud83d\udcc5 *Grava\u00e7\u00e3o agendada*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Grava\u00e7\u00e3o de conte\u00fados\n\nCliente: Hiper Popular\nData: 10/11 \u00e0s 14:00\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
+                "\ud83d\udcc5 *Agenda*\n\n\ud83d\udcc5 *Grava\u00e7\u00e3o reagendada*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Grava\u00e7\u00e3o de conte\u00fados\n\nCliente: Hiper Popular\nNova data: 11/11 \u00e0s 15:00\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
+                "\ud83d\udcc5 *Agenda*\n\n\ud83d\udcc5 *Grava\u00e7\u00e3o cancelada*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Grava\u00e7\u00e3o de conte\u00fados\n\nCliente: Hiper Popular\nData cancelada: 11/11 \u00e0s 15:00\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
+                "\ud83d\udcc5 *Agenda*\n\n\ud83d\udcc5 *Grava\u00e7\u00e3o amanh\u00e3*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Grava\u00e7\u00e3o de conte\u00fados\n\nCliente: Dgustar\nData: 08/11 \u00e0s 09:00\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
+                "\ud83d\udcc5 *Agenda*\n\n\ud83d\udcc5 *Grava\u00e7\u00e3o em 1 hora*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Grava\u00e7\u00e3o de conte\u00fados\n\nCliente: Dgustar\nHoje \u00e0s 09:00\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
+                "\ud83d\udd04 *Ciclo*\n\n\ud83d\udd04 *Ciclo iniciado*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Novo per\u00edodo de produ\u00e7\u00e3o iniciado\n\nCliente: Dgustar\nPer\u00edodo: 01/11 a 30/11\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
+                "\ud83d\udea8 *Alerta*\n\n\ud83d\udea8 *Ciclo em estado cr\u00edtico*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Ciclo precisa de aten\u00e7\u00e3o\n\nCliente: Z\u00e9phones\nPer\u00edodo: 01/11 a 30/11\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
+                "\ud83d\udd04 *Ciclo*\n\n\ud83d\udd04 *Ciclo conclu\u00eddo*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Produ\u00e7\u00e3o do per\u00edodo conclu\u00edda\n\nCliente: Dgustar\nPer\u00edodo: 01/11 a 30/11\n\n\ud83d\udd17 *Abrir Next OS*\n******/os"
               ]
             }
           },
