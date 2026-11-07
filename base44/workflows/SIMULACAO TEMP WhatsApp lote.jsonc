@@ -22,7 +22,7 @@
     "document": {
       "dsl": "1.0.0",
       "name": "simulacao_whatsapp_lote",
-      "version": "3.0",
+      "version": "4.0",
       "namespace": "base44"
     },
     "do": [
@@ -35,16 +35,16 @@
               "operation": "test_messages",
               "phone": "5598988153492",
               "messages": [
-                "\ud83d\udccc *Aviso*\n\n\ud83d\udccc *Material liberado para edi\u00e7\u00e3o*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Materiais da grava\u00e7\u00e3o liberados\n\nCliente: Dgustar\nPer\u00edodo: 01/11 a 30/11  Prazo: 09/11\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
-                "\ud83d\udccc *Aviso*\n\n\ud83d\udccc *Edi\u00e7\u00e3o conclu\u00edda*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Reel 01 pronto para revis\u00e3o/aprova\u00e7\u00e3o\n\nCliente: Dgustar\nPer\u00edodo: 01/11 a 30/11\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
-                "\ud83d\udcc5 *Agenda*\n\n\ud83d\udcc5 *Grava\u00e7\u00e3o agendada*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Grava\u00e7\u00e3o de conte\u00fados\n\nCliente: Hiper Popular\nData: 10/11 \u00e0s 14:00\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
-                "\ud83d\udcc5 *Agenda*\n\n\ud83d\udcc5 *Grava\u00e7\u00e3o reagendada*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Grava\u00e7\u00e3o de conte\u00fados\n\nCliente: Hiper Popular\nNova data: 11/11 \u00e0s 15:00\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
-                "\ud83d\udcc5 *Agenda*\n\n\ud83d\udcc5 *Grava\u00e7\u00e3o cancelada*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Grava\u00e7\u00e3o de conte\u00fados\n\nCliente: Hiper Popular\nData cancelada: 11/11 \u00e0s 15:00\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
-                "\ud83d\udcc5 *Agenda*\n\n\ud83d\udcc5 *Grava\u00e7\u00e3o amanh\u00e3*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Grava\u00e7\u00e3o de conte\u00fados\n\nCliente: Dgustar\nData: 08/11 \u00e0s 09:00\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
-                "\ud83d\udcc5 *Agenda*\n\n\ud83d\udcc5 *Grava\u00e7\u00e3o em 1 hora*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Grava\u00e7\u00e3o de conte\u00fados\n\nCliente: Dgustar\nHoje \u00e0s 09:00\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
-                "\ud83d\udd04 *Ciclo*\n\n\ud83d\udd04 *Ciclo iniciado*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Novo per\u00edodo de produ\u00e7\u00e3o iniciado\n\nCliente: Dgustar\nPer\u00edodo: 01/11 a 30/11\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
-                "\ud83d\udea8 *Alerta*\n\n\ud83d\udea8 *Ciclo em estado cr\u00edtico*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Ciclo precisa de aten\u00e7\u00e3o\n\nCliente: Z\u00e9phones\nPer\u00edodo: 01/11 a 30/11\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
-                "\ud83d\udd04 *Ciclo*\n\n\ud83d\udd04 *Ciclo conclu\u00eddo*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Produ\u00e7\u00e3o do per\u00edodo conclu\u00edda\n\nCliente: Dgustar\nPer\u00edodo: 01/11 a 30/11\n\n\ud83d\udd17 *Abrir Next OS*\n******/os"
+                "\ud83d\udcc1 *Projeto*\n\n\ud83d\udd14 *Novo projeto*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Campanha Black Friday\n\nCliente: Z\u00e9phones\nProjeto: Black Friday 2026\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
+                "\ud83d\udcc1 *Projeto*\n\n\ud83d\udd14 *Projeto iniciado*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Campanha Black Friday entrou em produ\u00e7\u00e3o\n\nCliente: Z\u00e9phones\nProjeto: Black Friday 2026\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
+                "\u23f3 *Aprova\u00e7\u00e3o*\n\n\u23f3 *Projeto aguardando aprova\u00e7\u00e3o*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Campanha Black Friday pronta para aprova\u00e7\u00e3o\n\nCliente: Z\u00e9phones\nProjeto: Black Friday 2026\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
+                "\ud83d\udcc1 *Projeto*\n\n\ud83d\udd14 *Projeto conclu\u00eddo*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Campanha Black Friday conclu\u00edda\n\nCliente: Z\u00e9phones\nProjeto: Black Friday 2026\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
+                "\u2705 *Aprova\u00e7\u00e3o*\n\n\ud83d\udcdd *Cliente aprovou o roteiro*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Roteiro Reel 01 aprovado\n\nCliente: Dgustar\nPer\u00edodo: 01/11 a 30/11\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
+                "\ud83d\udd04 *Ajuste*\n\n\ud83d\udd04 *Cliente solicitou ajuste no roteiro*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Roteiro Reel 01\n\nCliente: Dgustar\nPer\u00edodo: 01/11 a 30/11\nA\u00e7\u00e3o: revisar o ajuste solicitado.\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
+                "\u2705 *Aprova\u00e7\u00e3o*\n\n\ud83c\udfac *Cliente aprovou o v\u00eddeo*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Destaque doces Dgustar\n\nCliente: Dgustar\nPer\u00edodo: 01/11 a 30/11\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
+                "\ud83d\udd04 *Ajuste*\n\n\ud83d\udd04 *Cliente solicitou ajuste no v\u00eddeo*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Destaque doces Dgustar\n\nCliente: Dgustar\nPer\u00edodo: 01/11 a 30/11\nA\u00e7\u00e3o: revisar e realizar o ajuste solicitado.\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
+                "\u2705 *Aprova\u00e7\u00e3o*\n\n\u23f3 *Cliente ainda n\u00e3o aprovou o roteiro*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Roteiro Reel 02\n\nCliente: Dgustar\nPer\u00edodo: 01/11 a 30/11\nEnviado para aprova\u00e7\u00e3o h\u00e1 3 dias\nA\u00e7\u00e3o: acompanhar a aprova\u00e7\u00e3o com o cliente.\n\n\ud83d\udd17 *Abrir Next OS*\n******/os",
+                "\u2705 *Aprova\u00e7\u00e3o*\n\n\u23f3 *Cliente ainda n\u00e3o aprovou o v\u00eddeo*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Destaque doces Dgustar\n\nCliente: Dgustar\nPer\u00edodo: 01/11 a 30/11\nEnviado para aprova\u00e7\u00e3o h\u00e1 3 dias\nA\u00e7\u00e3o: acompanhar a aprova\u00e7\u00e3o com o cliente.\n\n\ud83d\udd17 *Abrir Next OS*\n******/os"
               ]
             }
           },
