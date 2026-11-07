@@ -315,6 +315,16 @@
       "type": "number",
       "title": "Hist\u00f3rico \u00b7 Lan\u00e7amentos financeiros",
       "default": 0
+    },
+    "periodo_inicio": {
+      "type": "string",
+      "format": "date",
+      "title": "In\u00edcio do per\u00edodo operacional"
+    },
+    "periodo_fim": {
+      "type": "string",
+      "format": "date",
+      "title": "Fim do per\u00edodo operacional"
     }
   },
   "required": [
