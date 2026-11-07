@@ -12,16 +12,18 @@ function eq(actual: unknown, expected: unknown, message = "") {
   }
 }
 
-function profile(id: string, papel: string) {
-  return { id, user_id: `user-${id}`, papel };
+function profile(id: string, papel: string, supervisor = false) {
+  return { id, user_id: `user-${id}`, papel, whatsapp_supervisor_geral: supervisor };
 }
 
 function at(dateTime: string) {
   return new Date(dateTime);
 }
 
-Deno.test("Admin recebe fallback geral mesmo sem responsável", () => {
-  eq(canReceiveInternalItem(profile("admin", "admin"), "admin", { ownerIds: [] }), true);
+Deno.test("Admin técnico não recebe geral; supervisor explícito recebe", () => {
+  eq(canReceiveInternalItem(profile("admin-tech", "admin"), "admin", { ownerIds: [] }), false);
+  eq(canReceiveInternalItem(profile("gestor", "admin", true), "admin", { ownerIds: [] }), true);
+  eq(canReceiveInternalItem(profile("admin-owner", "admin"), "admin", { ownerIds: ["admin-owner"] }), true);
 });
 
 Deno.test("Produção só recebe item operacional quando está atribuída", () => {
