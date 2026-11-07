@@ -11,13 +11,24 @@ import {
   normalizeStringList,
   planHasCapability,
   policyMetadata,
+  matchingProfiles,
   publicAccessProfile,
   resolveAccessProfile,
-} from "../lib/nextos-access.ts";
-import { publicResponsibleProfile } from "../lib/responsible-users.ts";
+} from "../nextos-access.ts";
+import { publicResponsibleProfile } from "../responsible-users.ts";
+
+function sanitizeWorkspaceExportValue(value: any): any {
+  if (Array.isArray(value)) return value.map(sanitizeWorkspaceExportValue);
+  if (!value || typeof value !== "object") return value;
+  const blockedExact = new Set(["session_hash", "ip_hash"]);
+  const blockedKey = /(?:^|_)(token|secret|ciphertext|cipher|password|senha|credential)(?:_|$)/i;
+  return Object.fromEntries(Object.entries(value)
+    .filter(([key]) => !blockedExact.has(key) && !blockedKey.test(key))
+    .map(([key, item]) => [key, sanitizeWorkspaceExportValue(item)]));
+}
 
 const OPERATIONS = new Set([
-  "resolve_current_access", "list_access_profiles", "list_responsible_directory", "create_access_profile",
+  "resolve_current_access", "list_my_workspaces", "export_workspace_page", "list_my_saas_requests", "create_saas_request", "append_client_audit_event", "append_ai_history_event", "list_access_profiles", "list_responsible_directory", "create_access_profile",
   "update_access_profile", "suspend", "reactivate", "revoke",
   "record_native_invite", "invite_native_user", "retry_native_invite", "remove_native_user",
 ]);
@@ -84,7 +95,7 @@ function validateEmail(value: unknown) {
 }
 
 const WHATSAPP_NOTIFICATION_TYPES = [
-  "tarefas", "agenda", "aprovacoes", "entregaveis", "financeiro", "contratos", "ciclos",
+  "tarefas", "agenda", "aprovacoes", "entregaveis", "financeiro", "contratos", "ciclos", "comercial",
 ] as const;
 
 function normalizeWhatsAppNumber(value: unknown) {
@@ -303,6 +314,31 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
     if (!OPERATIONS.has(operation)) throw new SafeAccessError(400, "Operação não permitida.", "OPERATION_NOT_ALLOWED");
     stage = "resolve_profile";
     const entities = base44.asServiceRole.entities;
+
+    if (operation === "list_my_workspaces") {
+      const matches = await matchingProfiles(entities, String(user.id || ""), normalizeEmail(user.email));
+      const usable = matches.filter((item: any) => item?.arquivado !== true && item?.status !== "revogado");
+      const byCompany = new Map<string, any>();
+      for (const profile of usable) {
+        const companyId = String(profile?.empresa_id || "").trim();
+        if (!companyId || byCompany.has(companyId)) continue;
+        const company = await entities.Empresa.get(companyId).catch(() => null);
+        if (!company || company.arquivado === true) continue;
+        const billingRecovery = company.status === "suspensa" && String(company.suspensao_motivo || "") === "inadimplencia_saas";
+        if (company.status !== "ativa" && !billingRecovery) continue;
+        byCompany.set(companyId, {
+          empresaId: companyId,
+          nome: String(company.nome_fantasia || company.nome || "Empresa"),
+          plano: String(company.plano || ""),
+          status: String(company.status || ""),
+          billingRecoveryOnly: billingRecovery,
+          papel: String(profile.papel || ""),
+          profileStatus: String(profile.status || ""),
+        });
+      }
+      return Response.json({ workspaces: [...byCompany.values()] });
+    }
+
     const access = await resolveAccessProfile(user, entities, { now, allowBootstrap: true, touchLastAccess: true, empresaId: String(body?.empresaId || "") });
     empresaId = String(access.rawProfile?.empresa_id || "");
     stage = "dispatch_operation";
@@ -316,9 +352,243 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
       });
     }
 
+    if (operation === "export_workspace_page") {
+      const adminAllowed = (access.allowed === true || access.reason === "billing_recovery")
+        && normalizeRole(access.rawProfile?.papel) === "admin";
+      if (!adminAllowed) throw new SafeAccessError(403, "Apenas o administrador pode exportar os dados do workspace.", "FORBIDDEN");
+
+      const allowedResources = new Set([
+        "Empresa", "AppConfig", "UsuarioAcesso", "Cliente", "Catalogo", "Contrato", "ContratoDocumento",
+        "ContratoAceiteEletronico", "Projeto", "CicloMensal", "Tarefa", "ApontamentoHora",
+        "Agenda", "PecaConteudo", "Financeiro", "Patrimonio", "SimulacaoDivisao", "Trabalho",
+        "MidiaPortfolio", "ConversaIA", "MensagemIA", "RoteiroGeracao", "SocialChannel",
+        "SocialPublication", "SolicitacaoSaaS",
+      ]);
+      const resource = String(body?.resource || "").trim();
+      if (!allowedResources.has(resource)) {
+        throw new SafeAccessError(400, "Recurso não disponível para exportação.", "INVALID_EXPORT_RESOURCE");
+      }
+      if (resource === "Empresa") {
+        return Response.json({
+          resource,
+          items: access.company ? [sanitizeWorkspaceExportValue(access.company)] : [],
+          hasMore: false,
+          nextCursor: "",
+          legacyTruncated: false,
+        });
+      }
+
+      const limitRaw = Number(body?.limit || 200);
+      const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(500, Math.floor(limitRaw))) : 200;
+      const cursor = String(body?.cursor || "").trim().slice(0, 1000);
+      const entity = entities[resource];
+      if (!entity?.filter) throw new SafeAccessError(500, "Recurso de exportação indisponível.", "EXPORT_RESOURCE_UNAVAILABLE");
+
+      const page = await entity.filter(
+        { empresa_id: empresaId },
+        {
+          sort: "created_date",
+          limit,
+          ...(cursor ? { cursor } : {}),
+        },
+      );
+
+      if (Array.isArray(page)) {
+        return Response.json({
+          resource,
+          items: page.map(sanitizeWorkspaceExportValue),
+          hasMore: false,
+          nextCursor: "",
+          legacyTruncated: page.length >= limit,
+        });
+      }
+
+      const items = Array.isArray(page?.items) ? page.items : null;
+      if (!items) throw new SafeAccessError(502, "Resposta de exportação inválida.", "EXPORT_READ_INVALID");
+      return Response.json({
+        resource,
+        items: items.map(sanitizeWorkspaceExportValue),
+        hasMore: page?.has_more === true,
+        nextCursor: String(page?.next_cursor || ""),
+        legacyTruncated: false,
+      });
+    }
+
+    if (operation === "append_ai_history_event") {
+      if (!access.allowed || access.rawProfile?.status !== "ativo") {
+        throw new SafeAccessError(403, "Acesso negado.", "FORBIDDEN");
+      }
+      const allowedActions = new Set([
+        "criar_ciclo", "gerar_pecas", "gerar_tarefas", "criar_cobranca", "atualizar_status",
+        "organizar_briefing", "revisar_tarefa", "gerar_roteiro", "gerar_resumo",
+        "sugestao_prioridade", "analise_gargalo", "outro",
+      ]);
+      const tipoAcao = String(body?.tipo_acao || "outro").trim();
+      const origem = String(body?.origem || "ia").trim();
+      const status = String(body?.status || "executado").trim();
+      if (!allowedActions.has(tipoAcao)) throw new SafeAccessError(400, "Tipo de ação de IA inválido.", "INVALID_AI_HISTORY_ACTION");
+      if (!["ia", "automacao", "manual_assistido"].includes(origem)) throw new SafeAccessError(400, "Origem de IA inválida.", "INVALID_AI_HISTORY_ORIGIN");
+      if (!["executado", "pendente", "erro", "cancelado"].includes(status)) throw new SafeAccessError(400, "Status de IA inválido.", "INVALID_AI_HISTORY_STATUS");
+      const record = await entities.RegistroIA.create({
+        empresa_id: empresaId,
+        tipo_acao: tipoAcao,
+        origem,
+        descricao: String(body?.descricao || tipoAcao).trim().slice(0, 1000),
+        entidade_afetada: String(body?.entidade_afetada || "").trim().slice(0, 120),
+        registro_id: String(body?.registro_id || "").trim().slice(0, 180),
+        registro_nome: String(body?.registro_nome || "").trim().slice(0, 300),
+        status,
+        precisa_aprovacao: body?.precisa_aprovacao === true,
+        aprovado_por: String(body?.aprovado_por || "").trim().slice(0, 180),
+        usuario_solicitante: String(user.id || ""),
+        observacoes: String(body?.observacoes || "").slice(0, 5000),
+        erro_detalhes: String(body?.erro_detalhes || "").slice(0, 10000),
+        dados_antes: String(body?.dados_antes || "").slice(0, 60000),
+        dados_depois: String(body?.dados_depois || "").slice(0, 60000),
+      });
+      return Response.json({ record });
+    }
+
+    if (operation === "append_client_audit_event") {
+      const allowedEntities = new Set([
+        "Catalogo", "Cliente", "Contrato", "CicloMensal", "Tarefa", "PecaConteudo",
+        "SimulacaoDivisao", "Financeiro", "ConversaIA", "MensagemIA", "RoteiroGeracao", "Trabalho",
+      ]);
+      const entity = String(body?.entity || "").trim();
+      const action = String(body?.action || "").trim();
+      const recordId = String(body?.recordId || "").trim().slice(0, 180);
+      const origin = String(body?.origin || "usuario").trim();
+      const command = String(body?.command || "").trim().slice(0, 180);
+      const correlationId = String(body?.correlationId || "").trim().slice(0, 180);
+      const causationId = String(body?.causationId || "").trim().slice(0, 180);
+      if (!access.allowed || access.rawProfile?.status !== "ativo") {
+        throw new SafeAccessError(403, "Acesso negado.", "FORBIDDEN");
+      }
+      if (!allowedEntities.has(entity)) {
+        throw new SafeAccessError(400, "Entidade de auditoria inválida.", "INVALID_AUDIT_ENTITY");
+      }
+      if (!["create", "update", "delete"].includes(action)) {
+        throw new SafeAccessError(400, "Ação de auditoria inválida.", "INVALID_AUDIT_ACTION");
+      }
+      if (!recordId || !command || !correlationId) {
+        throw new SafeAccessError(400, "Evento de auditoria incompleto.", "INVALID_AUDIT_EVENT");
+      }
+      if (!["usuario", "central_ia", "automacao", "agente", "funcao_backend"].includes(origin)) {
+        throw new SafeAccessError(400, "Origem de auditoria inválida.", "INVALID_AUDIT_ORIGIN");
+      }
+      const beforeSnapshot = String(body?.beforeSnapshot || "").slice(0, 60000);
+      const afterSnapshot = String(body?.afterSnapshot || "").slice(0, 60000);
+      const timestamp = now().toISOString();
+      const event = await entities.EventoSistema.create({
+        empresa_id: empresaId,
+        entidade: entity,
+        registro_id: recordId,
+        acao: action,
+        dados_anteriores: beforeSnapshot,
+        dados_posteriores: afterSnapshot,
+        usuario_id: String(user.id || ""),
+        origem: origin,
+        comando: command,
+        correlation_id: correlationId,
+        causation_id: causationId,
+        status_processamento: "nao_aplicavel",
+        processado_pelo_agente: false,
+        erro_processamento: "",
+        data_evento: timestamp,
+      });
+      return Response.json({ event });
+    }
+
+    if (["list_my_saas_requests", "create_saas_request"].includes(operation)) {
+      const adminAllowed = (access.allowed === true || access.reason === "billing_recovery")
+        && normalizeRole(access.rawProfile?.papel) === "admin";
+      if (!adminAllowed) throw new SafeAccessError(403, "Apenas o administrador da empresa pode acessar suporte e encerramento.", "FORBIDDEN");
+      if (operation === "list_my_saas_requests") {
+        const rows = await entities.SolicitacaoSaaS.filter({ empresa_id: empresaId }, "-criado_em", 100);
+        const requests = (Array.isArray(rows) ? rows : [])
+          .filter((item: any) => item?.arquivado !== true)
+          .map((item: any) => ({
+            id: String(item.id || ""),
+            protocolo: String(item.protocolo || ""),
+            tipo: String(item.tipo || ""),
+            assunto: String(item.assunto || ""),
+            mensagem: String(item.mensagem || ""),
+            status: String(item.status || ""),
+            prioridade: String(item.prioridade || "normal"),
+            resposta: String(item.resposta || ""),
+            criado_em: String(item.criado_em || item.created_date || ""),
+            atualizado_em: String(item.atualizado_em || item.updated_date || ""),
+            resolvido_em: String(item.resolvido_em || ""),
+          }));
+        return Response.json({ requests });
+      }
+
+      const tipo = String(body?.tipo || "").trim();
+      if (!["suporte", "exportacao_dados", "encerramento_workspace"].includes(tipo)) {
+        throw new SafeAccessError(400, "Tipo de solicitação inválido.", "INVALID_SAAS_REQUEST_TYPE");
+      }
+      if (tipo === "exportacao_dados") {
+        const existingRows = await entities.SolicitacaoSaaS.filter({ empresa_id: empresaId, tipo: "exportacao_dados" }, "-criado_em", 20);
+        const existing = (Array.isArray(existingRows) ? existingRows : []).find((item: any) =>
+          item?.arquivado !== true && ["aberto", "em_andamento"].includes(String(item?.status || "")));
+        if (existing) return Response.json({ request: existing, alreadyOpen: true });
+      }
+      if (tipo === "encerramento_workspace") {
+        const expected = `ENCERRAR ${String(access.company?.nome || "").trim()}`;
+        if (String(body?.confirmation || "").trim() !== expected) {
+          throw new SafeAccessError(400, `Para solicitar o encerramento, digite exatamente: ${expected}`, "WORKSPACE_CLOSURE_CONFIRMATION_REQUIRED");
+        }
+        const existingRows = await entities.SolicitacaoSaaS.filter({ empresa_id: empresaId, tipo: "encerramento_workspace" }, "-criado_em", 20);
+        const existing = (Array.isArray(existingRows) ? existingRows : []).find((item: any) =>
+          item?.arquivado !== true && ["aberto", "em_andamento"].includes(String(item?.status || "")));
+        if (existing) return Response.json({ request: existing, alreadyOpen: true });
+      }
+
+      const assunto = tipo === "encerramento_workspace"
+        ? "Solicitação de encerramento do workspace"
+        : tipo === "exportacao_dados"
+          ? "Solicitação de exportação integral de dados"
+          : String(body?.assunto || "").trim().slice(0, 180);
+      const mensagem = String(body?.mensagem || "").trim().slice(0, 5000);
+      if (tipo === "suporte" && assunto.length < 3) {
+        throw new SafeAccessError(400, "Informe o assunto do chamado.", "SUPPORT_SUBJECT_REQUIRED");
+      }
+      if (mensagem.length < 5) {
+        throw new SafeAccessError(400, "Descreva a solicitação com mais detalhes.", "SUPPORT_MESSAGE_REQUIRED");
+      }
+      const timestamp = now().toISOString();
+      const dateKey = timestamp.slice(0, 10).replaceAll("-", "");
+      const protocolo = `NX-${dateKey}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+      const created = await entities.SolicitacaoSaaS.create({
+        empresa_id: empresaId,
+        protocolo,
+        tipo,
+        assunto,
+        mensagem,
+        status: "aberto",
+        prioridade: tipo === "encerramento_workspace" ? "alta" : "normal",
+        solicitante_usuario_id: String(user.id || ""),
+        solicitante_nome: String(user.full_name || access.rawProfile?.nome || "").slice(0, 160),
+        solicitante_email: normalizeEmail(user.email),
+        resposta: "",
+        criado_em: timestamp,
+        atualizado_em: timestamp,
+        resolvido_em: "",
+        arquivado: false,
+      });
+      await appendAccessEvent(entities, {
+        empresaId,
+        action: tipo === "encerramento_workspace" ? "workspace_closure_requested" : tipo === "exportacao_dados" ? "workspace_full_export_requested" : "saas_support_requested",
+        targetId: String(created.id || protocolo),
+        actorId: String(user.id || ""),
+        command: operation,
+      }, now).catch(() => undefined);
+      return Response.json({ request: created, alreadyOpen: false });
+    }
+
     if (operation === "list_responsible_directory") {
       const resource = String(body?.resource || "");
-      if (!["Tarefa", "PecaConteudo", "Projeto", "CicloMensal", "Cliente", "Contrato"].includes(resource)) {
+      if (!["Tarefa", "PecaConteudo", "Projeto", "CicloMensal", "Cliente", "Contrato", "Financeiro"].includes(resource)) {
         throw new SafeAccessError(400, "Área de responsabilidade inválida.", "INVALID_RESPONSIBLE_RESOURCE");
       }
       if (!access.allowed || !access.rawProfile || !canPerform(access.rawProfile, "read", resource)) {
