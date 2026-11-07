@@ -746,7 +746,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     }
     lastMonthlyRequestRef.current = request.id;
     if (configured === false && !healthError) {
-      setError("Configure a chave OpenAI antes de gerar os roteiros do mês.");
+      setError("Configure a chave OpenAI antes de gerar os roteiros do período.");
       onMonthlyRequestFinished?.();
       return;
     }
