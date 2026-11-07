@@ -2269,6 +2269,7 @@ html.light body:has(.os-app-shell) :is(
 ) { color: #166534; }
 
 html.light body:has(.os-app-shell) :is(
+  [class~="text-emerald-100"], [class~="text-emerald-200"],
   [class~="text-emerald-300"], [class~="text-emerald-400"],
   [class~="text-teal-300"], [class~="text-teal-400"]
 ) { color: #047857; }
