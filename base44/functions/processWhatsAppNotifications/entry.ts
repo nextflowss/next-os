@@ -73,6 +73,8 @@ function eventModule(entity: string, command: string) {
 
 export function canReceiveInternalItem(profile: any, role: string, item: any) {
   if (profile?.whatsapp_supervisor_geral === true) return true;
+  // Admin sem supervisão é perfil técnico: não recebe alertas operacionais.
+  if (role === "admin") return false;
   const profileId = safeText(profile?.id, 160);
   const userId = safeText(profile?.user_id, 160);
   const owners = (Array.isArray(item?.ownerIds) ? item.ownerIds : [])
