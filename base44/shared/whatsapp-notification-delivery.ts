@@ -97,6 +97,85 @@ function compactPortalNotificationRows(rows: MirrorNotificationItem[]) {
   return output;
 }
 
+function formatInternalNotificationMessage(message: string) {
+  const sourceLines = waText(message, 800)
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (!sourceLines.length) return [] as string[];
+
+  const first = sourceLines[0];
+  const meta: Record<string, string> = {};
+  const extra: string[] = [];
+
+  const captureMeta = (segment: string) => {
+    const value = segment.trim();
+    const labels: Array<[string, string]> = [
+      ["Cliente:", "client"],
+      ["Período:", "period"],
+      ["Prazo:", "due"],
+      ["Projeto:", "project"],
+    ];
+    for (const [label, key] of labels) {
+      if (value.startsWith(label)) {
+        meta[key] = value.slice(label.length).trim();
+        return true;
+      }
+    }
+    return false;
+  };
+
+  for (const line of sourceLines.slice(1)) {
+    const parts = line.split(/\s+·\s+/).map((part) => part.trim()).filter(Boolean);
+    let captured = false;
+    if (parts.length > 1) {
+      captured = parts.every((part) => captureMeta(part));
+    } else {
+      captured = captureMeta(line);
+    }
+    if (!captured) extra.push(line.replace(/^Sua ação:\s*/i, "Ação: "));
+  }
+
+  // Também entende mensagens antigas em linha única:
+  // "Título · Cliente: X · Período: Y · Prazo: Z".
+  if (sourceLines.length === 1) {
+    const parts = first.split(/\s+·\s+/).map((part) => part.trim()).filter(Boolean);
+    if (parts.length > 1) {
+      const title = parts.shift() || first;
+      for (const part of parts) {
+        if (!captureMeta(part)) extra.push(part);
+      }
+      return [
+        `• ${title}`,
+        "",
+        ...(meta.client ? [`Cliente: ${meta.client}`] : []),
+        ...(meta.period && meta.due
+          ? [`Período: ${meta.period}  Prazo: ${meta.due}`]
+          : [
+              ...(meta.period ? [`Período: ${meta.period}`] : []),
+              ...(meta.due ? [`Prazo: ${meta.due}`] : []),
+            ]),
+        ...(meta.project ? [`Projeto: ${meta.project}`] : []),
+        ...extra,
+      ].filter((line, index, all) => line !== "" || (index > 0 && index < all.length - 1));
+    }
+  }
+
+  return [
+    `• ${first}`,
+    "",
+    ...(meta.client ? [`Cliente: ${meta.client}`] : []),
+    ...(meta.period && meta.due
+      ? [`Período: ${meta.period}  Prazo: ${meta.due}`]
+      : [
+          ...(meta.period ? [`Período: ${meta.period}`] : []),
+          ...(meta.due ? [`Prazo: ${meta.due}`] : []),
+        ]),
+    ...(meta.project ? [`Projeto: ${meta.project}`] : []),
+    ...extra,
+  ].filter((line, index, all) => line !== "" || (index > 0 && index < all.length - 1));
+}
+
 export function formatNotificationBatch(
   items: MirrorNotificationItem[],
   options: {
@@ -123,7 +202,7 @@ export function formatNotificationBatch(
 
   const totalLabel = rawRows.length === 1 ? "1 nova atualização" : `${rawRows.length} novas atualizações`;
   if (options.audience === "internal" && rows.length === 1) {
-    lines.push("🔔 *Next OS*");
+    lines.push("🔔 *Lembrete automático*");
   } else if (options.audience === "portal") {
     if (!options.initialPin) {
       lines.push(recipientLabel
@@ -141,10 +220,14 @@ export function formatNotificationBatch(
     lines.push(`${notificationEmoji(item.type)} *${waText(item.title, 220)}*`);
     const message = waText(item.message, 800);
     if (message) {
-      const messageLines = message.split(/\n+/).map((line) => line.trim()).filter(Boolean);
-      if (messageLines.length) {
-        lines.push(`• ${messageLines[0]}`);
-        for (const line of messageLines.slice(1)) lines.push(`  ${line}`);
+      if (options.audience === "internal") {
+        lines.push(...formatInternalNotificationMessage(message));
+      } else {
+        const messageLines = message.split(/\n+/).map((line) => line.trim()).filter(Boolean);
+        if (messageLines.length) {
+          lines.push(`• ${messageLines[0]}`);
+          for (const line of messageLines.slice(1)) lines.push(`  ${line}`);
+        }
       }
     }
   }
