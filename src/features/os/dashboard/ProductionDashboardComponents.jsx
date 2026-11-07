@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, CircleAlert, Clock3, Info, Trophy, UserRound } from "lucide-react";
-import { humanMonthRef } from "@/lib/nextos";
+import { cyclePeriodDisplay } from "@/services/contratos/contract-cycle-period";
 import { formatCycleOperationalIssues } from "@/services/producao/production-state";
 import { clientDisplayName } from "@/lib/client-display";
 import { formatTrackedMinutes } from "@/features/os/dashboard/time-performance";
@@ -118,13 +118,12 @@ export function ProductionKpiGrid({ items, partialByEntity = {} }) {
 function compactCycleContext(item) {
   const cycleName = String(item?.cycle?.nome_ciclo || "").trim();
   const clientName = clientDisplayName(item?.client, "");
-  const monthLabel = item?.cycle?.mes_referencia ? humanMonthRef(item.cycle.mes_referencia) : "";
+  const periodLabel = cyclePeriodDisplay(item?.cycle || {}, {}, "compact");
   const normalizedCycle = cycleName.toLocaleLowerCase("pt-BR");
   const repeatsClient = clientName && normalizedCycle.includes(clientName.toLocaleLowerCase("pt-BR"));
-  const repeatsMonth = monthLabel && normalizedCycle.includes(monthLabel.toLocaleLowerCase("pt-BR"));
   return [
-    cycleName && !repeatsClient && !repeatsMonth ? cycleName : "",
-    monthLabel || "Sem competência",
+    cycleName && !repeatsClient && !periodLabel ? cycleName : "",
+    periodLabel || "Sem período",
     CYCLE_STATUS_LABEL[item?.cycle?.status_do_ciclo] || item?.cycle?.status_do_ciclo,
   ].filter(Boolean).join(" · ");
 }
