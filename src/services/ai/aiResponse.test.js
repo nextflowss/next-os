@@ -122,9 +122,9 @@ describe("nextosAIClient", () => {
   });
 
   it("retorna somente data.text na transcrição", async () => {
-    mocks.invoke.mockResolvedValue({ data: { text: "transcrição" } });
+    mocks.backendInvoke.mockResolvedValue({ data: { text: "transcrição" } });
     await expect(transcribeAudioFile(new File(["audio"], "audio.m4a"))).resolves.toBe("transcrição");
-    expect(mocks.invoke).toHaveBeenCalledWith("transcribeAudio", {
+    expect(mocks.backendInvoke).toHaveBeenCalledWith("transcribeAudio", {
       audio: expect.any(File),
     });
   });
