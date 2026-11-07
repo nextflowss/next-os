@@ -401,16 +401,17 @@ export async function handleRequest(
           : Promise.resolve([]),
       ]);
       const derived = deriveCycle(cycle, tasks, pieces, agenda, now);
+      const currentStatus = String(cycle.status_do_ciclo || "planejamento");
+      const statusChanged = cycle.status_override_ativo !== true && derived.status !== currentStatus;
       const patch = changed(cycle, {
         saude_do_ciclo: derived.persistedHealth,
         total_tarefas: derived.totalTasks,
         tarefas_concluidas: derived.completedTasks,
         percentual_do_ciclo: derived.percentual,
-        status_automatico_calculado: derived.automaticStatus,
-        ...(cycle.status_override_ativo === true ? {} : {
+        ...(statusChanged ? {
           status_do_ciclo: derived.status,
           status_source: derived.status === "cancelado" ? "manual" : "automatico",
-        }),
+        } : {}),
       });
       if (!Object.keys(patch).length) continue;
       const beforeStatus = String(cycle.status_do_ciclo || "planejamento");
