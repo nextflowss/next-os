@@ -296,7 +296,7 @@ function sanitizedError(error: unknown) {
   if (status === 401) return [401, "Sua sessão expirou. Entre novamente.", undefined] as const;
   if (status === 429) return [429, "Muitas consultas simultâneas ao carregar os dados. Aguarde alguns instantes e tente novamente.", "AI_DATA_RATE_LIMITED"] as const;
   if (status === 504 || (error as Error)?.name === "AbortError") return [504, "A solicitação demorou mais que o esperado.", undefined] as const;
-  return [503, "A IA da Base44 está temporariamente indisponível.", undefined] as const;
+  return [503, "O Nex está temporariamente indisponível. Tente novamente em instantes.", "NEX_TEMPORARILY_UNAVAILABLE"] as const;
 }
 
 function normalizeIntent(value: unknown) {
