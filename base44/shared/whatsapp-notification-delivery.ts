@@ -125,9 +125,11 @@ export function formatNotificationBatch(
   if (options.audience === "internal" && rows.length === 1) {
     lines.push("🔔 *Next OS*");
   } else if (options.audience === "portal") {
-    lines.push(recipientLabel
-      ? `🔔 *${recipientLabel} · Portal do Cliente*`
-      : (options.portalUrl ? "🔔 *Atualizações do seu portal*" : "🔔 *Atualizações da Next*"));
+    if (!options.initialPin) {
+      lines.push(recipientLabel
+        ? `🔔 *${recipientLabel} · Portal do Cliente*`
+        : (options.portalUrl ? "🔔 *Atualizações do seu portal*" : "🔔 *Atualizações da Next*"));
+    }
     lines.push(`_${totalLabel}_`);
   } else {
     lines.push("🔔 *Central de notificações*");
