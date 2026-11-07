@@ -47,7 +47,8 @@ describe("regra real usada pelo backend da agenda", () => {
   it.each(["Agendar gravação", "Agendar publicações"])("concluir %s nao confirma a realizacao", (titulo) => {
     expect(agendaPatchFromTask({ titulo, tipo: titulo.includes("publica") ? "publicacao" : "gravacao", status: "concluida", responsavel_id: "owner" }, event, "2026-10-13")).toEqual({});
   });
-  it("a conclusao da gravacao efetiva confirma evento passado", () => {
+  it("o início ou a conclusão da gravação efetiva confirma evento de hoje/passado", () => {
+    expect(agendaPatchFromTask({ titulo: "Gravar materiais", tipo: "gravacao", status: "em_andamento", responsavel_id: "owner" }, event, "2026-10-13")).toEqual({ status: "realizado" });
     expect(agendaPatchFromTask({ titulo: "Gravar materiais", tipo: "gravacao", status: "concluida", responsavel_id: "owner" }, event, "2026-10-14")).toEqual({ status: "realizado" });
   });
   it("nao realiza agendamento futuro nem reabre evento cancelado", () => {
