@@ -584,6 +584,116 @@ Deno.test("respeita preferências e envia nova tarefa somente ao responsável ha
   assert(String(sentMessages[0].text || "").includes("🔔 *Next OS*"));
 });
 
+Deno.test("Portal identifica a empresa e compacta cobranças e publicações repetidas", () => {
+  const text = formatNotificationBatch([
+    { key: "fin-1", type: "financeiro", title: "Lembrete de pagamento", message: "mensalidade 01/02 · em aberto R$ 195,00 · vencimento 01/11" },
+    { key: "fin-2", type: "financeiro", title: "Lembrete de pagamento", message: "mensalidade 02/02 · em aberto R$ 195,00 · vencimento 16/11" },
+    { key: "pub-1", type: "publicacao", title: "Conteúdo publicado", message: "Reel 01" },
+    { key: "pub-2", type: "publicacao", title: "Conteúdo publicado", message: "Reel 02" },
+  ], {
+    audience: "portal",
+    portalUrl: "https://nextflowss.com/portal?c=top-fit",
+    recipientLabel: "Top Fit Academia",
+  });
+
+  assert(text.includes("🔔 *Top Fit Academia · Portal do Cliente*"));
+  assert(text.includes("_4 novas atualizações_"));
+  assert(text.includes("*2 pendências financeiras*"));
+  assert(text.includes("*2 conteúdos publicados*"));
+  assert(text.includes("mensalidade 01/02"));
+  assert(text.includes("mensalidade 02/02"));
+  assert(text.includes("Reel 01"));
+  assert(text.includes("Reel 02"));
+  eq((text.match(/\*Lembrete de pagamento\*/g) || []).length, 0);
+  eq((text.match(/\*Conteúdo publicado\*/g) || []).length, 0);
+});
+
+Deno.test("lead não recebe notificações operacionais do Portal", async () => {
+  const empresaId = "tenant-lead-block";
+  const tokenSecret = "test-whatsapp-lead-block";
+  const encrypted = await encryptWhatsAppToken("instance-token-lead", tokenSecret);
+  let fetchCalls = 0;
+
+  const entities: Record<string, any> = {
+    Empresa: memoryEntity([{ id: empresaId, nome: "Empresa Teste", status: "ativa", plano: "business", arquivado: false }]),
+    WhatsAppConnection: memoryEntity([{
+      id: "wa-lead",
+      empresa_id: empresaId,
+      status: "connected",
+      arquivado: false,
+      primary: true,
+      notificacoes_habilitadas: true,
+      numero_conectado: "5598000000000",
+      server_url: "https://uazapi.test",
+      token_ciphertext: encrypted.ciphertext,
+      token_iv: encrypted.iv,
+    }]),
+    WhatsAppNotificationDelivery: memoryEntity([]),
+    UsuarioAcesso: memoryEntity([]),
+    Cliente: memoryEntity([{
+      id: "client-lead",
+      empresa_id: empresaId,
+      status: "lead",
+      arquivado: false,
+      nome: "Lead Teste",
+      telefone_whatsapp: "98999991111",
+    }]),
+    Contrato: memoryEntity([]),
+    CicloMensal: memoryEntity([{
+      id: "cycle-lead",
+      empresa_id: empresaId,
+      cliente_id: "client-lead",
+      mes_referencia: "2026-11",
+      status_do_ciclo: "em_andamento",
+      arquivado: false,
+    }]),
+    Projeto: memoryEntity([]),
+    PecaConteudo: memoryEntity([{
+      id: "piece-lead",
+      empresa_id: empresaId,
+      cliente_id: "client-lead",
+      ciclo_mensal_id: "cycle-lead",
+      nome_peca: "Vídeo lead",
+      tipo_de_peca: "reels",
+      status_da_peca: "aguardando_aprovacao",
+      status_recalculado_em: "2026-11-07T12:00:00.000Z",
+      arquivado: false,
+    }]),
+    RoteiroGeracao: memoryEntity([]),
+    Agenda: memoryEntity([]),
+    Tarefa: memoryEntity([]),
+    Financeiro: memoryEntity([]),
+    EventoSistema: memoryEntity([]),
+    ContratoDocumento: memoryEntity([]),
+    ContratoAceiteEletronico: memoryEntity([]),
+    CycleShare: memoryEntity([]),
+    ClientPortalCredential: memoryEntity([]),
+  };
+
+  const response = await handleRequest(new Request("https://next.test/api/functions/processWhatsAppNotifications", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ mode: "scheduled_notification_mirror" }),
+  }), {
+    createClient: () => ({
+      auth: { me: async () => ({ id: "automation-admin", role: "admin" }) },
+      asServiceRole: { entities },
+      cleanup() {},
+    }),
+    envGet: (name: string) => name === "NEXTOS_WHATSAPP_TOKEN_KEY" ? tokenSecret : undefined,
+    fetchImpl: (async () => {
+      fetchCalls += 1;
+      return Response.json({ messageid: "should-not-send" });
+    }) as typeof fetch,
+    now: () => new Date("2026-11-07T15:00:00.000Z"),
+  });
+  const body = await response.json();
+
+  eq(response.status, 200);
+  eq(body.portalSent, 0);
+  eq(fetchCalls, 0);
+});
+
 Deno.test("lote do WhatsApp elimina chaves repetidas antes de montar a mensagem", async () => {
   const tokenSecret = "test-whatsapp-batch-dedup";
   const encrypted = await encryptWhatsAppToken("instance-token-dedup", tokenSecret);
