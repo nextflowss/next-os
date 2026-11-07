@@ -124,6 +124,40 @@ Deno.test("Pro habilita notificações e agente de IA no WhatsApp", async () => 
   assertEquals(persisted.whatsapp_notificacoes_habilitadas, true);
 });
 
+Deno.test("supervisor geral só persiste em perfil admin", async () => {
+  const state = setup({
+    plan: "pro",
+    profiles: [
+      profile("access-1", "admin@next.test", { user_id: "user-1" }),
+      profile("access-2", "target@next.test", { user_id: "user-2", papel: "admin", modulos_habilitados: [...ROLE_MAX_MODULES.admin] }),
+    ],
+  });
+  const enabled = await result(await handleRequest(request("update_access_profile", {
+    id: "access-2",
+    papel: "admin",
+    whatsapp_numero_autorizado: "5598988887777",
+    whatsapp_notificacoes_habilitadas: true,
+    whatsapp_notificacoes_tipos: ["tarefas"],
+    whatsapp_supervisor_geral: true,
+  }), state.deps));
+  assertEquals(enabled.status, 200);
+  assertEquals(state.profiles.find((item) => item.id === "access-2").whatsapp_supervisor_geral, true);
+  assertEquals(enabled.body.profile.whatsapp_supervisor_geral, true);
+
+  const downgraded = await result(await handleRequest(request("update_access_profile", {
+    id: "access-2",
+    papel: "producao",
+    modulos_habilitados: [...ROLE_MAX_MODULES.producao],
+    categorias_responsabilidade: [],
+    whatsapp_numero_autorizado: "5598988887777",
+    whatsapp_notificacoes_habilitadas: true,
+    whatsapp_notificacoes_tipos: ["tarefas"],
+    whatsapp_supervisor_geral: true,
+  }), state.deps));
+  assertEquals(downgraded.status, 200);
+  assertEquals(state.profiles.find((item) => item.id === "access-2").whatsapp_supervisor_geral, false);
+});
+
 Deno.test("convite nativo pode ser solicitado pelo admin do Next OS e e idempotente", async () => {
   const appAdmin = setup({ nativeRole: "user", users: [{ id: "user-1", email: "admin@next.test", role: "user" }] });
   const allowed = await result(await handleRequest(request("invite_native_user", { id: "access-2" }), appAdmin.deps));
