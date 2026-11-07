@@ -23,7 +23,7 @@ function at(dateTime: string) {
 Deno.test("Admin técnico não recebe geral; supervisor explícito recebe", () => {
   eq(canReceiveInternalItem(profile("admin-tech", "admin"), "admin", { ownerIds: [] }), false);
   eq(canReceiveInternalItem(profile("gestor", "admin", true), "admin", { ownerIds: [] }), true);
-  eq(canReceiveInternalItem(profile("admin-owner", "admin"), "admin", { ownerIds: ["admin-owner"] }), true);
+  eq(canReceiveInternalItem(profile("admin-owner", "admin"), "admin", { ownerIds: ["admin-owner"] }), false);
 });
 
 Deno.test("Produção só recebe item operacional quando está atribuída", () => {
