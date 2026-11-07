@@ -1,5 +1,5 @@
 import { eventNotification, handleRequest, taskNotification } from "../../base44/functions/processWhatsAppNotifications/handler.ts";
-import { sendNotificationBatch } from "../../base44/shared/whatsapp-notification-delivery.ts";
+import { formatNotificationBatch, sendNotificationBatch } from "../../base44/shared/whatsapp-notification-delivery.ts";
 import { encryptWhatsAppToken } from "../../base44/shared/whatsapp-uazapi.ts";
 
 function assert(condition: unknown, message = "assertion failed"): asserts condition {
@@ -129,8 +129,10 @@ Deno.test("espelha Central e Portal no WhatsApp sem duplicar notificações", as
       cliente_id: "client-1",
       contrato_id: "contract-1",
       natureza: "conta_receber",
-      registro_financeiro: "Mensalidade outubro",
+      registro_financeiro: "CTR-TESTE | mensalidade 01/06 • recebimento 01/02",
       data_vencimento: "2026-10-28",
+      total_previsto: 195,
+      saldo_aberto: 195,
       status_pagamento: "atrasado",
       saude_financeira: "inadimplente",
       arquivado: false,
@@ -224,13 +226,17 @@ Deno.test("espelha Central e Portal no WhatsApp sem duplicar notificações", as
   assert(adminMessage.includes("🔗 *Abrir Next OS*"));
 
   const clientMessage = String(sentMessages.find((item) => item.number === "5598999990000")?.text || "");
-  assert(clientMessage.includes("🔔 *Atualizações do seu portal*"));
+  assert(clientMessage.includes("🔔 *Cliente Teste · Portal do Cliente*"));
   assert(clientMessage.includes("*Novo vídeo disponível para aprovação*"));
   assert(clientMessage.includes("Período: 19/10 a 18/11"));
   assert(clientMessage.includes("Vídeo: Vídeo campanha"));
   assert(clientMessage.includes("Aguardando aprovação"));
   assert(!clientMessage.includes("Ciclo:"));
   assert(clientMessage.includes("*Cobrança em atraso*"));
+  assert(clientMessage.includes("mensalidade 01/06 • recebimento 01/02"));
+  assert(clientMessage.includes("em aberto R$ 195,00"));
+  assert(clientMessage.includes("vencimento 28/10"));
+  assert(!clientMessage.includes("CTR-TESTE"));
   assert(clientMessage.includes("https://nextflowss.com/portal?c=cycle-1"));
 
   const deliveriesAfterFirst = deliveries.filter((item) => item.status === "sent").length;
@@ -357,7 +363,7 @@ Deno.test("primeira notificação do Portal cria acesso e envia link + PIN autom
   assert(credentials[0].pin_hash && !/^\d{4}$/.test(credentials[0].pin_hash), "PIN deve ficar armazenado apenas como hash");
   eq(sentMessages.length, 1);
   const text = String(sentMessages[0].text || "");
-  assert(text.includes("👋 *Portal do Cliente*"));
+  assert(text.includes("👋 *Portal do Cliente · Cliente Primeiro Acesso*"));
   assert(text.includes("🔐 *PIN de acesso*"));
   assert(/\n\d{4}\n/.test(text), "mensagem deve conter PIN de quatro dígitos no primeiro envio");
   assert(text.includes("https://nextflowss.com/portal?c=cycle-pin"));
