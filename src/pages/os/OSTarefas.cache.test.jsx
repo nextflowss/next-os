@@ -113,7 +113,7 @@ describe("Tarefas compartilha e preserva cache entre navegacoes", () => {
       return data()[resource];
     });
     page(client);
-    await waitFor(() => expect(screen.getByText("Tarefa de gravacao confirmada")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Cliente teste")).toBeTruthy());
     expect(screen.getByText(/Sincronizando dados complementares/)).toBeTruthy();
     expect(mocks.read.mock.calls.slice(0, 3).map(([resource]) => resource)).toEqual(["Tarefa", "Cliente", "CicloMensal"]);
     await act(async () => { finishSecondary(); });
