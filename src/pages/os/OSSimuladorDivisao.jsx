@@ -11,6 +11,7 @@ import { unwrapCommandResult } from "@/services/core/command-result";
 import { useAuth } from "@/lib/AuthContext";
 import { formatCurrencyBRL } from "@/lib/nextos";
 import { SPLIT_ROLES, SPLIT_PRESETS, presetForProduct, calculateFinancialSplit, validateFinancialSplit } from "@/lib/financial-split";
+import { cyclePeriodDisplay } from "@/services/contratos/contract-cycle-period";
 
 function newId() {
   return globalThis.crypto?.randomUUID?.().replaceAll("-", "") || `cargo-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -305,7 +306,7 @@ export default function OSSimuladorDivisao() {
         <Field label="Vincular a ciclo ou projeto" hint="O vínculo leva o cliente e contrato para as contas a pagar.">
           <select className={control} value={selectedContext} disabled={!editingAllowed} onChange={e => updateContext(e.target.value)}>
             <option value="">Sem vínculo (serviço avulso)</option>
-            <optgroup label="Ciclos">{rows.CicloMensal.map(x => <option key={x.id} value={`ciclo:${x.id}`}>{x.nome_ciclo || "Ciclo"} · {x.mes_referencia || "—"}</option>)}</optgroup>
+            <optgroup label="Ciclos">{rows.CicloMensal.map(x => <option key={x.id} value={`ciclo:${x.id}`}>{cyclePeriodDisplay(x, {}, "numeric") || x.nome_ciclo || "Ciclo"}</option>)}</optgroup>
             <optgroup label="Projetos">{rows.Projeto.map(x => <option key={x.id} value={`projeto:${x.id}`}>{x.nome_projeto || "Projeto"}</option>)}</optgroup>
           </select>
         </Field>
