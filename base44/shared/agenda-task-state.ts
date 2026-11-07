@@ -9,9 +9,12 @@ export function agendaPatchFromTask(task: Record<string, any>, event: Record<str
   let next = current;
   if (status === "cancelada") next = "cancelado";
   else if (!scheduling) {
-    if (status === "concluida" && current !== "cancelado") {
+    if (["em_andamento", "concluida"].includes(status) && current !== "cancelado") {
+      // Iniciar a tarefa operacional confirma que o compromisso de hoje/passado
+      // efetivamente começou; concluir confirma sua realização. Um evento futuro
+      // continua agendado até a data chegar.
       next = String(event?.data || "") > today ? "agendado" : "realizado";
-    } else if (["pendente", "em_andamento", "bloqueada", "revisao"].includes(status) && current === "realizado") {
+    } else if (["pendente", "bloqueada", "revisao"].includes(status) && current === "realizado") {
       next = "agendado";
     }
   }
