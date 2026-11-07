@@ -14,8 +14,8 @@ import {
   matchingProfiles,
   publicAccessProfile,
   resolveAccessProfile,
-} from "../nextos-access.ts";
-import { publicResponsibleProfile } from "../responsible-users.ts";
+} from "../lib/nextos-access.ts";
+import { publicResponsibleProfile } from "../lib/responsible-users.ts";
 
 function sanitizeWorkspaceExportValue(value: any): any {
   if (Array.isArray(value)) return value.map(sanitizeWorkspaceExportValue);
