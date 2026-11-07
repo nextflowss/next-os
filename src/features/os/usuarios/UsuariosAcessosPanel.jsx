@@ -37,6 +37,7 @@ function emptyDraft(role = "producao", policy) {
     nome: "", email: "", papel: role,
     whatsapp_numero_autorizado: "", whatsapp_agente_habilitado: false,
     whatsapp_notificacoes_habilitadas: false, whatsapp_notificacoes_tipos: [],
+    whatsapp_supervisor_geral: false,
     modulos_habilitados: [...(policy?.roleMaxModules?.[role] || [])],
     categorias_responsabilidade: [], observacoes: "",
   };
@@ -63,7 +64,12 @@ function ProfileForm({ initial, policy, onCancel, onSave, saving, includeEmail =
   const planCapabilities = new Set(policy?.planCapabilities || []);
   const whatsappAvailable = planCapabilities.has("whatsapp");
   const whatsappAgentAvailable = planCapabilities.has("whatsapp_agent");
-  const setRole = (papel) => setDraft((current) => ({ ...current, papel, modulos_habilitados: [...(policy?.roleMaxModules?.[papel] || [])] }));
+  const setRole = (papel) => setDraft((current) => ({
+    ...current,
+    papel,
+    whatsapp_supervisor_geral: papel === "admin" ? current.whatsapp_supervisor_geral === true : false,
+    modulos_habilitados: [...(policy?.roleMaxModules?.[papel] || [])],
+  }));
   return (
     <div className="os-config-card space-y-4 rounded-2xl border border-next-pink/20 bg-next-pink/5 p-4">
       <div className="grid gap-3 lg:grid-cols-4">
@@ -98,6 +104,20 @@ function ProfileForm({ initial, policy, onCancel, onSave, saving, includeEmail =
             <span><strong className="block text-foreground">Receber notificações no WhatsApp</strong><span className="mt-0.5 block text-xs text-muted-foreground">Envia alertas operacionais para este número.</span></span>
           </label>
         </div>
+      ) : null}
+      {whatsappAvailable && draft.whatsapp_notificacoes_habilitadas && draft.papel === "admin" ? (
+        <label className="flex items-start gap-3 rounded-xl border border-next-pink/20 bg-next-pink/5 p-3 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5"
+            checked={draft.whatsapp_supervisor_geral === true}
+            onChange={(event) => setDraft({ ...draft, whatsapp_supervisor_geral: event.target.checked })}
+          />
+          <span>
+            <strong className="block text-foreground">Supervisor geral de notificações</strong>
+            <span className="mt-0.5 block text-xs text-muted-foreground">Recebe todas as notificações internas da empresa, mesmo sem estar atribuído à tarefa. Use para o gestor que supervisiona toda a operação.</span>
+          </span>
+        </label>
       ) : null}
       {whatsappAvailable && draft.whatsapp_notificacoes_habilitadas ? (
         <div>
@@ -309,7 +329,7 @@ export default function UsuariosAcessosPanel() {
           ) : (
             <div key={profile.id} className="os-user-card rounded-2xl border border-border bg-card p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div><p className="font-bold">{profile.nome}</p><p className="text-xs text-muted-foreground">{profile.email_normalizado}</p>{profile.whatsapp_numero_autorizado ? <p className="mt-1 text-xs text-muted-foreground">WhatsApp: {profile.whatsapp_numero_autorizado} · {profile.whatsapp_agente_habilitado ? "Nex autorizado" : "Nex bloqueado"} · {profile.whatsapp_notificacoes_habilitadas ? "notificações ativas" : "notificações desativadas"}</p> : null}<p className="mt-2 text-xs"><span className="rounded-full bg-secondary px-2 py-1">{ROLE_LABELS[profile.papel]}</span> <span className="rounded-full bg-secondary px-2 py-1">{profile.status}</span></p></div>
+                <div><p className="font-bold">{profile.nome}</p><p className="text-xs text-muted-foreground">{profile.email_normalizado}</p>{profile.whatsapp_numero_autorizado ? <p className="mt-1 text-xs text-muted-foreground">WhatsApp: {profile.whatsapp_numero_autorizado} · {profile.whatsapp_agente_habilitado ? "Nex autorizado" : "Nex bloqueado"} · {profile.whatsapp_notificacoes_habilitadas ? "notificações ativas" : "notificações desativadas"}{profile.whatsapp_supervisor_geral ? " · supervisor geral" : ""}</p> : null}<p className="mt-2 text-xs"><span className="rounded-full bg-secondary px-2 py-1">{ROLE_LABELS[profile.papel]}</span> <span className="rounded-full bg-secondary px-2 py-1">{profile.status}</span></p></div>
                 <div className="flex flex-wrap justify-end gap-2">
                   <button type="button" onClick={() => navigator.clipboard.writeText(profile.email_normalizado).then(() => toast.success("E-mail copiado."))} className="rounded-lg border border-border p-2" title="Copiar e-mail"><Clipboard className="h-4 w-4" /></button>
                   <button type="button" onClick={() => setEditing(profile)} className="rounded-lg border border-border p-2" title="Editar"><Pencil className="h-4 w-4" /></button>
