@@ -140,6 +140,7 @@ Deno.test("supervisor geral só persiste em perfil admin", async () => {
     whatsapp_notificacoes_tipos: ["tarefas"],
     whatsapp_supervisor_geral: true,
   }), state.deps));
+  console.log("SUPERVISOR_DEBUG", enabled);
   assertEquals(enabled.status, 200);
   assertEquals(state.profiles.find((item) => item.id === "access-2").whatsapp_supervisor_geral, true);
   assertEquals(enabled.body.profile.whatsapp_supervisor_geral, true);
