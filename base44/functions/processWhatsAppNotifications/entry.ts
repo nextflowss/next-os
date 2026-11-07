@@ -36,6 +36,26 @@ function formatDateShort(value: unknown) {
   return match ? `${match[3]}/${match[2]}` : safeText(value, 20);
 }
 
+function formatMoneyBRL(value: unknown) {
+  const amount = Number(value);
+  if (!Number.isFinite(amount) || amount <= 0) return "";
+  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(amount);
+}
+
+function clientFinanceDescription(finance: any) {
+  const raw = safeText(finance?.descricao || finance?.registro_financeiro || "Cobrança", 260);
+  const description = raw.includes("|") ? safeText(raw.split("|").slice(1).join("|"), 220) : raw;
+  const openAmount = Number(finance?.saldo_aberto);
+  const totalAmount = Number(finance?.total_previsto);
+  const amount = Number.isFinite(openAmount) && openAmount > 0
+    ? openAmount
+    : (Number.isFinite(totalAmount) && totalAmount > 0 ? totalAmount : 0);
+  return {
+    description: description || "Cobrança",
+    amount: formatMoneyBRL(amount),
+  };
+}
+
 function eventDedupKey(row: any, entity: string, id: string, command: string) {
   const timestamp = Date.parse(safeText(row?.data_evento || row?.created_date, 100));
   const bucket = Number.isFinite(timestamp) ? Math.floor(timestamp / 300000) : safeText(row?.id || row?.correlation_id, 120);
@@ -844,7 +864,7 @@ function portalItemsForClient(data: any, client: any, now: Date, company: any = 
         key: `portal:recording:${agenda.id}:schedule:${scheduleEvent.id || scheduleEvent.at}`,
         type: "agenda_gravacao",
         title: scheduleEvent.kind === "rescheduled" ? "Gravação reagendada" : "Gravação agendada",
-        message: `${label}${operationalContext(data.lookups, agenda, false) ? ` · ${operationalContext(data.lookups, agenda, false)}` : ""} · ${date}${time ? ` às ${time}` : ""}`,
+        message: `${label}${operationalContext(data.lookups, agenda, false) ? ` · ${operationalContext(data.lookups, agenda, false)}` : ""} · ${formatDateShort(date)}${time ? ` às ${time}` : ""}`,
         createdAt: scheduleEvent.at,
         priority: scheduleEvent.kind === "rescheduled" ? "alta" : "normal",
       });
@@ -853,7 +873,7 @@ function portalItemsForClient(data: any, client: any, now: Date, company: any = 
         key: `portal:recording:${agenda.id}:schedule:${safeText(agenda.created_date, 100)}`,
         type: "agenda_gravacao",
         title: "Gravação agendada",
-        message: `${label}${operationalContext(data.lookups, agenda, false) ? ` · ${operationalContext(data.lookups, agenda, false)}` : ""} · ${date}${time ? ` às ${time}` : ""}`,
+        message: `${label}${operationalContext(data.lookups, agenda, false) ? ` · ${operationalContext(data.lookups, agenda, false)}` : ""} · ${formatDateShort(date)}${time ? ` às ${time}` : ""}`,
         createdAt: safeText(agenda.created_date, 100),
         priority: "normal",
       });
@@ -866,7 +886,7 @@ function portalItemsForClient(data: any, client: any, now: Date, company: any = 
           key: `portal:recording:${agenda.id}:${date}:${time}:${reminder.key}`,
           type: "agenda_gravacao",
           title: reminder.title,
-          message: `${label}${operationalContext(data.lookups, agenda, false) ? ` · ${operationalContext(data.lookups, agenda, false)}` : ""} · ${date} às ${time}`,
+          message: `${label}${operationalContext(data.lookups, agenda, false) ? ` · ${operationalContext(data.lookups, agenda, false)}` : ""} · ${formatDateShort(date)} às ${time}`,
           createdAt: now.toISOString(),
           priority: reminder.priority,
         });
@@ -888,7 +908,7 @@ function portalItemsForClient(data: any, client: any, now: Date, company: any = 
       key: `portal:agenda:cancelled:${safeText(event?.id || event?.correlation_id || event?.registro_id, 240)}`,
       type: "agenda",
       title: `${label} cancelada`,
-      message: `${safeText(after?.titulo || before?.titulo || label, 220)}${after?.data || before?.data ? ` · ${after?.data || before?.data}` : ""}${after?.hora_inicio || before?.hora_inicio ? ` às ${after?.hora_inicio || before?.hora_inicio}` : ""}`,
+      message: `${safeText(after?.titulo || before?.titulo || label, 220)}${after?.data || before?.data ? ` · ${formatDateShort(after?.data || before?.data)}` : ""}${after?.hora_inicio || before?.hora_inicio ? ` às ${after?.hora_inicio || before?.hora_inicio}` : ""}`,
       createdAt: safeText(event?.data_evento || event?.created_date, 80) || now.toISOString(),
       priority: "alta",
     });
@@ -902,13 +922,17 @@ function portalItemsForClient(data: any, client: any, now: Date, company: any = 
     if (!due) continue;
     const reminder = portalFinanceReminderStage(due, now, Array.isArray(company?.feriados_cobranca) ? company.feriados_cobranca : []);
     if (!reminder) continue;
-    const description = safeText(finance.registro_financeiro || finance.descricao || "Cobrança", 220);
-    const detail = `vencimento ${due} · ${reminder.detail}`;
+    const financeLabel = clientFinanceDescription(finance);
+    const detail = [
+      financeLabel.amount ? `em aberto ${financeLabel.amount}` : "",
+      `vencimento ${formatDateShort(due)}`,
+      reminder.detail,
+    ].filter(Boolean).join(" · ");
     items.push({
       key: `portal:finance:${finance.id}:${due}:${reminder.key}`,
       type: "financeiro",
       title: reminder.title,
-      message: `${description}${operationalContext(data.lookups, finance, false) ? ` · ${operationalContext(data.lookups, finance, false)}` : ""} · ${detail}`,
+      message: `${financeLabel.description}${operationalContext(data.lookups, finance, false) ? ` · ${operationalContext(data.lookups, finance, false)}` : ""} · ${detail}`,
       createdAt: now.toISOString(),
       priority: reminder.priority,
     });
@@ -1143,7 +1167,7 @@ async function processTenant(
   }
 
   for (const client of data.clients) {
-    if (client?.arquivado === true || client?.status === "encerrado" || !safeText(client.telefone_whatsapp, 120)) continue;
+    if (client?.arquivado === true || client?.status !== "ativo" || !safeText(client.telefone_whatsapp, 120)) continue;
     const items = portalItemsForClient(data, client, now, company);
     if (!items.length) continue;
     const anchorCycle = data.cycles.find((cycle: any) => safeText(cycle.cliente_id, 120) === safeText(client.id, 120) && cycle.arquivado !== true && cycle.status_do_ciclo !== "cancelado");
@@ -1163,6 +1187,7 @@ async function processTenant(
       items: sendItems,
       portalUrl: access?.portalUrl || "",
       initialPin: access?.initialPin || "",
+      recipientLabel: safeText(client.nome_fantasia || client.nome || client.razao_social || "Cliente", 160),
       envGet,
       fetchImpl,
       now,
