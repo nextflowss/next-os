@@ -21,21 +21,33 @@
   "definition": {
     "document": {
       "dsl": "1.0.0",
-      "name": "audit_topfit_recalculate",
-      "version": "1.1",
+      "name": "audit_current_services_health",
+      "version": "2.0",
       "namespace": "base44"
     },
     "do": [
       {
-        "recalculate": {
+        "ai_health": {
           "call": "invoke_backend_function",
           "with": {
-            "function_name": "syncProductionState",
+            "function_name": "nextosAI",
             "args": {
-              "operation": "recalculate_cycle",
-              "cycleId": "6aba9adc6c8e6106d37e2dad",
+              "operation": "health",
+              "empresaId": "6a8a8982d97031475aad64ce"
+            }
+          },
+          "then": "notifications_health"
+        }
+      },
+      {
+        "notifications_health": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "manageNotifications",
+            "args": {
+              "operation": "list",
               "empresaId": "6a8a8982d97031475aad64ce",
-              "reason": "auditoria_geral_nextos"
+              "limit": 5
             }
           },
           "then": "end"
