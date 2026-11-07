@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, Download, ExternalLink, FileText, FolderPlus, Loader2, Printer, Save, Share2, X } from "lucide-react";
+import { cyclePeriodDisplay } from "@/services/contratos/contract-cycle-period";
 
 function DriveSaveControls({ blob, driveSave }) {
   const [selectorOpen, setSelectorOpen] = useState(false);
@@ -49,7 +50,7 @@ function DriveSaveControls({ blob, driveSave }) {
   const hasContext = Boolean(selectedClientId && selectedCycleId);
   const selectedClient = clients.find((item) => item.id === selectedClientId);
   const clientLabel = selectedClient?.nome || selectedClient?.nome_fantasia || selectedClient?.razao_social || "Cliente";
-  const cycleLabel = selectedCycle?.nome_ciclo || selectedCycle?.mes_referencia || "Sem competencia";
+  const cycleLabel = cyclePeriodDisplay(selectedCycle, {}, "numeric") || selectedCycle?.nome_ciclo || "Sem período";
   const computedFileName = driveSave?.fileRole
     ? `Roteiros - ${driveSave.fileRole === "producao" ? "Producao" : "Cliente"} - ${clientLabel} - ${cycleLabel}.pdf`
     : driveSave?.fileName || "";
@@ -179,7 +180,7 @@ function DriveSaveControls({ blob, driveSave }) {
                 className="mt-1 min-h-11 w-full rounded-xl border border-border bg-secondary px-3 py-2 text-base text-foreground disabled:opacity-60 sm:min-h-0 sm:rounded-lg sm:bg-card sm:text-xs"
               >
                 <option value="">Selecionar ciclo...</option>
-                {cycles.map((cycle) => <option key={cycle.id} value={cycle.id}>{cycle.nome_ciclo || cycle.mes_referencia}</option>)}
+                {cycles.map((cycle) => <option key={cycle.id} value={cycle.id}>{cyclePeriodDisplay(cycle, {}, "numeric") || cycle.nome_ciclo || "Sem período"}</option>)}
               </select>
             </label>
             <label className="text-[11px] font-semibold text-muted-foreground">
