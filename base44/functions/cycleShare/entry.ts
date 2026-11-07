@@ -176,9 +176,33 @@ function randomToken() {
   return `${crypto.randomUUID().replaceAll("-", "")}${crypto.randomUUID().replaceAll("-", "")}`;
 }
 
+async function portalFilterStrict(
+  entity: any,
+  query: Record<string, unknown>,
+  sort: string,
+  limit: number,
+) {
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const rows = await entity.filter(query, sort, limit);
+      return Array.isArray(rows) ? rows : [];
+    } catch (error) {
+      lastError = error;
+      if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 80));
+    }
+  }
+  throw lastError || new Error("PORTAL_READ_FAILED");
+}
+
 async function portalCredential(entities: any, empresaId: string, clientId: string) {
-  const rows = await entities.ClientPortalCredential.filter({ empresa_id: empresaId, cliente_id: clientId }, "-pin_updated_at", 2).catch(() => []);
-  return Array.isArray(rows) ? rows[0] || null : null;
+  const rows = await portalFilterStrict(
+    entities.ClientPortalCredential,
+    { empresa_id: empresaId, cliente_id: clientId },
+    "-pin_updated_at",
+    2,
+  );
+  return rows[0] || null;
 }
 
 function portalLoginIdentity(client: any) {
@@ -242,12 +266,22 @@ async function findPortalClientsByIdentifier(entities: any, identifier: string) 
 }
 
 async function ensurePortalShareForClient(entities: any, empresaId: string, clientId: string) {
-  const shares = await entities.CycleShare.filter({ empresa_id: empresaId, client_id: clientId, enabled: true }, "created_at", 20).catch(() => []);
-  const existing = Array.isArray(shares) ? shares[0] || null : null;
+  const shares = await portalFilterStrict(
+    entities.CycleShare,
+    { empresa_id: empresaId, client_id: clientId, enabled: true },
+    "created_at",
+    20,
+  );
+  const existing = shares[0] || null;
   if (existing) return existing;
-  const cycles = await entities.CicloMensal.filter({ empresa_id: empresaId, cliente_id: clientId }, "-mes_referencia", 500).catch(() => []);
-  const anchor = (Array.isArray(cycles) ? cycles : []).find((item: any) => item?.arquivado !== true && item?.status_do_ciclo !== "cancelado")
-    || (Array.isArray(cycles) ? cycles[0] : null);
+  const cycles = await portalFilterStrict(
+    entities.CicloMensal,
+    { empresa_id: empresaId, cliente_id: clientId },
+    "-mes_referencia",
+    500,
+  );
+  const anchor = cycles.find((item: any) => item?.arquivado !== true && item?.status_do_ciclo !== "cancelado")
+    || cycles[0];
   if (!anchor?.id) return null;
   return entities.CycleShare.create({
     empresa_id: empresaId,
@@ -1916,9 +1950,19 @@ export async function handleRequest(
         const timestamp = new Date().toISOString();
         credential = await entities.ClientPortalCredential.create({ empresa_id: empresaId, cliente_id: clientId, pin_hash: await hashPortalPin(initialPin, clientId, secret), pin_updated_at: timestamp, created_at: timestamp, failed_attempts: 0, last_failed_at: "", locked_until: "", share_failed_attempts: 0, share_locked_until: "", ...portalLoginIdentity(client) });
       }
-      const clientShares = await entities.CycleShare.filter({ client_id: clientId, empresa_id: empresaId, enabled: true }, "created_at", 20).catch(() => []);
-      const cycleShares = await entities.CycleShare.filter({ cycle_id: cycleId, empresa_id: empresaId, enabled: true }, "created_at", 20).catch(() => []);
-      let share = (Array.isArray(clientShares) ? clientShares[0] : null) || (Array.isArray(cycleShares) ? cycleShares[0] : null);
+      const clientShares = await portalFilterStrict(
+        entities.CycleShare,
+        { client_id: clientId, empresa_id: empresaId, enabled: true },
+        "created_at",
+        20,
+      );
+      const cycleShares = await portalFilterStrict(
+        entities.CycleShare,
+        { cycle_id: cycleId, empresa_id: empresaId, enabled: true },
+        "created_at",
+        20,
+      );
+      let share = clientShares[0] || cycleShares[0] || null;
       let shareCreated = false;
       if (!share) {
         share = await entities.CycleShare.create({
