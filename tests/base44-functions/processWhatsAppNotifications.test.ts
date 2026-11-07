@@ -219,8 +219,11 @@ Deno.test("espelha Central e Portal no WhatsApp sem duplicar notificações", as
     .filter((item) => item.number === "559891733625")
     .map((item) => String(item.text || ""));
   const adminMessage = adminMessages.join("\n");
-  assert(adminMessages.every((message) => message.includes("🔔 *Lembrete automático*")));
+  assert(adminMessages.every((message) => !message.includes("Lembrete automático")));
   assert(adminMessages.every((message) => !message.includes("Central de notificações")));
+  assert(adminMessages.some((message) => message.includes("✅ *Aprovação*")));
+  assert(adminMessages.some((message) => message.includes("🔄 *Ajuste*")));
+  assert(adminMessages.some((message) => message.includes("💰 *Financeiro*")));
   assert(adminMessage.includes("*Cliente aprovou o roteiro*"));
   assert(adminMessage.includes("*Cliente solicitou ajuste no roteiro*"));
   assert(adminMessage.includes("Cliente: Cliente Teste"));
@@ -233,7 +236,9 @@ Deno.test("espelha Central e Portal no WhatsApp sem duplicar notificações", as
     .filter((item) => item.number === "5598999990000")
     .map((item) => String(item.text || ""));
   const clientMessage = clientMessages.join("\n");
-  assert(clientMessages.every((message) => message.includes("🔔 *Cliente Teste · Portal do Cliente*")));
+  assert(clientMessages.every((message) => message.includes("Empresa: Cliente Teste")));
+  assert(clientMessages.some((message) => message.includes("⏳ *Aprovação*")));
+  assert(clientMessages.some((message) => message.includes("💰 *Cobrança*")));
   assert(clientMessages.every((message) => !message.includes("1 nova atualização")));
   assert(clientMessage.includes("*Novo vídeo disponível para aprovação*"));
   assert(clientMessage.includes("Período: 19/10 a 18/11"));
@@ -371,8 +376,9 @@ Deno.test("primeira notificação do Portal cria acesso e envia link + PIN autom
   assert(credentials[0].pin_hash && !/^\d{4}$/.test(credentials[0].pin_hash), "PIN deve ficar armazenado apenas como hash");
   eq(sentMessages.length, 1);
   const text = String(sentMessages[0].text || "");
-  assert(text.includes("👋 *Portal do Cliente · Cliente Primeiro Acesso*"));
-  assert(text.includes("🔐 *PIN de acesso*"));
+  assert(text.includes("🔐 *Acesso ao portal*"));
+  assert(text.includes("Empresa: Cliente Primeiro Acesso"));
+  assert(text.includes("*PIN de acesso*"));
   assert(/\n\d{4}\n/.test(text), "mensagem deve conter PIN de quatro dígitos no primeiro envio");
   assert(text.includes("https://nextflowss.com/portal?c=cycle-pin"));
   assert(text.includes("*Novo vídeo disponível para aprovação*"));
@@ -589,7 +595,7 @@ Deno.test("respeita preferências e envia nova tarefa somente ao responsável ha
   eq(sentMessages[0].number, "5598991111111");
   assert(String(sentMessages[0].text || "").includes("*Nova tarefa*"));
   assert(String(sentMessages[0].text || "").includes("Editar Reel 01"));
-  assert(String(sentMessages[0].text || "").includes("🔔 *Lembrete automático*"));
+  assert(String(sentMessages[0].text || "").includes("📌 *Aviso*"));
 });
 
 Deno.test("notificação interna organiza cliente, período e prazo em bloco legível", () => {
@@ -606,7 +612,7 @@ Deno.test("notificação interna organiza cliente, período e prazo em bloco leg
   });
 
   eq(text, [
-    "🔔 *Lembrete automático*",
+    "📌 *Aviso*",
     "",
     "📌 *Nova tarefa*",
     "• SIMULAÇÃO · Revisar vídeo para aprovação",
