@@ -19,7 +19,7 @@ import { CompactEmpty, DashboardSection } from "@/features/os/dashboard/Producti
 import { TASK_STATUS_LABELS } from "@/lib/next-os-constants";
 import { ResponsibleStatus } from "@/components/os/ResponsibleUserSelect";
 import { responsibleIdentity } from "@/lib/responsible-users";
-import { humanMonthRef } from "@/lib/nextos";
+import { cyclePeriodDisplay } from "@/services/contratos/contract-cycle-period";
 import { clientDisplayName } from "@/lib/client-display";
 
 const STATUS_STYLE = {
@@ -46,14 +46,13 @@ function formatDate(value) {
 
 function compactCycleLabel(cycle, clientName = "") {
   if (!cycle) return "Sem ciclo";
+  const periodLabel = cyclePeriodDisplay(cycle, {}, "compact");
+  if (periodLabel) return periodLabel;
   const cycleName = String(cycle.nome_ciclo || "").trim();
-  const monthLabel = cycle.mes_referencia ? humanMonthRef(cycle.mes_referencia) : "";
-  if (!cycleName) return monthLabel || "Ciclo mensal";
+  if (!cycleName) return "Ciclo";
   const normalizedCycle = cycleName.toLocaleLowerCase("pt-BR");
   const repeatsClient = clientName && normalizedCycle.includes(String(clientName).toLocaleLowerCase("pt-BR"));
-  const repeatsMonth = monthLabel && normalizedCycle.includes(monthLabel.toLocaleLowerCase("pt-BR"));
-  if (repeatsClient || repeatsMonth) return monthLabel || "Ciclo mensal";
-  return cycleName;
+  return repeatsClient ? "Ciclo" : cycleName;
 }
 
 export function TodaySummary({ summary, partialTasks = false, partialPieces = false, onFocus, activeFocus = "all" }) {
