@@ -1167,7 +1167,7 @@ async function processTenant(
   }
 
   for (const client of data.clients) {
-    if (client?.arquivado === true || client?.status === "encerrado" || !safeText(client.telefone_whatsapp, 120)) continue;
+    if (client?.arquivado === true || client?.status !== "ativo" || !safeText(client.telefone_whatsapp, 120)) continue;
     const items = portalItemsForClient(data, client, now, company);
     if (!items.length) continue;
     const anchorCycle = data.cycles.find((cycle: any) => safeText(cycle.cliente_id, 120) === safeText(client.id, 120) && cycle.arquivado !== true && cycle.status_do_ciclo !== "cancelado");
@@ -1187,6 +1187,7 @@ async function processTenant(
       items: sendItems,
       portalUrl: access?.portalUrl || "",
       initialPin: access?.initialPin || "",
+      recipientLabel: safeText(client.nome_fantasia || client.nome || client.razao_social || "Cliente", 160),
       envGet,
       fetchImpl,
       now,
