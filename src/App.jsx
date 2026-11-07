@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { Toaster } from "sonner";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter as Router, Navigate, Route, Routes } from "react-router-dom";
@@ -10,42 +10,42 @@ import UserNotRegisteredError from "@/components/UserNotRegisteredError";
 import { OSLoginThemeProvider, OSUserThemeProvider, SiteThemeProvider } from "@/components/ThemeProvider";
 import SiteLayout from "./components/SiteLayout";
 import OSLayout from "./components/os/OSLayout";
-import Home from "./pages/Home";
-import Sobre from "./pages/Sobre";
-import Clientes from "./pages/Clientes";
-import Trabalhos from "./pages/Trabalhos";
-import Produtos from "./pages/Produtos";
-import Contato from "./pages/Contato";
-import Quiz from "./pages/Quiz";
-import CycleClientView from "./pages/CycleClientView";
-import ClientPortalApp from "./pages/ClientPortalApp";
-import NextOSLanding from "./pages/NextOSLanding";
-import NextOSLegal from "./pages/NextOSLegal";
-import NextOSActivate from "./pages/NextOSActivate";
-import EntrarOS from "./pages/EntrarOS";
-import OAuthConsent from "./pages/OAuthConsent";
-import MetaOAuthCallback from "./pages/MetaOAuthCallback";
-import GoogleOAuthCallback from "./pages/GoogleOAuthCallback";
-import OSDashboard from "./pages/os/OSDashboard";
-import OSSaaSDashboard from "./pages/os/OSSaaSDashboard";
-import OSClientes from "./pages/os/OSClientes";
-import OSCatalogo from "./pages/os/OSCatalogo";
-import OSCiclos from "./pages/os/OSCiclos";
-import OSTarefas from "./pages/os/OSTarefas";
-import OSFinanceiro from "./pages/os/OSFinanceiro";
-import OSSimuladorDivisao from "./pages/os/OSSimuladorDivisao";
-import OSContratos from "./pages/os/OSContratos";
-import OSPecas from "./pages/os/OSPecas";
-import OSHoje from "./pages/os/OSHoje";
-import OSRoteiros from "./pages/os/OSRoteiros";
-import OSTrabalhos from "./pages/os/OSTrabalhos";
-import OSMensuracao from "./pages/os/OSMensuracao";
-import OSCentralIA from "./pages/os/OSCentralIA";
-import OSPropostas from "./pages/os/OSPropostas";
-import OSProjetos from "./pages/os/OSProjetos";
-import OSDocs from "./pages/os/OSDocs";
-import OSConfig from "./pages/os/OSConfig";
-import OSOnboarding from "./pages/os/OSOnboarding";
+const Home = lazy(() => import("./pages/Home"));
+const Sobre = lazy(() => import("./pages/Sobre"));
+const Clientes = lazy(() => import("./pages/Clientes"));
+const Trabalhos = lazy(() => import("./pages/Trabalhos"));
+const Produtos = lazy(() => import("./pages/Produtos"));
+const Contato = lazy(() => import("./pages/Contato"));
+const Quiz = lazy(() => import("./pages/Quiz"));
+const CycleClientView = lazy(() => import("./pages/CycleClientView"));
+const ClientPortalApp = lazy(() => import("./pages/ClientPortalApp"));
+const NextOSLanding = lazy(() => import("./pages/NextOSLanding"));
+const NextOSLegal = lazy(() => import("./pages/NextOSLegal"));
+const NextOSActivate = lazy(() => import("./pages/NextOSActivate"));
+const EntrarOS = lazy(() => import("./pages/EntrarOS"));
+const OAuthConsent = lazy(() => import("./pages/OAuthConsent"));
+const MetaOAuthCallback = lazy(() => import("./pages/MetaOAuthCallback"));
+const GoogleOAuthCallback = lazy(() => import("./pages/GoogleOAuthCallback"));
+const OSDashboard = lazy(() => import("./pages/os/OSDashboard"));
+const OSSaaSDashboard = lazy(() => import("./pages/os/OSSaaSDashboard"));
+const OSClientes = lazy(() => import("./pages/os/OSClientes"));
+const OSCatalogo = lazy(() => import("./pages/os/OSCatalogo"));
+const OSCiclos = lazy(() => import("./pages/os/OSCiclos"));
+const OSTarefas = lazy(() => import("./pages/os/OSTarefas"));
+const OSFinanceiro = lazy(() => import("./pages/os/OSFinanceiro"));
+const OSSimuladorDivisao = lazy(() => import("./pages/os/OSSimuladorDivisao"));
+const OSContratos = lazy(() => import("./pages/os/OSContratos"));
+const OSPecas = lazy(() => import("./pages/os/OSPecas"));
+const OSHoje = lazy(() => import("./pages/os/OSHoje"));
+const OSRoteiros = lazy(() => import("./pages/os/OSRoteiros"));
+const OSTrabalhos = lazy(() => import("./pages/os/OSTrabalhos"));
+const OSMensuracao = lazy(() => import("./pages/os/OSMensuracao"));
+const OSCentralIA = lazy(() => import("./pages/os/OSCentralIA"));
+const OSPropostas = lazy(() => import("./pages/os/OSPropostas"));
+const OSProjetos = lazy(() => import("./pages/os/OSProjetos"));
+const OSDocs = lazy(() => import("./pages/os/OSDocs"));
+const OSConfig = lazy(() => import("./pages/os/OSConfig"));
+const OSOnboarding = lazy(() => import("./pages/os/OSOnboarding"));
 import { AccessBackendUnavailable, AccessDenied, AccessNotReleased } from "@/components/access/AccessState";
 import { redirectLegacyHostToCanonical } from "@/lib/public-origin";
 import { installDiagnosticCapture, setDiagnosticTenantScope } from "@/services/diagnostics/diagnostic-events.service";
@@ -113,9 +113,18 @@ function OSHome() {
   return first ? <Navigate to={paths[first]} replace /> : <AccessDenied />;
 }
 
+function RouteLoader() {
+  return (
+    <div className="fixed inset-0 flex items-center justify-center bg-background text-foreground">
+      <div className="h-8 w-8 animate-spin rounded-full border-4 border-border border-t-primary" />
+    </div>
+  );
+}
+
 const AuthenticatedApp = () => {
   return (
-    <Routes>
+    <Suspense fallback={<RouteLoader />}>
+      <Routes>
       <Route element={<SiteThemeProvider><SiteLayout /></SiteThemeProvider>}>
         <Route path="/" element={<Home />} />
         <Route path="/sobre" element={<Sobre />} />
@@ -177,8 +186,9 @@ const AuthenticatedApp = () => {
         <Route path="/os/config/empresas" element={<ModuleRoute module="configuracoes"><OSConfig initialSection="empresas" /></ModuleRoute>} />
       </Route>
 
-      <Route path="*" element={<PageNotFound />} />
-    </Routes>
+        <Route path="*" element={<PageNotFound />} />
+      </Routes>
+    </Suspense>
   );
 };
 
