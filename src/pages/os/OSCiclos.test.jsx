@@ -44,10 +44,11 @@ function renderPage() {
 
 const sample = {
   resources: {
-    CicloMensal: [{ id: "cycle-1", nome_ciclo: "Ciclo Outubro Teste", cliente_id: "client-1",
-      mes_referencia: "2026-10", status_do_ciclo: "em_andamento" }],
+    CicloMensal: [{ id: "cycle-1", nome_ciclo: "Cliente Teste", cliente_id: "client-1",
+      contrato_id: "contract-1", mes_referencia: "2026-10", prazo_do_mes: "2026-11-18", status_do_ciclo: "em_andamento" }],
     Cliente: [{ id: "client-1", nome: "Cliente Teste" }],
-    Catalogo: [], Contrato: [], Tarefa: [], PecaConteudo: [], RoteiroGeracao: [],
+    Catalogo: [], Contrato: [{ id: "contract-1", cliente_id: "client-1", data_inicio: "2026-10-19", data_fim: "2027-04-18", duracao_minima_meses: 6 }],
+    Tarefa: [], PecaConteudo: [], RoteiroGeracao: [],
   },
   errors: {},
 };
@@ -67,7 +68,7 @@ describe("Ciclos: recuperação de falhas de leitura", () => {
     expect(await screen.findByText(/Os ciclos não foram apagados/)).toBeTruthy();
     expect(screen.queryByText("Nenhum ciclo encontrado.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
-    expect(await screen.findByText("Ciclo Outubro Teste")).toBeTruthy();
+    expect(await screen.findByText("Cliente Teste")).toBeTruthy();
     expect(screen.queryByText(/Os ciclos não foram apagados/)).toBeNull();
   });
 
@@ -86,7 +87,7 @@ describe("Ciclos: recuperação de falhas de leitura", () => {
       expect(await screen.findByText(/Os ciclos não foram apagados/)).toBeTruthy();
       expect(typeof recovery).toBe("function");
       await act(async () => { recovery(); });
-      expect(await screen.findByText("Ciclo Outubro Teste")).toBeTruthy();
+      expect(await screen.findByText("Cliente Teste")).toBeTruthy();
       expect(screen.queryByText(/Os ciclos não foram apagados/)).toBeNull();
       expect(mocks.listResourcesPartial).toHaveBeenCalledTimes(2);
     } finally { timeoutSpy.mockRestore(); }
@@ -98,7 +99,7 @@ describe("Ciclos: recuperação de falhas de leitura", () => {
       errors: { Tarefa: Object.assign(new Error("Falha temporária"), { status: 503 }) },
     });
     renderPage();
-    expect(await screen.findByText("Ciclo Outubro Teste")).toBeTruthy();
+    expect(await screen.findByText("Cliente Teste")).toBeTruthy();
     expect(await screen.findByText(/dados auxiliares indisponíveis: Tarefas/)).toBeTruthy();
     expect(screen.queryByText("Nenhum ciclo encontrado.")).toBeNull();
   });
@@ -108,7 +109,7 @@ describe("Ciclos: recuperação de falhas de leitura", () => {
       .mockResolvedValueOnce(sample)
       .mockRejectedValueOnce(Object.assign(new Error("Serviço indisponível"), { status: 503 }));
     renderPage();
-    expect(await screen.findByText("Ciclo Outubro Teste")).toBeTruthy();
+    expect(await screen.findByText("Cliente Teste")).toBeTruthy();
     const referenceNow = Date.now();
     const clock = vi.spyOn(Date, "now").mockReturnValue(referenceNow + 12_000);
     await act(async () => {
@@ -117,7 +118,7 @@ describe("Ciclos: recuperação de falhas de leitura", () => {
     });
     clock.mockRestore();
     await waitFor(() => expect(mocks.listResourcesPartial).toHaveBeenCalledTimes(2));
-    expect(screen.getByText("Ciclo Outubro Teste")).toBeTruthy();
+    expect(screen.getByText("Cliente Teste")).toBeTruthy();
     expect(screen.getByText(/últimos ciclos confirmados foram preservados/)).toBeTruthy();
   });
 });
