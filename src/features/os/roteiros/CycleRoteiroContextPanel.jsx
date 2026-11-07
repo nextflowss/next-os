@@ -158,7 +158,7 @@ export function CycleRoteiroContextPanel({
             </div>
           </div>
           <div className="min-w-0">
-            <h3 className="mb-2 text-xs font-bold text-foreground">Pautas e planejamento do mês</h3>
+            <h3 className="mb-2 text-xs font-bold text-foreground">Pautas e planejamento do período</h3>
             <div className="max-h-[24dvh] overflow-y-auto break-words rounded-lg border border-border bg-secondary/40 p-3 text-xs leading-relaxed text-foreground/85">
               <ContentPreview text={pautas} empty="O planejamento de pautas ainda não foi salvo neste ciclo." />
             </div>
