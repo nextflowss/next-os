@@ -80,7 +80,7 @@ export function CycleRoteiroContextPanel({
             {generated} roteiros gerados · Continue na conversa para revisar o pacote.
           </p>
         ) : <div className="mt-3 grid grid-cols-3 divide-x divide-border rounded-lg border border-border bg-secondary/30 py-2.5 text-center"
-          aria-label="Resumo dos roteiros do mês">
+          aria-label="Resumo dos roteiros do período">
           <div className="min-w-0 px-1.5">
             <p className="text-base font-bold tabular-nums text-foreground">{pautasCount ?? "—"}</p>
             <p className="text-[11px] text-muted-foreground">Pautas</p>
