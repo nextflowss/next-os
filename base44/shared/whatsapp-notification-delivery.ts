@@ -696,6 +696,27 @@ function randomPortalToken() {
   return `${crypto.randomUUID().replaceAll("-", "")}${crypto.randomUUID().replaceAll("-", "")}`;
 }
 
+async function portalFilterWithRetry(
+  entity: any,
+  query: Record<string, unknown>,
+  sort: string,
+  limit: number,
+) {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const rows = await entity.filter(query, sort, limit);
+      return Array.isArray(rows) ? rows : [];
+    } catch (error) {
+      if (attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 80));
+        continue;
+      }
+      throw error;
+    }
+  }
+  return [];
+}
+
 export async function ensureClientPortalAccess(
   entities: any,
   empresaId: string,
@@ -707,12 +728,17 @@ export async function ensureClientPortalAccess(
   const cycleId = waText(anchorCycle?.id, 120);
   if (!empresaId || !clientId || !cycleId) return null;
 
-  const shares = await entities.CycleShare.filter({
-    empresa_id: empresaId,
-    client_id: clientId,
-    enabled: true,
-  }, "created_at", 20).catch(() => []);
-  let share = Array.isArray(shares) ? shares[0] || null : null;
+  let shares: any[] = [];
+  try {
+    shares = await portalFilterWithRetry(entities.CycleShare, {
+      empresa_id: empresaId,
+      client_id: clientId,
+      enabled: true,
+    }, "created_at", 20);
+  } catch {
+    return null;
+  }
+  let share = shares[0] || null;
   if (!share) {
     share = await entities.CycleShare.create({
       empresa_id: empresaId,
@@ -725,11 +751,16 @@ export async function ensureClientPortalAccess(
     });
   }
 
-  const credentials = await entities.ClientPortalCredential.filter({
-    empresa_id: empresaId,
-    cliente_id: clientId,
-  }, "-pin_updated_at", 2).catch(() => []);
-  let credential = Array.isArray(credentials) ? credentials[0] || null : null;
+  let credentials: any[] = [];
+  try {
+    credentials = await portalFilterWithRetry(entities.ClientPortalCredential, {
+      empresa_id: empresaId,
+      cliente_id: clientId,
+    }, "-pin_updated_at", 2);
+  } catch {
+    return null;
+  }
+  let credential = credentials[0] || null;
   let initialPin = "";
   if (!credential?.pin_hash) {
     const secret = portalPinSecret(envGet);
