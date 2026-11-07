@@ -864,7 +864,7 @@ function portalItemsForClient(data: any, client: any, now: Date, company: any = 
         key: `portal:recording:${agenda.id}:schedule:${scheduleEvent.id || scheduleEvent.at}`,
         type: "agenda_gravacao",
         title: scheduleEvent.kind === "rescheduled" ? "Gravação reagendada" : "Gravação agendada",
-        message: `${label}${operationalContext(data.lookups, agenda, false) ? ` · ${operationalContext(data.lookups, agenda, false)}` : ""} · ${date}${time ? ` às ${time}` : ""}`,
+        message: `${label}${operationalContext(data.lookups, agenda, false) ? ` · ${operationalContext(data.lookups, agenda, false)}` : ""} · ${formatDateShort(date)}${time ? ` às ${time}` : ""}`,
         createdAt: scheduleEvent.at,
         priority: scheduleEvent.kind === "rescheduled" ? "alta" : "normal",
       });
@@ -873,7 +873,7 @@ function portalItemsForClient(data: any, client: any, now: Date, company: any = 
         key: `portal:recording:${agenda.id}:schedule:${safeText(agenda.created_date, 100)}`,
         type: "agenda_gravacao",
         title: "Gravação agendada",
-        message: `${label}${operationalContext(data.lookups, agenda, false) ? ` · ${operationalContext(data.lookups, agenda, false)}` : ""} · ${date}${time ? ` às ${time}` : ""}`,
+        message: `${label}${operationalContext(data.lookups, agenda, false) ? ` · ${operationalContext(data.lookups, agenda, false)}` : ""} · ${formatDateShort(date)}${time ? ` às ${time}` : ""}`,
         createdAt: safeText(agenda.created_date, 100),
         priority: "normal",
       });
@@ -886,7 +886,7 @@ function portalItemsForClient(data: any, client: any, now: Date, company: any = 
           key: `portal:recording:${agenda.id}:${date}:${time}:${reminder.key}`,
           type: "agenda_gravacao",
           title: reminder.title,
-          message: `${label}${operationalContext(data.lookups, agenda, false) ? ` · ${operationalContext(data.lookups, agenda, false)}` : ""} · ${date} às ${time}`,
+          message: `${label}${operationalContext(data.lookups, agenda, false) ? ` · ${operationalContext(data.lookups, agenda, false)}` : ""} · ${formatDateShort(date)} às ${time}`,
           createdAt: now.toISOString(),
           priority: reminder.priority,
         });
@@ -908,7 +908,7 @@ function portalItemsForClient(data: any, client: any, now: Date, company: any = 
       key: `portal:agenda:cancelled:${safeText(event?.id || event?.correlation_id || event?.registro_id, 240)}`,
       type: "agenda",
       title: `${label} cancelada`,
-      message: `${safeText(after?.titulo || before?.titulo || label, 220)}${after?.data || before?.data ? ` · ${after?.data || before?.data}` : ""}${after?.hora_inicio || before?.hora_inicio ? ` às ${after?.hora_inicio || before?.hora_inicio}` : ""}`,
+      message: `${safeText(after?.titulo || before?.titulo || label, 220)}${after?.data || before?.data ? ` · ${formatDateShort(after?.data || before?.data)}` : ""}${after?.hora_inicio || before?.hora_inicio ? ` às ${after?.hora_inicio || before?.hora_inicio}` : ""}`,
       createdAt: safeText(event?.data_evento || event?.created_date, 80) || now.toISOString(),
       priority: "alta",
     });
@@ -922,13 +922,17 @@ function portalItemsForClient(data: any, client: any, now: Date, company: any = 
     if (!due) continue;
     const reminder = portalFinanceReminderStage(due, now, Array.isArray(company?.feriados_cobranca) ? company.feriados_cobranca : []);
     if (!reminder) continue;
-    const description = safeText(finance.registro_financeiro || finance.descricao || "Cobrança", 220);
-    const detail = `vencimento ${due} · ${reminder.detail}`;
+    const financeLabel = clientFinanceDescription(finance);
+    const detail = [
+      financeLabel.amount ? `em aberto ${financeLabel.amount}` : "",
+      `vencimento ${formatDateShort(due)}`,
+      reminder.detail,
+    ].filter(Boolean).join(" · ");
     items.push({
       key: `portal:finance:${finance.id}:${due}:${reminder.key}`,
       type: "financeiro",
       title: reminder.title,
-      message: `${description}${operationalContext(data.lookups, finance, false) ? ` · ${operationalContext(data.lookups, finance, false)}` : ""} · ${detail}`,
+      message: `${financeLabel.description}${operationalContext(data.lookups, finance, false) ? ` · ${operationalContext(data.lookups, finance, false)}` : ""} · ${detail}`,
       createdAt: now.toISOString(),
       priority: reminder.priority,
     });
