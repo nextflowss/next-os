@@ -72,7 +72,7 @@ function eventModule(entity: string, command: string) {
 }
 
 export function canReceiveInternalItem(profile: any, role: string, item: any) {
-  if (role === "admin") return true;
+  if (profile?.whatsapp_supervisor_geral === true) return true;
   const profileId = safeText(profile?.id, 160);
   const userId = safeText(profile?.user_id, 160);
   const owners = (Array.isArray(item?.ownerIds) ? item.ownerIds : [])
@@ -163,7 +163,7 @@ function whatsappPreferenceForItem(item: any) {
 
 function profileWantsWhatsAppItem(profile: any, item: any) {
   if (profile?.whatsapp_notificacoes_habilitadas !== true) return false;
-  if (normalizeRole(profile?.papel) === "admin") return true;
+  if (profile?.whatsapp_supervisor_geral === true) return true;
   const preference = whatsappPreferenceForItem(item);
   if (!preference) return true;
   const selected = Array.isArray(profile?.whatsapp_notificacoes_tipos)
