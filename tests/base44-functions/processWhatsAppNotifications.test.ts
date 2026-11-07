@@ -219,7 +219,7 @@ Deno.test("espelha Central e Portal no WhatsApp sem duplicar notificações", as
     .filter((item) => item.number === "559891733625")
     .map((item) => String(item.text || ""));
   const adminMessage = adminMessages.join("\n");
-  assert(adminMessages.every((message) => message.includes("🔔 *Next OS*")));
+  assert(adminMessages.every((message) => message.includes("🔔 *Lembrete automático*")));
   assert(adminMessages.every((message) => !message.includes("Central de notificações")));
   assert(adminMessage.includes("*Cliente aprovou o roteiro*"));
   assert(adminMessage.includes("*Cliente solicitou ajuste no roteiro*"));
@@ -589,7 +589,34 @@ Deno.test("respeita preferências e envia nova tarefa somente ao responsável ha
   eq(sentMessages[0].number, "5598991111111");
   assert(String(sentMessages[0].text || "").includes("*Nova tarefa*"));
   assert(String(sentMessages[0].text || "").includes("Editar Reel 01"));
-  assert(String(sentMessages[0].text || "").includes("🔔 *Next OS*"));
+  assert(String(sentMessages[0].text || "").includes("🔔 *Lembrete automático*"));
+});
+
+Deno.test("notificação interna organiza cliente, período e prazo em bloco legível", () => {
+  const text = formatNotificationBatch([
+    {
+      key: "task-format",
+      type: "tarefa_atribuida",
+      title: "Nova tarefa",
+      message: "SIMULAÇÃO · Revisar vídeo para aprovação\nCliente: Dgustar · Período: 01/11 a 30/11\nPrazo: 07/11",
+    },
+  ], {
+    audience: "internal",
+    internalOrigin: "https://nextflowss.com/os",
+  });
+
+  eq(text, [
+    "🔔 *Lembrete automático*",
+    "",
+    "📌 *Nova tarefa*",
+    "• SIMULAÇÃO · Revisar vídeo para aprovação",
+    "",
+    "Cliente: Dgustar",
+    "Período: 01/11 a 30/11  Prazo: 07/11",
+    "",
+    "🔗 *Abrir Next OS*",
+    "https://nextflowss.com/os",
+  ].join("\n"));
 });
 
 Deno.test("Portal identifica a empresa e compacta cobranças e publicações repetidas", () => {
