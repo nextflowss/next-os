@@ -130,7 +130,7 @@ export function formatNotificationBatch(
         ? `🔔 *${recipientLabel} · Portal do Cliente*`
         : (options.portalUrl ? "🔔 *Atualizações do seu portal*" : "🔔 *Atualizações da Next*"));
     }
-    lines.push(`_${totalLabel}_`);
+    if (rawRows.length > 1) lines.push(`_${totalLabel}_`);
   } else {
     lines.push("🔔 *Central de notificações*");
     lines.push(`_${totalLabel}_`);
