@@ -24,6 +24,7 @@ import { authorizedDataService } from "@/services/access/access.service";
 import { toast } from "sonner";
 import { associateRoteiroGenerationContext, linkLatestRoteiroGenerationPdf, listRoteiroGenerationsByConversation, registerLatestRoteiroRevision, registerRoteiroGeneration, totalRoteirosFromGenerations } from "./roteiroGenerationHistory";
 import { latestPackageApproval, makePackageApprovalMarker, mergeRoteiroPackage, planPortalScriptRevision, portalScriptRevisionPrompt, resolveRevisionTargets, roteiroPackageToText, roteiroVideoNumber } from "./roteiroPackage";
+import { cyclePeriodDisplay } from "@/services/contratos/contract-cycle-period";
 
 const WELCOME_MESSAGE = {
   role: "assistant",
@@ -995,7 +996,8 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const conversationClientId = conversa?.cliente_id || "";
   const conversationCycleId = conversa?.ciclo_mensal_id || "";
   const conversationPieceId = conversa?.peca_conteudo_id || "";
-  const resolvedCycleName = cicloNome || ciclos.find((cycle) => cycle.id === conversationCycleId)?.nome_ciclo || ciclos.find((cycle) => cycle.id === conversationCycleId)?.mes_referencia || "";
+  const resolvedCycle = ciclos.find((cycle) => cycle.id === conversationCycleId);
+  const resolvedCycleName = cicloNome || cyclePeriodDisplay(resolvedCycle, {}, "numeric") || resolvedCycle?.nome_ciclo || "";
 
   useEffect(() => {
     if (!packageMode || !draftPackage.length) { setExpectedPdfHashes({}); return undefined; }
