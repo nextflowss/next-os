@@ -42,15 +42,24 @@ afterEach(() => {
 describe("login pela ponte de compatibilidade", () => {
   it("mantém auth.me 200 e libera o perfil pelo host registrado", async () => {
     mocks.me.mockResolvedValue({ id: "user-1", email: "admin@next.test", role: "admin" });
-    mocks.invoke.mockRejectedValueOnce(Object.assign(
-      new Error("Function manageNextOSAccess not found in SDK. Make sure the function is deployed."),
-      { response: { status: 404, data: { code: "FUNCTION_NOT_FOUND" } } },
-    ));
+    mocks.invoke.mockImplementation((_functionName, payload) => {
+      if (payload?.operation === "list_my_workspaces") {
+        return Promise.resolve({ data: { workspaces: [{ empresaId: "tenant-1", nome: "Next Teste" }] } });
+      }
+      if (payload?.operation === "resolve_current_access") {
+        return Promise.reject(Object.assign(
+          new Error("Function manageNextOSAccess not found in SDK. Make sure the function is deployed."),
+          { response: { status: 404, data: { code: "FUNCTION_NOT_FOUND" } } },
+        ));
+      }
+      return Promise.reject(new Error("Operação inesperada no teste."));
+    });
     mocks.fetch.mockResolvedValueOnce(Response.json({
       allowed: true,
       reason: "active",
       accessProfile: {
         id: "access-1",
+        empresa_id: "tenant-1",
         status: "ativo",
         papel: "admin",
         modulos_habilitados: ["visao_geral"],
