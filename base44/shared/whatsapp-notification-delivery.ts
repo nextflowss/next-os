@@ -184,20 +184,35 @@ export async function sentNotificationKeys(
   const wanted = [...new Set(keys.map((key) => waText(key, 700)).filter(Boolean))];
   if (!wanted.length) return new Set<string>();
 
-  // Consulta a chave exata para não depender de uma varredura ampla do histórico.
-  // Como cada lote tem no máximo 8 itens, o custo é pequeno e a deduplicação fica
-  // determinística mesmo depois de deploys/reexecuções do espelho.
+  // Consulta cada chave de forma sequencial. O espelho pode produzir muitos itens
+  // ao mesmo tempo; consultas paralelas aqui pressionavam o backend e, quando uma
+  // leitura falhava, o erro era tratado como "não enviado", causando reenvios.
+  // Em falha transitória, adotamos fail-closed: pulamos a chave nesta execução e
+  // deixamos a próxima rodada tentar novamente, evitando spam duplicado.
   const found = new Set<string>();
-  await Promise.all(wanted.map(async (key) => {
-    const rows = await entities.WhatsAppNotificationDelivery.filter({
-      empresa_id: empresaId,
-      audience,
-      recipient_id: recipientId,
-      notification_key: key,
-      status: "sent",
-    }, "-sent_at", 1).catch(() => []);
-    if (Array.isArray(rows) && rows.length) found.add(key);
-  }));
+  for (const key of wanted) {
+    let rows: any[] | null = null;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const result = await entities.WhatsAppNotificationDelivery.filter({
+          empresa_id: empresaId,
+          audience,
+          recipient_id: recipientId,
+          notification_key: key,
+          status: "sent",
+        }, "-sent_at", 1);
+        rows = Array.isArray(result) ? result : [];
+        break;
+      } catch {
+        if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 80));
+      }
+    }
+    if (rows === null) {
+      found.add(key);
+      continue;
+    }
+    if (rows.length) found.add(key);
+  }
   return found;
 }
 
@@ -504,8 +519,10 @@ export async function sendNotificationBatch(
   if (!reserved.length) return { sent: 0, skipped: items.length, unavailable: false };
 
   let sent = 0;
-  for (let index = 0; index < reserved.length; index += 8) {
-    const batch = reserved.slice(index, index + 8);
+  // Uma atualização por mensagem: evita blocos longos como "7 novas atualizações"
+  // e deixa cada alerta legível, acionável e fácil de responder no WhatsApp.
+  for (let index = 0; index < reserved.length; index += 1) {
+    const batch = reserved.slice(index, index + 1);
     const batchItems = batch.map((entry) => entry.item);
     const message = formatNotificationBatch(batchItems, {
       audience,
