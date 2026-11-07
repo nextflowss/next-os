@@ -253,7 +253,7 @@ export function formatNotificationBatch(
 
   for (const item of rows) {
     lines.push("");
-    lines.push(`${notificationEmoji(item.type)} *${waText(item.title, 220)}*`);
+    lines.push(`*${waText(item.title, 220)}*`);
     const message = waText(item.message, 800);
     if (message) {
       if (options.audience === "internal") {
