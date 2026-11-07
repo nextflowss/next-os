@@ -108,7 +108,7 @@ export const GUIDE_CONTEXT = {
     when: "Para preparar roteiros, pedir ajustes e consultar versões anteriores.",
     screen: "Chat, histórico, geração e ações disponíveis para roteiros.",
     after: "A versão revisada pode seguir pelo fluxo de aprovação e produção.",
-    example: "Gere os roteiros do mês, revise os ganchos e mantenha os vínculos com o ciclo.",
+    example: "Gere os roteiros do período, revise os ganchos e mantenha os vínculos com o ciclo.",
   },
   "central-ia": {
     when: "Para consultar indicadores, receber orientações ou solicitar ações permitidas.",
