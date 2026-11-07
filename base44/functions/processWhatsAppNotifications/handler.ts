@@ -36,6 +36,26 @@ function formatDateShort(value: unknown) {
   return match ? `${match[3]}/${match[2]}` : safeText(value, 20);
 }
 
+function formatMoneyBRL(value: unknown) {
+  const amount = Number(value);
+  if (!Number.isFinite(amount) || amount <= 0) return "";
+  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(amount);
+}
+
+function clientFinanceDescription(finance: any) {
+  const raw = safeText(finance?.descricao || finance?.registro_financeiro || "Cobrança", 260);
+  const description = raw.includes("|") ? safeText(raw.split("|").slice(1).join("|"), 220) : raw;
+  const openAmount = Number(finance?.saldo_aberto);
+  const totalAmount = Number(finance?.total_previsto);
+  const amount = Number.isFinite(openAmount) && openAmount > 0
+    ? openAmount
+    : (Number.isFinite(totalAmount) && totalAmount > 0 ? totalAmount : 0);
+  return {
+    description: description || "Cobrança",
+    amount: formatMoneyBRL(amount),
+  };
+}
+
 function eventDedupKey(row: any, entity: string, id: string, command: string) {
   const timestamp = Date.parse(safeText(row?.data_evento || row?.created_date, 100));
   const bucket = Number.isFinite(timestamp) ? Math.floor(timestamp / 300000) : safeText(row?.id || row?.correlation_id, 120);
