@@ -614,7 +614,7 @@ Deno.test("notificação interna organiza cliente, período e prazo em bloco leg
   eq(text, [
     "📌 *Aviso*",
     "",
-    "📌 *Nova tarefa*",
+    "*Nova tarefa*",
     "• SIMULAÇÃO · Revisar vídeo para aprovação",
     "",
     "Cliente: Dgustar",
