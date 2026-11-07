@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { invokeNextosAI } from "@/services/ai/nextosAIClient";
 import { X, Sparkles, Save, RefreshCw, ChevronDown, ChevronUp } from "lucide-react";
+import { cyclePeriodDisplay } from "@/services/contratos/contract-cycle-period";
 
 const SECTIONS = [
   { key: "ideia_central",      label: "💡 Ideia Central" },
@@ -34,8 +35,7 @@ function buildPrompt(peca, ciclo, cliente, contrato, produto) {
     `Instagram: ${cliente?.instagram || "—"}`,
     ``,
     `=== CONTEXTO DO CICLO ===`,
-    `Ciclo: ${ciclo?.nome_ciclo || "—"}`,
-    `Mês referência: ${ciclo?.mes_referencia || "—"}`,
+    `Período: ${cyclePeriodDisplay(ciclo, contrato || {}, "numeric") || ciclo?.nome_ciclo || "—"}`,
     `Observações do ciclo: ${ciclo?.observacoes_pendencias || "—"}`,
     ``,
     `=== CONTRATO / PLANO ===`,
