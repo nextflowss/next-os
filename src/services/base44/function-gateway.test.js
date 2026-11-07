@@ -10,6 +10,7 @@ import { clearPerformanceMetrics, getPerformanceMetrics, setPerformanceScope } f
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
   fetch: vi.fn(),
+  captureDiagnostic: vi.fn(),
 }));
 
 vi.mock("@/api/base44Client", () => ({
@@ -19,6 +20,10 @@ vi.mock("@/api/base44Client", () => ({
       fetch: (...args) => mocks.fetch(...args),
     },
   },
+}));
+
+vi.mock("@/services/diagnostics/diagnostic-events.service", () => ({
+  captureOperationalError: (...args) => mocks.captureDiagnostic(...args),
 }));
 
 function missingFunction(name) {
@@ -224,6 +229,8 @@ describe("gateway de Functions do Next OS", () => {
 
     await expect(invokeNextOSBackendFunction("nextosAI", {})).rejects.toMatchObject({ status, message: "backend failure" });
     expect(mocks.fetch).not.toHaveBeenCalled();
+    if (status >= 500) expect(mocks.captureDiagnostic).toHaveBeenCalledTimes(1);
+    else expect(mocks.captureDiagnostic).not.toHaveBeenCalled();
   });
 
   it("não permite a ponte direta para uma Function fora da allowlist", async () => {
