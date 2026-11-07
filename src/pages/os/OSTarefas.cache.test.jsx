@@ -22,7 +22,7 @@ vi.mock("@/services/producao/production-state.service", () => ({
 vi.mock("@/services/access/operational-reads", () => {
   const keys = {
     Tarefa: ["next-os", "tarefas"], Cliente: ["next-os", "clientes"],
-    CicloMensal: ["next-os", "ciclos"], Projeto: ["next-os", "projetos"],
+    CicloMensal: ["next-os", "ciclos"], Contrato: ["next-os", "contratos"], Projeto: ["next-os", "projetos"],
     PecaConteudo: ["next-os", "pecas"], RoteiroGeracao: ["next-os", "roteiro-geracoes"],
     Agenda: ["next-os", "agenda"],
   };
@@ -54,7 +54,8 @@ function data() {
   return {
     Tarefa: [{ id: "task-1", titulo: "Tarefa de gravacao confirmada", tipo: "outro", status: "pendente", ciclo_mensal_id: "cycle-1", ordem: 99 }],
     Cliente: [{ id: "client-1", nome: "Cliente teste" }],
-    CicloMensal: [{ id: "cycle-1", cliente_id: "client-1", nome_ciclo: "Ciclo confirmado", mes_referencia: "2026-10" }],
+    CicloMensal: [{ id: "cycle-1", cliente_id: "client-1", contrato_id: "contract-1", nome_ciclo: "Ciclo confirmado", mes_referencia: "2026-10", prazo_do_mes: "2026-11-18" }],
+    Contrato: [{ id: "contract-1", cliente_id: "client-1", data_inicio: "2026-10-19", data_fim: "2027-04-18", duracao_minima_meses: 6 }],
     Projeto: [], PecaConteudo: [], RoteiroGeracao: [], Agenda: [],
   };
 }
@@ -70,12 +71,12 @@ describe("Tarefas compartilha e preserva cache entre navegacoes", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const keys = {
       Tarefa: nextOsKeys.tarefas(), Cliente: nextOsKeys.clientes(), CicloMensal: nextOsKeys.ciclos(),
-      Projeto: nextOsKeys.projetos(), PecaConteudo: nextOsKeys.pecas(),
+      Contrato: nextOsKeys.contratos(), Projeto: nextOsKeys.projetos(), PecaConteudo: nextOsKeys.pecas(),
       RoteiroGeracao: nextOsKeys.roteiroGeracoes(), Agenda: nextOsKeys.agenda(),
     };
     for (const [resource, key] of Object.entries(keys)) client.setQueryData(key, data()[resource]);
     page(client);
-    expect(screen.getAllByText(/Ciclo confirmado/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/19 out → 18 nov/).length).toBeGreaterThan(0);
     await act(async () => { window.dispatchEvent(new Event("pageshow")); });
     await waitFor(() => expect(mocks.read).not.toHaveBeenCalled());
   });
@@ -83,10 +84,10 @@ describe("Tarefas compartilha e preserva cache entre navegacoes", () => {
   it("revalida apenas tarefas e roteiros ao retornar do portal", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const keys = { Tarefa: nextOsKeys.tarefas(), Cliente: nextOsKeys.clientes(), CicloMensal: nextOsKeys.ciclos(),
-      Projeto: nextOsKeys.projetos(), PecaConteudo: nextOsKeys.pecas(), RoteiroGeracao: nextOsKeys.roteiroGeracoes(), Agenda: nextOsKeys.agenda() };
+      Contrato: nextOsKeys.contratos(), Projeto: nextOsKeys.projetos(), PecaConteudo: nextOsKeys.pecas(), RoteiroGeracao: nextOsKeys.roteiroGeracoes(), Agenda: nextOsKeys.agenda() };
     for (const [resource, key] of Object.entries(keys)) client.setQueryData(key, data()[resource]);
     page(client);
-    await waitFor(() => expect(screen.getAllByText(/Ciclo confirmado/).length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getAllByText(/19 out → 18 nov/).length).toBeGreaterThan(0));
     mocks.read.mockImplementation(async (resource) => resource === "Tarefa"
       ? [{ ...data().Tarefa[0], status: "concluida", concluida: true, updated_date: "2026-10-16T12:38:04Z" }]
       : resource === "RoteiroGeracao"
@@ -112,7 +113,7 @@ describe("Tarefas compartilha e preserva cache entre navegacoes", () => {
       return data()[resource];
     });
     page(client);
-    await waitFor(() => expect(screen.getAllByText(/Ciclo confirmado/).length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getAllByText(/19 out → 18 nov/).length).toBeGreaterThan(0));
     expect(screen.getByText(/Sincronizando dados complementares/)).toBeTruthy();
     expect(mocks.read.mock.calls.slice(0, 3).map(([resource]) => resource)).toEqual(["Tarefa", "Cliente", "CicloMensal"]);
     await act(async () => { finishSecondary(); });
@@ -131,7 +132,7 @@ describe("Tarefas compartilha e preserva cache entre navegacoes", () => {
     });
     page(client);
     await waitFor(() => expect(screen.getByText(/últimos dados confirmados foram mantidos/)).toBeTruthy());
-    expect(screen.getAllByText(/Ciclo confirmado/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/19 out → 18 nov/).length).toBeGreaterThan(0);
     expect(client.getQueryData(nextOsKeys.tarefas())[0].id).toBe("task-1");
     expect(mocks.read.mock.calls.map(([resource]) => resource)).toEqual(["Tarefa"]);
   });
@@ -180,7 +181,7 @@ describe("Tarefas compartilha e preserva cache entre navegacoes", () => {
   it("atualiza tarefa confirmada por outro modulo sem consultar o servidor", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     page(client);
-    await waitFor(() => expect(screen.getAllByText(/Ciclo confirmado/).length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getAllByText(/19 out → 18 nov/).length).toBeGreaterThan(0));
     await waitFor(() => expect(mocks.listeners.size).toBeGreaterThan(0));
     await waitFor(() => expect(screen.queryByText(/Sincronizando dados complementares/)).toBeNull());
     const reads = mocks.read.mock.calls.length;
@@ -198,7 +199,7 @@ describe("Tarefas compartilha e preserva cache entre navegacoes", () => {
   it("recálculo confirma somente ciclos entregáveis e agenda em lote", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     page(client);
-    await waitFor(() => expect(screen.getAllByText(/Ciclo confirmado/).length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getAllByText(/19 out → 18 nov/).length).toBeGreaterThan(0));
     await waitFor(() => expect(screen.queryByText(/Sincronizando dados complementares/)).toBeNull());
     const start = mocks.read.mock.calls.length;
     await act(async () => {
@@ -214,8 +215,8 @@ describe("Tarefas compartilha e preserva cache entre navegacoes", () => {
   it("carrega dados frios uma vez e compartilha os resultados com outros modulos", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     page(client);
-    await waitFor(() => expect(screen.getAllByText(/Ciclo confirmado/).length).toBeGreaterThan(0));
-    expect(mocks.read).toHaveBeenCalledTimes(7);
+    await waitFor(() => expect(screen.getAllByText(/19 out → 18 nov/).length).toBeGreaterThan(0));
+    expect(mocks.read).toHaveBeenCalledTimes(8);
     expect(client.getQueryData(nextOsKeys.tarefas())[0].id).toBe("task-1");
   });
 });
