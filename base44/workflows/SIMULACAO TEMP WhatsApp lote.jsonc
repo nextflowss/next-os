@@ -22,7 +22,7 @@
     "document": {
       "dsl": "1.0.0",
       "name": "simulacao_whatsapp_lote",
-      "version": "6.0",
+      "version": "7.1",
       "namespace": "base44"
     },
     "do": [
@@ -35,16 +35,10 @@
               "operation": "test_messages",
               "phone": "5598988153492",
               "messages": [
-                "\u23f3 *Aprova\u00e7\u00e3o*\nEmpresa: SIMULA\u00c7\u00c3O CLIENTE\n\n\u23f3 *Lembrete: roteiro aguardando aprova\u00e7\u00e3o*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Roteiro Reel 01\n  Per\u00edodo: 01/11 a 30/11\n  Enviado h\u00e1 3 dias\n\n\ud83d\udd17 *Acessar portal*\n******/portal?c=simulacao",
-                "\u23f3 *Aprova\u00e7\u00e3o*\nEmpresa: SIMULA\u00c7\u00c3O CLIENTE\n\n\u23f3 *Novo v\u00eddeo dispon\u00edvel para aprova\u00e7\u00e3o*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Destaque doces Dgustar\n  Per\u00edodo: 01/11 a 30/11\n  Aguardando aprova\u00e7\u00e3o\n\n\ud83d\udd17 *Acessar portal*\n******/portal?c=simulacao",
-                "\u23f3 *Aprova\u00e7\u00e3o*\nEmpresa: SIMULA\u00c7\u00c3O CLIENTE\n\n\u23f3 *Lembrete: v\u00eddeo aguardando aprova\u00e7\u00e3o*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Destaque doces Dgustar\n  Per\u00edodo: 01/11 a 30/11\n  Enviado h\u00e1 3 dias\n\n\ud83d\udd17 *Acessar portal*\n******/portal?c=simulacao",
-                "\u23f3 *Aprova\u00e7\u00e3o*\nEmpresa: SIMULA\u00c7\u00c3O CLIENTE\n\n\u23f3 *Projeto aguardando aprova\u00e7\u00e3o*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Campanha Black Friday\n  Projeto: Black Friday 2026\n  Aguardando sua aprova\u00e7\u00e3o\n\n\ud83d\udd17 *Acessar portal*\n******/portal?c=simulacao",
-                "\u23f3 *Aprova\u00e7\u00e3o*\nEmpresa: SIMULA\u00c7\u00c3O CLIENTE\n\n\u23f3 *Lembrete: projeto aguardando aprova\u00e7\u00e3o*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Campanha Black Friday\n  Projeto: Black Friday 2026\n  Enviado h\u00e1 3 dias\n\n\ud83d\udd17 *Acessar portal*\n******/portal?c=simulacao",
-                "\ud83d\udcc5 *Agenda*\nEmpresa: SIMULA\u00c7\u00c3O CLIENTE\n\n\ud83d\udcc5 *Grava\u00e7\u00e3o agendada*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Grava\u00e7\u00e3o de conte\u00fados\n  Data: 10/11 \u00e0s 14:00\n\n\ud83d\udd17 *Acessar portal*\n******/portal?c=simulacao",
-                "\ud83d\udcc5 *Agenda*\nEmpresa: SIMULA\u00c7\u00c3O CLIENTE\n\n\ud83d\udcc5 *Grava\u00e7\u00e3o reagendada*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Grava\u00e7\u00e3o de conte\u00fados\n  Nova data: 11/11 \u00e0s 15:00\n\n\ud83d\udd17 *Acessar portal*\n******/portal?c=simulacao",
-                "\ud83d\udcc5 *Agenda*\nEmpresa: SIMULA\u00c7\u00c3O CLIENTE\n\n\ud83d\udcc5 *Grava\u00e7\u00e3o amanh\u00e3*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Grava\u00e7\u00e3o de conte\u00fados\n  Amanh\u00e3 \u00e0s 09:00\n\n\ud83d\udd17 *Acessar portal*\n******/portal?c=simulacao",
-                "\ud83d\udcc5 *Agenda*\nEmpresa: SIMULA\u00c7\u00c3O CLIENTE\n\n\ud83d\udcc5 *Grava\u00e7\u00e3o em 1 hora*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Grava\u00e7\u00e3o de conte\u00fados\n  Hoje \u00e0s 09:00\n\n\ud83d\udd17 *Acessar portal*\n******/portal?c=simulacao",
-                "\ud83d\udcc5 *Agenda*\nEmpresa: SIMULA\u00c7\u00c3O CLIENTE\n\n\ud83d\udcc5 *Grava\u00e7\u00e3o cancelada*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Grava\u00e7\u00e3o de conte\u00fados\n  Data cancelada: 11/11 \u00e0s 15:00\n\n\ud83d\udd17 *Acessar portal*\n******/portal?c=simulacao"
+                "\ud83d\udcb0 *Cobran\u00e7a*\nEmpresa: SIMULA\u00c7\u00c3O CLIENTE\n\n\ud83d\udcb0 *Cobran\u00e7a em atraso*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 mensalidade 02/06 \u00b7 recebimento 01/02\n  em aberto R$ 1.290,00 \u00b7 vencimento 05/11 \u00b7 2 dias em atraso\n\n\ud83d\udd17 *Acessar portal*\n******/portal?c=simulacao",
+                "\ud83d\udcb0 *Cobran\u00e7a*\nEmpresa: SIMULA\u00c7\u00c3O CLIENTE\n\n\ud83d\udcb0 *Lembrete de pagamento*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 mensalidade 02/06 \u00b7 recebimento 01/02\n  em aberto R$ 1.290,00 \u00b7 vencimento 01/11 \u00b7 5 dias em atraso\n\n\ud83d\udd17 *Acessar portal*\n******/portal?c=simulacao",
+                "\ud83d\udcc4 *Contrato*\nEmpresa: SIMULA\u00c7\u00c3O CLIENTE\n\n\ud83d\udcc4 *Contrato dispon\u00edvel para aceite*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Contrato mensal de produ\u00e7\u00e3o audiovisual\n  Revise e aceite no Portal do Cliente.\n\n\ud83d\udd17 *Acessar portal*\n******/portal?c=simulacao",
+                "\ud83d\udce3 *Publica\u00e7\u00e3o*\nEmpresa: SIMULA\u00c7\u00c3O CLIENTE\n\n\ud83d\udce3 *Conte\u00fado publicado*\n\u2022 SIMULA\u00c7\u00c3O \u00b7 Destaque doces Dgustar\n  Seu conte\u00fado foi publicado.\n\n\ud83d\udd17 *Acessar portal*\n******/portal?c=simulacao"
               ]
             }
           },
