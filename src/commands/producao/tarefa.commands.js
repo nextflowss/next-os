@@ -5,7 +5,8 @@ import { loadPieceTaskGenerationState, planPieceTaskFormatReconciliation } from 
 import { attachProductionRecalculation } from "@/services/producao/production-state.service";
 import { ensureEditingPiecesForTask } from "@/services/producao/cycle-piece-generation.service";
 import { isCycleRecordingTask } from "@/services/producao/recording-handoff.service";
-import { getAuthorizedDeliveryGeneration } from "@/services/access/access.service";
+import { authorizedDataService, getAuthorizedDeliveryGeneration } from "@/services/access/access.service";
+import { agendaPatchFromTask } from "../../../base44/shared/agenda-task-state.ts";
 import { tarefaService } from "@/services/producao/tarefa.service";
 
 const TASK_STATUSES = new Set(["pendente", "em_andamento", "concluida", "cancelada"]);
@@ -135,6 +136,36 @@ async function normalizeTaskPatch(before, payload) {
   return patch;
 }
 
+function fortalezaToday() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(new Date());
+}
+
+async function syncAgendaFromTask(task, patch) {
+  if (!task?.id || (patch?.status === undefined && patch?.responsavel_id === undefined)) {
+    return { updated: 0, warnings: [] };
+  }
+  let events = [];
+  try {
+    events = await authorizedDataService.listRelatedRecords("Agenda", "tarefa_id", task.id, "data");
+  } catch (error) {
+    return { updated: 0, warnings: [`Tarefa atualizada, mas a Agenda não pôde ser sincronizada: ${error?.message || "erro de leitura"}.`] };
+  }
+  let updated = 0;
+  const warnings = [];
+  const today = fortalezaToday();
+  for (const event of events) {
+    const agendaPatch = agendaPatchFromTask(task, event, today);
+    if (!Object.keys(agendaPatch).length) continue;
+    try {
+      await authorizedDataService.command("Agenda", "update", { id: event.id, data: agendaPatch });
+      updated += 1;
+    } catch (error) {
+      warnings.push(`Não foi possível sincronizar o compromisso ${event.id}: ${error?.message || "erro inesperado"}.`);
+    }
+  }
+  return { updated, warnings };
+}
+
 function transitionCommand(before, patch, fallback) {
   if (patch.status === undefined) return fallback;
   if (patch.status === "concluida" && before?.status !== "concluida") return "ConcluirTarefa";
@@ -157,6 +188,12 @@ async function atualizarTarefaAuditoria(command, id, payload, auditOptions = {})
   const mutableResult = /** @type {any} */ (result);
   if (mutableResult.meta) mutableResult.meta.command = effectiveCommand;
   if (result.success !== true) return result;
+
+  const agendaSync = await syncAgendaFromTask(result.data || { ...before, ...normalizedPatch }, normalizedPatch);
+  if (mutableResult.meta) {
+    mutableResult.meta.agenda_updated = agendaSync.updated;
+    mutableResult.meta.warnings = [...(mutableResult.meta.warnings || []), ...agendaSync.warnings];
+  }
   // A criacao das pecas do ciclo agora ocorre na mesma funcao backend que
   // confirma o status, nao em uma sequencia de chamadas no navegador.
   const delivery = getAuthorizedDeliveryGeneration(result.data);
