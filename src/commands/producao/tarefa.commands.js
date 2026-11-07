@@ -6,7 +6,7 @@ import { attachProductionRecalculation } from "@/services/producao/production-st
 import { ensureEditingPiecesForTask } from "@/services/producao/cycle-piece-generation.service";
 import { isCycleRecordingTask } from "@/services/producao/recording-handoff.service";
 import { authorizedDataService, getAuthorizedDeliveryGeneration } from "@/services/access/access.service";
-import { agendaPatchFromTask } from "../../../base44/shared/agenda-task-state.ts";
+import { agendaPatchFromTask } from "../../../base44/shared/agenda-task-state";
 import { tarefaService } from "@/services/producao/tarefa.service";
 
 const TASK_STATUSES = new Set(["pendente", "em_andamento", "concluida", "cancelada"]);
