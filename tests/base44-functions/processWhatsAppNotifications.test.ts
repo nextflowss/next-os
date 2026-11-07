@@ -212,21 +212,29 @@ Deno.test("espelha Central e Portal no WhatsApp sem duplicar notificações", as
   eq(first.status, 200);
   assert(firstBody.internalSent >= 3, "admin deveria receber aprovação, ajuste e cobrança");
   assert(firstBody.portalSent >= 2, "cliente deveria receber vídeo e cobrança");
-  eq(sentMessages.length, 2, "deve agrupar em uma mensagem por destinatário nesta execução");
+  eq(sentMessages.length, firstBody.internalSent + firstBody.portalSent, "cada atualização deve sair em uma mensagem própria");
   assert(sentMessages.every((item) => item.linkPreview === false), "notificações automáticas devem sair sem prévia de link");
 
-  const adminMessage = String(sentMessages.find((item) => item.number === "559891733625")?.text || "");
-  assert(adminMessage.includes("🔔 *Central de notificações*"));
+  const adminMessages = sentMessages
+    .filter((item) => item.number === "559891733625")
+    .map((item) => String(item.text || ""));
+  const adminMessage = adminMessages.join("\n");
+  assert(adminMessages.every((message) => message.includes("🔔 *Next OS*")));
+  assert(adminMessages.every((message) => !message.includes("Central de notificações")));
   assert(adminMessage.includes("*Cliente aprovou o roteiro*"));
   assert(adminMessage.includes("*Cliente solicitou ajuste no roteiro*"));
   assert(adminMessage.includes("Cliente: Cliente Teste"));
   assert(adminMessage.includes("Período: 19/10 a 18/11"));
   assert(!adminMessage.includes("Ciclo: Ciclo outubro"));
   assert(adminMessage.includes("*Cobrança em atraso*"));
-  assert(adminMessage.includes("🔗 *Abrir Next OS*"));
+  assert(adminMessages.every((message) => message.includes("🔗 *Abrir Next OS*")));
 
-  const clientMessage = String(sentMessages.find((item) => item.number === "5598999990000")?.text || "");
-  assert(clientMessage.includes("🔔 *Cliente Teste · Portal do Cliente*"));
+  const clientMessages = sentMessages
+    .filter((item) => item.number === "5598999990000")
+    .map((item) => String(item.text || ""));
+  const clientMessage = clientMessages.join("\n");
+  assert(clientMessages.every((message) => message.includes("🔔 *Cliente Teste · Portal do Cliente*")));
+  assert(clientMessages.every((message) => !message.includes("1 nova atualização")));
   assert(clientMessage.includes("*Novo vídeo disponível para aprovação*"));
   assert(clientMessage.includes("Período: 19/10 a 18/11"));
   assert(clientMessage.includes("Vídeo: Vídeo campanha"));
@@ -237,7 +245,7 @@ Deno.test("espelha Central e Portal no WhatsApp sem duplicar notificações", as
   assert(clientMessage.includes("em aberto R$ 195,00"));
   assert(clientMessage.includes("vencimento 28/10"));
   assert(!clientMessage.includes("CTR-TESTE"));
-  assert(clientMessage.includes("https://nextflowss.com/portal?c=cycle-1"));
+  assert(clientMessages.every((message) => message.includes("https://nextflowss.com/portal?c=cycle-1")));
 
   const deliveriesAfterFirst = deliveries.filter((item) => item.status === "sent").length;
   assert(deliveriesAfterFirst >= 5);
@@ -247,7 +255,7 @@ Deno.test("espelha Central e Portal no WhatsApp sem duplicar notificações", as
   eq(second.status, 200);
   eq(secondBody.internalSent, 0);
   eq(secondBody.portalSent, 0);
-  eq(sentMessages.length, 2, "segunda execução não pode duplicar mensagens");
+  eq(sentMessages.length, firstBody.internalSent + firstBody.portalSent, "segunda execução não pode duplicar mensagens");
 });
 
 
@@ -797,6 +805,7 @@ Deno.test("eventos técnicos não viram nova tarefa nem ciclo iniciado e eventos
     titulo: "Editar vídeo",
     status: "pendente",
     prazo: "2026-11-18",
+    created_date: "2026-11-03T17:31:00.000Z",
     responsavel_id: "owner-1",
     responsaveis_ids: ["owner-1"],
   };
@@ -868,6 +877,18 @@ Deno.test("eventos técnicos não viram nova tarefa nem ciclo iniciado e eventos
   assert(first);
   assert(second);
   eq(first.key, second.key);
+
+  const assignmentRightAfterCreate = eventNotification({
+    id: "evt-task-assigned",
+    entidade: "Tarefa",
+    registro_id: "task-tech",
+    acao: "responsible_assigned",
+    comando: "responsible_assigned",
+    dados_anteriores: JSON.stringify({ responsavel_id: "" }),
+    dados_posteriores: JSON.stringify({ responsavel_id: "owner-1" }),
+    data_evento: "2026-11-03T17:31:20.000Z",
+  }, lookups);
+  eq(assignmentRightAfterCreate, null);
 });
 
 Deno.test("gravação em andamento com próxima data agendada não vira tarefa atrasada", () => {
