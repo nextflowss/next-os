@@ -5,6 +5,8 @@ import { CycleRoteiroContextPanel } from "./CycleRoteiroContextPanel";
 const cycle = {
   id: "cycle-zephones",
   mes_referencia: "2026-10",
+  periodo_inicio: "2026-10-01",
+  periodo_fim: "2026-10-31",
   briefing_mensal: "**Objetivo:** aniversário da loja e compra de iPhones.",
   pautas_mes: "1. Aniversário da loja\n2. Câmera\n3. Bateria\n4. Garantia\n5. Upgrade\n6. Preços\n7. Demonstração",
 };
@@ -17,9 +19,9 @@ describe("Planejamento mensal acima do chat", () => {
       plan={{ mode: "task", total: 8, generated: 0, pendingCount: 8, canGenerate: true }}
       onGenerate={onGenerate}
     />);
-    expect(screen.getByText("Planejamento do mês")).toBeTruthy();
+    expect(screen.getByText("Planejamento do período")).toBeTruthy();
     expect(screen.getByText("Zéphones · Gilielton Sousa Silva").textContent).toBe("Zéphones · Gilielton Sousa Silva");
-    expect(screen.getByText("outubro de 2026")).toBeTruthy();
+    expect(screen.getByText("01/10 a 31/10")).toBeTruthy();
     expect(screen.getByText("7 pautas; 0 gerados · 8 pendentes")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Gerar 8 roteiros do mês" }).disabled).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Ver contexto do ciclo" }));
