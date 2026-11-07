@@ -2258,7 +2258,7 @@ html.light body:has(.os-app-shell) :is(
 
 html.light body:has(.os-app-shell) :is(
   [class~="text-orange-300"], [class~="text-orange-400"],
-  [class~="text-orange-400/60"]
+  [class~="text-orange-400/60"], [class~="text-orange-400/70"]
 ) { color: #9a3412; }
 
 html.light body:has(.os-app-shell) :is(
