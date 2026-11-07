@@ -162,6 +162,11 @@
       "type": "boolean",
       "title": "Arquivado",
       "default": false
+    },
+    "whatsapp_supervisor_geral": {
+      "type": "boolean",
+      "title": "Supervisor geral de notifica\u00e7\u00f5es",
+      "default": false
     }
   },
   "required": [
