@@ -158,6 +158,7 @@ async function listProfiles(entities: any, empresaId: string, companyPlan: strin
     whatsapp_agente_habilitado: profile.whatsapp_agente_habilitado === true,
     whatsapp_notificacoes_habilitadas: profile.whatsapp_notificacoes_habilitadas === true,
     whatsapp_notificacoes_tipos: Array.isArray(profile.whatsapp_notificacoes_tipos) ? profile.whatsapp_notificacoes_tipos : [],
+    whatsapp_supervisor_geral: profile.whatsapp_supervisor_geral === true,
     arquivado: profile.arquivado === true,
     nativeAccount: (() => {
       const nativeUser = linkedNativeUser(profile, users);
@@ -358,6 +359,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
         throw new SafeAccessError(403, "O agente de IA no WhatsApp está disponível a partir do plano Pro.", "WHATSAPP_AGENT_PLAN_REQUIRED");
       }
       const whatsappNotificationTypes = normalizedWhatsAppNotificationTypes(body?.whatsapp_notificacoes_tipos, whatsappNotificationsEnabled);
+      const whatsappSupervisor = role === "admin" && body?.whatsapp_supervisor_geral === true;
       if ((whatsappEnabled || whatsappNotificationsEnabled) && !whatsappNumber) {
         throw new SafeAccessError(400, "Informe o WhatsApp do usuário antes de habilitar o agente ou as notificações.", "WHATSAPP_NUMBER_REQUIRED");
       }
@@ -371,6 +373,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
         whatsapp_numero_autorizado: whatsappNumber, whatsapp_agente_habilitado: whatsappEnabled,
         whatsapp_notificacoes_habilitadas: whatsappNotificationsEnabled,
         whatsapp_notificacoes_tipos: whatsappNotificationTypes,
+        whatsapp_supervisor_geral: whatsappSupervisor,
         criado_por: String(user.id), criado_em: timestamp, ativado_em: "", suspenso_em: "",
         revogado_em: "", ultimo_acesso_em: "", observacoes: safeNotes(body?.observacoes), arquivado: false,
       });
@@ -514,6 +517,9 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
         body?.whatsapp_notificacoes_tipos ?? target.whatsapp_notificacoes_tipos,
         whatsappNotificationsEnabled,
       );
+      const whatsappSupervisor = role === "admin" && (body?.whatsapp_supervisor_geral === undefined
+        ? target.whatsapp_supervisor_geral === true
+        : body.whatsapp_supervisor_geral === true);
       if ((whatsappEnabled || whatsappNotificationsEnabled) && !whatsappNumber) {
         throw new SafeAccessError(400, "Informe o WhatsApp do usuário antes de habilitar o agente ou as notificações.", "WHATSAPP_NUMBER_REQUIRED");
       }
@@ -525,6 +531,7 @@ export async function handleRequest(req: Request, deps: ManageAccessDependencies
         whatsapp_numero_autorizado: whatsappNumber, whatsapp_agente_habilitado: whatsappEnabled,
         whatsapp_notificacoes_habilitadas: whatsappNotificationsEnabled,
         whatsapp_notificacoes_tipos: whatsappNotificationTypes,
+        whatsapp_supervisor_geral: whatsappSupervisor,
         observacoes: safeNotes(body?.observacoes ?? target.observacoes),
       };
     } else if (operation === "suspend") {
