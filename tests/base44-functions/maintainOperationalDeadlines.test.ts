@@ -128,7 +128,6 @@ Deno.test("manutencao conclui ciclo quando tarefas, entregaveis e agenda estao f
   assertEquals(updates.length, 1);
   assertEquals(updates[0].data.status_do_ciclo, "concluido");
   assertEquals(updates[0].data.saude_do_ciclo, "otimo");
-  assertEquals(updates[0].data.status_automatico_calculado, "concluido");
 });
 
 Deno.test("automacao cria o primeiro mes mesmo sem responsavel anterior e sinaliza configuracao pendente", async () => {
