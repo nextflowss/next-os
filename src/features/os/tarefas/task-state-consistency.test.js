@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { changedTaskFields, mergeTaskRead, rowsAfterRead, taskEditablePayload } from "./task-state-consistency";
-import { agendaPatchFromTask } from "../../../../base44/shared/agenda-task-state.ts";
+import { agendaPatchFromTask } from "../../../../base44/shared/agenda-task-state";
 
 const oldTask = { id: "task", titulo: "Editar", status: "pendente", responsavel_id: "old", updated_date: "2026-10-13T10:00:00" };
 
