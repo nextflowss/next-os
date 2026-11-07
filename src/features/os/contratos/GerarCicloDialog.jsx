@@ -2,7 +2,7 @@ import { useState } from "react";
 import { CheckCircle, ExternalLink, Loader2, X } from "lucide-react";
 import { useEnsureDriveStructureMutation, useOpenContractCycleMutation } from "@/hooks/next-os/useNextOS";
 import { getCurrentMonthRef, humanMonthRef } from "@/lib/nextos";
-import { contractCyclePeriodForDate, contractCyclePeriodForMonth, cyclePeriodLabelFromCycle } from "@/services/contratos/contract-cycle-period";
+import { contractCyclePeriodForDate, contractCyclePeriodForMonth, cyclePeriodDisplay } from "@/services/contratos/contract-cycle-period";
 import { CycleResponsibilityFields } from "@/components/os/CycleResponsibilityFields";
 import { formatDeliverablesSummary } from "@/features/os/catalogo/catalogo.options";
 import { formatDateBR } from "@/lib/date-format";
@@ -106,7 +106,7 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
       >
         {/* Header */}
         <div className="mb-5 flex items-center justify-between">
-          <h2 className="text-lg font-black">Gerar ciclo mensal</h2>
+          <h2 className="text-lg font-black">Gerar ciclo</h2>
           <button onClick={onClose} className="text-foreground/40 hover:text-foreground">
             <X className="h-5 w-5" />
           </button>
@@ -121,7 +121,7 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
             </p>
             <div className="rounded-xl border border-border bg-secondary p-4 text-left text-sm text-muted-foreground space-y-1">
               <p><span className="font-medium text-foreground">Ciclo:</span> {resultado.cycle?.nome_ciclo}</p>
-              <p><span className="font-medium text-foreground">Período:</span> {cyclePeriodLabelFromCycle(resultado.cycle) || humanMonthRef(resultado.cycle?.mes_referencia)}</p>
+              <p><span className="font-medium text-foreground">Período:</span> {cyclePeriodDisplay(resultado.cycle, contrato, "numeric") || humanMonthRef(resultado.cycle?.mes_referencia)}</p>
               <p><span className="font-medium text-foreground">Data limite do ciclo:</span> {formatDateBR(resultado.cycle?.prazo_do_mes)}</p>
             </div>
             {resultado.drivePreparing ? (
@@ -236,7 +236,7 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
               <p className="font-semibold text-foreground text-sm mb-2">Nesta etapa o sistema irá:</p>
               <p>✦ Criar ou atualizar o período <strong>{contractCyclePeriodForMonth(contrato, monthRef)?.label || humanMonthRef(monthRef)}</strong></p>
               <p>✦ Definir os responsáveis operacionais do ciclo</p>
-              <p>✦ Preparar/sincronizar a estrutura mensal do Drive</p>
+              <p>✦ Preparar/sincronizar a estrutura do período no Drive</p>
               <p className="pt-2">Tarefas são geradas manualmente no ciclo. Entregáveis nascem quando a tarefa de edição começa. Cobranças são geradas separadamente no contrato.</p>
             </div>
 
