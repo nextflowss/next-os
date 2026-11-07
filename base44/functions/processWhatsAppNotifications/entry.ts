@@ -611,6 +611,15 @@ export function eventNotification(row: any, lookups: any): any {
     const responsibleEvent = ["responsible_assigned", "responsible_changed"].includes(command)
       || ["responsible_assigned", "responsible_changed"].includes(String(row?.acao || ""));
     if (responsibleEvent && owners.length) {
+      // A criação da tarefa já gera "Nova tarefa". O fluxo de escrita também pode
+      // emitir responsible_assigned no mesmo instante; não transformar isso em
+      // uma segunda notificação para a mesma ação.
+      const taskCreatedAt = Date.parse(safeText(current?.created_date, 100));
+      const eventAt = Date.parse(when);
+      const justCreated = Number.isFinite(taskCreatedAt)
+        && Number.isFinite(eventAt)
+        && Math.abs(eventAt - taskCreatedAt) <= 2 * 60 * 1000;
+      if (justCreated) return null;
       return { ...common, ownerIds: owners, type: "tarefa_atribuida", title: "Tarefa atribuída", message: taskMessage, priority: "alta", route };
     }
     const ownershipTracked = ["responsavel_id", "responsaveis_ids"].some((field) => hasOwn(before, field) || hasOwn(after, field));
