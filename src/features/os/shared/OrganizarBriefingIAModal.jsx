@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { invokeNextosAI } from "@/services/ai/nextosAIClient";
 import { AudioTranscriptionButton } from "@/components/os/AudioTranscriptionButton";
 import { X, Wand2, Save, RefreshCw } from "lucide-react";
+import { cyclePeriodDisplay } from "@/services/contratos/contract-cycle-period";
 
 const GENERIC_FIELDS = [
   { key: "tipo_demanda", label: "Tipo de demanda" },
@@ -20,7 +21,7 @@ const GENERIC_FIELDS = [
 ];
 
 const MONTHLY_FIELDS = [
-  { key: "resumo_cliente", label: "Resumo do mês" },
+  { key: "resumo_cliente", label: "Resumo do período" },
   { key: "objetivos_mes", label: "Principal prioridade" },
   { key: "temas_prioritarios", label: "Produtos, serviços e assuntos prioritários" },
   { key: "ofertas_campanhas", label: "Promoções, lançamentos ou eventos" },
@@ -28,7 +29,7 @@ const MONTHLY_FIELDS = [
   { key: "provas_diferenciais", label: "O que pode ser mostrado na gravação" },
   { key: "referencias", label: "Referências enviadas" },
   { key: "restricoes", label: "O que não pode ser falado ou mostrado" },
-  { key: "estrategia_mes", label: "Direção estratégica da Next" },
+  { key: "estrategia_mes", label: "Direção estratégica do período" },
   { key: "pautas_sugeridas", label: "Oportunidades de conteúdo" },
   { key: "observacoes", label: "Informações que ainda precisam ser confirmadas" },
 ];
@@ -53,7 +54,7 @@ function formatMonthlyBriefing(data, monthLabel = "") {
   const pautas = nonEmpty(data, "pautas_sugeridas");
   const observacoes = nonEmpty(data, "observacoes");
   return [
-    `## Briefing mensal${monthLabel ? ` — ${monthLabel}` : ""}`,
+    `## Briefing do período${monthLabel ? ` — ${monthLabel}` : ""}`,
     "### Informações coletadas do cliente",
     clientContent || "Nenhum insumo objetivo foi identificado na mensagem.",
     pautas ? `### Pautas sugeridas pela Next / IA\n${pautas}\n\n> Sugestões criadas a partir dos insumos acima. Revisar na etapa de planejamento antes de produzir roteiros.` : "",
@@ -62,10 +63,7 @@ function formatMonthlyBriefing(data, monthLabel = "") {
 }
 
 function monthLabelFromCycle(ciclo) {
-  const ref = String(ciclo?.mes_referencia || "");
-  const match = /^(\d{4})-(\d{2})$/.exec(ref);
-  if (!match) return ref;
-  return new Date(Number(match[1]), Number(match[2]) - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+  return cyclePeriodDisplay(ciclo, {}, "numeric") || String(ciclo?.nome_ciclo || "");
 }
 
 const inputClass = "w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground focus:border-next-pink/50 focus:outline-none placeholder:text-muted-foreground resize-y";
@@ -78,7 +76,7 @@ export function OrganizarBriefingIAModal({ open, onClose, onSave, mode = "generi
   const generationIdRef = useRef(0);
   const monthly = mode === "monthly";
   const fields = monthly ? MONTHLY_FIELDS : GENERIC_FIELDS;
-  const monthLabel = useMemo(() => monthLabelFromCycle(ciclo), [ciclo?.mes_referencia]);
+  const monthLabel = useMemo(() => monthLabelFromCycle(ciclo), [ciclo?.periodo_inicio, ciclo?.periodo_fim, ciclo?.nome_ciclo]);
 
   const handleOrganizar = async (textOverride = null) => {
     const sourceText = String(typeof textOverride === "string" ? textOverride : rawText).trim();
@@ -89,10 +87,10 @@ export function OrganizarBriefingIAModal({ open, onClose, onSave, mode = "generi
     setStep("loading");
     try {
       const prompt = monthly
-        ? `Você é um estrategista de conteúdo da Next. Organize a resposta real do cliente para o briefing mensal de conteúdo audiovisual e, em uma seção separada, sugira pautas que poderão alimentar o planejamento e os roteiros.
+        ? `Você é um estrategista de conteúdo da Next. Organize a resposta real do cliente para o briefing do período de conteúdo audiovisual e, em uma seção separada, sugira pautas que poderão alimentar o planejamento e os roteiros.
 
 CLIENTE: ${cliente?.nome || "Não informado"}
-COMPETÊNCIA: ${monthLabel || "Não informada"}
+PERÍODO: ${monthLabel || "Não informado"}
 
 RESPOSTA / ÁUDIO TRANSCRITO DO CLIENTE:
 """
@@ -101,7 +99,7 @@ ${sourceText}
 
 REGRAS:
 1. Não invente preço, promoção, data, produto, evento, resultado, depoimento, prova ou informação factual que não esteja no texto.
-2. Organize a resposta para que o roteirista entenda rapidamente cinco pontos: prioridade principal do mês, produtos/serviços/assuntos que o cliente quer destacar, situações reais do atendimento, o que é possível mostrar na gravação e restrições.
+2. Organize a resposta para que o roteirista entenda rapidamente cinco pontos: prioridade principal do período, produtos/serviços/assuntos que o cliente quer destacar, situações reais do atendimento, o que é possível mostrar na gravação e restrições.
 3. Em "objetivos_mes", registre a prioridade real informada pelo cliente em linguagem simples. Você pode classificar internamente quando fizer sentido como Alcance/Seguidores, Autoridade, Conversão/Vendas, Conexão ou Campanha/Comunicado, mas não invente um objetivo ausente.
 4. Em "temas_prioritarios", registre os produtos, serviços ou assuntos citados como prioridade. Se o cliente disser mais de três, preserve todos, mas deixe claro quais parecem mais importantes apenas quando isso tiver sido explicitado.
 5. Em "ofertas_campanhas", registre somente promoções, lançamentos, eventos, preços, condições e datas realmente informados. Informação comercial ausente deve permanecer ausente.
