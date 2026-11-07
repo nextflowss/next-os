@@ -80,9 +80,10 @@ function legacyHealth(value: string) {
   return "critico";
 }
 
-function deriveCycle(cycle: any, tasks: any[], pieces: any[], now: Date) {
+function deriveCycle(cycle: any, tasks: any[], pieces: any[], agenda: any[], now: Date) {
   const activeTasks = tasks.filter((task) => task.arquivado !== true);
   const activePieces = pieces.filter((piece) => piece.arquivado !== true);
+  const activeAgenda = agenda.filter((item) => item.arquivado !== true && String(item.status || "agendado") !== "cancelado");
   const openTasks = activeTasks.filter((task) => !CLOSED_TASKS.has(taskStatus(task)));
   const openPieces = activePieces.filter((piece) => !CLOSED_PIECES.has(pieceStatus(piece)));
   const tasksById = new Map(activeTasks.map((task) => [String(task.id), task]));
@@ -108,8 +109,29 @@ function deriveCycle(cycle: any, tasks: any[], pieces: any[], now: Date) {
       const due = dueDate(piece.prazo);
       return Boolean(due && due >= now && due <= attentionLimit);
     });
-  const status = String(cycle.status_do_ciclo || "planejamento");
-  const health = status === "concluido"
+  const currentStatus = String(cycle.status_do_ciclo || "planejamento");
+  const completedTasks = activeTasks.filter((task) => taskStatus(task) === "concluida").length;
+  const hasTrackedWork = activeTasks.length + activePieces.length + activeAgenda.length > 0;
+  const allTasksComplete = activeTasks.every((task) => taskStatus(task) === "concluida");
+  const allPiecesClosed = activePieces.every((piece) => CLOSED_PIECES.has(pieceStatus(piece)));
+  const allAgendaClosed = activeAgenda.every((item) => String(item.status || "agendado") === "realizado");
+  const hasStarted = activeTasks.some((task) => !["pendente", "cancelada"].includes(taskStatus(task)))
+    || activePieces.some((piece) => !["briefing", "cancelado"].includes(pieceStatus(piece)))
+    || activeAgenda.length > 0;
+
+  let automaticStatus = currentStatus;
+  if (currentStatus === "concluido" || currentStatus === "cancelado") {
+    automaticStatus = currentStatus;
+  } else if (hasTrackedWork && allTasksComplete && allPiecesClosed && allAgendaClosed) {
+    automaticStatus = "concluido";
+  } else if (hasStarted || activeTasks.some((task) => taskStatus(task) === "cancelada")) {
+    automaticStatus = "em_andamento";
+  } else {
+    automaticStatus = "planejamento";
+  }
+
+  const resultingStatus = cycle.status_override_ativo === true ? currentStatus : automaticStatus;
+  const health = resultingStatus === "concluido"
     ? "concluido"
     : blocked > 0
       ? "bloqueado"
@@ -118,8 +140,9 @@ function deriveCycle(cycle: any, tasks: any[], pieces: any[], now: Date) {
         : attention
           ? "atencao"
           : "saudavel";
-  const completedTasks = activeTasks.filter((task) => taskStatus(task) === "concluida").length;
   return {
+    status: resultingStatus,
+    automaticStatus,
     health,
     persistedHealth: legacyHealth(health),
     totalTasks: activeTasks.length,
@@ -370,21 +393,34 @@ export async function handleRequest(
 
     for (const cycle of cycles) {
       if (CLOSED_CYCLES.has(String(cycle.status_do_ciclo || "")) && cycle.status_do_ciclo !== "concluido") continue;
-      const [tasks, pieces] = await Promise.all([
+      const [tasks, pieces, agenda] = await Promise.all([
         filterAll(entities.Tarefa, { ciclo_mensal_id: cycle.id }, "ordem"),
         filterAll(entities.PecaConteudo, { ciclo_mensal_id: cycle.id }, "ordem_da_peca"),
+        entities.Agenda?.filter
+          ? filterAll(entities.Agenda, { ciclo_mensal_id: cycle.id }, "data")
+          : Promise.resolve([]),
       ]);
-      const derived = deriveCycle(cycle, tasks, pieces, now);
+      const derived = deriveCycle(cycle, tasks, pieces, agenda, now);
       const patch = changed(cycle, {
         saude_do_ciclo: derived.persistedHealth,
         total_tarefas: derived.totalTasks,
         tarefas_concluidas: derived.completedTasks,
         percentual_do_ciclo: derived.percentual,
+        status_automatico_calculado: derived.automaticStatus,
+        ...(cycle.status_override_ativo === true ? {} : {
+          status_do_ciclo: derived.status,
+          status_source: derived.status === "cancelado" ? "manual" : "automatico",
+        }),
       });
       if (!Object.keys(patch).length) continue;
-      await entities.CicloMensal.update(cycle.id, patch);
+      const beforeStatus = String(cycle.status_do_ciclo || "planejamento");
+      const updated = await entities.CicloMensal.update(cycle.id, patch);
       cycleUpdates += 1;
-      await appendEvent(entities, cycle, "CicloMensal", "deadline_health_recalculated", String(cycle.saude_do_ciclo || ""), derived.persistedHealth, now);
+      if (derived.status !== beforeStatus) {
+        await appendEvent(entities, cycle, "CicloMensal", "cycle_status_recalculated", beforeStatus, derived.status, now);
+      } else if (derived.persistedHealth !== String(cycle.saude_do_ciclo || "")) {
+        await appendEvent(entities, cycle, "CicloMensal", "deadline_health_recalculated", String(cycle.saude_do_ciclo || ""), derived.persistedHealth, now);
+      }
     }
 
     for (const project of projects) {
