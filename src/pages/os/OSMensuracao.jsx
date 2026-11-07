@@ -26,6 +26,7 @@ import {
 import { clientDisplayName } from "@/lib/client-display";
 import { authorizedDataService } from "@/services/access/access.service";
 import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
+import { cyclePeriodDisplay } from "@/services/contratos/contract-cycle-period";
 
 const TABS = [
   { id: "overview", label: "Visão Geral" },
@@ -517,7 +518,7 @@ function MeasurementModal({ form, setForm, clientes, pecas, ciclos, saving, onCl
                 const piece = pecas.find((item) => item.id === event.target.value);
                 setForm((current) => ({ ...current, peca_conteudo_id: event.target.value, ciclo_mensal_id: piece?.ciclo_mensal_id || current.ciclo_mensal_id }));
               }}><option value="">Sem vínculo</option>{clientPieces.map((item) => <option key={item.id} value={item.id}>{item.tema_titulo || item.nome_peca}</option>)}</SelectField>
-              <SelectField label="Ciclo" value={form.ciclo_mensal_id} onChange={set("ciclo_mensal_id")}><option value="">Sem ciclo</option>{clientCycles.map((item) => <option key={item.id} value={item.id}>{item.nome_ciclo || item.mes_referencia}</option>)}</SelectField>
+              <SelectField label="Ciclo" value={form.ciclo_mensal_id} onChange={set("ciclo_mensal_id")}><option value="">Sem ciclo</option>{clientCycles.map((item) => <option key={item.id} value={item.id}>{cyclePeriodDisplay(item, {}, "numeric") || item.nome_ciclo || "Sem período"}</option>)}</SelectField>
             </div>
           </FormSection>
 
