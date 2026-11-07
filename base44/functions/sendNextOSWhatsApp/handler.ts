@@ -498,7 +498,7 @@ export async function handleRequest(request: Request, deps: WhatsAppRelayDepende
       const tenantConnection = await tenantUazapiConnection(entities, empresaId, access, envGet);
 
       // Compatibilidade do painel antigo da primeira instância e manutenção automática.
-      if (["status", "configure_webhook", "test", "maintain_webhook"].includes(operation)) {
+      if (["status", "configure_webhook", "test", "test_message", "maintain_webhook"].includes(operation)) {
         if (!isPlatformAdmin(access)) throw new WhatsAppRelayError(403, "Acesso negado.", "FORBIDDEN");
         if (!tenantConnection) throw new WhatsAppRelayError(503, "A Uazapi ainda não foi configurada.", "WHATSAPP_UAZAPI_NOT_CONFIGURED");
 
@@ -597,6 +597,16 @@ export async function handleRequest(request: Request, deps: WhatsAppRelayDepende
         if (!phone) throw new WhatsAppRelayError(400, "Informe um número válido para o teste.", "WHATSAPP_TEST_PHONE_REQUIRED");
         if (isConnectedNumberRecipient(tenantConnection, phone)) {
           throw new WhatsAppRelayError(400, "Use outro número para testar o WhatsApp. O número conectado não pode enviar mensagem para si mesmo.", "WHATSAPP_SELF_RECIPIENT_BLOCKED");
+        }
+        if (operation === "test_message") {
+          const message = text(body?.message, 8000);
+          if (!message) throw new WhatsAppRelayError(400, "Informe a mensagem de teste.", "WHATSAPP_TEST_MESSAGE_REQUIRED");
+          const sent = await uazapiJson(fetchImpl, `${tenantConnection.baseUrl}/send/text`, {
+            method: "POST",
+            token: tenantConnection.token,
+            body: JSON.stringify({ number: phone, text: message, linkPreview: false }),
+          });
+          return Response.json({ ok: true, provider: "uazapi", sent: true, providerMessageId: providerMessageId(sent) });
         }
         const sent = await sendUazapiText(fetchImpl, tenantConnection.baseUrl, tenantConnection.token, phone, "Teste Next OS: integração com WhatsApp conectada com sucesso.");
         return Response.json({ ok: true, provider: "uazapi", sent: true, providerMessageId: providerMessageId(sent) });
