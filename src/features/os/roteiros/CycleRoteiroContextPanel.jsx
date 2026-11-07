@@ -3,6 +3,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { AlertTriangle, CheckCircle2, ChevronDown, FileText, Loader2, Sparkles } from "lucide-react";
 import { countMonthlyPautas } from "./monthlyRoteiroPlan";
+import { cyclePeriodDisplay } from "@/services/contratos/contract-cycle-period";
 
 const markdownParts = {
   h1: ({ children }) => <h4 className="mb-2 mt-3 text-sm font-bold text-foreground">{children}</h4>,
@@ -42,12 +43,7 @@ export function CycleRoteiroContextPanel({
   const pending = plan?.pendingCount || 0;
   const generated = plan?.generated || 0;
 
-  const reference = String(ciclo?.mes_referencia || "");
-  const monthMatch = reference.match(/^(\d{4})-(0[1-9]|1[0-2])$/);
-  const cycleMonth = monthMatch
-    ? new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" })
-      .format(new Date(Date.UTC(Number(monthMatch[1]), Number(monthMatch[2]) - 1, 1)))
-    : String(ciclo?.nome_ciclo || "");
+  const cyclePeriod = cyclePeriodDisplay(ciclo, {}, "numeric") || String(ciclo?.nome_ciclo || "");
   const countsAvailable = !loading && !error && !unavailable && plan?.mode !== "unknown";
   const completed = countsAvailable && pending === 0 && generated > 0 && !plan?.needsReconciliation;
 
@@ -59,10 +55,10 @@ export function CycleRoteiroContextPanel({
             <FileText className="h-4 w-4 text-next-cyan" />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="text-xs font-bold text-foreground sm:text-sm">Planejamento do mês</h2>
+            <h2 className="text-xs font-bold text-foreground sm:text-sm">Planejamento do período</h2>
             <div className={completed ? "mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0" : ""}>
               {clienteNome ? <p className="break-words text-xs font-medium leading-relaxed text-foreground/90">{clienteNome}</p> : null}
-              {cycleMonth ? <p className="text-[11px] capitalize text-muted-foreground">{cycleMonth}</p> : null}
+              {cyclePeriod ? <p className="text-[11px] text-muted-foreground">{cyclePeriod}</p> : null}
             </div>
           </div>
         </div>
