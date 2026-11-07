@@ -83,6 +83,7 @@ describe("login pela ponte de compatibilidade", () => {
       expect.objectContaining({
         body: JSON.stringify({
           operation: "resolve_current_access",
+          empresaId: "tenant-1",
           __nextos_function: "manageNextOSAccess",
         }),
       }),
