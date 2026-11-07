@@ -63,7 +63,7 @@ Deno.test("lista workspaces autorizados da mesma identidade sem escolher tenant 
   ];
   const entities = {
     UsuarioAcesso: {
-      filter: async (query: Record<string, unknown>) => profiles.filter((row) => Object.entries(query).every(([key, value]) => row[key] === value)),
+      filter: async (query: Record<string, unknown>) => profiles.filter((row: Record<string, any>) => Object.entries(query).every(([key, value]) => row[key] === value)),
     },
     Empresa: {
       get: async (id: string) => ({
