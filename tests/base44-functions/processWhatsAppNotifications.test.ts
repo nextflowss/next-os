@@ -637,7 +637,8 @@ Deno.test("Portal identifica a empresa e compacta cobranças e publicações rep
     recipientLabel: "Top Fit Academia",
   });
 
-  assert(text.includes("🔔 *Top Fit Academia · Portal do Cliente*"));
+  assert(text.includes("📌 *Avisos*"));
+  assert(text.includes("Empresa: Top Fit Academia"));
   assert(text.includes("_4 novas atualizações_"));
   assert(text.includes("*2 pendências financeiras*"));
   assert(text.includes("*2 conteúdos publicados*"));
