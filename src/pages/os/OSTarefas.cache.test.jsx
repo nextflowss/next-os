@@ -113,7 +113,7 @@ describe("Tarefas compartilha e preserva cache entre navegacoes", () => {
       return data()[resource];
     });
     page(client);
-    await waitFor(() => expect(screen.getAllByText(/19 out → 18 nov/).length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getByText("Tarefa de gravacao confirmada")).toBeTruthy());
     expect(screen.getByText(/Sincronizando dados complementares/)).toBeTruthy();
     expect(mocks.read.mock.calls.slice(0, 3).map(([resource]) => resource)).toEqual(["Tarefa", "Cliente", "CicloMensal"]);
     await act(async () => { finishSecondary(); });
@@ -126,6 +126,7 @@ describe("Tarefas compartilha e preserva cache entre navegacoes", () => {
     client.setQueryData(nextOsKeys.tarefas(), data().Tarefa, { updatedAt: Date.now() - 60_000 });
     client.setQueryData(nextOsKeys.clientes(), data().Cliente);
     client.setQueryData(nextOsKeys.ciclos(), data().CicloMensal);
+    client.setQueryData(nextOsKeys.contratos(), data().Contrato);
     mocks.read.mockImplementation(async (resource) => {
       if (resource === "Tarefa") throw Object.assign(new Error("Muitas consultas simultâneas"), { status: 429 });
       return data()[resource];
