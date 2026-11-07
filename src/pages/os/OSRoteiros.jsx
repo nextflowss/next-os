@@ -383,7 +383,7 @@ export default function OSRoteiros() {
         setSearchParams(next, { replace: true });
       }
     } catch (error) {
-      setNewChatError(error?.message || "Não foi possível preparar os roteiros do mês. Tente novamente sem perder o briefing.");
+      setNewChatError(error?.message || "Não foi possível preparar os roteiros do período. Tente novamente sem perder o briefing.");
     } finally {
       setCreatingChat(false);
     }
