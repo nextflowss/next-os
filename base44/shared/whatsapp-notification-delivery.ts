@@ -62,6 +62,41 @@ export function notificationEmoji(type: string) {
   return "🔔";
 }
 
+function compactPortalNotificationRows(rows: MirrorNotificationItem[]) {
+  const compactTypes = new Set(["financeiro", "publicacao"]);
+  const rendered = new Set<string>();
+  const output: MirrorNotificationItem[] = [];
+
+  for (const item of rows) {
+    const type = waText(item?.type, 80);
+    if (!compactTypes.has(type)) {
+      output.push(item);
+      continue;
+    }
+    if (rendered.has(type)) continue;
+    rendered.add(type);
+
+    const group = rows.filter((candidate) => waText(candidate?.type, 80) === type);
+    if (group.length === 1) {
+      output.push(group[0]);
+      continue;
+    }
+
+    output.push({
+      ...group[0],
+      title: type === "financeiro"
+        ? `${group.length} pendências financeiras`
+        : `${group.length} conteúdos publicados`,
+      message: group
+        .map((candidate) => waText(candidate?.message, 700))
+        .filter(Boolean)
+        .join("\n"),
+    });
+  }
+
+  return output;
+}
+
 export function formatNotificationBatch(
   items: MirrorNotificationItem[],
   options: {
@@ -69,13 +104,16 @@ export function formatNotificationBatch(
     portalUrl?: string;
     internalOrigin?: string;
     initialPin?: string;
+    recipientLabel?: string;
   },
 ) {
-  const rows = (Array.isArray(items) ? items : []).slice(0, 8);
+  const rawRows = (Array.isArray(items) ? items : []).slice(0, 8);
+  const rows = options.audience === "portal" ? compactPortalNotificationRows(rawRows) : rawRows;
   const lines: string[] = [];
+  const recipientLabel = waText(options.recipientLabel, 160);
 
   if (options.audience === "portal" && options.initialPin) {
-    lines.push("👋 *Portal do Cliente*");
+    lines.push(recipientLabel ? `👋 *Portal do Cliente · ${recipientLabel}*` : "👋 *Portal do Cliente*");
     lines.push("Seu acesso foi criado e já está pronto para uso.");
     lines.push("");
     lines.push("🔐 *PIN de acesso*");
@@ -83,11 +121,16 @@ export function formatNotificationBatch(
     lines.push("");
   }
 
-  const totalLabel = rows.length === 1 ? "1 nova atualização" : `${rows.length} novas atualizações`;
+  const totalLabel = rawRows.length === 1 ? "1 nova atualização" : `${rawRows.length} novas atualizações`;
   if (options.audience === "internal" && rows.length === 1) {
     lines.push("🔔 *Next OS*");
+  } else if (options.audience === "portal") {
+    lines.push(recipientLabel
+      ? `🔔 *${recipientLabel} · Portal do Cliente*`
+      : (options.portalUrl ? "🔔 *Atualizações do seu portal*" : "🔔 *Atualizações da Next*"));
+    lines.push(`_${totalLabel}_`);
   } else {
-    lines.push(options.audience === "portal" ? (options.portalUrl ? "🔔 *Atualizações do seu portal*" : "🔔 *Atualizações da Next*") : "🔔 *Central de notificações*");
+    lines.push("🔔 *Central de notificações*");
     lines.push(`_${totalLabel}_`);
   }
 
@@ -345,8 +388,8 @@ export async function sendPortalAccessOnce(options: {
 
   const clientName = waText(options.client?.nome_fantasia || options.client?.nome || "cliente", 160);
   const lines = [
-    "👋 *Portal do Cliente*",
-    `Olá, ${clientName}! Seu acesso ao Portal do Cliente já está disponível.`,
+    `👋 *Portal do Cliente · ${clientName}*`,
+    `Olá! Seu acesso ao Portal do Cliente já está disponível.`,
     "",
     "🔗 *Acesso*",
     options.portalUrl,
@@ -404,6 +447,7 @@ export async function sendNotificationBatch(
     portalUrl?: string;
     internalOrigin?: string;
     initialPin?: string;
+    recipientLabel?: string;
     envGet?: (name: string) => string | undefined;
     fetchImpl?: typeof fetch;
     now?: Date;
@@ -418,6 +462,7 @@ export async function sendNotificationBatch(
     portalUrl = "",
     internalOrigin = "",
     initialPin = "",
+    recipientLabel = "",
   } = options;
   const envGet = options.envGet || Deno.env.get;
   const fetchImpl = options.fetchImpl || fetch;
@@ -465,6 +510,7 @@ export async function sendNotificationBatch(
       portalUrl,
       internalOrigin,
       initialPin: index === 0 ? initialPin : "",
+      recipientLabel,
     });
     const delay = Math.min(1800, Math.max(700, Math.round(message.length * 1.4)));
 
