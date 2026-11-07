@@ -119,7 +119,7 @@ function ProfileForm({ initial, policy, onCancel, onSave, saving, includeEmail =
           </span>
         </label>
       ) : null}
-      {whatsappAvailable && draft.whatsapp_notificacoes_habilitadas ? (
+      {whatsappAvailable && draft.whatsapp_notificacoes_habilitadas && draft.papel !== "admin" ? (
         <div>
           <p className="mb-2 text-xs font-semibold text-muted-foreground">Notificações recebidas no WhatsApp</p>
           <CheckList
@@ -129,6 +129,13 @@ function ProfileForm({ initial, policy, onCancel, onSave, saving, includeEmail =
             onChange={(values) => setDraft({ ...draft, whatsapp_notificacoes_tipos: values })}
           />
         </div>
+      ) : null}
+      {whatsappAvailable && draft.whatsapp_notificacoes_habilitadas && draft.papel === "admin" ? (
+        <p className="text-xs text-muted-foreground">
+          {draft.whatsapp_supervisor_geral
+            ? "Como supervisor geral, este usuário recebe todas as notificações internas da empresa."
+            : "Admin técnico: não recebe notificações operacionais. Ative Supervisor geral apenas para o gestor que deve acompanhar toda a operação."}
+        </p>
       ) : null}
       <div>
         <p className="mb-2 text-xs font-semibold text-muted-foreground">Módulos habilitados (nunca ampliam o limite do papel)</p>
