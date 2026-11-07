@@ -16,6 +16,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { unwrapCommandResult } from "@/services/core/command-result";
+import { cyclePeriodDisplay } from "@/services/contratos/contract-cycle-period";
 
 const ACTION_COPY = {
   archive: {
@@ -27,7 +28,7 @@ const ACTION_COPY = {
   },
   restore: {
     title: "Restaurar ciclo?",
-    description: "O ciclo será restaurado por completo, incluindo tarefas, entregáveis, agenda e lançamentos financeiros da competência vinculada ao ciclo.",
+    description: "O ciclo será restaurado por completo, incluindo tarefas, entregáveis, agenda e lançamentos financeiros do período vinculado ao ciclo.",
     button: "Restaurar ciclo",
     pending: "Restaurando...",
     success: "Ciclo e registros vinculados restaurados com sucesso.",
@@ -115,7 +116,7 @@ export function CycleLifecycleDialog({ action, ciclo, open, onOpenChange, onSucc
         <div className="space-y-4 text-sm">
           <div className="rounded-xl border border-border bg-secondary p-3">
             <p className="font-semibold text-foreground">{ciclo?.nome_ciclo || "Ciclo mensal"}</p>
-            <p className="text-muted-foreground">Competência: {ciclo?.mes_referencia || "não informada"}</p>
+            <p className="text-muted-foreground">Período: {cyclePeriodDisplay(ciclo, {}, "numeric") || "não informado"}</p>
           </div>
 
           {action === "purge" ? (
