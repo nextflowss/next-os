@@ -62,6 +62,38 @@ export function notificationEmoji(type: string) {
   return "🔔";
 }
 
+export function notificationHeader(item: MirrorNotificationItem, audience: NotificationAudience) {
+  const type = waText(item?.type, 100).toLowerCase();
+  const title = waText(item?.title, 220).toLowerCase();
+  const combined = `${type} ${title}`;
+
+  if (combined.includes("agenda") || combined.includes("gravação agendada") || combined.includes("gravação reagendada") || combined.includes("gravação cancelada")) {
+    return "📅 *Agenda*";
+  }
+  if (combined.includes("finance")) {
+    return audience === "portal" ? "💰 *Cobrança*" : "💰 *Financeiro*";
+  }
+  if (combined.includes("ajuste")) return "🔄 *Ajuste*";
+  if (combined.includes("aprov") || combined.includes("aguardando aprovação")) {
+    return combined.includes("aprovou") || combined.includes("aprovado")
+      ? "✅ *Aprovação*"
+      : "⏳ *Aprovação*";
+  }
+  if (combined.includes("publicacao") || combined.includes("publicação") || combined.includes("publicado")) return "📣 *Publicação*";
+  if (combined.includes("contrato")) return "📄 *Contrato*";
+  if (combined.includes("comercial") || combined.includes("lead")) return "💼 *Comercial*";
+  if (combined.includes("ciclo")) return combined.includes("critico") || combined.includes("crítico") ? "🚨 *Alerta*" : "🔄 *Ciclo*";
+  if (combined.includes("projeto")) return "📁 *Projeto*";
+  if (combined.includes("tarefa")) {
+    if (/vence|atras|em andamento|revisar prazo/.test(title)) return "⏰ *Lembrete*";
+    return "📌 *Aviso*";
+  }
+  if (combined.includes("roteiro")) return "📝 *Roteiro*";
+  if (combined.includes("entregavel") || combined.includes("entregável") || combined.includes("vídeo")) return "🎬 *Entregável*";
+  if (/lembrete|vence|atras|em andamento/.test(title)) return "⏰ *Lembrete*";
+  return "📌 *Aviso*";
+}
+
 function compactPortalNotificationRows(rows: MirrorNotificationItem[]) {
   const compactTypes = new Set(["financeiro", "publicacao"]);
   const rendered = new Set<string>();
@@ -192,22 +224,26 @@ export function formatNotificationBatch(
   const recipientLabel = waText(options.recipientLabel, 160);
 
   if (options.audience === "portal" && options.initialPin) {
-    lines.push(recipientLabel ? `👋 *Portal do Cliente · ${recipientLabel}*` : "👋 *Portal do Cliente*");
+    lines.push("🔐 *Acesso ao portal*");
+    if (recipientLabel) lines.push(`Empresa: ${recipientLabel}`);
+    lines.push("");
     lines.push("Seu acesso foi criado e já está pronto para uso.");
     lines.push("");
-    lines.push("🔐 *PIN de acesso*");
+    lines.push("*PIN de acesso*");
     lines.push(options.initialPin);
     lines.push("");
   }
 
   const totalLabel = rawRows.length === 1 ? "1 nova atualização" : `${rawRows.length} novas atualizações`;
   if (options.audience === "internal" && rows.length === 1) {
-    lines.push("🔔 *Lembrete automático*");
+    lines.push(notificationHeader(rows[0], "internal"));
   } else if (options.audience === "portal") {
-    if (!options.initialPin) {
-      lines.push(recipientLabel
-        ? `🔔 *${recipientLabel} · Portal do Cliente*`
-        : (options.portalUrl ? "🔔 *Atualizações do seu portal*" : "🔔 *Atualizações da Next*"));
+    if (!options.initialPin && rows.length === 1) {
+      lines.push(notificationHeader(rows[0], "portal"));
+      if (recipientLabel) lines.push(`Empresa: ${recipientLabel}`);
+    } else if (!options.initialPin) {
+      lines.push("📌 *Avisos*");
+      if (recipientLabel) lines.push(`Empresa: ${recipientLabel}`);
     }
     if (rawRows.length > 1) lines.push(`_${totalLabel}_`);
   } else {
