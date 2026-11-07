@@ -21,21 +21,21 @@
   "definition": {
     "document": {
       "dsl": "1.0.0",
-      "name": "audit_topfit_preview",
-      "version": "1.0",
+      "name": "audit_topfit_recalculate",
+      "version": "1.1",
       "namespace": "base44"
     },
     "do": [
       {
-        "preview": {
+        "recalculate": {
           "call": "invoke_backend_function",
           "with": {
             "function_name": "syncProductionState",
             "args": {
-              "operation": "preview_recalculation",
-              "entity": "cycle",
-              "id": "6aba9adc6c8e6106d37e2dad",
-              "empresaId": "6a8a8982d97031475aad64ce"
+              "operation": "recalculate_cycle",
+              "cycleId": "6aba9adc6c8e6106d37e2dad",
+              "empresaId": "6a8a8982d97031475aad64ce",
+              "reason": "auditoria_geral_nextos"
             }
           },
           "then": "end"
