@@ -19,6 +19,7 @@ import { getLatestProductionScriptLink, getTaskDriveShortcuts, resolveDriveFolde
 import { TaskTimeTrackingPanel } from "@/features/os/tarefas/TaskTimeTrackingPanel";
 import CycleScriptStatus from "@/components/os/CycleScriptStatus";
 import { getCycleScriptApproval } from "@/services/producao/cycle-script-approval";
+import { cyclePeriodDisplay } from "@/services/contratos/contract-cycle-period";
 import {
   activeCyclePieces,
   getTaskCompletionRequirements,
@@ -41,12 +42,9 @@ function whatsappHref(value = "", message = "") {
 }
 
 function monthlyBriefingMessage(cliente, ciclo) {
-  const month = String(ciclo?.mes_referencia || "").match(/^(\d{4})-(\d{2})$/);
-  const monthLabel = month
-    ? new Date(Number(month[1]), Number(month[2]) - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" })
-    : "próximo mês";
+  const periodLabel = cyclePeriodDisplay(ciclo, {}, "numeric") || "próximo período";
   const firstName = String(cliente?.nome || "").trim().split(/\s+/)[0] || "tudo bem";
-  return `Olá, ${firstName}! 👋\n\nVamos preparar os vídeos de *${monthLabel}*. Conta pra gente o que está acontecendo no seu negócio:\n\n*1. Qual é a sua principal prioridade neste mês?*\nPor exemplo: fazer mais pessoas conhecerem a empresa, trazer clientes para a loja ou receber mais contatos no WhatsApp. Escolha o que é mais importante agora.\n\n*2. O que você quer destacar nos vídeos?*\nPode indicar até 3 produtos, serviços ou assuntos. Se tiver promoção, lançamento ou evento, mande os detalhes, incluindo valores e datas quando houver.\n\n*3. O que os clientes mais perguntam ou comentam no atendimento?*\nConte 1 ou 2 situações reais. Pode ser uma dúvida, reclamação ou algo que faz a pessoa desistir da compra. Vale contar do jeito que o cliente falou.\n\n*4. O que conseguimos mostrar na gravação?*\nPode ser um produto funcionando, um bastidor, um resultado real ou uma história de cliente. Diga também quem pode participar.\n\n*5. Tem algo que não podemos falar ou mostrar?*\nAlgum preço, pessoa, informação ou assunto que devemos evitar?\n\nPode responder por número, em *texto ou áudio*. Se não souber algum ponto, pode dizer “preciso de sugestão”.\n\nSe tiver algum vídeo que gostou, mande também. *Você conta o que acontece no negócio; a Next organiza as ideias e prepara os roteiros.* 🙌`;
+  return `Olá, ${firstName}! 👋\n\nVamos preparar os vídeos do período *${periodLabel}*. Conta pra gente o que está acontecendo no seu negócio:\n\n*1. Qual é a sua principal prioridade neste período?*\nPor exemplo: fazer mais pessoas conhecerem a empresa, trazer clientes para a loja ou receber mais contatos no WhatsApp. Escolha o que é mais importante agora.\n\n*2. O que você quer destacar nos vídeos?*\nPode indicar até 3 produtos, serviços ou assuntos. Se tiver promoção, lançamento ou evento, mande os detalhes, incluindo valores e datas quando houver.\n\n*3. O que os clientes mais perguntam ou comentam no atendimento?*\nConte 1 ou 2 situações reais. Pode ser uma dúvida, reclamação ou algo que faz a pessoa desistir da compra. Vale contar do jeito que o cliente falou.\n\n*4. O que conseguimos mostrar na gravação?*\nPode ser um produto funcionando, um bastidor, um resultado real ou uma história de cliente. Diga também quem pode participar.\n\n*5. Tem algo que não podemos falar ou mostrar?*\nAlgum preço, pessoa, informação ou assunto que devemos evitar?\n\nPode responder por número, em *texto ou áudio*. Se não souber algum ponto, pode dizer “preciso de sugestão”.\n\nSe tiver algum vídeo que gostou, mande também. *Você conta o que acontece no negócio; a Next organiza as ideias e prepara os roteiros.* 🙌`;
 }
 
 function recordingSchedulingMessage(cliente, event) {
