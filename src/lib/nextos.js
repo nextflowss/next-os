@@ -537,6 +537,8 @@ export async function createCycleFlowFromContract({ contractId, monthRef = "", d
       : `Ciclo ${humanMonthRef(effectiveMonthRef)} - ${client?.nome_fantasia || client?.nome || contract.nome_contrato}`,
     contrato_id: contract.id,
     mes_referencia: effectiveMonthRef,
+    periodo_inicio: period?.startDate || existing?.periodo_inicio || "",
+    periodo_fim: dueDate || period?.endDate || existing?.periodo_fim || getLastDayOfMonth(effectiveMonthRef),
     prazo_do_mes: dueDate || period?.endDate || getLastDayOfMonth(effectiveMonthRef),
     observacoes_pendencias: contract.observacoes || "",
     responsavel_id: finalResponsibleIds[0] || "",
