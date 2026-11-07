@@ -273,6 +273,8 @@ async function ensureMonthlyContractCycles(base44: any, entities: any, allCycles
         contrato_id: String(contract.id || ""),
         produto_id: String(contract.produto_catalogo_id || ""),
         mes_referencia: monthRef,
+        periodo_inicio: period.startDate,
+        periodo_fim: period.endDate,
         prazo_do_mes: period.endDate,
         status_do_ciclo: "planejamento",
         saude_do_ciclo: "bom",
