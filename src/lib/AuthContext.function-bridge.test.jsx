@@ -74,7 +74,10 @@ describe("login pela ponte de compatibilidade", () => {
     await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("allowed"));
     expect(screen.getByTestId("authenticated").textContent).toBe("true");
     expect(screen.getByTestId("module").textContent).toBe("true");
-    expect(mocks.invoke).toHaveBeenCalledWith("manageNextOSAccess", { operation: "resolve_current_access" });
+    expect(mocks.invoke).toHaveBeenCalledWith("manageNextOSAccess", {
+      operation: "resolve_current_access",
+      empresaId: "tenant-1",
+    });
     expect(mocks.fetch).toHaveBeenCalledWith(
       "createClientDriveFolder",
       expect.objectContaining({
