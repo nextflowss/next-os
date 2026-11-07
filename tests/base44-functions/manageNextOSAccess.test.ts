@@ -126,7 +126,7 @@ Deno.test("Pro habilita notificações e agente de IA no WhatsApp", async () => 
 
 Deno.test("supervisor geral só persiste em perfil admin", async () => {
   const state = setup({
-    plan: "pro",
+    plan: "interno",
     profiles: [
       profile("access-1", "admin@next.test", { user_id: "user-1" }),
       profile("access-2", "target@next.test", { user_id: "user-2", papel: "admin", modulos_habilitados: [...ROLE_MAX_MODULES.admin] }),
@@ -140,7 +140,6 @@ Deno.test("supervisor geral só persiste em perfil admin", async () => {
     whatsapp_notificacoes_tipos: ["tarefas"],
     whatsapp_supervisor_geral: true,
   }), state.deps));
-  console.log("SUPERVISOR_DEBUG", enabled);
   assertEquals(enabled.status, 200);
   assertEquals(state.profiles.find((item) => item.id === "access-2").whatsapp_supervisor_geral, true);
   assertEquals(enabled.body.profile.whatsapp_supervisor_geral, true);
