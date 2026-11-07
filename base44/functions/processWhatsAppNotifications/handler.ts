@@ -39,7 +39,7 @@ function formatDateShort(value: unknown) {
 function formatMoneyBRL(value: unknown) {
   const amount = Number(value);
   if (!Number.isFinite(amount) || amount <= 0) return "";
-  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(amount);
+  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(amount).replace(/[\u00a0\u202f]/g, " ");
 }
 
 function clientFinanceDescription(finance: any) {
