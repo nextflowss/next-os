@@ -298,16 +298,20 @@ export function invokeNextOSBackendFunction(functionName, payload = {}) {
     // Registrar erros efetivamente nao resolvidos pelas retentativas do gateway.
     // Nao registrar report diagnostico para evitar logs em recursao.
     if (functionName !== "manageDiagnosticEvents") {
-      captureOperationalError(failure, {
-        modulo: "backend",
-        operacao: functionName,
-        etapa: String(payload?.operation || "invoke").slice(0, 75),
-        origem: "gateway",
-        contexto: {
-          source: functionName,
-          retryable: Number(failure?.status || 0) === 0 || Number(failure?.status || 0) >= 500,
-        },
-      });
+      const status = retryableStatus(failure);
+      const shouldCaptureDiagnostic = status === 0 || status === 429 || status >= 500;
+      if (shouldCaptureDiagnostic) {
+        captureOperationalError(failure, {
+          modulo: "backend",
+          operacao: functionName,
+          etapa: String(payload?.operation || "invoke").slice(0, 75),
+          origem: "gateway",
+          contexto: {
+            source: functionName,
+            retryable: status === 0 || status === 429 || status >= 500,
+          },
+        });
+      }
     }
     throw failure;
   });
