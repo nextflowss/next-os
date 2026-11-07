@@ -71,6 +71,66 @@ Deno.test("automacao criada por administrador continua executando manutencao", a
   assertEquals(state.reads(), { cycleReads: 1, projectReads: 1 });
 });
 
+Deno.test("manutencao conclui ciclo quando tarefas, entregaveis e agenda estao fechados", async () => {
+  const updates: any[] = [];
+  const cycle = {
+    id: "cycle-complete",
+    empresa_id: "empresa-1",
+    cliente_id: "client-1",
+    contrato_id: "",
+    status_do_ciclo: "em_andamento",
+    saude_do_ciclo: "critico",
+    percentual_do_ciclo: 100,
+    total_tarefas: 2,
+    tarefas_concluidas: 2,
+    prazo_do_mes: "2026-10-31",
+    arquivado: false,
+    status_override_ativo: false,
+  };
+  const entities: Record<string, any> = {
+    CicloMensal: {
+      filter: async () => [cycle],
+      update: async (id: string, data: Record<string, unknown>) => {
+        updates.push({ id, data });
+        return { ...cycle, ...data };
+      },
+    },
+    Projeto: { filter: async () => [] },
+    Contrato: { filter: async () => [] },
+    Cliente: { filter: async () => [] },
+    Catalogo: { filter: async () => [] },
+    Tarefa: { filter: async () => [
+      { id: "t1", ciclo_mensal_id: cycle.id, status: "concluida", arquivado: false },
+      { id: "t2", ciclo_mensal_id: cycle.id, status: "concluida", arquivado: false },
+    ] },
+    PecaConteudo: { filter: async () => [
+      { id: "p1", ciclo_mensal_id: cycle.id, status_da_peca: "publicado", arquivado: false },
+    ] },
+    Agenda: { filter: async () => [
+      { id: "a1", ciclo_mensal_id: cycle.id, status: "realizado", arquivado: false },
+    ] },
+    EventoSistema: { create: async () => ({ id: "event-cycle-complete" }) },
+  };
+
+  const response = await result(await handleRequest(
+    request({ mode: "scheduled_deadline_maintenance" }),
+    {
+      createClient: () => ({
+        auth: { me: async () => ({ id: "admin-1", role: "admin" }) },
+        asServiceRole: { entities },
+        cleanup: () => undefined,
+      }),
+      now: () => new Date("2026-11-07T12:00:00Z"),
+    },
+  ));
+
+  assertEquals(response.status, 200);
+  assertEquals(updates.length, 1);
+  assertEquals(updates[0].data.status_do_ciclo, "concluido");
+  assertEquals(updates[0].data.saude_do_ciclo, "otimo");
+  assertEquals(updates[0].data.status_automatico_calculado, "concluido");
+});
+
 Deno.test("automacao cria o primeiro mes mesmo sem responsavel anterior e sinaliza configuracao pendente", async () => {
   const createdCycles: any[] = [];
   const entities: Record<string, any> = {
