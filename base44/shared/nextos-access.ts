@@ -200,6 +200,7 @@ export function publicAccessProfile(profile: any) {
     permissions: buildPermissions(profile),
     ultimo_acesso_em: profile?.ultimo_acesso_em || "",
     convite_nativo_enviado_em: profile?.convite_nativo_enviado_em || "",
+    whatsapp_supervisor_geral: profile?.whatsapp_supervisor_geral === true,
     isAdmin: normalizeRole(profile?.papel) === "admin",
   };
 }
