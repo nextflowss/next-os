@@ -91,6 +91,17 @@ export function contractCyclePeriodForDate(contract = {}, dateIso = new Date().t
 }
 
 export function contractCyclePeriodForCycle(cycle = {}, contract = {}) {
+  const storedStart = String(cycle?.periodo_inicio || "").slice(0, 10);
+  const storedEnd = String(cycle?.periodo_fim || cycle?.prazo_do_mes || "").slice(0, 10);
+  if (validIsoDate(storedStart) && validIsoDate(storedEnd) && storedEnd >= storedStart) {
+    return {
+      index: Number(cycle?.periodo_indice || 0),
+      startDate: storedStart,
+      endDate: storedEnd,
+      monthRef: storedStart.slice(0, 7),
+      label: periodLabel(storedStart, storedEnd),
+    };
+  }
   const dueDate = String(cycle?.prazo_do_mes || "").slice(0, 10);
   const contractStart = String(contract?.data_inicio || "").slice(0, 10);
   const contractEnd = String(contract?.data_fim || "").slice(0, 10);
