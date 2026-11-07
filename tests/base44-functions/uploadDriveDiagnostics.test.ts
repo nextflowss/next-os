@@ -150,6 +150,59 @@ Deno.test("init resumable autenticado chega ao Google e cria a sessao de upload"
   assert(String(data.sessionUrl || "").includes("upload_id=session-1"));
 });
 
+Deno.test("init resumable repete uma vez quando o Google responde erro transitório", async () => {
+  const s = setup();
+  const secret = "test-upload-drive-retry-secret";
+  const encryptedAccess = await encryptGoogleSecret("access-token-ok", secret);
+  const encryptedRefresh = await encryptGoogleSecret("refresh-token-ok", secret);
+
+  Deno.env.set("NEXTOS_GOOGLE_TOKEN_KEY", secret);
+  Deno.env.set("NEXT_GOOGLE_CLIENT_ID", "client-id");
+  Deno.env.set("NEXT_GOOGLE_CLIENT_SECRET", "client-secret");
+
+  Object.assign(s.entities, {
+    Cliente: { get: async () => ({ id: "cliente-1", empresa_id: "empresa-a", nome: "Cliente" }) },
+    CicloMensal: { get: async () => ({ id: "ciclo-1", empresa_id: "empresa-a", cliente_id: "cliente-1", driveEntregaveisFolderId: "folder-entregaveis" }) },
+    Projeto: { get: async () => null },
+    PecaConteudo: { get: async () => ({ id: "peca-1", empresa_id: "empresa-a", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", projeto_id: "", nome_peca: "Reel retry", tipo_de_peca: "reels" }) },
+    Tarefa: { get: async () => null },
+    GoogleConnection: {
+      filter: async () => [{
+        id: "google-1", empresa_id: "empresa-a", status: "active", arquivado: false, drive_enabled: true,
+        access_token_ciphertext: encryptedAccess.ciphertext, access_token_iv: encryptedAccess.iv,
+        refresh_token_ciphertext: encryptedRefresh.ciphertext, refresh_token_iv: encryptedRefresh.iv,
+        token_expires_at: "2099-01-01T00:00:00.000Z",
+      }],
+      update: async () => null,
+    },
+  });
+
+  let calls = 0;
+  (s.deps as any).fetch = async () => {
+    calls += 1;
+    if (calls === 1) return new Response(JSON.stringify({ error: { message: "temporary" } }), { status: 503 });
+    return new Response("", {
+      status: 200,
+      headers: { location: "https://www.googleapis.com/upload/drive/v3/files?upload_id=session-retry" },
+    });
+  };
+
+  const response = await handleRequest(new Request("https://nextos.test/uploadDriveFile", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      action: "init_resumable", uploadId: "upload-retry", clienteId: "cliente-1", cicloId: "ciclo-1",
+      projetoId: "", pecaId: "peca-1", tarefaId: "", target: "deliverables_video",
+      fileName: "retry.mp4", mimeType: "video/mp4", fileSize: 144538997,
+    }),
+  }), s.deps);
+
+  equal(response.status, 200);
+  equal(calls, 2);
+  const data = await response.json();
+  assert(String(data.sessionUrl || "").includes("session-retry"));
+});
+
 Deno.test("registro indisponivel nao altera o status de erro retornado ao usuario", async () => {
   const s = setup();
   s.deps.createClient().asServiceRole.entities.EventoDiagnostico.create = async () => {
