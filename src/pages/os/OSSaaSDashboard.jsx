@@ -5,7 +5,6 @@ import {
   Building2,
   CheckCircle2,
   CircleDollarSign,
-  CreditCard,
   Loader2,
   RefreshCw,
   ShieldAlert,
@@ -189,11 +188,10 @@ export default function OSSaaSDashboard() {
 
       {error ? <div className="rounded-xl border border-amber-500/20 bg-amber-500/[0.05] p-3 text-xs text-amber-200">{error}</div> : null}
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <MetricCard icon={CircleDollarSign} label="MRR ativo" value={money(financial.mrrActiveCents)} help={String(subscriptions.active || 0) + " assinatura(s) ativa(s)"} tone="success" />
         <MetricCard icon={TrendingUp} label="ARR projetado" value={money(financial.arrProjectedCents)} help="MRR ativo × 12 meses" />
         <MetricCard icon={ShieldAlert} label="MRR em risco" value={money(financial.mrrAtRiskCents)} help={String(subscriptions.delinquent || 0) + " assinatura(s) inadimplente(s)"} tone={subscriptions.delinquent ? "danger" : "default"} />
-        <MetricCard icon={CreditCard} label={"Implantação · " + monthLabel(data?.month)} value={money(financial.setupProvisionedCents)} help="Valor de implantação das assinaturas provisionadas no mês" />
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -275,7 +273,7 @@ export default function OSSaaSDashboard() {
       <Section title="Movimento dos últimos 6 meses" description="Entradas, cancelamentos e recuperações por competência. Não representa MRR histórico.">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[620px] text-left text-xs">
-            <thead><tr className="border-b border-border text-muted-foreground"><th className="px-2 py-2 font-semibold">Mês</th><th className="px-2 py-2 font-semibold">Novas</th><th className="px-2 py-2 font-semibold">Canceladas</th><th className="px-2 py-2 font-semibold">Recuperadas</th><th className="px-2 py-2 text-right font-semibold">Implantação provisionada</th></tr></thead>
+            <thead><tr className="border-b border-border text-muted-foreground"><th className="px-2 py-2 font-semibold">Mês</th><th className="px-2 py-2 font-semibold">Novas</th><th className="px-2 py-2 font-semibold">Canceladas</th><th className="px-2 py-2 font-semibold">Recuperadas</th></tr></thead>
             <tbody>
               {(data?.activity || []).map((item) => (
                 <tr key={item.month} className="border-b border-border/60 last:border-0">
@@ -283,7 +281,6 @@ export default function OSSaaSDashboard() {
                   <td className="px-2 py-3 text-emerald-300">{item.newSubscriptions}</td>
                   <td className="px-2 py-3 text-red-300">{item.canceledSubscriptions}</td>
                   <td className="px-2 py-3 text-next-cyan">{item.recoveredSubscriptions}</td>
-                  <td className="px-2 py-3 text-right font-semibold text-foreground">{money(item.setupProvisionedCents)}</td>
                 </tr>
               ))}
             </tbody>
