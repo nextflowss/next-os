@@ -372,7 +372,7 @@ function Viewer({ piece, files = [], portalToken = "", onClose }) {
   );
 }
 
-export function CycleClientFileGallery({ files = [], deliverables = [], folderUrl = "", cycleId = "", selectedMediaAvailable = false, loading = false, portalToken = "", portalSession = "", onClientAction }) {
+export function CycleClientFileGallery({ files = [], deliverables = [], folderUrl = "", cycleId = "", selectedMediaAvailable = false, loading = false, portalToken = "", portalSession = "", onClientAction, onOpenSelectedMedia }) {
   const [viewerPieceId, setViewerPieceId] = useState("");
   const [feedbackPieceId, setFeedbackPieceId] = useState("");
   const [feedbackText, setFeedbackText] = useState("");
@@ -380,11 +380,8 @@ export function CycleClientFileGallery({ files = [], deliverables = [], folderUr
   const [actionError, setActionError] = useState("");
   const [visible, setVisible] = useState(true);
   const [filesMenuOpen, setFilesMenuOpen] = useState(false);
-  const [selectedMediaOpen, setSelectedMediaOpen] = useState(false);
   const [selectedMediaLoading, setSelectedMediaLoading] = useState(false);
   const [selectedMediaError, setSelectedMediaError] = useState("");
-  const [selectedMediaItems, setSelectedMediaItems] = useState([]);
-  const [selectedMediaTruncated, setSelectedMediaTruncated] = useState(false);
 
   const collections = useMemo(() => buildFileCollections(files, deliverables), [files, deliverables]);
   const groups = useMemo(() => Object.entries((Array.isArray(deliverables) ? deliverables : []).reduce((acc, piece) => {
@@ -397,30 +394,23 @@ export function CycleClientFileGallery({ files = [], deliverables = [], folderUr
   const viewerPiece = deliverables.find((piece) => String(piece.id) === viewerPieceId) || null;
   const viewerFiles = viewerPiece ? (collections.get(String(viewerPiece.id))?.files || []) : [];
 
-  const loadSelectedMedia = async () => {
-    if (!cycleId || !portalToken || !portalSession) return;
-    setSelectedMediaLoading(true);
+  const openSelectedMedia = async () => {
+    if (typeof onOpenSelectedMedia !== "function" || selectedMediaLoading) return;
+    setFilesMenuOpen(false);
     setSelectedMediaError("");
+    setSelectedMediaLoading(true);
+    const popup = window.open("", "_blank");
     try {
-      const response = await fetch(selectedMediaUrl({ cycleId, mode: "list", portalToken, portalSession }), {
-        headers: { accept: "application/json" },
-        credentials: "same-origin",
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload?.error || "Não foi possível carregar os takes brutos.");
-      setSelectedMediaItems(Array.isArray(payload?.items) ? payload.items : []);
-      setSelectedMediaTruncated(payload?.truncated === true);
+      const folderUrl = await onOpenSelectedMedia();
+      if (!folderUrl) throw new Error("Não foi possível abrir os takes brutos.");
+      if (popup) popup.location.href = folderUrl;
+      else window.location.href = folderUrl;
     } catch (error) {
-      setSelectedMediaError(error?.message || "Não foi possível carregar os takes brutos.");
+      if (popup) popup.close();
+      setSelectedMediaError(error?.message || "Não foi possível abrir os takes brutos.");
     } finally {
       setSelectedMediaLoading(false);
     }
-  };
-
-  const openSelectedMedia = () => {
-    setFilesMenuOpen(false);
-    setSelectedMediaOpen(true);
-    if (!selectedMediaItems.length && !selectedMediaLoading) void loadSelectedMedia();
   };
 
   const executeAction = async (operation, pieceId, comment = "") => {
@@ -467,8 +457,8 @@ export function CycleClientFileGallery({ files = [], deliverables = [], folderUr
                     </a>
                   ) : null}
                   {selectedMediaAvailable ? (
-                    <button type="button" onClick={openSelectedMedia} className="flex min-h-10 w-full items-center gap-2 whitespace-nowrap rounded-lg px-2.5 text-left text-[11px] font-bold text-foreground hover:bg-white/[0.05]">
-                      <Video className="h-3.5 w-3.5 text-next-pink" /> Abrir takes brutos
+                    <button type="button" disabled={selectedMediaLoading} onClick={() => void openSelectedMedia()} className="flex min-h-10 w-full items-center gap-2 whitespace-nowrap rounded-lg px-2.5 text-left text-[11px] font-bold text-foreground hover:bg-white/[0.05] disabled:opacity-50">
+                      {selectedMediaLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin text-next-pink" /> : <Video className="h-3.5 w-3.5 text-next-pink" />} Abrir takes brutos
                     </button>
                   ) : null}
                 </div>
@@ -476,6 +466,8 @@ export function CycleClientFileGallery({ files = [], deliverables = [], folderUr
             </div>
           ) : null}
         </div>
+
+        {selectedMediaError ? <p className="mb-3 px-1 text-xs text-red-300">{selectedMediaError}</p> : null}
 
         {visible ? <div className="space-y-4">
           {groups.map(([groupLabel, items]) => {
@@ -587,19 +579,6 @@ export function CycleClientFileGallery({ files = [], deliverables = [], folderUr
       </section>
 
       {viewerPiece ? <Viewer piece={viewerPiece} files={viewerFiles} portalToken={portalToken} onClose={() => setViewerPieceId("")} /> : null}
-      {selectedMediaOpen ? (
-        <SelectedMediaModal
-          cycleId={cycleId}
-          portalToken={portalToken}
-          portalSession={portalSession}
-          items={selectedMediaItems}
-          loading={selectedMediaLoading}
-          error={selectedMediaError}
-          truncated={selectedMediaTruncated}
-          onReload={() => void loadSelectedMedia()}
-          onClose={() => setSelectedMediaOpen(false)}
-        />
-      ) : null}
     </>
   );
 }
