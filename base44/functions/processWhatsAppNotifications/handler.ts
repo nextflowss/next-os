@@ -1364,13 +1364,24 @@ export async function handleRequest(request: Request, dependencies: ProcessWhats
     const body = await request.json().catch(() => ({})) as Record<string, any>;
     const entityHook = body?.event?.entity_name === "EventoSistema" && body?.event?.type === "create";
     const mode = safeText(body?.mode, 80) || (entityHook ? "event_notification_mirror" : "");
-    if (!["scheduled_notification_mirror", "event_notification_mirror", "manual_notification_mirror"].includes(mode)) {
+    if (!["scheduled_notification_mirror", "event_notification_mirror", "manual_notification_mirror", "manual_portal_drive_reader_sync"].includes(mode)) {
       return Response.json({ error: "Invalid processing mode.", code: "INVALID_MODE" }, { status: 400 });
     }
 
     const user = await base44.auth.me().catch(() => null);
     if (!user || String(user.role || "").toLowerCase() !== "admin") {
       return Response.json({ error: "Administrator access required.", code: "ADMIN_REQUIRED" }, { status: 403 });
+    }
+
+    if (mode === "manual_portal_drive_reader_sync") {
+      const portalDriveReaders = await syncActiveClientSelectedReaders(base44.asServiceRole.entities, {
+        envGet: deps.envGet,
+        fetchImpl: deps.fetchImpl,
+        getGoogleAccess: deps.getGoogleAccess,
+      });
+      return Response.json({ ok: portalDriveReaders.failed === 0, mode, portalDriveReaders }, {
+        headers: { "cache-control": "no-store" },
+      });
     }
 
     if (entityHook && body?.payload_too_large !== true) {
