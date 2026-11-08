@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Building2, KeyRound, Loader2, LockKeyhole, ShieldCheck, UserRound } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
-import { unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
+import { normalizeBase44FunctionError, unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
 import { configureAppInstallManifest } from "@/lib/portal-pwa";
 import { ClientPortalInstallTip } from "@/features/client/ClientPortalInstallTip";
 import CycleClientView from "@/pages/CycleClientView";
@@ -38,6 +38,26 @@ function clearSessionOnly() {
 
 function clearPortalIdentity() {
   Object.values(STORAGE).forEach((key) => store(key, ""));
+}
+
+function portalLoginErrorMessage(error) {
+  const normalized = normalizeBase44FunctionError(error);
+  if (normalized.code === "PORTAL_PIN_LOCKED" || normalized.status === 429) {
+    return normalized.message || "Muitas tentativas. Aguarde alguns minutos e tente novamente.";
+  }
+  if (normalized.code === "PORTAL_CYCLE_ACCOUNT_MISMATCH") {
+    return normalized.message || "Este link pertence a outro acesso.";
+  }
+  if (normalized.code === "PORTAL_LOGIN_INVALID" || normalized.status === 401) {
+    return "E-mail, CPF/CNPJ ou PIN incorretos. Confira os dados e tente novamente.";
+  }
+  if (normalized.status && normalized.status >= 500) {
+    return "Não foi possível acessar o Portal agora. Tente novamente em instantes.";
+  }
+  const message = normalized.message || "";
+  return /status code\s+\d+/i.test(message)
+    ? "Não foi possível acessar o Portal. Confira seus dados e tente novamente."
+    : (message || "Dados de acesso inválidos.");
 }
 
 export default function ClientPortalApp() {
@@ -151,7 +171,7 @@ export default function ClientPortalApp() {
       if (!result?.token || !result?.session) throw new Error("Não foi possível acessar o Portal.");
       completeLogin(result);
     } catch (loginError) {
-      setError(loginError?.message || "Dados de acesso inválidos.");
+      setError(portalLoginErrorMessage(loginError));
     } finally {
       setBusy(false);
     }
