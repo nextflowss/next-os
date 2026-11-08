@@ -195,14 +195,30 @@ async function portalFilterStrict(
   throw lastError || new Error("PORTAL_READ_FAILED");
 }
 
-async function portalCredential(entities: any, empresaId: string, clientId: string) {
+async function portalCredentials(entities: any, empresaId: string, clientId: string) {
   const rows = await portalFilterStrict(
     entities.ClientPortalCredential,
     { empresa_id: empresaId, cliente_id: clientId },
     "-pin_updated_at",
-    2,
+    100,
   );
+  return [...rows].sort((a: any, b: any) =>
+    safeText(b?.pin_updated_at, 80).localeCompare(safeText(a?.pin_updated_at, 80))
+    || safeText(b?.created_at, 80).localeCompare(safeText(a?.created_at, 80))
+    || safeText(b?.id, 120).localeCompare(safeText(a?.id, 120)));
+}
+
+async function portalCredential(entities: any, empresaId: string, clientId: string) {
+  const rows = await portalCredentials(entities, empresaId, clientId);
   return rows[0] || null;
+}
+
+async function consolidatePortalCredentials(entities: any, empresaId: string, clientId: string, keepId: string) {
+  if (!keepId) return;
+  const rows = await portalCredentials(entities, empresaId, clientId);
+  const duplicates = rows.filter((item: any) => safeText(item?.id, 120) && safeText(item.id, 120) !== keepId);
+  await Promise.all(duplicates.map((item: any) =>
+    entities.ClientPortalCredential.delete(String(item.id)).catch(() => undefined)));
 }
 
 function portalLoginIdentity(client: any) {
@@ -297,12 +313,14 @@ async function ensurePortalShareForClient(entities: any, empresaId: string, clie
 async function portalLoginCandidateFromHandle(entities: any, handle: string, secret: string) {
   const decoded = await verifyPortalLoginHandle(handle, secret);
   if (!decoded?.empresaId || !decoded?.clientId) return null;
-  const [client, credential] = await Promise.all([
+  const [client, credentials] = await Promise.all([
     entities.Cliente.get(decoded.clientId).catch(() => null),
-    portalCredential(entities, decoded.empresaId, decoded.clientId),
+    portalCredentials(entities, decoded.empresaId, decoded.clientId),
   ]);
-  if (!client || String(client.empresa_id || "") !== decoded.empresaId || !credential?.pin_hash) return null;
-  if (safeText(credential.pin_updated_at, 80) !== decoded.pinUpdatedAt) return null;
+  if (!client || String(client.empresa_id || "") !== decoded.empresaId) return null;
+  const credential = credentials.find((item: any) =>
+    item?.pin_hash && safeText(item.pin_updated_at, 80) === decoded.pinUpdatedAt) || null;
+  if (!credential) return null;
   return { client, credential, empresaId: decoded.empresaId, clientId: decoded.clientId };
 }
 
@@ -693,8 +711,10 @@ export async function handleRequest(
           const empresaId = safeText(client?.empresa_id, 120);
           const clientId = safeText(client?.id, 120);
           if (!empresaId || !clientId) continue;
-          const credential = await portalCredential(entities, empresaId, clientId);
-          if (credential?.pin_hash) candidates.push({ client, credential, empresaId, clientId });
+          const credentials = await portalCredentials(entities, empresaId, clientId);
+          for (const credential of credentials) {
+            if (credential?.pin_hash) candidates.push({ client, credential, empresaId, clientId });
+          }
         }
       }
       if (selectedClientId) candidates = candidates.filter((item) => item.clientId === selectedClientId);
@@ -761,7 +781,11 @@ export async function handleRequest(
         return Response.json({ ok: true, requiresSelection: true, accounts }, { headers: { "cache-control": "no-store" } });
       }
 
+      verified.sort((a: any, b: any) =>
+        safeText(b?.credential?.pin_updated_at, 80).localeCompare(safeText(a?.credential?.pin_updated_at, 80))
+        || safeText(b?.credential?.id, 120).localeCompare(safeText(a?.credential?.id, 120)));
       const chosen = verified[0];
+      await consolidatePortalCredentials(entities, chosen.empresaId, chosen.clientId, safeText(chosen.credential?.id, 120));
       const share = await ensurePortalShareForClient(entities, chosen.empresaId, chosen.clientId);
       if (!share?.token || !share?.cycle_id) {
         return Response.json({ error: "Seu Portal ainda não possui um ciclo disponível.", code: "PORTAL_NO_CYCLE" }, { status: 404 });
@@ -1920,8 +1944,10 @@ export async function handleRequest(
         pin_updated_at: timestamp, failed_attempts: 0, last_failed_at: "", locked_until: "",
         share_failed_attempts: 0, share_locked_until: "",
       };
-      if (current?.id) await entities.ClientPortalCredential.update(current.id, data);
-      else await entities.ClientPortalCredential.create({ empresa_id: empresaId, cliente_id: clientId, created_at: timestamp, ...data });
+      let savedCredential: any = null;
+      if (current?.id) savedCredential = await entities.ClientPortalCredential.update(current.id, data);
+      else savedCredential = await entities.ClientPortalCredential.create({ empresa_id: empresaId, cliente_id: clientId, created_at: timestamp, ...data });
+      await consolidatePortalCredentials(entities, empresaId, clientId, safeText(savedCredential?.id || current?.id, 120));
       await entities.EventoSistema.create({
         empresa_id: empresaId, entidade: "ClientPortalCredential", registro_id: clientId, acao: current?.id ? "update" : "create",
         dados_anteriores: "{}", dados_posteriores: JSON.stringify({ pin_changed: true }),
@@ -1949,6 +1975,7 @@ export async function handleRequest(
         initialPin = generatePortalPin();
         const timestamp = new Date().toISOString();
         credential = await entities.ClientPortalCredential.create({ empresa_id: empresaId, cliente_id: clientId, pin_hash: await hashPortalPin(initialPin, clientId, secret), pin_updated_at: timestamp, created_at: timestamp, failed_attempts: 0, last_failed_at: "", locked_until: "", share_failed_attempts: 0, share_locked_until: "", ...portalLoginIdentity(client) });
+        await consolidatePortalCredentials(entities, empresaId, clientId, safeText(credential?.id, 120));
       }
       const clientShares = await portalFilterStrict(
         entities.CycleShare,
