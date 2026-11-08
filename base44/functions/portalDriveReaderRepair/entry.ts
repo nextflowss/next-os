@@ -3,33 +3,104 @@ import { getCompanyGoogleAccess } from "../../shared/google-workspace.ts";
 
 const KEY = "nextos-repair-20261108-9f3c7a1b5d2e";
 const DRIVE_API = "https://www.googleapis.com/drive/v3";
-const clean = (v, n = 240) => String(v ?? "").trim().slice(0, n);
+const FOLDER_MIME = "application/vnd.google-apps.folder";
+const clean = (v, n = 300) => String(v ?? "").trim().slice(0, n);
+
+const TARGETS = [
+  { cycleId: "6ae2877f8e6cc5c87682c648", oldFolderId: "1fl_cKy4NsXPXQFZa23BixxYQRiDZ24Ib" },
+  { cycleId: "6acfa83df8e1c66d03bc476d", oldFolderId: "1td9771ytuQQNmpGnhpCHHdkXVNDbVzZ1" },
+  { cycleId: "6ab1487bb5b5e1638e5c28f9", oldFolderId: "1MvgY9pvHUrGNnQtyQEse9k217HJTrixN" },
+  { cycleId: "6ae571c3b4c59df3bffb634a", oldFolderId: "1PXcXFgE8PVrqS2DyXdxMNuwMSIOO_K30" },
+];
+
+async function driveJson(url, init, token) {
+  const headers = new Headers(init?.headers || {});
+  headers.set("authorization", `Bearer ${token}`);
+  if (init?.body) headers.set("content-type", "application/json");
+  const response = await fetch(url, { ...init, headers });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const reason = clean(data?.error?.errors?.[0]?.reason || data?.error?.status || data?.error?.message, 180);
+    throw new Error(`DRIVE_${response.status}:${reason}`);
+  }
+  return data;
+}
 
 async function ensureReader(folderId, token) {
-  const qs = new URLSearchParams({ fields: "permissions(id,type,role,allowFileDiscovery)", supportsAllDrives: "true" });
-  const lr = await fetch(`${DRIVE_API}/files/${encodeURIComponent(folderId)}/permissions?${qs}`, {
-    headers: { authorization: `Bearer ${token}` },
+  const params = new URLSearchParams({
+    fields: "permissions(id,type,role,allowFileDiscovery)",
+    supportsAllDrives: "true",
   });
-  const ld = await lr.json().catch(() => ({}));
-  if (!lr.ok) return { status: "error", step: "list", http: lr.status, reason: clean(ld?.error?.errors?.[0]?.reason || ld?.error?.status || ld?.error?.message) };
-  const p = (Array.isArray(ld?.permissions) ? ld.permissions : []).find((x) => x?.type === "anyone");
-  if (p?.role === "reader" && p?.allowFileDiscovery !== true) return { status: "already_reader" };
-  if (p?.id) {
-    const pr = await fetch(`${DRIVE_API}/files/${encodeURIComponent(folderId)}/permissions/${encodeURIComponent(p.id)}?supportsAllDrives=true`, {
-      method: "PATCH",
-      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify({ role: "reader", allowFileDiscovery: false }),
-    });
-    const pd = await pr.json().catch(() => ({}));
-    return pr.ok ? { status: "updated_reader" } : { status: "error", step: "patch", http: pr.status, reason: clean(pd?.error?.errors?.[0]?.reason || pd?.error?.status || pd?.error?.message) };
+  const data = await driveJson(
+    `${DRIVE_API}/files/${encodeURIComponent(folderId)}/permissions?${params}`,
+    { method: "GET" },
+    token,
+  );
+  const permissions = Array.isArray(data?.permissions) ? data.permissions : [];
+  const existing = permissions.find((p) => p?.type === "anyone");
+  if (existing?.role === "reader" && existing?.allowFileDiscovery !== true) return "already_reader";
+
+  if (existing?.id) {
+    await driveJson(
+      `${DRIVE_API}/files/${encodeURIComponent(folderId)}/permissions/${encodeURIComponent(existing.id)}?supportsAllDrives=true`,
+      { method: "PATCH", body: JSON.stringify({ role: "reader", allowFileDiscovery: false }) },
+      token,
+    );
+    return "updated_reader";
   }
-  const cr = await fetch(`${DRIVE_API}/files/${encodeURIComponent(folderId)}/permissions?supportsAllDrives=true`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-    body: JSON.stringify({ type: "anyone", role: "reader", allowFileDiscovery: false }),
+
+  await driveJson(
+    `${DRIVE_API}/files/${encodeURIComponent(folderId)}/permissions?supportsAllDrives=true`,
+    { method: "POST", body: JSON.stringify({ type: "anyone", role: "reader", allowFileDiscovery: false }) },
+    token,
+  );
+  return "created_reader";
+}
+
+async function findMigrationFolder(parentId, cycleId, token) {
+  const q = [
+    `'${parentId.replaceAll("'", "\\'")}' in parents`,
+    "trashed = false",
+    `mimeType = '${FOLDER_MIME}'`,
+    "appProperties has { key='nextos_portal_migration' and value='reader_v2' }",
+    `appProperties has { key='nextos_cycle_id' and value='${cycleId.replaceAll("'", "\\'")}' }`,
+  ].join(" and ");
+  const params = new URLSearchParams({
+    q,
+    fields: "files(id,name,parents,appProperties,webViewLink)",
+    pageSize: "20",
+    spaces: "drive",
+    supportsAllDrives: "true",
+    includeItemsFromAllDrives: "true",
   });
-  const cd = await cr.json().catch(() => ({}));
-  return cr.ok ? { status: "created_reader" } : { status: "error", step: "create", http: cr.status, reason: clean(cd?.error?.errors?.[0]?.reason || cd?.error?.status || cd?.error?.message) };
+  const data = await driveJson(`${DRIVE_API}/files?${params}`, { method: "GET" }, token);
+  return Array.isArray(data?.files) ? data.files[0] || null : null;
+}
+
+async function createMigrationFolder(parentId, clientId, cycleId, token) {
+  const params = new URLSearchParams({
+    fields: "id,name,parents,appProperties,webViewLink",
+    supportsAllDrives: "true",
+  });
+  return driveJson(
+    `${DRIVE_API}/files?${params}`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        name: "03_SELECIONADOS_PORTAL_TMP",
+        mimeType: FOLDER_MIME,
+        parents: [parentId],
+        appProperties: {
+          nextos_client_id: clientId,
+          nextos_cycle_id: cycleId,
+          nextos_folder_role: "cycle_projects",
+          nextos_structure_version: "8",
+          nextos_portal_migration: "reader_v2",
+        },
+      }),
+    },
+    token,
+  );
 }
 
 export default async function(request) {
@@ -37,38 +108,67 @@ export default async function(request) {
   try {
     const body = await request.json().catch(() => ({}));
     if (body?.key !== KEY) return Response.json({ error: "forbidden" }, { status: 403 });
+    if (body?.mode !== "prepare_legacy_selected_migration") {
+      return Response.json({ error: "invalid_mode" }, { status: 400 });
+    }
+
     const entities = base44.asServiceRole.entities;
-    const clients = await entities.Cliente.filter({ status: "ativo" }, "nome", 1000).catch(() => []);
-    const folders = new Map();
-    for (const c of Array.isArray(clients) ? clients : []) {
-      if (c?.arquivado === true || !c?.id || !c?.empresa_id) continue;
-      const cycles = await entities.CicloMensal.filter({ empresa_id: c.empresa_id, cliente_id: c.id }, "-mes_referencia", 500).catch(() => []);
-      for (const cy of Array.isArray(cycles) ? cycles : []) {
-        if (String(cy?.status_do_ciclo || "") === "cancelado") continue;
-        const folderId = clean(cy?.driveProjetosFolderId, 300);
-        if (folderId) folders.set(folderId, { empresaId: clean(c.empresa_id,120), clientId: clean(c.id,120), cycleId: clean(cy?.id,120) });
-      }
-    }
-    const access = new Map();
+    const accessByCompany = new Map();
     const results = [];
-    for (const [folderId, owner] of folders) {
+
+    for (const target of TARGETS) {
+      const cycle = await entities.CicloMensal.get(target.cycleId).catch(() => null);
+      if (!cycle || clean(cycle.driveProjetosFolderId) !== target.oldFolderId) {
+        results.push({ ...target, status: "skipped_cycle_mismatch" });
+        continue;
+      }
+      const client = await entities.Cliente.get(clean(cycle.cliente_id, 120)).catch(() => null);
+      if (!client || String(client.status || "").toLowerCase() !== "ativo" || client?.arquivado === true) {
+        results.push({ ...target, status: "skipped_client_inactive" });
+        continue;
+      }
+      const empresaId = clean(cycle.empresa_id, 120);
+      const clientId = clean(client.id, 120);
+      const parentId = clean(cycle.driveFolderId, 300);
+      if (!empresaId || !clientId || !parentId) {
+        results.push({ ...target, status: "error", error: "missing_context" });
+        continue;
+      }
+
       try {
-        if (!access.has(owner.empresaId)) {
-          access.set(owner.empresaId, (async () => (await getCompanyGoogleAccess({ entities, empresaId: owner.empresaId, requireService: "drive" })).accessToken)());
+        if (!accessByCompany.has(empresaId)) {
+          accessByCompany.set(empresaId, (async () => (await getCompanyGoogleAccess({
+            entities,
+            empresaId,
+            requireService: "drive",
+          })).accessToken)());
         }
-        const token = await access.get(owner.empresaId);
-        results.push({ folderId, ...owner, ...(await ensureReader(folderId, token)) });
-      } catch (e) {
-        results.push({ folderId, ...owner, status: "error", step: "access", reason: clean(e?.code || e?.message || "access_failed") });
+        const token = await accessByCompany.get(empresaId);
+        let folder = await findMigrationFolder(parentId, target.cycleId, token);
+        let created = false;
+        if (!folder) {
+          folder = await createMigrationFolder(parentId, clientId, target.cycleId, token);
+          created = true;
+        }
+        const reader = await ensureReader(clean(folder?.id), token);
+        results.push({
+          ...target,
+          empresaId,
+          clientId,
+          parentId,
+          newFolderId: clean(folder?.id),
+          newFolderName: clean(folder?.name),
+          created,
+          reader,
+          status: "ready",
+        });
+      } catch (error) {
+        results.push({ ...target, status: "error", error: clean(error?.message || error, 240) });
       }
     }
+
     return Response.json({
-      ok: results.every((x) => x.status !== "error"),
-      activeClients: (Array.isArray(clients) ? clients : []).filter((c) => c?.arquivado !== true).length,
-      foldersChecked: results.length,
-      changed: results.filter((x) => ["created_reader","updated_reader"].includes(x.status)).length,
-      alreadyReader: results.filter((x) => x.status === "already_reader").length,
-      failed: results.filter((x) => x.status === "error").length,
+      ok: results.every((x) => x.status === "ready" || x.status.startsWith("skipped_")),
       results,
     });
   } finally {
