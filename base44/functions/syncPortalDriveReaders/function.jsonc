@@ -1,0 +1,18 @@
+{
+  "name": "syncPortalDriveReaders",
+  "entry": "entry.ts",
+  "automations": [
+    {
+      "type": "scheduled",
+      "name": "sync_active_client_portal_drive_readers",
+      "description": "Garante que clientes ativos do Next OS tenham acesso de leitura, sem edição, às pastas 03_SELECIONADOS usadas no Portal do Cliente.",
+      "function_args": { "mode": "scheduled_portal_drive_readers" },
+      "is_active": true,
+      "schedule_mode": "recurring",
+      "schedule_type": "simple",
+      "repeat_unit": "minutes",
+      "repeat_interval": 360,
+      "ends_type": "never"
+    }
+  ]
+}
