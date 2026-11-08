@@ -520,49 +520,6 @@ function driveUrl(id: unknown) {
   return value ? `https://drive.google.com/drive/folders/${encodeURIComponent(value)}` : "";
 }
 
-async function ensurePortalReadOnlyFolderAccess(base44: any, empresaId: string, folderId: unknown) {
-  const id = safeText(folderId, 200);
-  if (!id || !empresaId) throw new Error("SELECTED_FOLDER_NOT_FOUND");
-  const { accessToken } = await getCompanyGoogleAccess({
-    entities: base44.asServiceRole.entities,
-    empresaId,
-    requireService: "drive",
-  });
-  const params = new URLSearchParams({ supportsAllDrives: "true" });
-  const listResponse = await fetch(
-    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}/permissions?fields=permissions(id,type,role,allowFileDiscovery)&${params}`,
-    { headers: { authorization: `Bearer ${accessToken}` } },
-  );
-  if (!listResponse.ok) throw new Error("SELECTED_FOLDER_PERMISSION_LOOKUP_FAILED");
-  const listed = await listResponse.json().catch(() => ({}));
-  const permissions = Array.isArray(listed?.permissions) ? listed.permissions : [];
-  const anyone = permissions.find((permission: any) => permission?.type === "anyone");
-
-  if (anyone?.id && (anyone.role !== "reader" || anyone.allowFileDiscovery === true)) {
-    const patchResponse = await fetch(
-      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}/permissions/${encodeURIComponent(anyone.id)}?${params}`,
-      {
-        method: "PATCH",
-        headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
-        body: JSON.stringify({ role: "reader", allowFileDiscovery: false }),
-      },
-    );
-    if (!patchResponse.ok) throw new Error("SELECTED_FOLDER_PERMISSION_UPDATE_FAILED");
-  } else if (!anyone?.id) {
-    const createResponse = await fetch(
-      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}/permissions?${params}`,
-      {
-        method: "POST",
-        headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
-        body: JSON.stringify({ type: "anyone", role: "reader", allowFileDiscovery: false }),
-      },
-    );
-    if (!createResponse.ok) throw new Error("SELECTED_FOLDER_PERMISSION_CREATE_FAILED");
-  }
-
-  return driveUrl(id);
-}
-
 function scriptClientPdfUrl(item: any) {
   const clientUrl = safeText(item?.drive_cliente_pdf_url, 5000);
   if (clientUrl) return clientUrl;
@@ -1433,33 +1390,6 @@ export async function handleRequest(
       return Response.json({ ok: true, status: pieceWorkflowStatus(updated.status_da_peca), taskCreated });
     }
 
-    if (operation === "public_selected_folder") {
-      const token = safeText(body?.token, 200);
-      if (!token) return Response.json({ error: "Link inválido." }, { status: 400 });
-      const context = await resolvePortalContext(entities, token);
-      if (!context?.share) return Response.json({ error: "Este link não está mais disponível." }, { status: 404 });
-      const { share, empresaId } = context;
-      const cycle = selectedPortalCycle(context, body);
-      if (!cycle || String(cycle.empresa_id || "") !== empresaId) {
-        return Response.json({ error: "Este acompanhamento não está disponível." }, { status: 404 });
-      }
-      const access = await requirePortalSession(entities, body, share, cycle);
-      if (!access.ok) return access.response;
-      const folderId = safeText(cycle.driveProjetosFolderId, 200);
-      if (!folderId) return Response.json({ error: "Nenhum take bruto disponível neste ciclo." }, { status: 404 });
-      try {
-        const folderUrl = await ensurePortalReadOnlyFolderAccess(base44, empresaId, folderId);
-        return Response.json({ ok: true, folderUrl }, {
-          headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" },
-        });
-      } catch {
-        return Response.json({
-          error: "Não foi possível liberar a pasta de takes brutos agora. Tente novamente.",
-          code: "SELECTED_FOLDER_ACCESS_FAILED",
-        }, { status: 502 });
-      }
-    }
-
     if (operation === "public_files") {
       const token = safeText(body?.token, 200);
       if (!token) return Response.json({ error: "Link inválido." }, { status: 400 });
@@ -1889,7 +1819,7 @@ export async function handleRequest(
           clientName: safeText(client?.nome_fantasia && client?.nome && String(client.nome_fantasia).trim().toLocaleLowerCase("pt-BR") !== String(client.nome).trim().toLocaleLowerCase("pt-BR") ? `${String(client.nome_fantasia).trim()} · ${String(client.nome).trim()}` : client?.nome_fantasia || client?.nome, 240),
           planName: safeText(product?.nome_produto || contract?.nome_contrato, 240),
           deliverablesFolderUrl: driveUrl(cycle.driveEntregaveisFolderId) || safeText(cycle.pasta_drive, 5000),
-          selectedMediaAvailable: Boolean(safeText(cycle.driveProjetosFolderId, 300)),
+          selectedMediaFolderUrl: driveUrl(cycle.driveProjetosFolderId),
           scriptsFolderUrl: scriptItems.length ? driveUrl(cycle.driveRoteirosFolderId) : "",
         },
         metrics: {
