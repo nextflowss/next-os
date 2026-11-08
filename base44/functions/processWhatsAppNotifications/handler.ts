@@ -357,6 +357,39 @@ export function isBillingBusinessWindow(now: Date, extraHolidays: string[] = [])
   return minutes >= 8 * 60 && minutes < 18 * 60;
 }
 
+function fortalezaDate(now: Date) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(now);
+}
+
+export function internalNotificationEventSince(now: Date, extraHolidays: string[] = []) {
+  const today = fortalezaDate(now);
+  let cursor = new Date(`${today}T12:00:00-03:00`);
+
+  // Busca o fechamento do último dia útil. Assim eventos criados depois das 18h,
+  // durante o fim de semana ou em feriado continuam disponíveis para o espelho
+  // no próximo dia útil sem ampliar a janela para uma semana inteira de histórico.
+  for (let day = 0; day < 10; day += 1) {
+    cursor = new Date(cursor.getTime() - 86400000);
+    if (!isBillingBusinessWindow(cursor, extraHolidays)) continue;
+    const previousBusinessDate = fortalezaDate(cursor);
+    return new Date(`${previousBusinessDate}T18:00:00-03:00`).toISOString();
+  }
+
+  return new Date(now.getTime() - 7 * 86400000).toISOString();
+}
+
+export function isTimeSensitiveInternalNotification(item: any) {
+  const type = safeText(item?.type, 100).toLowerCase();
+  const title = safeText(item?.title, 240).toLowerCase();
+  if (type === "agenda_gravacao" && title.includes("em 1 hora")) return true;
+  if (type === "agenda" && title.includes("em breve")) return true;
+  return false;
+}
+
+export function canSendInternalNotificationNow(item: any, now: Date, extraHolidays: string[] = []) {
+  return isBillingBusinessWindow(now, extraHolidays) || isTimeSensitiveInternalNotification(item);
+}
+
 export function portalFinanceReminderStage(due: string, now: Date, extraHolidays: string[] = []) {
   if (!isBillingBusinessWindow(now, extraHolidays)) return null;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(now);
@@ -1051,10 +1084,10 @@ function approvalItemsForProfile(data: any, now: Date) {
 
   return items;
 }
-function internalItemsForProfile(data: any, profile: any, now: Date): MirrorNotificationItem[] {
-  // Não retrodispara um mês inteiro na primeira ativação do espelho.
-  // Pendências vivas (tarefas/financeiro/agenda) continuam entrando abaixo.
-  const since = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
+function internalItemsForProfile(data: any, profile: any, now: Date, extraHolidays: string[] = []): MirrorNotificationItem[] {
+  // Eventos ocorridos durante a janela de silêncio precisam sobreviver até o próximo
+  // horário comercial. A deduplicação impede reenvio do que já foi entregue.
+  const since = internalNotificationEventSince(now, extraHolidays);
   const role = normalizeRole(profile.papel) || "producao";
   const eventItems = data.events
     .filter((row: any) => safeText(row.data_evento || row.created_date, 100) >= since)
@@ -1152,12 +1185,14 @@ async function processTenant(
   const origin = nextOSPublicOrigin(envGet);
   let internalSent = 0;
   let portalSent = 0;
+  const notificationHolidays = Array.isArray(company?.feriados_cobranca) ? company.feriados_cobranca : [];
 
   for (const profile of data.users) {
     if (profile?.whatsapp_notificacoes_habilitadas !== true) continue;
     const phone = safeText(profile.whatsapp_numero_autorizado, 120);
     if (!phone) continue;
-    const items = internalItemsForProfile(data, profile, now);
+    const items = internalItemsForProfile(data, profile, now, notificationHolidays)
+      .filter((item: any) => canSendInternalNotificationNow(item, now, notificationHolidays));
     if (!items.length) continue;
     const firstRoute = safeText(items[0]?.route, 500);
     const result = await sendNotificationBatch({
