@@ -20,7 +20,7 @@
       "schedule_mode": "recurring",
       "schedule_type": "simple",
       "repeat_unit": "minutes",
-      "repeat_interval": 5,
+      "repeat_interval": 1,
       "ends_type": "never"
     }
   ]
