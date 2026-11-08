@@ -1651,7 +1651,6 @@ export async function handleRequest(
       if (!cycle || String(cycle.empresa_id || "") !== empresaId) return Response.json({ error: "Este acompanhamento não está disponível." }, { status: 404 });
       const access = await requirePortalSession(entities, body, share, cycle);
       if (!access.ok) return access.response;
-      const selectedFolderReaderSync = ensurePortalFolderReaderBestEffort(base44, empresaId, cycle.driveProjetosFolderId);
       const [client, contract, product, companyRows, company, tasks, pieces, agendaRows, financialRows, clientFinancialRows, roteiroRows] = await Promise.all([
         entities.Cliente.get(String(cycle.cliente_id || "")).catch(() => null),
         cycle.contrato_id ? entities.Contrato.get(String(cycle.contrato_id)).catch(() => null) : Promise.resolve(null),
@@ -1667,7 +1666,9 @@ export async function handleRequest(
         entities.Financeiro.filter({ cliente_id: String(cycle.cliente_id), empresa_id: empresaId }, "data_vencimento", 500),
         entities.RoteiroGeracao.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "-gerado_em", 200).catch(() => []),
       ]);
-      await selectedFolderReaderSync;
+      const selectedMediaAccessReady = String(client?.status || "").toLowerCase() === "ativo"
+        && Boolean(cycle.driveProjetosFolderId)
+        && await ensurePortalFolderReaderBestEffort(base44, empresaId, cycle.driveProjetosFolderId);
 
       const companySettings = Array.isArray(companyRows) ? companyRows[0] : null;
       const contractDocument = await latestIssuedContractDocument(entities, empresaId, cycle);
@@ -1882,7 +1883,7 @@ export async function handleRequest(
           clientName: safeText(client?.nome_fantasia && client?.nome && String(client.nome_fantasia).trim().toLocaleLowerCase("pt-BR") !== String(client.nome).trim().toLocaleLowerCase("pt-BR") ? `${String(client.nome_fantasia).trim()} · ${String(client.nome).trim()}` : client?.nome_fantasia || client?.nome, 240),
           planName: safeText(product?.nome_produto || contract?.nome_contrato, 240),
           deliverablesFolderUrl: driveUrl(cycle.driveEntregaveisFolderId) || safeText(cycle.pasta_drive, 5000),
-          selectedMediaFolderUrl: driveUrl(cycle.driveProjetosFolderId),
+          selectedMediaFolderUrl: selectedMediaAccessReady ? driveUrl(cycle.driveProjetosFolderId) : "",
           scriptsFolderUrl: scriptItems.length ? driveUrl(cycle.driveRoteirosFolderId) : "",
         },
         metrics: {
