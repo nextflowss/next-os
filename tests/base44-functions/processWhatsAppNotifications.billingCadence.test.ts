@@ -1,4 +1,9 @@
-import { isBillingBusinessWindow, portalFinanceReminderStage } from "../../base44/functions/processWhatsAppNotifications/handler.ts";
+import {
+  canSendInternalNotificationNow,
+  internalNotificationEventSince,
+  isBillingBusinessWindow,
+  portalFinanceReminderStage,
+} from "../../base44/functions/processWhatsAppNotifications/handler.ts";
 
 function eq(actual: unknown, expected: unknown, message = "") {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
@@ -63,4 +68,42 @@ Deno.test("empresa pode acrescentar feriados estaduais e municipais", () => {
   const local = ["2026-11-06"];
   eq(isBillingBusinessWindow(atTime("2026-11-06", "10:00"), local), false);
   eq(portalFinanceReminderStage("2026-11-01", atTime("2026-11-06", "10:00"), local), null);
+});
+
+Deno.test("notificações internas automáticas respeitam a mesma janela comercial", () => {
+  const finance = { type: "financeiro", title: "Cobrança continua em atraso" };
+  const task = { type: "tarefa", title: "Tarefa continua atrasada" };
+  const approval = { type: "entregavel_aprovacao_pendente", title: "Cliente ainda não aprovou o vídeo" };
+
+  eq(canSendInternalNotificationNow(finance, atTime("2026-11-08", "00:00")), false);
+  eq(canSendInternalNotificationNow(task, atTime("2026-11-08", "10:00")), false);
+  eq(canSendInternalNotificationNow(approval, atTime("2026-11-09", "07:59")), false);
+  eq(canSendInternalNotificationNow(finance, atTime("2026-11-09", "08:00")), true);
+  eq(canSendInternalNotificationNow(task, atTime("2026-11-09", "17:59")), true);
+  eq(canSendInternalNotificationNow(approval, atTime("2026-11-09", "18:00")), false);
+});
+
+Deno.test("lembrete temporal de agenda pode romper silêncio quando está realmente próximo", () => {
+  const oneHourRecording = { type: "agenda_gravacao", title: "Gravação em 1 hora" };
+  const dayBeforeRecording = { type: "agenda_gravacao", title: "Gravação amanhã" };
+  const meetingSoon = { type: "agenda", title: "Reunião em breve" };
+
+  eq(canSendInternalNotificationNow(oneHourRecording, atTime("2026-11-08", "07:00")), true);
+  eq(canSendInternalNotificationNow(meetingSoon, atTime("2026-11-08", "07:00")), true);
+  eq(canSendInternalNotificationNow(dayBeforeRecording, atTime("2026-11-08", "07:00")), false);
+});
+
+Deno.test("eventos criados no silêncio sobrevivem até o próximo dia útil", () => {
+  eq(
+    internalNotificationEventSince(atTime("2026-11-08", "12:00")),
+    "2026-11-06T21:00:00.000Z",
+  );
+  eq(
+    internalNotificationEventSince(atTime("2026-11-09", "08:00")),
+    "2026-11-06T21:00:00.000Z",
+  );
+  eq(
+    internalNotificationEventSince(atTime("2026-11-10", "08:00")),
+    "2026-11-09T21:00:00.000Z",
+  );
 });
