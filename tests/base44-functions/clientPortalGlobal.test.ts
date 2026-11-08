@@ -17,7 +17,7 @@ const cycleId = "cycle-1";
 const token = "a".repeat(64);
 const pin = "2468";
 
-async function setup() {
+async function setup(options: { withDuplicateCredential?: boolean } = {}) {
   Deno.env.set("NEXTOS_PORTAL_PIN_KEY", secret);
   const client: any = {
     id: clientId,
@@ -52,12 +52,30 @@ async function setup() {
     cliente_id: clientId,
     pin_hash: await hashPortalPin(pin, clientId, secret),
     pin_updated_at: "2026-10-20T10:00:00.000Z",
+    last_login_at: "2026-11-03T07:14:54.784Z",
     failed_attempts: 0,
     last_failed_at: "",
     locked_until: "",
     share_failed_attempts: 0,
     share_locked_until: "",
   };
+
+  const credentialRows: any[] = [credential];
+  if (options.withDuplicateCredential) {
+    credentialRows.unshift({
+      id: "credential-duplicate-newer",
+      empresa_id: empresaId,
+      cliente_id: clientId,
+      pin_hash: await hashPortalPin("9999", clientId, secret),
+      pin_updated_at: "2026-11-07T13:05:10.474Z",
+      last_login_at: "",
+      failed_attempts: 0,
+      last_failed_at: "",
+      locked_until: "",
+      share_failed_attempts: 0,
+      share_locked_until: "",
+    });
+  }
 
   const entities: any = {
     Cliente: {
@@ -70,11 +88,17 @@ async function setup() {
     },
     ClientPortalCredential: {
       filter: async (query: Record<string, unknown>) =>
-        query.empresa_id === empresaId && query.cliente_id === clientId ? [credential] : [],
+        query.empresa_id === empresaId && query.cliente_id === clientId ? [...credentialRows] : [],
       update: async (id: string, patch: Record<string, unknown>) => {
-        if (id !== credential.id) throw new Error("credential mismatch");
-        Object.assign(credential, patch);
-        return { ...credential };
+        const row = credentialRows.find((item) => item.id === id);
+        if (!row) throw new Error("credential mismatch");
+        Object.assign(row, patch);
+        return { ...row };
+      },
+      delete: async (id: string) => {
+        const index = credentialRows.findIndex((item) => item.id === id);
+        if (index >= 0) credentialRows.splice(index, 1);
+        return { success: true };
       },
     },
     CycleShare: {
@@ -112,7 +136,7 @@ async function setup() {
     return { status: response.status, body: await response.json() };
   };
 
-  return { credential, invoke };
+  return { credential, credentialRows, invoke };
 }
 
 Deno.test("Portal global autentica por e-mail + PIN e emite sessão persistente", async () => {
@@ -128,6 +152,15 @@ Deno.test("Portal global autentica por e-mail + PIN e emite sessão persistente"
   equal(credential.email_normalized, "cliente@teste.com");
   equal(credential.cpf_normalized, "12345678901");
   assert(Boolean(credential.last_login_at));
+});
+
+Deno.test("Portal global prioriza a credencial que já funcionou e remove duplicatas mais novas sem login", async () => {
+  const { credentialRows, invoke } = await setup({ withDuplicateCredential: true });
+  const response = await invoke({ operation: "portal_login", identifier: "cliente@teste.com", pin });
+  equal(response.status, 200);
+  equal(response.body.ok, true);
+  equal(credentialRows.length, 1);
+  equal(credentialRows[0].id, "credential-1");
 });
 
 Deno.test("Portal global retoma sessão sem pedir PIN enquanto ela estiver válida", async () => {
