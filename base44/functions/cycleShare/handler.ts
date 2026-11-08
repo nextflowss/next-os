@@ -2003,7 +2003,11 @@ export async function handleRequest(
       } else if (!share.client_id) {
         share = await entities.CycleShare.update(share.id, { client_id: clientId });
       }
-      if (credential?.id) await entities.ClientPortalCredential.update(credential.id, portalLoginIdentity(client)).catch(() => undefined);
+      if (credential?.id) {
+        const refreshed = await entities.ClientPortalCredential.update(credential.id, portalLoginIdentity(client)).catch(() => null);
+        if (refreshed) credential = refreshed;
+        await consolidatePortalCredentials(entities, empresaId, clientId, safeText(credential?.id, 120));
+      }
 
       let automaticWhatsApp = false;
       let whatsappDeliveryStatus = "not_requested";
