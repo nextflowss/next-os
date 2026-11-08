@@ -756,7 +756,16 @@ export async function ensureClientPortalAccess(
     credentials = await portalFilterWithRetry(entities.ClientPortalCredential, {
       empresa_id: empresaId,
       cliente_id: clientId,
-    }, "-pin_updated_at", 2);
+    }, "-pin_updated_at", 100);
+    credentials = [...credentials].sort((a: any, b: any) => {
+      const aLastLogin = waText(a?.last_login_at, 80);
+      const bLastLogin = waText(b?.last_login_at, 80);
+      if (Boolean(aLastLogin) !== Boolean(bLastLogin)) return bLastLogin ? 1 : -1;
+      return bLastLogin.localeCompare(aLastLogin)
+        || waText(b?.pin_updated_at, 80).localeCompare(waText(a?.pin_updated_at, 80))
+        || waText(b?.created_at, 80).localeCompare(waText(a?.created_at, 80))
+        || waText(b?.id, 120).localeCompare(waText(a?.id, 120));
+    });
   } catch {
     return null;
   }
@@ -787,7 +796,16 @@ export async function ensureClientPortalAccess(
     });
   }
 
-  if (credential?.id) await entities.ClientPortalCredential.update(credential.id, portalCredentialIdentity(client)).catch(() => undefined);
+  if (credential?.id) {
+    const refreshed = await entities.ClientPortalCredential.update(credential.id, portalCredentialIdentity(client)).catch(() => null);
+    if (refreshed) credential = refreshed;
+    const keepId = waText(credential?.id, 120);
+    if (keepId && credentials.length > 1) {
+      await Promise.all(credentials
+        .filter((item: any) => waText(item?.id, 120) && waText(item.id, 120) !== keepId)
+        .map((item: any) => entities.ClientPortalCredential.delete(String(item.id)).catch(() => undefined)));
+    }
+  }
 
   return {
     share,
