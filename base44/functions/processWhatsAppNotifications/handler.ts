@@ -1,7 +1,6 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { canAccessModule, normalizeRole, planHasCapability } from "../../shared/nextos-access.ts";
 import { contractPeriodForCycle, formatPeriodRangeNumeric } from "../../shared/contract-period.ts";
-import { getCompanyGoogleAccess } from "../../shared/google-workspace.ts";
 import {
   ensureClientPortalAccess,
   nextOSPublicOrigin,
@@ -14,7 +13,6 @@ export type ProcessWhatsAppNotificationsDependencies = {
   envGet?: (name: string) => string | undefined;
   fetchImpl?: typeof fetch;
   now?: () => Date;
-  getGoogleAccess?: typeof getCompanyGoogleAccess;
 };
 
 const defaultDependencies: ProcessWhatsAppNotificationsDependencies = {
@@ -23,127 +21,6 @@ const defaultDependencies: ProcessWhatsAppNotificationsDependencies = {
 
 function safeText(value: unknown, max = 1000) {
   return String(value ?? "").trim().slice(0, max);
-}
-
-const DRIVE_API = "https://www.googleapis.com/drive/v3";
-
-async function ensureAnyoneReaderPermission(folderId: string, accessToken: string, fetchImpl: typeof fetch) {
-  const params = new URLSearchParams({
-    fields: "permissions(id,type,role,allowFileDiscovery)",
-    supportsAllDrives: "true",
-  });
-  const listResponse = await fetchImpl(
-    `${DRIVE_API}/files/${encodeURIComponent(folderId)}/permissions?${params}`,
-    { headers: { authorization: `Bearer ${accessToken}` } },
-  );
-  if (!listResponse.ok) throw new Error("PORTAL_DRIVE_PERMISSION_LOOKUP_FAILED");
-  const data = await listResponse.json().catch(() => ({}));
-  const permissions = Array.isArray(data?.permissions) ? data.permissions : [];
-  const existing = permissions.find((permission: any) => permission?.type === "anyone");
-
-  if (existing?.role === "reader" && existing.allowFileDiscovery !== true) return "already_reader";
-
-  if (existing?.id) {
-    const patchParams = new URLSearchParams({ supportsAllDrives: "true" });
-    const response = await fetchImpl(
-      `${DRIVE_API}/files/${encodeURIComponent(folderId)}/permissions/${encodeURIComponent(existing.id)}?${patchParams}`,
-      {
-        method: "PATCH",
-        headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
-        body: JSON.stringify({ role: "reader", allowFileDiscovery: false }),
-      },
-    );
-    if (!response.ok) {
-      const errorBody = await response.json().catch(() => ({}));
-      const reason = safeText(errorBody?.error?.errors?.[0]?.reason || errorBody?.error?.status || errorBody?.error?.message, 120);
-      throw new Error(`PORTAL_DRIVE_PERMISSION_UPDATE_FAILED:${response.status}:${reason}`);
-    }
-    return "updated_reader";
-  }
-
-  const createParams = new URLSearchParams({ supportsAllDrives: "true" });
-  const response = await fetchImpl(
-    `${DRIVE_API}/files/${encodeURIComponent(folderId)}/permissions?${createParams}`,
-    {
-      method: "POST",
-      headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
-      body: JSON.stringify({ type: "anyone", role: "reader", allowFileDiscovery: false }),
-    },
-  );
-  if (!response.ok) {
-    const errorBody = await response.json().catch(() => ({}));
-    const reason = safeText(errorBody?.error?.errors?.[0]?.reason || errorBody?.error?.status || errorBody?.error?.message, 120);
-    throw new Error(`PORTAL_DRIVE_PERMISSION_CREATE_FAILED:${response.status}:${reason}`);
-  }
-  return "created_reader";
-}
-
-export async function syncActiveClientSelectedReaders(
-  entities: any,
-  dependencies: Pick<ProcessWhatsAppNotificationsDependencies, "envGet" | "fetchImpl" | "getGoogleAccess"> = {},
-) {
-  if (!entities?.Cliente?.filter || !entities?.CicloMensal?.filter || !entities?.GoogleConnection?.filter) {
-    return { activeClients: 0, foldersChecked: 0, changed: 0, alreadyReader: 0, failed: 0, skipped: "drive_entities_unavailable" };
-  }
-
-  const fetchImpl = dependencies.fetchImpl || fetch;
-  const getGoogleAccess = dependencies.getGoogleAccess || getCompanyGoogleAccess;
-  const rows = await entities.Cliente.filter({ status: "ativo" }, "nome", 1000).catch(() => []);
-  const clients = (Array.isArray(rows) ? rows : []).filter((client: any) =>
-    client?.arquivado !== true && safeText(client?.id, 120) && safeText(client?.empresa_id, 120));
-
-  const folders = new Map<string, { empresaId: string; clientId: string; cycleId: string }>();
-  for (const client of clients) {
-    const empresaId = safeText(client.empresa_id, 120);
-    const clientId = safeText(client.id, 120);
-    const cycles = await entities.CicloMensal
-      .filter({ empresa_id: empresaId, cliente_id: clientId }, "-mes_referencia", 500)
-      .catch(() => []);
-    for (const cycle of Array.isArray(cycles) ? cycles : []) {
-      if (String(cycle?.status_do_ciclo || "") === "cancelado") continue;
-      const folderId = safeText(cycle?.driveProjetosFolderId, 300);
-      if (!folderId) continue;
-      folders.set(folderId, { empresaId, clientId, cycleId: safeText(cycle?.id, 120) });
-    }
-  }
-
-  const accessByCompany = new Map<string, Promise<string>>();
-  const results: any[] = [];
-  for (const [folderId, owner] of folders.entries()) {
-    try {
-      if (!accessByCompany.has(owner.empresaId)) {
-        accessByCompany.set(owner.empresaId, (async () => {
-          const google = await getGoogleAccess({
-            entities,
-            empresaId: owner.empresaId,
-            envGet: dependencies.envGet,
-            fetchImpl,
-            requireService: "drive",
-          });
-          return google.accessToken;
-        })());
-      }
-      const accessToken = await accessByCompany.get(owner.empresaId)!;
-      const status = await ensureAnyoneReaderPermission(folderId, accessToken, fetchImpl);
-      results.push({ folderId, ...owner, status });
-    } catch (error: any) {
-      results.push({
-        folderId,
-        ...owner,
-        status: "error",
-        error: safeText(error?.code || error?.message || "PORTAL_DRIVE_READER_SYNC_FAILED", 120),
-      });
-    }
-  }
-
-  return {
-    activeClients: clients.length,
-    foldersChecked: results.length,
-    changed: results.filter((item) => ["created_reader", "updated_reader"].includes(item.status)).length,
-    alreadyReader: results.filter((item) => item.status === "already_reader").length,
-    failed: results.filter((item) => item.status === "error").length,
-    results,
-  };
 }
 
 function parseJson(value: unknown) {
@@ -1372,7 +1249,7 @@ export async function handleRequest(request: Request, dependencies: ProcessWhats
     const body = await request.json().catch(() => ({})) as Record<string, any>;
     const entityHook = body?.event?.entity_name === "EventoSistema" && body?.event?.type === "create";
     const mode = safeText(body?.mode, 80) || (entityHook ? "event_notification_mirror" : "");
-    if (!["scheduled_notification_mirror", "event_notification_mirror", "manual_notification_mirror", "manual_portal_drive_reader_sync"].includes(mode)) {
+    if (!["scheduled_notification_mirror", "event_notification_mirror", "manual_notification_mirror"].includes(mode)) {
       return Response.json({ error: "Invalid processing mode.", code: "INVALID_MODE" }, { status: 400 });
     }
 
@@ -1381,29 +1258,9 @@ export async function handleRequest(request: Request, dependencies: ProcessWhats
       return Response.json({ error: "Administrator access required.", code: "ADMIN_REQUIRED" }, { status: 403 });
     }
 
-    if (mode === "manual_portal_drive_reader_sync") {
-      const portalDriveReaders = await syncActiveClientSelectedReaders(base44.asServiceRole.entities, {
-        envGet: deps.envGet,
-        fetchImpl: deps.fetchImpl,
-        getGoogleAccess: deps.getGoogleAccess,
-      });
-      return Response.json({ ok: portalDriveReaders.failed === 0, mode, portalDriveReaders }, {
-        headers: { "cache-control": "no-store" },
-      });
-    }
-
     if (entityHook && body?.payload_too_large !== true) {
       const hookEntity = safeText(body?.data?.entidade, 120);
       const hookCommand = safeText(body?.data?.comando, 160);
-      if (hookCommand === "sync_portal_drive_readers") {
-        const portalDriveReaders = await syncActiveClientSelectedReaders(base44.asServiceRole.entities, {
-          envGet: deps.envGet,
-          fetchImpl: deps.fetchImpl,
-          getGoogleAccess: deps.getGoogleAccess,
-        });
-        console.log("[portal-drive-reader-sync]", JSON.stringify(portalDriveReaders));
-        return Response.json({ ok: portalDriveReaders.failed === 0, mode: "portal_drive_reader_sync", portalDriveReaders });
-      }
       if (hookEntity === "WhatsAppWebhook" || hookCommand.startsWith("whatsapp_webhook")) {
         return Response.json({
           ok: true,
@@ -1419,20 +1276,6 @@ export async function handleRequest(request: Request, dependencies: ProcessWhats
 
     const entities = base44.asServiceRole.entities;
     const now = deps.now?.() || new Date();
-    const portalDriveReaders = mode === "scheduled_notification_mirror"
-      ? await syncActiveClientSelectedReaders(entities, {
-          envGet: deps.envGet,
-          fetchImpl: deps.fetchImpl,
-          getGoogleAccess: deps.getGoogleAccess,
-        }).catch((error: any) => ({
-          activeClients: 0,
-          foldersChecked: 0,
-          changed: 0,
-          alreadyReader: 0,
-          failed: 1,
-          error: safeText(error?.code || error?.message || "PORTAL_DRIVE_READER_SYNC_FAILED", 160),
-        }))
-      : { skipped: "not_scheduled" };
     let empresaIds: string[] = [];
 
     const requestedEmpresaId = safeText(body?.empresaId, 120);
@@ -1464,7 +1307,6 @@ export async function handleRequest(request: Request, dependencies: ProcessWhats
       tenants: results.length,
       internalSent: results.reduce((sum: number, item: any) => sum + Number(item.internalSent || 0), 0),
       portalSent: results.reduce((sum: number, item: any) => sum + Number(item.portalSent || 0), 0),
-      portalDriveReaders,
       results,
     };
     console.log("[processWhatsAppNotifications]", JSON.stringify(summary));
