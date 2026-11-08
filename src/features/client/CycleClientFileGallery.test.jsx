@@ -53,31 +53,20 @@ describe("CycleClientFileGallery Drive playback", () => {
     expect(screen.queryByRole("link", { name: "Abrir Reel 01 no Drive" })).toBeNull();
   });
 
-  it("keeps one compact Arquivos button and exposes entregáveis + takes brutos from its menu", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        ok: true,
-        items: [{
-          id: "raw-file-1",
-          name: "take-01.mov",
-          mimeType: "video/quicktime",
-          size: 1024 * 1024,
-          isFolder: false,
-          folderPath: "Gravação 1",
-        }],
-      }),
-    });
+  it("keeps one compact Arquivos button and opens takes brutos in a read-only Drive folder", async () => {
+    const popup = { location: { href: "" }, close: vi.fn() };
+    vi.spyOn(window, "open").mockReturnValue(popup);
+    const onOpenSelectedMedia = vi.fn().mockResolvedValue("https://drive.google.com/drive/folders/raw-folder");
 
     render(
       <CycleClientFileGallery
         files={[file]}
         deliverables={[piece]}
         folderUrl="https://drive.google.com/drive/folders/deliverables"
-        cycleId="cycle-12345678"
         selectedMediaAvailable
         portalToken={"t".repeat(40)}
         portalSession="session-token"
+        onOpenSelectedMedia={onOpenSelectedMedia}
       />,
     );
 
@@ -88,14 +77,9 @@ describe("CycleClientFileGallery Drive playback", () => {
     expect(screen.getByRole("link", { name: /Abrir entregáveis/i })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Abrir takes brutos/i }));
 
-    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(1));
-    const requestUrl = String(globalThis.fetch.mock.calls[0][0]);
-    expect(requestUrl).toContain("scope=selected");
-    expect(requestUrl).toContain("mode=list");
-    expect(requestUrl).toContain("cycleId=cycle-12345678");
-
-    expect(await screen.findByText("take-01.mov")).toBeTruthy();
-    expect(screen.getByText("Gravação 1")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Baixar take-01.mov" }).getAttribute("href")).toContain("mode=download");
+    await waitFor(() => expect(onOpenSelectedMedia).toHaveBeenCalledTimes(1));
+    expect(window.open).toHaveBeenCalledWith("", "_blank");
+    await waitFor(() => expect(popup.location.href).toBe("https://drive.google.com/drive/folders/raw-folder"));
+    expect(popup.close).not.toHaveBeenCalled();
   });
 });
