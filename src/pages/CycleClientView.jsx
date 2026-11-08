@@ -889,8 +889,11 @@ export default function CycleClientView({ tokenOverride = "", sessionOverride = 
                   aria-label="Período"
                 >
                   <option value="__current__">{currentPeriodLabel}</option>
-                  {historyCycleOptions.length ? <option value="__history__" disabled>Histórico</option> : null}
-                  {historyCycleOptions.map((item) => <option key={item.id} value={item.id}>{historyMonth(item.month, item.dueDate)}</option>)}
+                  {historyCycleOptions.length ? (
+                    <optgroup label="Histórico">
+                      {historyCycleOptions.map((item) => <option key={item.id} value={item.id}>{historyMonth(item.month, item.dueDate)}</option>)}
+                    </optgroup>
+                  ) : null}
                 </select>
                 <ChevronDown className="pointer-events-none absolute right-1.5 h-3 w-3 text-muted-foreground" />
               </label>
@@ -934,8 +937,11 @@ export default function CycleClientView({ tokenOverride = "", sessionOverride = 
                     aria-label="Período"
                   >
                     <option value="__current__">{currentPeriodLabel}</option>
-                    {historyCycleOptions.length ? <option value="__history__" disabled>Histórico</option> : null}
-                    {historyCycleOptions.map((item) => <option key={item.id} value={item.id}>{historyMonth(item.month, item.dueDate)}</option>)}
+                    {historyCycleOptions.length ? (
+                      <optgroup label="Histórico">
+                        {historyCycleOptions.map((item) => <option key={item.id} value={item.id}>{historyMonth(item.month, item.dueDate)}</option>)}
+                      </optgroup>
+                    ) : null}
                   </select>
                   <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-muted-foreground" />
                 </label>
