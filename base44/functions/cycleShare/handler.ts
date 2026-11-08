@@ -769,6 +769,16 @@ export async function handleRequest(
         }
       }
 
+      verified.sort((a: any, b: any) =>
+        safeText(b?.credential?.pin_updated_at, 80).localeCompare(safeText(a?.credential?.pin_updated_at, 80))
+        || safeText(b?.credential?.id, 120).localeCompare(safeText(a?.credential?.id, 120)));
+      const verifiedByClient = new Map<string, any>();
+      for (const candidate of verified) {
+        const key = candidate.empresaId + ":" + candidate.clientId;
+        if (!verifiedByClient.has(key)) verifiedByClient.set(key, candidate);
+      }
+      verified = [...verifiedByClient.values()];
+
       if (verified.length > 1 && !selectedClientId) {
         const accounts = [];
         for (const candidate of verified) {
@@ -781,9 +791,6 @@ export async function handleRequest(
         return Response.json({ ok: true, requiresSelection: true, accounts }, { headers: { "cache-control": "no-store" } });
       }
 
-      verified.sort((a: any, b: any) =>
-        safeText(b?.credential?.pin_updated_at, 80).localeCompare(safeText(a?.credential?.pin_updated_at, 80))
-        || safeText(b?.credential?.id, 120).localeCompare(safeText(a?.credential?.id, 120)));
       const chosen = verified[0];
       await consolidatePortalCredentials(entities, chosen.empresaId, chosen.clientId, safeText(chosen.credential?.id, 120));
       const share = await ensurePortalShareForClient(entities, chosen.empresaId, chosen.clientId);
