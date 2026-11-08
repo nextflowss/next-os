@@ -1395,6 +1395,15 @@ export async function handleRequest(request: Request, dependencies: ProcessWhats
     if (entityHook && body?.payload_too_large !== true) {
       const hookEntity = safeText(body?.data?.entidade, 120);
       const hookCommand = safeText(body?.data?.comando, 160);
+      if (hookCommand === "sync_portal_drive_readers") {
+        const portalDriveReaders = await syncActiveClientSelectedReaders(base44.asServiceRole.entities, {
+          envGet: deps.envGet,
+          fetchImpl: deps.fetchImpl,
+          getGoogleAccess: deps.getGoogleAccess,
+        });
+        console.log("[portal-drive-reader-sync]", JSON.stringify(portalDriveReaders));
+        return Response.json({ ok: portalDriveReaders.failed === 0, mode: "portal_drive_reader_sync", portalDriveReaders });
+      }
       if (hookEntity === "WhatsAppWebhook" || hookCommand.startsWith("whatsapp_webhook")) {
         return Response.json({
           ok: true,
