@@ -520,6 +520,67 @@ function driveUrl(id: unknown) {
   return value ? `https://drive.google.com/drive/folders/${encodeURIComponent(value)}` : "";
 }
 
+const portalReaderSyncCache = new Map<string, number>();
+
+async function ensurePortalFolderReaderBestEffort(base44: any, empresaId: string, folderId: unknown) {
+  const id = safeText(folderId, 200);
+  if (!empresaId || !id) return false;
+  const now = Date.now();
+  const cachedUntil = portalReaderSyncCache.get(id) || 0;
+  if (cachedUntil > now) return true;
+
+  try {
+    const { accessToken } = await getCompanyGoogleAccess({
+      entities: base44.asServiceRole.entities,
+      empresaId,
+      requireService: "drive",
+    });
+    const permissionParams = new URLSearchParams({
+      fields: "permissions(id,type,role,allowFileDiscovery)",
+      supportsAllDrives: "true",
+    });
+    const listResponse = await fetch(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}/permissions?${permissionParams}`,
+      { headers: { authorization: `Bearer ${accessToken}` } },
+    );
+    if (!listResponse.ok) return false;
+
+    const data = await listResponse.json().catch(() => ({}));
+    const permissions = Array.isArray(data?.permissions) ? data.permissions : [];
+    const existing = permissions.find((permission: any) => permission?.type === "anyone");
+    let writeResponse: Response | null = null;
+
+    if (existing?.id && (existing.role !== "reader" || existing.allowFileDiscovery === true)) {
+      const params = new URLSearchParams({ supportsAllDrives: "true" });
+      writeResponse = await fetch(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}/permissions/${encodeURIComponent(existing.id)}?${params}`,
+        {
+          method: "PATCH",
+          headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
+          body: JSON.stringify({ role: "reader", allowFileDiscovery: false }),
+        },
+      );
+    } else if (!existing?.id) {
+      const params = new URLSearchParams({ supportsAllDrives: "true" });
+      writeResponse = await fetch(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}/permissions?${params}`,
+        {
+          method: "POST",
+          headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
+          body: JSON.stringify({ type: "anyone", role: "reader", allowFileDiscovery: false }),
+        },
+      );
+    }
+
+    if (writeResponse && !writeResponse.ok) return false;
+    portalReaderSyncCache.set(id, now + 6 * 60 * 60 * 1000);
+    return true;
+  } catch (error: any) {
+    console.warn("[portal-reader-sync]", safeText(error?.code || error?.message || "unknown", 240));
+    return false;
+  }
+}
+
 function scriptClientPdfUrl(item: any) {
   const clientUrl = safeText(item?.drive_cliente_pdf_url, 5000);
   if (clientUrl) return clientUrl;
@@ -1590,6 +1651,7 @@ export async function handleRequest(
       if (!cycle || String(cycle.empresa_id || "") !== empresaId) return Response.json({ error: "Este acompanhamento não está disponível." }, { status: 404 });
       const access = await requirePortalSession(entities, body, share, cycle);
       if (!access.ok) return access.response;
+      const selectedFolderReaderSync = ensurePortalFolderReaderBestEffort(base44, empresaId, cycle.driveProjetosFolderId);
       const [client, contract, product, companyRows, company, tasks, pieces, agendaRows, financialRows, clientFinancialRows, roteiroRows] = await Promise.all([
         entities.Cliente.get(String(cycle.cliente_id || "")).catch(() => null),
         cycle.contrato_id ? entities.Contrato.get(String(cycle.contrato_id)).catch(() => null) : Promise.resolve(null),
@@ -1605,6 +1667,7 @@ export async function handleRequest(
         entities.Financeiro.filter({ cliente_id: String(cycle.cliente_id), empresa_id: empresaId }, "data_vencimento", 500),
         entities.RoteiroGeracao.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "-gerado_em", 200).catch(() => []),
       ]);
+      await selectedFolderReaderSync;
 
       const companySettings = Array.isArray(companyRows) ? companyRows[0] : null;
       const contractDocument = await latestIssuedContractDocument(entities, empresaId, cycle);
