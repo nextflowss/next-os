@@ -1819,6 +1819,7 @@ export async function handleRequest(
           clientName: safeText(client?.nome_fantasia && client?.nome && String(client.nome_fantasia).trim().toLocaleLowerCase("pt-BR") !== String(client.nome).trim().toLocaleLowerCase("pt-BR") ? `${String(client.nome_fantasia).trim()} · ${String(client.nome).trim()}` : client?.nome_fantasia || client?.nome, 240),
           planName: safeText(product?.nome_produto || contract?.nome_contrato, 240),
           deliverablesFolderUrl: driveUrl(cycle.driveEntregaveisFolderId) || safeText(cycle.pasta_drive, 5000),
+          selectedMediaAvailable: Boolean(safeText(cycle.driveProjetosFolderId, 300)),
           scriptsFolderUrl: scriptItems.length ? driveUrl(cycle.driveRoteirosFolderId) : "",
         },
         metrics: {
