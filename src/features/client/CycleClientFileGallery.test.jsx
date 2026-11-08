@@ -53,20 +53,15 @@ describe("CycleClientFileGallery Drive playback", () => {
     expect(screen.queryByRole("link", { name: "Abrir Reel 01 no Drive" })).toBeNull();
   });
 
-  it("keeps one compact Arquivos button and opens takes brutos in a read-only Drive folder", async () => {
-    const popup = { location: { href: "" }, close: vi.fn() };
-    vi.spyOn(window, "open").mockReturnValue(popup);
-    const onOpenSelectedMedia = vi.fn().mockResolvedValue("https://drive.google.com/drive/folders/raw-folder");
-
+  it("keeps one compact Arquivos button and exposes direct Drive links for entregáveis and takes brutos", () => {
     render(
       <CycleClientFileGallery
         files={[file]}
         deliverables={[piece]}
         folderUrl="https://drive.google.com/drive/folders/deliverables"
-        selectedMediaAvailable
+        selectedMediaFolderUrl="https://drive.google.com/drive/folders/raw-folder"
         portalToken={"t".repeat(40)}
         portalSession="session-token"
-        onOpenSelectedMedia={onOpenSelectedMedia}
       />,
     );
 
@@ -74,12 +69,7 @@ describe("CycleClientFileGallery Drive playback", () => {
     expect(filesButton.className).toContain("whitespace-nowrap");
     fireEvent.click(filesButton);
 
-    expect(screen.getByRole("link", { name: /Abrir entregáveis/i })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Abrir takes brutos/i }));
-
-    await waitFor(() => expect(onOpenSelectedMedia).toHaveBeenCalledTimes(1));
-    expect(window.open).toHaveBeenCalledWith("", "_blank");
-    await waitFor(() => expect(popup.location.href).toBe("https://drive.google.com/drive/folders/raw-folder"));
-    expect(popup.close).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: /Abrir entregáveis/i }).getAttribute("href")).toBe("https://drive.google.com/drive/folders/deliverables");
+    expect(screen.getByRole("link", { name: /Abrir takes brutos/i }).getAttribute("href")).toBe("https://drive.google.com/drive/folders/raw-folder");
   });
 });
