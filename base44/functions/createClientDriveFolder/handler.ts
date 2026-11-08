@@ -811,11 +811,13 @@ export async function ensureClientDriveStructure(
       // A pasta de produção fica privada. A sincronização nunca move arquivos
       // existentes entre pastas: preservamos IDs, links e a organização já usada
       // pelo Portal do Cliente. Novos PDFs de produção já nascem no destino correto.
-      // Permissões de roteiros/entregáveis e privacidade da produção
-      // são independentes. Não ampliar acesso a selecionados ou materiais internos.
+      // A pasta interna de produção continua privada. Roteiros, selecionados
+      // e entregáveis podem ser visualizados pelo cliente como leitor, sem permissão
+      // para editar, mover, renomear ou excluir arquivos.
       await Promise.all([
         removeAnyonePermission(productionInternal.folder.id, accessToken, fetchImpl),
         ensureAnyoneReader(childIds.driveRoteirosFolderId, accessToken, fetchImpl),
+        ensureAnyoneReader(childIds.driveProjetosFolderId, accessToken, fetchImpl),
         ensureAnyoneReader(childIds.driveEntregaveisFolderId, accessToken, fetchImpl),
         ciclo
           ? ensureExistingClientPdfReaders(base44, empresaId, ciclo.id, accessToken, fetchImpl)
