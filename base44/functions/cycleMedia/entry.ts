@@ -89,7 +89,7 @@ const mediaCache = new Map<string, {
   metadata: any;
 }>();
 
-function mediaHeaders(metadata: any, disposition: "inline" | "attachment" = "inline") {
+function mediaHeaders(metadata: any) {
   const headers = new Headers(securityHeaders({
     "content-type": safeText(metadata?.mimeType, 200) || "application/octet-stream",
     "accept-ranges": "bytes",
@@ -99,12 +99,9 @@ function mediaHeaders(metadata: any, disposition: "inline" | "attachment" = "inl
   const size = Number(metadata?.size || 0);
   if (Number.isFinite(size) && size >= 0) headers.set("content-length", String(size));
   const fileName = safeText(metadata?.name, 300);
-  if (fileName) headers.set("content-disposition", `${disposition}; filename*=UTF-8''${encodeURIComponent(fileName)}`);
+  if (fileName) headers.set("content-disposition", `inline; filename*=UTF-8''${encodeURIComponent(fileName)}`);
   return headers;
 }
-
-const DRIVE_API = "https://www.googleapis.com/drive/v3";
-const DRIVE_FOLDER_MIME = "application/vnd.google-apps.folder";
 
 function preferredPortalCredential(rows: any[]) {
   return [...(Array.isArray(rows) ? rows : [])].sort((a: any, b: any) => {
@@ -115,152 +112,6 @@ function preferredPortalCredential(rows: any[]) {
       || safeText(b?.pin_updated_at, 80).localeCompare(safeText(a?.pin_updated_at, 80))
       || safeText(b?.created_at, 80).localeCompare(safeText(a?.created_at, 80));
   })[0] || null;
-}
-
-async function driveMetadata(fileId: string, accessToken: string, signal?: AbortSignal) {
-  const fields = "id,name,mimeType,size,trashed,modifiedTime,parents,thumbnailLink,capabilities(canDownload)";
-  const response = await fetch(
-    `${DRIVE_API}/files/${encodeURIComponent(fileId)}?fields=${encodeURIComponent(fields)}&supportsAllDrives=true`,
-    { headers: { authorization: `Bearer ${accessToken}` }, signal },
-  );
-  if (!response.ok) return null;
-  return await response.json().catch(() => null);
-}
-
-async function listDriveChildren(folderId: string, accessToken: string, signal?: AbortSignal) {
-  const files: any[] = [];
-  let pageToken = "";
-  do {
-    const params = new URLSearchParams({
-      q: `'${folderId}' in parents and trashed = false`,
-      fields: "nextPageToken,files(id,name,mimeType,size,modifiedTime,parents,capabilities(canDownload))",
-      pageSize: "200",
-      orderBy: "folder,name_natural",
-      supportsAllDrives: "true",
-      includeItemsFromAllDrives: "true",
-    });
-    if (pageToken) params.set("pageToken", pageToken);
-    const response = await fetch(`${DRIVE_API}/files?${params}`, {
-      headers: { authorization: `Bearer ${accessToken}` },
-      signal,
-    });
-    if (!response.ok) throw new Error("SELECTED_LIST_DRIVE_FAILED");
-    const data = await response.json().catch(() => ({}));
-    files.push(...(Array.isArray(data?.files) ? data.files : []));
-    pageToken = safeText(data?.nextPageToken, 500);
-  } while (pageToken && files.length < 500);
-  return files.slice(0, 500);
-}
-
-async function listSelectedTree(rootFolderId: string, accessToken: string, signal?: AbortSignal) {
-  const result: any[] = [];
-  const queue = [{ id: rootFolderId, path: "", depth: 0 }];
-  while (queue.length && result.length < 500) {
-    const current = queue.shift()!;
-    const children = await listDriveChildren(current.id, accessToken, signal);
-    for (const item of children) {
-      if (result.length >= 500) break;
-      const isFolder = safeText(item?.mimeType, 200) === DRIVE_FOLDER_MIME;
-      const name = safeText(item?.name, 300) || (isFolder ? "Pasta" : "Arquivo");
-      const path = current.path ? `${current.path}/${name}` : name;
-      result.push({
-        id: safeText(item?.id, 200),
-        name,
-        mimeType: safeText(item?.mimeType, 200),
-        size: Number(item?.size || 0),
-        modifiedTime: safeText(item?.modifiedTime, 80),
-        isFolder,
-        folderPath: current.path,
-        path,
-        canDownload: item?.capabilities?.canDownload !== false,
-      });
-      if (isFolder && current.depth < 3) queue.push({ id: safeText(item?.id, 200), path, depth: current.depth + 1 });
-    }
-  }
-  return result;
-}
-
-async function fileInsideFolder(fileId: string, rootFolderId: string, accessToken: string, signal?: AbortSignal) {
-  const queue = [fileId];
-  const visited = new Set<string>();
-  for (let depth = 0; queue.length && depth < 8; depth += 1) {
-    const next: string[] = [];
-    for (const id of queue) {
-      if (!id || visited.has(id)) continue;
-      visited.add(id);
-      const metadata = await driveMetadata(id, accessToken, signal);
-      if (!metadata || metadata?.trashed === true) continue;
-      const parents = Array.isArray(metadata?.parents) ? metadata.parents.map((item: any) => safeText(item, 200)).filter(Boolean) : [];
-      if (parents.includes(rootFolderId)) return { allowed: true, metadata: id === fileId ? metadata : await driveMetadata(fileId, accessToken, signal) };
-      next.push(...parents);
-    }
-    queue.splice(0, queue.length, ...next);
-  }
-  return { allowed: false, metadata: null };
-}
-
-async function selectedPortalContext(entities: any, token: string, session: string, cycleId: string) {
-  const shares = await entities.CycleShare.filter({ token, enabled: true }, "created_at", 20).catch(() => []);
-  const share = Array.isArray(shares) ? shares[0] : null;
-  if (!share) return { error: jsonError(404, "Este link não está mais disponível.", "SELECTED_SHARE_NOT_FOUND") };
-
-  const empresaId = safeText(share.empresa_id, 120);
-  const anchorCycleId = safeText(share.cycle_id, 120);
-  const [anchorCycle, cycle] = await Promise.all([
-    entities.CicloMensal.get(anchorCycleId).catch(() => null),
-    entities.CicloMensal.get(cycleId).catch(() => null),
-  ]);
-  const clientId = safeText(share.client_id || anchorCycle?.cliente_id, 120);
-  if (
-    !cycle
-    || safeText(cycle?.empresa_id, 120) !== empresaId
-    || safeText(cycle?.cliente_id, 120) !== clientId
-  ) {
-    return { error: jsonError(404, "Takes brutos indisponíveis neste portal.", "SELECTED_CYCLE_NOT_FOUND") };
-  }
-
-  const credentials = await entities.ClientPortalCredential
-    .filter({ empresa_id: empresaId, cliente_id: clientId }, "-pin_updated_at", 100)
-    .catch(() => []);
-  const credential = preferredPortalCredential(credentials);
-  const securitySecret = portalPinSecret();
-  const sessionValid = credential?.pin_updated_at && securitySecret
-    ? await verifyPortalSession(session, { token, clientId, cycleId: anchorCycleId, pinUpdatedAt: credential.pin_updated_at }, securitySecret)
-    : false;
-  if (!sessionValid) return { error: jsonError(401, "Informe o PIN para acessar os takes brutos.", "SELECTED_PIN_REQUIRED") };
-
-  const rootFolderId = safeText(cycle?.driveProjetosFolderId, 300);
-  if (!rootFolderId) return { error: jsonError(404, "Nenhum take bruto disponível neste ciclo.", "SELECTED_FOLDER_NOT_FOUND") };
-
-  return { empresaId, clientId, anchorCycleId, cycle, rootFolderId };
-}
-
-async function streamSelectedFile(request: Request, metadata: any, fileId: string, accessToken: string, download: boolean) {
-  if (metadata?.capabilities?.canDownload === false) {
-    return jsonError(403, "Este arquivo não permite download.", "SELECTED_DOWNLOAD_DISABLED");
-  }
-  const headers = mediaHeaders(metadata, download ? "attachment" : "inline");
-  const range = safeText(request.headers.get("range"), 220);
-  const upstreamHeaders: Record<string, string> = { authorization: `Bearer ${accessToken}` };
-  if (range) upstreamHeaders.range = range;
-  const upstream = await fetch(
-    `${DRIVE_API}/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`,
-    { headers: upstreamHeaders, signal: request.signal },
-  );
-  if (upstream.status === 416) {
-    const size = Number(metadata?.size || 0);
-    headers.delete("content-length");
-    headers.set("content-range", upstream.headers.get("content-range") || `bytes */${Math.max(0, size)}`);
-    return new Response(null, { status: 416, headers });
-  }
-  if (!upstream.ok && upstream.status !== 206) {
-    return jsonError(upstream.status || 502, "Não foi possível carregar este take agora.", "SELECTED_UPSTREAM_FAILED");
-  }
-  for (const name of ["content-type", "content-length", "content-range", "accept-ranges", "etag", "last-modified"]) {
-    const value = upstream.headers.get(name);
-    if (value) headers.set(name, value);
-  }
-  return new Response(request.method === "HEAD" ? null : upstream.body, { status: upstream.status, headers });
 }
 
 export default async function (request: Request): Promise<Response> {
@@ -275,49 +126,9 @@ export default async function (request: Request): Promise<Response> {
     const pieceId = safeText(requestUrl.searchParams.get("pieceId"), 120);
     const session = safeText(requestUrl.searchParams.get("session"), 2000);
     const mode = safeText(requestUrl.searchParams.get("mode"), 30) || "media";
-    const scope = safeText(requestUrl.searchParams.get("scope"), 30);
 
     const base44 = createClientFromRequest(request);
     const entities = base44.asServiceRole.entities;
-
-    if (scope === "selected") {
-      const cycleId = safeText(requestUrl.searchParams.get("cycleId"), 120);
-      if (!token || !session || !cycleId || !validPortalToken(token) || !validRecordId(cycleId)) {
-        return jsonError(400, "Acesso aos takes brutos inválido.", "SELECTED_CONTEXT_REQUIRED");
-      }
-      if (!allowMediaRequest(request, token, cycleId, "selected:" + mode)) {
-        return jsonError(429, "Muitas solicitações. Tente novamente em instantes.", "SELECTED_RATE_LIMITED");
-      }
-
-      const context = await selectedPortalContext(entities, token, session, cycleId);
-      if ((context as any)?.error) return (context as any).error;
-      const empresaId = safeText((context as any).empresaId, 120);
-      const rootFolderId = safeText((context as any).rootFolderId, 300);
-      const { accessToken } = await getCompanyGoogleAccess({ entities, empresaId, requireService: "drive" });
-
-      if (mode === "list") {
-        const items = await listSelectedTree(rootFolderId, accessToken, request.signal);
-        return Response.json({
-          ok: true,
-          items,
-          total: items.filter((item: any) => !item.isFolder).length,
-          truncated: items.length >= 500,
-        }, { headers: securityHeaders({ "cache-control": "private, max-age=15" }) });
-      }
-
-      const fileId = safeText(requestUrl.searchParams.get("fileId"), 200);
-      if (!fileId || !validRecordId(fileId)) {
-        return jsonError(400, "Arquivo inválido.", "SELECTED_FILE_REQUIRED");
-      }
-      const membership = await fileInsideFolder(fileId, rootFolderId, accessToken, request.signal);
-      if (!membership.allowed || !membership.metadata || membership.metadata?.trashed === true) {
-        return jsonError(404, "Este arquivo não pertence aos takes brutos deste ciclo.", "SELECTED_FILE_NOT_ALLOWED");
-      }
-      if (safeText(membership.metadata?.mimeType, 200) === DRIVE_FOLDER_MIME) {
-        return jsonError(400, "Selecione um arquivo para visualizar.", "SELECTED_FILE_IS_FOLDER");
-      }
-      return await streamSelectedFile(request, membership.metadata, fileId, accessToken, mode === "download");
-    }
 
     if (!token || !pieceId || !session || !validPortalToken(token) || !validRecordId(pieceId)) {
       return jsonError(400, "Link de mídia inválido.", "MEDIA_CONTEXT_REQUIRED");
