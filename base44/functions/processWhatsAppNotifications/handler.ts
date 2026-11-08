@@ -53,7 +53,11 @@ async function ensureAnyoneReaderPermission(folderId: string, accessToken: strin
         body: JSON.stringify({ role: "reader", allowFileDiscovery: false }),
       },
     );
-    if (!response.ok) throw new Error("PORTAL_DRIVE_PERMISSION_UPDATE_FAILED");
+    if (!response.ok) {
+      const errorBody = await response.json().catch(() => ({}));
+      const reason = safeText(errorBody?.error?.errors?.[0]?.reason || errorBody?.error?.status || errorBody?.error?.message, 120);
+      throw new Error(`PORTAL_DRIVE_PERMISSION_UPDATE_FAILED:${response.status}:${reason}`);
+    }
     return "updated_reader";
   }
 
@@ -66,7 +70,11 @@ async function ensureAnyoneReaderPermission(folderId: string, accessToken: strin
       body: JSON.stringify({ type: "anyone", role: "reader", allowFileDiscovery: false }),
     },
   );
-  if (!response.ok) throw new Error("PORTAL_DRIVE_PERMISSION_CREATE_FAILED");
+  if (!response.ok) {
+    const errorBody = await response.json().catch(() => ({}));
+    const reason = safeText(errorBody?.error?.errors?.[0]?.reason || errorBody?.error?.status || errorBody?.error?.message, 120);
+    throw new Error(`PORTAL_DRIVE_PERMISSION_CREATE_FAILED:${response.status}:${reason}`);
+  }
   return "created_reader";
 }
 
