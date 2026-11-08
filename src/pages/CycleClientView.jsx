@@ -374,17 +374,6 @@ export default function CycleClientView({ tokenOverride = "", sessionOverride = 
     };
   }, [token, portalSession, selectedCycleId, query.data?.cycle?.id, queryClient]);
 
-  const openSelectedMediaFolder = async () => {
-    const result = unwrapBase44FunctionResponse(await base44.functions.invoke("cycleShare", {
-      operation: "public_selected_folder",
-      token,
-      session: portalSession,
-      cycleId: query.data?.cycle?.id || selectedCycleId,
-    }));
-    if (!result?.folderUrl) throw new Error("Não foi possível abrir os takes brutos.");
-    return result.folderUrl;
-  };
-
   const runClientAction = async (operation, pieceId, comment = "") => {
     const cycleId = query.data?.cycle?.id || selectedCycleId;
     const isApproval = operation === "client_approve";
@@ -1102,12 +1091,11 @@ export default function CycleClientView({ tokenOverride = "", sessionOverride = 
           files={files}
           deliverables={deliverables}
           folderUrl={cycle.deliverablesFolderUrl}
-          selectedMediaAvailable={cycle.selectedMediaAvailable === true}
+          selectedMediaFolderUrl={cycle.selectedMediaFolderUrl}
           loading={filesQuery.isLoading || filesQuery.isFetching}
           portalToken={token}
           portalSession={portalSession}
           onClientAction={cycle.archived === true ? undefined : runClientAction}
-          onOpenSelectedMedia={openSelectedMediaFolder}
         />
         </div>
 
