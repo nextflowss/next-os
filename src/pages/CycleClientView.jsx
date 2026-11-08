@@ -589,12 +589,18 @@ export default function CycleClientView({ tokenOverride = "", sessionOverride = 
   }
 
   const { company = {}, portal = { cycles: [], currentCycleId: "", selectedCycleId: "" }, cycle, metrics, tasks = [], schedule = [], contract: contractSummary = { available: false }, finance = { openTotal: 0, paidTotal: 0, nextDueDate: "", items: [] }, scripts = { available: false, folderUrl: "", items: [] }, deliverables = [] } = query.data;
+  const currentCycleOption = Array.isArray(portal.cycles)
+    ? portal.cycles.find((item) => String(item?.id || "") === String(portal.currentCycleId || "")) || null
+    : null;
   const historyCycleOptions = Array.isArray(portal.cycles)
     ? portal.cycles
         .filter((item) => String(item?.id || "") !== String(portal.currentCycleId || ""))
         .sort((a, b) => String(b?.month || "").localeCompare(String(a?.month || "")))
     : [];
   const historySelectValue = String(cycle.id || "") === String(portal.currentCycleId || "") ? "__current__" : String(cycle.id || "");
+  const currentPeriodLabel = currentCycleOption
+    ? historyMonth(currentCycleOption.month, currentCycleOption.dueDate)
+    : historyMonth(cycle.month, cycle.dueDate);
   const handleHistoryChange = (value) => {
     if (value === "__current__") {
       setSelectedCycleId("");
@@ -875,14 +881,15 @@ export default function CycleClientView({ tokenOverride = "", sessionOverride = 
                 <strong className="text-[10px] font-black">{metrics.deliverablesCompleted}/{metrics.deliverablesTotal}</strong>
               </div>
               <label className="relative flex min-w-0 items-center rounded-lg border border-border/70 bg-background/35 px-2 py-1.5">
-                <span className="sr-only">Histórico</span>
+                <span className="sr-only">Período</span>
                 <select
                   value={historySelectValue}
                   onChange={(event) => handleHistoryChange(event.target.value)}
                   className="min-w-0 w-full appearance-none truncate bg-transparent pr-4 text-[9px] font-black capitalize text-foreground outline-none"
-                  aria-label="Histórico"
+                  aria-label="Período"
                 >
-                  <option value="__current__">Histórico</option>
+                  <option value="__current__">{currentPeriodLabel}</option>
+                  {historyCycleOptions.length ? <option value="__history__" disabled>Histórico</option> : null}
                   {historyCycleOptions.map((item) => <option key={item.id} value={item.id}>{historyMonth(item.month, item.dueDate)}</option>)}
                 </select>
                 <ChevronDown className="pointer-events-none absolute right-1.5 h-3 w-3 text-muted-foreground" />
@@ -919,14 +926,15 @@ export default function CycleClientView({ tokenOverride = "", sessionOverride = 
                   <strong className="text-sm font-black">{metrics.deliverablesCompleted}/{metrics.deliverablesTotal}</strong>
                 </div>
                 <label className="relative flex min-w-0 items-center rounded-xl border border-border/70 bg-background/35 px-3 py-2">
-                  <span className="sr-only">Histórico</span>
+                  <span className="sr-only">Período</span>
                   <select
                     value={historySelectValue}
                     onChange={(event) => handleHistoryChange(event.target.value)}
                     className="min-w-0 w-full appearance-none truncate bg-transparent pr-5 text-[10px] font-black capitalize text-foreground outline-none"
-                    aria-label="Histórico"
+                    aria-label="Período"
                   >
-                    <option value="__current__">Histórico</option>
+                    <option value="__current__">{currentPeriodLabel}</option>
+                    {historyCycleOptions.length ? <option value="__history__" disabled>Histórico</option> : null}
                     {historyCycleOptions.map((item) => <option key={item.id} value={item.id}>{historyMonth(item.month, item.dueDate)}</option>)}
                   </select>
                   <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-muted-foreground" />
