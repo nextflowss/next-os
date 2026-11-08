@@ -274,16 +274,57 @@ export default async function (request: Request): Promise<Response> {
     const token = safeText(requestUrl.searchParams.get("token"), 200);
     const pieceId = safeText(requestUrl.searchParams.get("pieceId"), 120);
     const session = safeText(requestUrl.searchParams.get("session"), 2000);
-    const mode = safeText(requestUrl.searchParams.get("mode"), 20) || "media";
+    const mode = safeText(requestUrl.searchParams.get("mode"), 30) || "media";
+    const scope = safeText(requestUrl.searchParams.get("scope"), 30);
+
+    const base44 = createClientFromRequest(request);
+    const entities = base44.asServiceRole.entities;
+
+    if (scope === "selected") {
+      const cycleId = safeText(requestUrl.searchParams.get("cycleId"), 120);
+      if (!token || !session || !cycleId || !validPortalToken(token) || !validRecordId(cycleId)) {
+        return jsonError(400, "Acesso aos takes brutos inválido.", "SELECTED_CONTEXT_REQUIRED");
+      }
+      if (!allowMediaRequest(request, token, cycleId, "selected:" + mode)) {
+        return jsonError(429, "Muitas solicitações. Tente novamente em instantes.", "SELECTED_RATE_LIMITED");
+      }
+
+      const context = await selectedPortalContext(entities, token, session, cycleId);
+      if ((context as any)?.error) return (context as any).error;
+      const empresaId = safeText((context as any).empresaId, 120);
+      const rootFolderId = safeText((context as any).rootFolderId, 300);
+      const { accessToken } = await getCompanyGoogleAccess({ entities, empresaId, requireService: "drive" });
+
+      if (mode === "list") {
+        const items = await listSelectedTree(rootFolderId, accessToken, request.signal);
+        return Response.json({
+          ok: true,
+          items,
+          total: items.filter((item: any) => !item.isFolder).length,
+          truncated: items.length >= 500,
+        }, { headers: securityHeaders({ "cache-control": "private, max-age=15" }) });
+      }
+
+      const fileId = safeText(requestUrl.searchParams.get("fileId"), 200);
+      if (!fileId || !validRecordId(fileId)) {
+        return jsonError(400, "Arquivo inválido.", "SELECTED_FILE_REQUIRED");
+      }
+      const membership = await fileInsideFolder(fileId, rootFolderId, accessToken, request.signal);
+      if (!membership.allowed || !membership.metadata || membership.metadata?.trashed === true) {
+        return jsonError(404, "Este arquivo não pertence aos takes brutos deste ciclo.", "SELECTED_FILE_NOT_ALLOWED");
+      }
+      if (safeText(membership.metadata?.mimeType, 200) === DRIVE_FOLDER_MIME) {
+        return jsonError(400, "Selecione um arquivo para visualizar.", "SELECTED_FILE_IS_FOLDER");
+      }
+      return await streamSelectedFile(request, membership.metadata, fileId, accessToken, mode === "download");
+    }
+
     if (!token || !pieceId || !session || !validPortalToken(token) || !validRecordId(pieceId)) {
       return jsonError(400, "Link de mídia inválido.", "MEDIA_CONTEXT_REQUIRED");
     }
     if (!allowMediaRequest(request, token, pieceId, mode)) {
       return jsonError(429, "Muitas solicitações. Tente novamente em instantes.", "MEDIA_RATE_LIMITED");
     }
-
-    const base44 = createClientFromRequest(request);
-    const entities = base44.asServiceRole.entities;
 
     const contextKey = `${token}:${pieceId}`;
     const cachedContext = contextCache.get(contextKey);
@@ -321,8 +362,8 @@ export default async function (request: Request): Promise<Response> {
         return jsonError(404, "Mídia indisponível para este entregável.", "MEDIA_NOT_RELEASED");
       }
 
-      const credentials = await entities.ClientPortalCredential.filter({ empresa_id: empresaId, cliente_id: clientId }, "-pin_updated_at", 2).catch(() => []);
-      const credential = Array.isArray(credentials) ? credentials[0] : null;
+      const credentials = await entities.ClientPortalCredential.filter({ empresa_id: empresaId, cliente_id: clientId }, "-pin_updated_at", 100).catch(() => []);
+      const credential = preferredPortalCredential(credentials);
       const securitySecret = portalPinSecret();
       const sessionValid = credential?.pin_updated_at && securitySecret
         ? await verifyPortalSession(session, { token, clientId, cycleId: anchorCycleId, pinUpdatedAt: credential.pin_updated_at }, securitySecret)
@@ -347,8 +388,8 @@ export default async function (request: Request): Promise<Response> {
     }
     if (cachedContext && cachedContext.expiresAt > Date.now()) {
       const piece = await entities.PecaConteudo.get(pieceId).catch(() => null);
-      const credentials = piece ? await entities.ClientPortalCredential.filter({ empresa_id: empresaId, cliente_id: clientId }, "-pin_updated_at", 2).catch(() => []) : [];
-      const credential = Array.isArray(credentials) ? credentials[0] : null;
+      const credentials = piece ? await entities.ClientPortalCredential.filter({ empresa_id: empresaId, cliente_id: clientId }, "-pin_updated_at", 100).catch(() => []) : [];
+      const credential = preferredPortalCredential(credentials);
       const securitySecret = portalPinSecret();
       const sessionValid = piece && safeText(piece.cliente_id, 120) === clientId && credential?.pin_updated_at && securitySecret
         ? await verifyPortalSession(session, { token, clientId, cycleId: anchorCycleId, pinUpdatedAt: credential.pin_updated_at }, securitySecret)
