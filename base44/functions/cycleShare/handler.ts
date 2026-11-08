@@ -202,10 +202,15 @@ async function portalCredentials(entities: any, empresaId: string, clientId: str
     "-pin_updated_at",
     100,
   );
-  return [...rows].sort((a: any, b: any) =>
-    safeText(b?.pin_updated_at, 80).localeCompare(safeText(a?.pin_updated_at, 80))
-    || safeText(b?.created_at, 80).localeCompare(safeText(a?.created_at, 80))
-    || safeText(b?.id, 120).localeCompare(safeText(a?.id, 120)));
+  return [...rows].sort((a: any, b: any) => {
+    const aLastLogin = safeText(a?.last_login_at, 80);
+    const bLastLogin = safeText(b?.last_login_at, 80);
+    if (Boolean(aLastLogin) !== Boolean(bLastLogin)) return bLastLogin ? 1 : -1;
+    return bLastLogin.localeCompare(aLastLogin)
+      || safeText(b?.pin_updated_at, 80).localeCompare(safeText(a?.pin_updated_at, 80))
+      || safeText(b?.created_at, 80).localeCompare(safeText(a?.created_at, 80))
+      || safeText(b?.id, 120).localeCompare(safeText(a?.id, 120));
+  });
 }
 
 async function portalCredential(entities: any, empresaId: string, clientId: string) {
@@ -313,14 +318,12 @@ async function ensurePortalShareForClient(entities: any, empresaId: string, clie
 async function portalLoginCandidateFromHandle(entities: any, handle: string, secret: string) {
   const decoded = await verifyPortalLoginHandle(handle, secret);
   if (!decoded?.empresaId || !decoded?.clientId) return null;
-  const [client, credentials] = await Promise.all([
+  const [client, credential] = await Promise.all([
     entities.Cliente.get(decoded.clientId).catch(() => null),
-    portalCredentials(entities, decoded.empresaId, decoded.clientId),
+    portalCredential(entities, decoded.empresaId, decoded.clientId),
   ]);
-  if (!client || String(client.empresa_id || "") !== decoded.empresaId) return null;
-  const credential = credentials.find((item: any) =>
-    item?.pin_hash && safeText(item.pin_updated_at, 80) === decoded.pinUpdatedAt) || null;
-  if (!credential) return null;
+  if (!client || String(client.empresa_id || "") !== decoded.empresaId || !credential?.pin_hash) return null;
+  if (safeText(credential.pin_updated_at, 80) !== decoded.pinUpdatedAt) return null;
   return { client, credential, empresaId: decoded.empresaId, clientId: decoded.clientId };
 }
 
@@ -711,10 +714,8 @@ export async function handleRequest(
           const empresaId = safeText(client?.empresa_id, 120);
           const clientId = safeText(client?.id, 120);
           if (!empresaId || !clientId) continue;
-          const credentials = await portalCredentials(entities, empresaId, clientId);
-          for (const credential of credentials) {
-            if (credential?.pin_hash) candidates.push({ client, credential, empresaId, clientId });
-          }
+          const credential = await portalCredential(entities, empresaId, clientId);
+          if (credential?.pin_hash) candidates.push({ client, credential, empresaId, clientId });
         }
       }
       if (selectedClientId) candidates = candidates.filter((item) => item.clientId === selectedClientId);
@@ -768,16 +769,6 @@ export async function handleRequest(
           }, { status: 409, headers: { "cache-control": "no-store" } });
         }
       }
-
-      verified.sort((a: any, b: any) =>
-        safeText(b?.credential?.pin_updated_at, 80).localeCompare(safeText(a?.credential?.pin_updated_at, 80))
-        || safeText(b?.credential?.id, 120).localeCompare(safeText(a?.credential?.id, 120)));
-      const verifiedByClient = new Map<string, any>();
-      for (const candidate of verified) {
-        const key = candidate.empresaId + ":" + candidate.clientId;
-        if (!verifiedByClient.has(key)) verifiedByClient.set(key, candidate);
-      }
-      verified = [...verifiedByClient.values()];
 
       if (verified.length > 1 && !selectedClientId) {
         const accounts = [];
