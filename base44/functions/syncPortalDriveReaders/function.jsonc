@@ -11,7 +11,7 @@
       "schedule_mode": "recurring",
       "schedule_type": "simple",
       "repeat_unit": "minutes",
-      "repeat_interval": 360,
+      "repeat_interval": 1,
       "ends_type": "never"
     }
   ]
