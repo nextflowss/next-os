@@ -231,7 +231,7 @@ function Viewer({ piece, files = [], portalToken = "", onClose }) {
   );
 }
 
-export function CycleClientFileGallery({ files = [], deliverables = [], folderUrl = "", selectedMediaAvailable = false, loading = false, portalToken = "", portalSession = "", onClientAction, onOpenSelectedMedia }) {
+export function CycleClientFileGallery({ files = [], deliverables = [], folderUrl = "", selectedMediaFolderUrl = "", loading = false, portalToken = "", portalSession = "", onClientAction }) {
   const [viewerPieceId, setViewerPieceId] = useState("");
   const [feedbackPieceId, setFeedbackPieceId] = useState("");
   const [feedbackText, setFeedbackText] = useState("");
@@ -239,8 +239,6 @@ export function CycleClientFileGallery({ files = [], deliverables = [], folderUr
   const [actionError, setActionError] = useState("");
   const [visible, setVisible] = useState(true);
   const [filesMenuOpen, setFilesMenuOpen] = useState(false);
-  const [selectedMediaLoading, setSelectedMediaLoading] = useState(false);
-  const [selectedMediaError, setSelectedMediaError] = useState("");
 
   const collections = useMemo(() => buildFileCollections(files, deliverables), [files, deliverables]);
   const groups = useMemo(() => Object.entries((Array.isArray(deliverables) ? deliverables : []).reduce((acc, piece) => {
@@ -252,25 +250,6 @@ export function CycleClientFileGallery({ files = [], deliverables = [], folderUr
 
   const viewerPiece = deliverables.find((piece) => String(piece.id) === viewerPieceId) || null;
   const viewerFiles = viewerPiece ? (collections.get(String(viewerPiece.id))?.files || []) : [];
-
-  const openSelectedMedia = async () => {
-    if (typeof onOpenSelectedMedia !== "function" || selectedMediaLoading) return;
-    setFilesMenuOpen(false);
-    setSelectedMediaError("");
-    setSelectedMediaLoading(true);
-    const popup = window.open("", "_blank");
-    try {
-      const folderUrl = await onOpenSelectedMedia();
-      if (!folderUrl) throw new Error("Não foi possível abrir os takes brutos.");
-      if (popup) popup.location.href = folderUrl;
-      else window.location.href = folderUrl;
-    } catch (error) {
-      if (popup) popup.close();
-      setSelectedMediaError(error?.message || "Não foi possível abrir os takes brutos.");
-    } finally {
-      setSelectedMediaLoading(false);
-    }
-  };
 
   const executeAction = async (operation, pieceId, comment = "") => {
     if (typeof onClientAction !== "function") return;
@@ -298,7 +277,7 @@ export function CycleClientFileGallery({ files = [], deliverables = [], folderUr
             </div>
             <ChevronDown className={`h-4 w-4 shrink-0 text-muted-foreground transition ${visible ? "rotate-180" : ""}`} />
           </button>
-          {(folderUrl || selectedMediaAvailable) ? (
+          {(folderUrl || selectedMediaFolderUrl) ? (
             <div className="relative shrink-0">
               <button
                 type="button"
@@ -315,19 +294,16 @@ export function CycleClientFileGallery({ files = [], deliverables = [], folderUr
                       <FolderOpen className="h-3.5 w-3.5 text-next-pink" /> Abrir entregáveis <ExternalLink className="ml-auto h-3 w-3 text-muted-foreground" />
                     </a>
                   ) : null}
-                  {selectedMediaAvailable ? (
-                    <button type="button" disabled={selectedMediaLoading} onClick={() => void openSelectedMedia()} className="flex min-h-10 w-full items-center gap-2 whitespace-nowrap rounded-lg px-2.5 text-left text-[11px] font-bold text-foreground hover:bg-white/[0.05] disabled:opacity-50">
-                      {selectedMediaLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin text-next-pink" /> : <Video className="h-3.5 w-3.5 text-next-pink" />} Abrir takes brutos
-                    </button>
+                  {selectedMediaFolderUrl ? (
+                    <a href={selectedMediaFolderUrl} target="_blank" rel="noreferrer" onClick={() => setFilesMenuOpen(false)} className="flex min-h-10 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-bold text-foreground hover:bg-white/[0.05]">
+                      <Video className="h-3.5 w-3.5 text-next-pink" /> Abrir takes brutos <ExternalLink className="ml-auto h-3 w-3 text-muted-foreground" />
+                    </a>
                   ) : null}
                 </div>
               ) : null}
             </div>
           ) : null}
         </div>
-
-        {selectedMediaError ? <p className="mb-3 px-1 text-xs text-red-300">{selectedMediaError}</p> : null}
-
         {visible ? <div className="space-y-4">
           {groups.map(([groupLabel, items]) => {
             const completed = items.filter((item) => ["aprovado", "publicado"].includes(item.statusKey)).length;
