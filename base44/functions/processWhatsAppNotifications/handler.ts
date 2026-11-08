@@ -1391,6 +1391,20 @@ export async function handleRequest(request: Request, dependencies: ProcessWhats
 
     const entities = base44.asServiceRole.entities;
     const now = deps.now?.() || new Date();
+    const portalDriveReaders = mode === "scheduled_notification_mirror"
+      ? await syncActiveClientSelectedReaders(entities, {
+          envGet: deps.envGet,
+          fetchImpl: deps.fetchImpl,
+          getGoogleAccess: deps.getGoogleAccess,
+        }).catch((error: any) => ({
+          activeClients: 0,
+          foldersChecked: 0,
+          changed: 0,
+          alreadyReader: 0,
+          failed: 1,
+          error: safeText(error?.code || error?.message || "PORTAL_DRIVE_READER_SYNC_FAILED", 160),
+        }))
+      : { skipped: "not_scheduled" };
     let empresaIds: string[] = [];
 
     const requestedEmpresaId = safeText(body?.empresaId, 120);
@@ -1422,6 +1436,7 @@ export async function handleRequest(request: Request, dependencies: ProcessWhats
       tenants: results.length,
       internalSent: results.reduce((sum: number, item: any) => sum + Number(item.internalSent || 0), 0),
       portalSent: results.reduce((sum: number, item: any) => sum + Number(item.portalSent || 0), 0),
+      portalDriveReaders,
       results,
     };
     console.log("[processWhatsAppNotifications]", JSON.stringify(summary));
