@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert";
-import { handleRequest } from "../base44/functions/syncPortalDriveReaders/handler.ts";
+import { handleRequest } from "../../base44/functions/syncPortalDriveReaders/handler.ts";
 
 function jsonRequest(body: any) {
   return new Request("https://example.test/functions/syncPortalDriveReaders", {
