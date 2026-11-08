@@ -313,7 +313,7 @@ Deno.test("entry rejeita rota de compatibilidade desconhecida sem chamar handler
   assertEquals(calls, []);
 });
 
-Deno.test("cria a estrutura v8 com roteiros públicos e produção privada separada", async () => {
+Deno.test("cria a estrutura v8 com roteiros, selecionados e entregáveis como leitura pública e produção privada", async () => {
   const state = setup();
   const response = await result(await handleRequest(request(), state.dependencies));
 
@@ -330,12 +330,15 @@ Deno.test("cria a estrutura v8 com roteiros públicos e produção privada separ
   assertEquals(state.ciclo.driveEntregaveisFlyerFolderId, state.ciclo.driveEntregaveisFolderId);
   assertEquals(state.ciclo.pasta_drive, `https://drive.google.com/drive/folders/${state.ciclo.driveFolderId}`);
   const scriptsPermissions = state.drive.permissionCalls.filter((call) => call.fileId === state.ciclo.driveRoteirosFolderId);
+  const selectedPermissions = state.drive.permissionCalls.filter((call) => call.fileId === state.ciclo.driveProjetosFolderId);
   const deliverablePermissions = state.drive.permissionCalls.filter((call) => call.fileId === state.ciclo.driveEntregaveisFolderId);
   const productionFolder = [...state.drive.folders.values()].find((folder) => folder.name === "02_ROTEIROS_PRODUCAO");
   const productionPermissions = state.drive.permissionCalls.filter((call) => call.fileId === productionFolder?.id);
   assertEquals(scriptsPermissions.map((call) => call.method), ["GET", "POST"]);
+  assertEquals(selectedPermissions.map((call) => call.method), ["GET", "POST"]);
   assertEquals(deliverablePermissions.map((call) => call.method), ["GET", "POST"]);
   assertEquals(scriptsPermissions[1]?.body, { type: "anyone", role: "reader", allowFileDiscovery: false });
+  assertEquals(selectedPermissions[1]?.body, { type: "anyone", role: "reader", allowFileDiscovery: false });
   assertEquals(deliverablePermissions[1]?.body, { type: "anyone", role: "reader", allowFileDiscovery: false });
   assertEquals(productionPermissions.map((call) => call.method), ["GET"]);
   assert(!state.drive.creates.some((name) => ["Propostas", "Briefing", "Contrato", "Financeiro"].includes(name)));
