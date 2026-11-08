@@ -1091,6 +1091,8 @@ export default function CycleClientView({ tokenOverride = "", sessionOverride = 
           files={files}
           deliverables={deliverables}
           folderUrl={cycle.deliverablesFolderUrl}
+          cycleId={cycle.id}
+          selectedMediaAvailable={cycle.selectedMediaAvailable === true}
           loading={filesQuery.isLoading || filesQuery.isFetching}
           portalToken={token}
           portalSession={portalSession}
