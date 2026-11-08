@@ -1,6 +1,6 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CycleClientFileGallery } from "./CycleClientFileGallery";
 
 const piece = {
@@ -21,6 +21,10 @@ const file = {
   url: "https://drive.google.com/file/d/file-1/view",
   thumbnailUrl: "https://example.com/thumb.jpg",
 };
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("CycleClientFileGallery Drive playback", () => {
   it("opens the matching video directly on Google Drive instead of mounting the Next streaming player", () => {
@@ -47,5 +51,51 @@ describe("CycleClientFileGallery Drive playback", () => {
     const unsafeFile = { ...file, url: "https://example.com/video.mp4" };
     render(<CycleClientFileGallery files={[unsafeFile]} deliverables={[unsafePiece]} portalToken="portal-token" />);
     expect(screen.queryByRole("link", { name: "Abrir Reel 01 no Drive" })).toBeNull();
+  });
+
+  it("keeps one compact Arquivos button and exposes entregáveis + takes brutos from its menu", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        ok: true,
+        items: [{
+          id: "raw-file-1",
+          name: "take-01.mov",
+          mimeType: "video/quicktime",
+          size: 1024 * 1024,
+          isFolder: false,
+          folderPath: "Gravação 1",
+        }],
+      }),
+    });
+
+    render(
+      <CycleClientFileGallery
+        files={[file]}
+        deliverables={[piece]}
+        folderUrl="https://drive.google.com/drive/folders/deliverables"
+        cycleId="cycle-12345678"
+        selectedMediaAvailable
+        portalToken={"t".repeat(40)}
+        portalSession="session-token"
+      />,
+    );
+
+    const filesButton = screen.getByRole("button", { name: /Arquivos/i });
+    expect(filesButton.className).toContain("whitespace-nowrap");
+    fireEvent.click(filesButton);
+
+    expect(screen.getByRole("link", { name: /Abrir entregáveis/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Abrir takes brutos/i }));
+
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(1));
+    const requestUrl = String(globalThis.fetch.mock.calls[0][0]);
+    expect(requestUrl).toContain("scope=selected");
+    expect(requestUrl).toContain("mode=list");
+    expect(requestUrl).toContain("cycleId=cycle-12345678");
+
+    expect(await screen.findByText("take-01.mov")).toBeTruthy();
+    expect(screen.getByText("Gravação 1")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Baixar take-01.mov" }).getAttribute("href")).toContain("mode=download");
   });
 });
