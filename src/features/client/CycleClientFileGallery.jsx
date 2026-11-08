@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { CheckCircle2, ChevronDown, Download, ExternalLink, File, FileImage, FolderOpen, Loader2, MessageSquareText, Play, Video, X } from "lucide-react";
+import { CheckCircle2, ChevronDown, ExternalLink, FileImage, FolderOpen, Loader2, MessageSquareText, Play, Video, X } from "lucide-react";
 import { formatDateBR } from "@/lib/date-format";
 import { driveFileViewUrl } from "./drive-file-url";
 
@@ -70,33 +70,6 @@ function secureThumbnailUrl(pieceId = "", portalToken = "", portalSession = "") 
   return `/functions/cycleMedia?${params.toString()}`;
 }
 
-function selectedMediaUrl({ cycleId = "", fileId = "", mode = "list", portalToken = "", portalSession = "" } = {}) {
-  const params = new URLSearchParams({
-    scope: "selected",
-    mode,
-    cycleId: String(cycleId || ""),
-    token: String(portalToken || ""),
-    session: String(portalSession || ""),
-  });
-  if (fileId) params.set("fileId", String(fileId));
-  return `/functions/cycleMedia?${params.toString()}`;
-}
-
-function formatFileSize(value) {
-  const bytes = Number(value || 0);
-  if (!Number.isFinite(bytes) || bytes <= 0) return "";
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(bytes >= 100 * 1024 * 1024 ? 0 : 1)} MB`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
-}
-
-function selectedFileKind(item = {}) {
-  const mime = String(item?.mimeType || "").toLowerCase();
-  const name = String(item?.name || "").toLowerCase();
-  if (mime.startsWith("video/") || /\.(mp4|mov|m4v|webm)$/i.test(name)) return "video";
-  if (mime.startsWith("image/") || /\.(png|jpe?g|webp|gif|heic)$/i.test(name)) return "image";
-  return "file";
-}
 
 function buildFileCollections(files = [], deliverables = []) {
   const pieces = Array.isArray(deliverables) ? deliverables : [];
@@ -202,120 +175,6 @@ function PreviewThumb({ piece, files = [], loading = false, onOpen, portalToken 
   );
 }
 
-function SelectedMediaViewer({ item, cycleId, portalToken, portalSession, onClose }) {
-  if (!item) return null;
-  const kind = selectedFileKind(item);
-  const viewUrl = selectedMediaUrl({ cycleId, fileId: item.id, mode: "media", portalToken, portalSession });
-  const downloadUrl = selectedMediaUrl({ cycleId, fileId: item.id, mode: "download", portalToken, portalSession });
-
-  return (
-    <div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/95 p-0 backdrop-blur-sm sm:p-5" role="dialog" aria-modal="true">
-      <div className="flex h-full w-full flex-col overflow-hidden bg-[#09090b] sm:h-auto sm:max-h-[94vh] sm:max-w-5xl sm:rounded-2xl sm:border sm:border-white/10">
-        <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
-          <p className="min-w-0 flex-1 truncate text-sm font-black text-white">{item.name}</p>
-          <div className="flex shrink-0 items-center gap-2">
-            <a href={downloadUrl} className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/10 bg-white/5 px-3 text-xs font-bold text-white/80">
-              <Download className="h-4 w-4" /> Baixar
-            </a>
-            <button type="button" onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-white/70" aria-label="Fechar visualização">
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-        <div className="flex min-h-0 flex-1 items-center justify-center bg-black p-2 sm:p-4">
-          {kind === "video" ? (
-            <video src={viewUrl} controls playsInline preload="metadata" className="max-h-[82vh] max-w-full rounded-lg bg-black" />
-          ) : kind === "image" ? (
-            <img src={viewUrl} alt={item.name || "Take bruto"} className="max-h-[82vh] max-w-full object-contain" />
-          ) : (
-            <iframe title={item.name || "Arquivo"} src={viewUrl} className="h-[82vh] w-full rounded-lg border-0 bg-white" />
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function SelectedMediaModal({ cycleId, portalToken, portalSession, items = [], loading = false, error = "", truncated = false, onClose, onReload }) {
-  const [viewerItem, setViewerItem] = useState(null);
-  const files = items.filter((item) => !item?.isFolder);
-  const groups = useMemo(() => {
-    const map = new Map();
-    for (const item of files) {
-      const label = String(item?.folderPath || "").trim() || "Selecionados";
-      if (!map.has(label)) map.set(label, []);
-      map.get(label).push(item);
-    }
-    return [...map.entries()];
-  }, [files]);
-
-  return (
-    <>
-      <div className="fixed inset-0 z-[140] flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-5" role="dialog" aria-modal="true" aria-label="Takes brutos">
-        <div className="flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-3xl border border-border bg-[#0d0d10] sm:max-w-3xl sm:rounded-2xl">
-          <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3.5">
-            <div className="min-w-0">
-              <p className="text-[9px] font-black uppercase tracking-[0.18em] text-next-pink">Arquivos do ciclo</p>
-              <h3 className="mt-0.5 text-lg font-black text-white">Takes brutos</h3>
-              <p className="mt-0.5 text-[11px] text-white/45">Somente visualização e download.</p>
-            </div>
-            <button type="button" onClick={onClose} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/70" aria-label="Fechar takes brutos">
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-
-          <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
-            {loading ? (
-              <div className="flex min-h-44 items-center justify-center gap-2 text-sm text-white/55"><Loader2 className="h-4 w-4 animate-spin" /> Carregando takes...</div>
-            ) : error ? (
-              <div className="rounded-2xl border border-red-400/20 bg-red-400/[0.05] p-4 text-sm text-red-200">
-                <p>{error}</p>
-                <button type="button" onClick={onReload} className="mt-3 rounded-xl border border-red-300/20 px-3 py-2 text-xs font-bold">Tentar novamente</button>
-              </div>
-            ) : !files.length ? (
-              <div className="rounded-2xl border border-dashed border-white/10 px-5 py-10 text-center text-white/45">
-                <Video className="mx-auto h-6 w-6" />
-                <p className="mt-2 text-sm font-semibold">Nenhum take selecionado neste ciclo.</p>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {groups.map(([groupLabel, groupItems]) => (
-                  <section key={groupLabel} className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.025]">
-                    <div className="border-b border-white/10 px-3 py-2.5">
-                      <p className="truncate text-xs font-black text-white/80">{groupLabel}</p>
-                    </div>
-                    <div className="divide-y divide-white/10">
-                      {groupItems.map((item) => {
-                        const kind = selectedFileKind(item);
-                        const Icon = kind === "video" ? Video : kind === "image" ? FileImage : File;
-                        const downloadUrl = selectedMediaUrl({ cycleId, fileId: item.id, mode: "download", portalToken, portalSession });
-                        return (
-                          <div key={item.id} className="flex min-w-0 items-center gap-3 px-3 py-3">
-                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-next-pink"><Icon className="h-4 w-4" /></span>
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-xs font-bold text-white/85">{item.name}</p>
-                              {formatFileSize(item.size) ? <p className="mt-0.5 text-[10px] text-white/35">{formatFileSize(item.size)}</p> : null}
-                            </div>
-                            <div className="flex shrink-0 gap-1.5">
-                              <button type="button" onClick={() => setViewerItem(item)} className="inline-flex h-9 items-center whitespace-nowrap rounded-lg border border-next-pink/25 bg-next-pink/10 px-2.5 text-[10px] font-bold text-next-pink">Ver</button>
-                              <a href={downloadUrl} aria-label={"Baixar " + item.name} className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 text-white/60"><Download className="h-3.5 w-3.5" /></a>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </section>
-                ))}
-                {truncated ? <p className="text-center text-[10px] text-amber-300">Exibindo os primeiros 500 itens deste ciclo.</p> : null}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-      {viewerItem ? <SelectedMediaViewer item={viewerItem} cycleId={cycleId} portalToken={portalToken} portalSession={portalSession} onClose={() => setViewerItem(null)} /> : null}
-    </>
-  );
-}
 
 function Viewer({ piece, files = [], portalToken = "", onClose }) {
   const fallback = pieceFallbackFile(piece);
@@ -372,7 +231,7 @@ function Viewer({ piece, files = [], portalToken = "", onClose }) {
   );
 }
 
-export function CycleClientFileGallery({ files = [], deliverables = [], folderUrl = "", cycleId = "", selectedMediaAvailable = false, loading = false, portalToken = "", portalSession = "", onClientAction, onOpenSelectedMedia }) {
+export function CycleClientFileGallery({ files = [], deliverables = [], folderUrl = "", selectedMediaAvailable = false, loading = false, portalToken = "", portalSession = "", onClientAction, onOpenSelectedMedia }) {
   const [viewerPieceId, setViewerPieceId] = useState("");
   const [feedbackPieceId, setFeedbackPieceId] = useState("");
   const [feedbackText, setFeedbackText] = useState("");
