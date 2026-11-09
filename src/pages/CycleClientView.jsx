@@ -717,7 +717,11 @@ export default function CycleClientView({ tokenOverride = "", sessionOverride = 
     overdueItems.length ? { key: "finance", label: `${overdueItems.length} ${overdueItems.length === 1 ? "cobrança vencida" : "cobranças vencidas"}`, target: "portal-finance" } : null,
   ].filter(Boolean);
   const scrollToPortalSection = (id) => {
-    if (typeof document === "undefined") return;
+    if (typeof window === "undefined" || typeof document === "undefined") return;
+    if (id === "portal-home") {
+      window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
+      return;
+    }
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   return (
