@@ -256,6 +256,7 @@ export const AuthProvider = ({ children }) => {
     empresaId: accessProfile?.empresa_id || "",
     empresaNome: accessProfile?.empresa_nome || "",
     empresaPlano: accessProfile?.empresa_plano || "",
+    empresaIsPlataforma: accessProfile?.empresa_is_plataforma === true,
     billingRecoveryOnly: accessProfile?.empresa_billing_recovery_only === true,
     onboardingStatus: accessProfile?.empresa_onboarding_status || "",
     onboardingStartedAt: accessProfile?.empresa_onboarding_iniciado_em || "",
