@@ -646,26 +646,3 @@ export async function seedCatalogDefaults() {
   return { created, updated, removed };
 }
 
-export async function resolveNextOSData() {
-  const [clientes, contratos, catalogo, ciclos, tarefas, financeiro, pecas, trabalhos] = await Promise.all([
-    authorizedDataService.listResource("Cliente", "-created_date"),
-    authorizedDataService.listResource("Contrato", "-created_date"),
-    authorizedDataService.listResource("Catalogo", "-created_date"),
-    authorizedDataService.listResource("CicloMensal", "-created_date"),
-    authorizedDataService.listResource("Tarefa", "ordem"),
-    authorizedDataService.listResource("Financeiro", "-created_date"),
-    authorizedDataService.listResource("PecaConteudo", "-created_date"),
-    authorizedDataService.listResource("Trabalho", "-created_date"),
-  ]);
-
-  return {
-    clientes: clientes.filter((item) => item.arquivado !== true),
-    contratos: contratos.filter((item) => item.arquivado !== true),
-    catalogo: catalogo.filter((item) => item.arquivado !== true),
-    ciclos: ciclos.filter((item) => item.arquivado !== true),
-    tarefas: tarefas.filter((item) => item.arquivado !== true),
-    financeiro: financeiro.filter((item) => item.arquivado !== true),
-    pecas: pecas.filter((item) => item.arquivado !== true),
-    trabalhos: trabalhos.filter((item) => item.arquivado !== true),
-  };
-}
