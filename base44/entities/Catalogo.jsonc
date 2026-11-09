@@ -39,11 +39,11 @@
     },
     "preco": {
       "type": "number",
-      "title": "Preço (R$)"
+      "title": "Pre\u00e7o (R$)"
     },
     "preco_tipo": {
       "type": "string",
-      "title": "Exibição do preço",
+      "title": "Exibi\u00e7\u00e3o do pre\u00e7o",
       "enum": [
         "fixo",
         "a_partir",
@@ -57,7 +57,7 @@
     },
     "servicos_incluidos": {
       "type": "array",
-      "title": "Serviços incluídos",
+      "title": "Servi\u00e7os inclu\u00eddos",
       "items": {
         "type": "string"
       }
@@ -72,7 +72,7 @@
     },
     "entregaveis": {
       "type": "array",
-      "title": "Entregáveis",
+      "title": "Entreg\u00e1veis",
       "items": {
         "type": "object",
         "properties": {
@@ -90,7 +90,7 @@
           },
           "duracao_max_segundos": {
             "type": "number",
-            "title": "Duração máxima (s)"
+            "title": "Dura\u00e7\u00e3o m\u00e1xima (s)"
           },
           "controle": {
             "type": "string",
@@ -111,19 +111,19 @@
     },
     "preco_publico_resumo": {
       "type": "string",
-      "title": "Preço Público Resumo"
+      "title": "Pre\u00e7o P\u00fablico Resumo"
     },
     "faixa_preco_publica": {
       "type": "string",
-      "title": "Faixa de Preço Pública"
+      "title": "Faixa de Pre\u00e7o P\u00fablica"
     },
     "entrega_padrao": {
       "type": "string",
-      "title": "Entrega Padrão"
+      "title": "Entrega Padr\u00e3o"
     },
     "descricao_operacional": {
       "type": "string",
-      "title": "Descrição Operacional"
+      "title": "Descri\u00e7\u00e3o Operacional"
     },
     "inclui": {
       "type": "string",
@@ -131,7 +131,7 @@
     },
     "nao_inclui": {
       "type": "string",
-      "title": "Não Inclui"
+      "title": "N\u00e3o Inclui"
     },
     "ajustes": {
       "type": "string",
@@ -139,7 +139,7 @@
     },
     "aprovacao": {
       "type": "string",
-      "title": "Aprovação"
+      "title": "Aprova\u00e7\u00e3o"
     },
     "garantia": {
       "type": "string",
@@ -147,12 +147,12 @@
     },
     "tem_trafego": {
       "type": "boolean",
-      "title": "Inclui Tráfego Pago",
+      "title": "Inclui Tr\u00e1fego Pago",
       "default": false
     },
     "tem_relatorio": {
       "type": "boolean",
-      "title": "Inclui Relatório",
+      "title": "Inclui Relat\u00f3rio",
       "default": false
     },
     "tem_check_semanal": {
@@ -172,15 +172,15 @@
     },
     "minimo_meses": {
       "type": "number",
-      "title": "Mínimo de Meses"
+      "title": "M\u00ednimo de Meses"
     },
     "prazo_padrao_dias": {
       "type": "number",
-      "title": "Prazo Padrão (dias)"
+      "title": "Prazo Padr\u00e3o (dias)"
     },
     "qtd_videos": {
       "type": "number",
-      "title": "Qtd Vídeos"
+      "title": "Qtd V\u00eddeos"
     },
     "qtd_artes_ia": {
       "type": "number",
@@ -188,7 +188,7 @@
     },
     "qtd_cards": {
       "type": "number",
-      "title": "Qtd Cards / Carrosséis"
+      "title": "Qtd Cards / Carross\u00e9is"
     },
     "qtd_stories": {
       "type": "number",
@@ -196,11 +196,11 @@
     },
     "qtd_pecas_extras": {
       "type": "number",
-      "title": "Qtd Peças Extras"
+      "title": "Qtd Pe\u00e7as Extras"
     },
     "duracao_max_segundos": {
       "type": "number",
-      "title": "Duração Máx (segundos)"
+      "title": "Dura\u00e7\u00e3o M\u00e1x (segundos)"
     },
     "regra_financeira": {
       "type": "string",
@@ -213,11 +213,11 @@
     },
     "tarefas_padrao": {
       "type": "string",
-      "title": "Tarefas Padrão (JSON ou lista)"
+      "title": "Tarefas Padr\u00e3o (JSON ou lista)"
     },
     "relatorio_tipo": {
       "type": "string",
-      "title": "Tipo de Relatório"
+      "title": "Tipo de Relat\u00f3rio"
     },
     "resumo_comercial": {
       "type": "string",
@@ -225,7 +225,7 @@
     },
     "beneficios_comerciais": {
       "type": "string",
-      "title": "Benefícios Comerciais"
+      "title": "Benef\u00edcios Comerciais"
     },
     "destaque_site": {
       "type": "boolean",
@@ -234,12 +234,12 @@
     },
     "visivel_no_site": {
       "type": "boolean",
-      "title": "Visível no Site",
+      "title": "Vis\u00edvel no Site",
       "default": false
     },
     "ordem_exibicao_site": {
       "type": "number",
-      "title": "Ordem de Exibição"
+      "title": "Ordem de Exibi\u00e7\u00e3o"
     },
     "imagem_capa_site": {
       "type": "string",
@@ -259,11 +259,28 @@
     "ultima_revisao": {
       "type": "string",
       "format": "date",
-      "title": "Última Revisão"
+      "title": "\u00daltima Revis\u00e3o"
     },
     "custo_interno": {
       "type": "number",
       "title": "Custo interno (R$)"
+    },
+    "tipo_item": {
+      "type": "string",
+      "title": "Tipo de item",
+      "enum": [
+        "servico",
+        "produto"
+      ],
+      "default": "servico"
+    },
+    "especificacao": {
+      "type": "string",
+      "title": "Especifica\u00e7\u00e3o"
+    },
+    "unidade_venda": {
+      "type": "string",
+      "title": "Unidade de venda"
     }
   },
   "required": [
