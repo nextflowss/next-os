@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useEffect, useState } from "react";
-import { resolveNextOSData } from "@/lib/nextos";
+import { authorizedDataService } from "@/services/access/access.service";
 import { CheckCircle2, Settings, TriangleAlert, Key, Activity } from "lucide-react";
 import { getNextosAIHealth, getNextosAIUsageSummary } from "@/services/ai/nextosAIClient";
 import { Link } from "react-router-dom";
@@ -26,12 +26,20 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
 
   useEffect(() => {
     if (initialSection !== "diagnostico") return;
-    resolveNextOSData().then((data) => {
-      const contractsWithoutProduct = data.contratos.filter((item) => !item.produto_catalogo_id).length;
-      const cyclesWithoutContract = data.ciclos.filter((item) => !item.contrato_id).length;
-      const tasksWithoutCycle = data.tarefas.filter((item) => !item.ciclo_mensal_id).length;
-      const financialWithoutContract = data.financeiro.filter((item) => !item.contrato_id).length;
-      setDiagnostics({ contractsWithoutProduct, cyclesWithoutContract, tasksWithoutCycle, financialWithoutContract });
+    authorizedDataService.listResources(
+      ["Contrato", "CicloMensal", "Tarefa", "Financeiro"],
+      { Contrato: "-created_date", CicloMensal: "-created_date", Tarefa: "ordem", Financeiro: "-created_date" },
+    ).then((records) => {
+      const contratos = records.Contrato.filter((item) => item.arquivado !== true);
+      const ciclos = records.CicloMensal.filter((item) => item.arquivado !== true);
+      const tarefas = records.Tarefa.filter((item) => item.arquivado !== true);
+      const financeiro = records.Financeiro.filter((item) => item.arquivado !== true);
+      setDiagnostics({
+        contractsWithoutProduct: contratos.filter((item) => !item.produto_catalogo_id).length,
+        cyclesWithoutContract: ciclos.filter((item) => !item.contrato_id).length,
+        tasksWithoutCycle: tarefas.filter((item) => !item.ciclo_mensal_id).length,
+        financialWithoutContract: financeiro.filter((item) => !item.contrato_id).length,
+      });
     }).catch(() => setDiagnostics(null));
   }, [initialSection]);
 
