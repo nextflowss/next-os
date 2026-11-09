@@ -27,7 +27,6 @@ function currentAccessToken() {
   if (typeof window === "undefined") return appParams.token || "";
   return appParams.token
     || window.localStorage?.getItem("base44_access_token")
-    || window.localStorage?.getItem("token")
     || "";
 }
 
