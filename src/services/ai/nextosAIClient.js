@@ -52,10 +52,12 @@ async function invokeFunction(functionName, payload) {
   const durablePayload = functionName === "nextosAI" && payload?.operation !== "health" && payload?.operation !== "usage_summary"
     ? { ...payload, jobId: payload?.jobId || createAIJobId(payload?.operation || "ai") }
     : payload;
-  // Consultar health é barato, mas repetir quatro vezes a cada retorno
-  // do Safari sobrecarrega a Function quando o backend já está instável.
+  // Leituras de configuracao/uso ja possuem retry e serializacao no gateway.
+  // Nao multiplicar o mesmo orçamento aqui; geracoes continuam com retry duravel.
+  const readOnlyAI = functionName === "nextosAI"
+    && ["health", "usage_summary"].includes(durablePayload?.operation);
   const maxAttempts = functionName === "nextosAI"
-    ? (durablePayload?.operation === "health" ? 1 : 4) : 1;
+    ? (readOnlyAI ? 1 : 4) : 1;
   let lastError = null;
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
@@ -145,12 +147,31 @@ export async function getNextosAIHealth({ force = false } = {}) {
   try { return await request; } finally { if (healthInFlight === request) healthInFlight = null; }
 }
 
-export async function getNextosAIUsageSummary(month = "") {
-  const result = await invokeFunction("nextosAI", { operation: "usage_summary", ...(month ? { month } : {}) });
-  if (!result || typeof result !== "object" || Array.isArray(result)) {
-    throw new Base44FunctionError("Não foi possível consultar o uso de IA.", { code: "INVALID_AI_USAGE_RESPONSE" });
+const usageInFlight = new Map();
+const usageCache = new Map();
+const AI_USAGE_CACHE_TTL_MS = 60_000;
+
+export async function getNextosAIUsageSummary(month = "", { force = false } = {}) {
+  const key = month || "current";
+  const cached = usageCache.get(key);
+  if (!force && cached && Date.now() - cached.at < AI_USAGE_CACHE_TTL_MS) return cached.value;
+  if (usageInFlight.has(key)) return usageInFlight.get(key);
+
+  const request = (async () => {
+    const result = await invokeFunction("nextosAI", { operation: "usage_summary", ...(month ? { month } : {}) });
+    if (!result || typeof result !== "object" || Array.isArray(result)) {
+      throw new Base44FunctionError("Não foi possível consultar o uso de IA.", { code: "INVALID_AI_USAGE_RESPONSE" });
+    }
+    usageCache.set(key, { at: Date.now(), value: result });
+    return result;
+  })();
+
+  usageInFlight.set(key, request);
+  try {
+    return await request;
+  } finally {
+    if (usageInFlight.get(key) === request) usageInFlight.delete(key);
   }
-  return result;
 }
 
 export async function transcribeAudioFile(file) {
