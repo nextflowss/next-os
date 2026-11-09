@@ -17,7 +17,6 @@ import {
   FileText,
   FileSignature,
   HandCoins,
-  LayoutDashboard,
   LogOut,
   Menu,
   RefreshCw,
