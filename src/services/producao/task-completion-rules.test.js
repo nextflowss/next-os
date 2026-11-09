@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  areTaskCompletionReferencesReady,
   getTaskCompletionRequirements,
   isAutoCompletableOperationalTask,
+  requiredCompletionResources,
 } from "./task-completion-rules";
 
 describe("task completion rules", () => {
@@ -25,6 +27,30 @@ describe("task completion rules", () => {
       generations: [],
       pieces: [{ ciclo_mensal_id: "c1", tipo_de_peca: "reels", status_roteiro: "gerado" }],
     }).ready).toBe(true);
+  });
+
+  it("exige somente as referencias que participam da conclusao de cada tarefa", () => {
+    const roteiro = { ciclo_mensal_id: "c1", tipo: "roteiro" };
+    expect(requiredCompletionResources(roteiro)).toEqual(["Tarefa", "CicloMensal", "RoteiroGeracao"]);
+    expect(areTaskCompletionReferencesReady(roteiro, {
+      Tarefa: true,
+      CicloMensal: true,
+      RoteiroGeracao: true,
+      Projeto: false,
+      Contrato: false,
+      Agenda: false,
+      PecaConteudo: false,
+    })).toBe(true);
+    expect(areTaskCompletionReferencesReady(roteiro, {
+      Tarefa: true,
+      CicloMensal: true,
+      RoteiroGeracao: false,
+    })).toBe(false);
+
+    expect(requiredCompletionResources({ ciclo_mensal_id: "c1", tipo: "gravacao", titulo: "Agendar gravação" }))
+      .toContain("Agenda");
+    expect(requiredCompletionResources({ ciclo_mensal_id: "c1", tipo: "edicao" }))
+      .toContain("PecaConteudo");
   });
 
   it("quando existe PDF, mantém a aprovação do cliente como requisito", () => {
