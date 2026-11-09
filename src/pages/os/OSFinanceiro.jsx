@@ -290,7 +290,7 @@ export default function OSFinanceiro() {
       setItems(sortFinancialItems((data.Financeiro || []).filter((item) => item.arquivado !== true)));
       setClientes((data.Cliente || []).filter((item) => item.arquivado !== true));
       setContratos(data.Contrato || []);
-      setCatalogo((data.Catalogo || []).filter((item) => item.arquivado !== true));
+      setCatalogo((data.Catalogo || []).filter((item) => item.arquivado !== true && item.tipo_item !== "produto"));
       setProjetos((data.Projeto || []).filter((item) => item.arquivado !== true));
       setCiclos((data.CicloMensal || []).filter((item) => item.arquivado !== true));
       setPatrimonios(hasBalanceAccess ? (data.Patrimonio || []).filter((item) => item.arquivado !== true) : []);
