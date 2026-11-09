@@ -630,6 +630,7 @@ export async function seedCatalogDefaults() {
     // O sincronizador legado continua útil apenas para avulsos/projetos e não pode
     // recriar ou sobrescrever planos mensais antigos.
     if (["recorrencia", "assinatura"].includes(item.tipo_contrato)) continue;
+    const serviceItem = { ...item, tipo_item: "servico" };
     const legacySlugs = LEGACY_CATALOG_SLUGS_BY_TARGET[item.slug] || [];
     const existing =
       bySlug.get(item.slug) ||
@@ -637,9 +638,9 @@ export async function seedCatalogDefaults() {
       refreshedItems.find((current) => current.nome_produto === item.nome_produto);
 
     if (existing) {
-      updated.push(unwrapCommandResult(await atualizarProdutoOferta(existing.id, item)));
+      updated.push(unwrapCommandResult(await atualizarProdutoOferta(existing.id, serviceItem)));
     } else {
-      created.push(unwrapCommandResult(await criarProdutoOferta(item)));
+      created.push(unwrapCommandResult(await criarProdutoOferta(serviceItem)));
     }
   }
 
