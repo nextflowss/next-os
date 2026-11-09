@@ -147,7 +147,6 @@ export default function OSDashboard() {
 
           <DashboardSection
             title="Saúde da operação"
-            description="Ciclos que merecem atenção aparecem primeiro."
             action={<Link to="/os/ciclos" className="text-xs font-semibold text-next-pink hover:text-foreground">Ver todos →</Link>}
           >
             <CycleHealthList items={cycleItems} />
@@ -169,23 +168,18 @@ export default function OSDashboard() {
 
             {[OPERATIONAL_WINDOW_KEY, today.slice(0, 7)].includes(month) ? <DashboardSection
               title="Entregas da semana"
-              description="O que estava previsto, o que foi concluído e o que precisa de atenção."
               action={<Link to={`/os/pecas?mes=${month}`} className="text-xs font-semibold text-next-pink hover:text-foreground">Abrir entregáveis →</Link>}
             >
               <WeeklyDeliveries data={overview.weeklyDeliveries} />
             </DashboardSection> : null}
           </div>
 
-          <DashboardSection
-            title="Pontos de atenção"
-            description="Somente gargalos que podem exigir uma decisão ou redistribuição."
-          >
+          <DashboardSection title="Pontos de atenção">
             <OperationalAlerts data={overview.bottlenecks} />
           </DashboardSection>
 
           <DashboardSection
             title="Fluxo dos entregáveis"
-            description="Visão secundária de onde os entregáveis estão no processo."
             action={<Link to={`/os/pecas?mes=${month}`} className="text-xs font-semibold text-next-pink hover:text-foreground">Abrir board →</Link>}
           >
             <PiecePipeline stages={overview.pipeline} cancelled={overview.cancelledPieces} />
