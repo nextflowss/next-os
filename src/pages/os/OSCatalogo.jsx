@@ -1,8 +1,9 @@
-import { ListToolbar } from "@/components/os/ListToolbar";
 import { useMemo, useState } from "react";
 import { Eye, EyeOff, Plus, RefreshCw, Wand2 } from "lucide-react";
+import { ListToolbar } from "@/components/os/ListToolbar";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/shared/PageState";
 import { CatalogoModal } from "@/features/os/catalogo/CatalogoModal";
+import { ProdutoCatalogoModal } from "@/features/os/catalogo/ProdutoCatalogoModal";
 import { useCatalogoPageData, useSeedCatalogoMutation, useToggleCatalogoVisibilityMutation } from "@/hooks/next-os/useNextOS";
 import { REMOVED_CATALOG_SLUGS } from "@/lib/next-os-constants";
 import { MetricGrid } from "@/components/os/MetricGrid";
@@ -10,131 +11,173 @@ import { formatDeliverablesSummary, formatPriceLabel, normalizeServices, service
 import { useAuth } from "@/lib/AuthContext";
 import { CompactActionsMenu } from "@/components/os/CompactActionsMenu";
 import { FilterDisclosure } from "@/components/os/FilterDisclosure";
-export default function OSCatalogo() {
-    const { isPlatformAdmin } = useAuth();
-    const [selectedItem, setSelectedItem] = useState(null);
-    const [modalOpen, setModalOpen] = useState(false);
-    const [syncDialogOpen, setSyncDialogOpen] = useState(false);
-    const [search, setSearch] = useState("");
-    const [lineFilter, setLineFilter] = useState("todos");
-    const [showArchived, setShowArchived] = useState(false);
-    const { items, stats, isLoading, isFetching, error, refetchAll } = useCatalogoPageData();
-    const toggleVisibility = useToggleCatalogoVisibilityMutation();
-    const seedCatalog = useSeedCatalogoMutation();
-    const sortedItems = useMemo(() => {
-        return [...items]
-            .filter((item) => {
-            const searchValue = search.toLowerCase();
-            const matchSearch = !search ||
-                item.nome_produto?.toLowerCase().includes(searchValue) ||
-                item.slug?.toLowerCase().includes(searchValue) ||
-                item.resumo_comercial?.toLowerCase().includes(searchValue);
-            const matchLine = lineFilter === "todos" || item.linha === lineFilter;
-            const isRemoved = REMOVED_CATALOG_SLUGS.includes(item.slug || item.nome_produto);
-            const isInactive = item.status === "inativo";
-            return matchSearch && matchLine && !isRemoved && (!isInactive || (showArchived && item.arquivado === true)) && (showArchived || item.arquivado !== true);
-        })
-            .sort((a, b) => Number(Boolean(b.destaque_site)) - Number(Boolean(a.destaque_site)) || Number(a.ordem_exibicao_site || 0) - Number(b.ordem_exibicao_site || 0));
-    }, [items, lineFilter, search, showArchived]);
-    const lines = useMemo(() => ["todos", ...new Set(items.map((item) => item.linha).filter(Boolean))], [items]);
-    const handleCreate = () => {
-        setSelectedItem(null);
-        setModalOpen(true);
-    };
-    const handleEdit = (item) => {
-        setSelectedItem(item);
-        setModalOpen(true);
-    };
-    const handleModalChange = (open) => {
-        setModalOpen(open);
-        if (!open)
-            setSelectedItem(null);
-    };
-    return (<div className="os-page">
-      <ListToolbar title="Catálogo" search={search} onSearchChange={setSearch} searchLabel="Buscar produtos por nome ou resumo"
-        actions={<><CompactActionsMenu items={[
-            { key: "refresh", label: isFetching ? "Atualizando..." : "Atualizar catálogo", icon: RefreshCw, disabled: isFetching, onSelect: () => void refetchAll() },
-            { key: "sync", label: seedCatalog.isPending ? "Sincronizando..." : "Sincronizar catálogo", icon: Wand2, disabled: seedCatalog.isPending, onSelect: () => setSyncDialogOpen(true) },
-            { key: "archived", label: showArchived ? "Ocultar arquivados" : "Ver arquivados", onSelect: () => setShowArchived((current) => !current) },
-          ]} />
-          <button type="button" aria-label="Novo Produto" onClick={handleCreate} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90">
-            <Plus className="h-4 w-4"/> Novo
-          </button></>}
-        controls={(<FilterDisclosure activeCount={lineFilter !== "todos" ? 1 : 0} onClear={() => setLineFilter("todos")}>
-          <select value={lineFilter} onChange={(event) => setLineFilter(event.target.value)} className="w-full rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground sm:max-w-sm">
-            {lines.map((line) => <option key={line} value={line}>{line === "todos" ? "Linhas" : line}</option>)}
-          </select>
-        </FilterDisclosure>)}
+
+export default function OSCatalogo({ mode = "servicos" }) {
+  const { isPlatformAdmin } = useAuth();
+  const isProducts = mode === "produtos";
+  const [selectedItem, setSelectedItem] = useState(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [syncDialogOpen, setSyncDialogOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [lineFilter, setLineFilter] = useState("todos");
+  const [showArchived, setShowArchived] = useState(false);
+  const { items, isLoading, isFetching, error, refetchAll } = useCatalogoPageData();
+  const toggleVisibility = useToggleCatalogoVisibilityMutation();
+  const seedCatalog = useSeedCatalogoMutation();
+
+  const scopedItems = useMemo(() => items.filter((item) => (
+    isProducts ? item.tipo_item === "produto" : item.tipo_item !== "produto"
+  )), [items, isProducts]);
+
+  const displayedItems = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    return [...scopedItems]
+      .filter((item) => {
+        if (!isProducts && REMOVED_CATALOG_SLUGS.includes(item.slug || item.nome_produto)) return false;
+        if (!showArchived && item.arquivado === true) return false;
+        if (lineFilter !== "todos" && item.linha !== lineFilter) return false;
+        if (!needle) return true;
+        return [
+          item.nome_produto,
+          item.slug,
+          item.linha,
+          item.resumo_comercial,
+          item.especificacao,
+          item.unidade_venda,
+        ].some((value) => String(value || "").toLowerCase().includes(needle));
+      })
+      .sort((a, b) => Number(Boolean(b.destaque_site)) - Number(Boolean(a.destaque_site))
+        || Number(a.ordem_exibicao_site || 0) - Number(b.ordem_exibicao_site || 0)
+        || String(a.nome_produto || "").localeCompare(String(b.nome_produto || ""), "pt-BR"));
+  }, [scopedItems, isProducts, search, lineFilter, showArchived]);
+
+  const lines = useMemo(() => ["todos", ...new Set(scopedItems.map((item) => item.linha).filter(Boolean))], [scopedItems]);
+  const activeCount = scopedItems.filter((item) => item.arquivado !== true && item.status === "ativo").length;
+  const archivedCount = scopedItems.filter((item) => item.arquivado === true).length;
+  const visibleCount = scopedItems.filter((item) => item.visivel_no_site === true && item.arquivado !== true).length;
+
+  const handleCreate = () => {
+    setSelectedItem(null);
+    setModalOpen(true);
+  };
+  const handleEdit = (item) => {
+    setSelectedItem(item);
+    setModalOpen(true);
+  };
+  const handleModalChange = (open) => {
+    setModalOpen(open);
+    if (!open) setSelectedItem(null);
+  };
+
+  const actionItems = [
+    { key: "refresh", label: isFetching ? "Atualizando..." : "Atualizar", icon: RefreshCw, disabled: isFetching, onSelect: () => void refetchAll() },
+    ...(!isProducts ? [{
+      key: "sync", label: seedCatalog.isPending ? "Sincronizando..." : "Sincronizar serviços", icon: Wand2,
+      disabled: seedCatalog.isPending, onSelect: () => setSyncDialogOpen(true),
+    }] : []),
+    { key: "archived", label: showArchived ? "Ocultar arquivados" : "Ver arquivados", onSelect: () => setShowArchived((current) => !current) },
+  ];
+
+  const title = isProducts ? "Produtos" : "Serviços";
+  const searchLabel = isProducts ? "Buscar produto" : "Buscar serviço";
+
+  return (
+    <div className="os-page">
+      <ListToolbar
+        title={title}
+        search={search}
+        onSearchChange={setSearch}
+        searchLabel={searchLabel}
+        actions={<>
+          <CompactActionsMenu items={actionItems} />
+          <button type="button" aria-label={isProducts ? "Novo Produto" : "Novo Serviço"} onClick={handleCreate} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90">
+            <Plus className="h-4 w-4" /> Novo
+          </button>
+        </>}
+        controls={(
+          <FilterDisclosure activeCount={lineFilter !== "todos" ? 1 : 0} onClear={() => setLineFilter("todos")}>
+            <select value={lineFilter} onChange={(event) => setLineFilter(event.target.value)} className="w-full rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground sm:max-w-sm">
+              {lines.map((line) => <option key={line} value={line}>{line === "todos" ? "Categorias" : line}</option>)}
+            </select>
+          </FilterDisclosure>
+        )}
       />
 
-      <MetricGrid className="sm:grid-cols-4" items={[
-            { label: "Produtos", value: stats.total },
-            ...(isPlatformAdmin ? [{ label: "Visíveis no site", value: stats.visiveis }] : []),
-            { label: "Ativos", value: stats.ativos },
-            { label: "Em uso em contratos", value: stats.emUso },
-        ]} />
+      <MetricGrid className="sm:grid-cols-3" items={[
+        { label: title, value: scopedItems.length },
+        { label: "Ativos", value: activeCount },
+        ...(isProducts ? [{ label: "Arquivados", value: archivedCount }] : isPlatformAdmin ? [{ label: "No site", value: visibleCount }] : []),
+      ]} />
 
+      {isLoading ? <LoadingBlock heightClassName="h-40" />
+        : error ? <ErrorBlock message={`Não foi possível carregar ${title.toLowerCase()}.`} onRetry={() => void refetchAll()} />
+          : displayedItems.length === 0 ? <EmptyBlock message={isProducts ? "Nenhum produto cadastrado." : "Nenhum serviço cadastrado."} />
+            : (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {displayedItems.map((item) => {
+                  const isToggling = toggleVisibility.isPending && toggleVisibility.variables?.id === item.id;
+                  return (
+                    <div key={item.id} className="rounded-2xl border border-border bg-card p-5 transition-all hover:border-foreground/20">
+                      <div className="mb-3 flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <h3 className="truncate font-bold text-foreground">{item.nome_produto}</h3>
+                          <p className="mt-1 truncate text-xs text-next-cyan">{item.linha || (isProducts ? "Produto" : "Serviço")}</p>
+                        </div>
+                        {!isProducts && isPlatformAdmin ? (
+                          <button type="button" onClick={() => void toggleVisibility.mutateAsync({ id: item.id, visivel_no_site: item.visivel_no_site })} disabled={isToggling} className={`rounded-lg p-1.5 ${item.visivel_no_site ? "bg-green-400/10 text-green-400" : "text-foreground/30 hover:text-foreground"}`} title={item.visivel_no_site ? "Visível no site" : "Oculto do site"}>
+                            {item.visivel_no_site ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                          </button>
+                        ) : null}
+                      </div>
 
+                      {isProducts ? (
+                        <div className="space-y-3">
+                          {item.especificacao ? <p className="text-sm text-foreground/80">{item.especificacao}</p> : null}
+                          <div className="grid grid-cols-2 gap-2 text-xs">
+                            <div className="rounded-xl border border-border bg-secondary p-3"><p className="text-muted-foreground">Venda</p><p className="mt-1 font-semibold text-foreground">{item.unidade_venda || "unidade"}</p></div>
+                            <div className="rounded-xl border border-border bg-secondary p-3"><p className="text-muted-foreground">Preço</p><p className="mt-1 font-semibold text-foreground">{formatPriceLabel(item)}</p></div>
+                          </div>
+                          {item.resumo_comercial ? <p className="line-clamp-2 text-xs text-muted-foreground">{item.resumo_comercial}</p> : null}
+                        </div>
+                      ) : (
+                        <>
+                          {item.resumo_comercial ? <p className="mb-3 line-clamp-2 text-sm leading-relaxed text-muted-foreground">{item.resumo_comercial}</p> : null}
+                          <div className="mb-3 grid grid-cols-2 gap-2 text-xs">
+                            <div className="rounded-xl border border-border bg-secondary p-3"><p className="text-muted-foreground">Preço</p><p className="mt-1 font-medium text-foreground">{formatPriceLabel(item)}</p></div>
+                            <div className="rounded-xl border border-border bg-secondary p-3"><p className="text-muted-foreground">Entrega</p><p className="mt-1 line-clamp-2 text-foreground">{formatDeliverablesSummary(item)}</p></div>
+                          </div>
+                          <div className="flex flex-wrap gap-2 text-xs">
+                            {normalizeServices(item).slice(0, 3).map((service) => <span key={service} className="rounded-full border border-next-cyan/20 bg-next-cyan/10 px-2 py-0.5 text-next-cyan">{serviceLabel(service)}</span>)}
+                          </div>
+                        </>
+                      )}
 
-      {isLoading ? (<LoadingBlock heightClassName="h-40"/>) : error ? (<ErrorBlock message="Não foi possível carregar o catálogo." onRetry={() => void refetchAll()}/>) : sortedItems.length === 0 ? (<EmptyBlock message="Nenhum produto cadastrado ainda."/>) : (<div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {sortedItems.map((item) => {
-                const isToggling = toggleVisibility.isPending && toggleVisibility.variables?.id === item.id;
-                return (<div key={item.id} className="os-catalog-card rounded-2xl border border-border bg-card p-5 transition-all hover:border-foreground/20">
-                <div className="mb-3 flex items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <h3 className="mb-1 truncate font-bold text-foreground">{item.nome_produto}</h3>
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-next-cyan">
-                      {item.linha ? <span>{item.linha}</span> : null}
-                      {item.slug ? <span>• {item.slug}</span> : null}
+                      <div className="mt-4 flex items-center justify-between border-t border-border pt-3">
+                        <span className={`text-xs font-semibold ${item.status === "ativo" ? "text-green-400" : "text-muted-foreground"}`}>{item.arquivado ? "Arquivado" : item.status || "ativo"}</span>
+                        <button type="button" onClick={() => handleEdit(item)} className="text-xs font-semibold text-foreground/50 hover:text-foreground">Editar</button>
+                      </div>
                     </div>
-                  </div>
+                  );
+                })}
+              </div>
+            )}
 
-                  {isPlatformAdmin ? <button type="button" onClick={() => void toggleVisibility.mutateAsync({ id: item.id, visivel_no_site: item.visivel_no_site })} disabled={isToggling} className={`rounded-lg p-1.5 transition-colors ${item.visivel_no_site ? "bg-green-400/10 text-green-400" : "text-foreground/30 hover:text-foreground"}`} title={item.visivel_no_site ? "Visível no site" : "Oculto"}>
-                    {item.visivel_no_site ? <Eye className="h-4 w-4"/> : <EyeOff className="h-4 w-4"/>}
-                  </button> : null}
-                </div>
+      {isProducts
+        ? <ProdutoCatalogoModal open={modalOpen} onOpenChange={handleModalChange} item={selectedItem} />
+        : <CatalogoModal open={modalOpen} onOpenChange={handleModalChange} item={selectedItem} canManageSite={isPlatformAdmin} />}
 
-                <p className="mb-3 line-clamp-2 text-sm leading-relaxed text-muted-foreground">{item.resumo_comercial}</p>
-
-                <div className="mb-3 grid grid-cols-2 gap-2 text-xs text-foreground/50">
-                  <div className="rounded-xl border border-border bg-secondary p-3">
-                    <p className="mb-1 text-muted-foreground">Preço</p>
-                    <p className="font-medium text-foreground">{formatPriceLabel(item)}</p>
-                  </div>
-                  <div className="rounded-xl border border-border bg-secondary p-3">
-                    <p className="mb-1 text-muted-foreground">Entrega</p>
-                    <p className="line-clamp-2 text-foreground">{formatDeliverablesSummary(item)}</p>
-                  </div>
-                </div>
-
-                <div className="mb-4 flex flex-wrap gap-2 text-xs">
-                  <span className={`rounded-full border px-2 py-0.5 capitalize ${item.status === "ativo" ? "border-green-400/20 bg-green-400/10 text-green-400" : "border-border text-muted-foreground"}`}>{item.status}</span>
-                  {item.arquivado === true ? <span className="rounded-full border border-amber-500/20 bg-amber-500/10 px-2 py-0.5 text-amber-400">Arquivado</span> : null}
-                  {normalizeServices(item).slice(0, 3).map((service) => <span key={service} className="rounded-full border border-next-cyan/20 bg-next-cyan/10 px-2 py-0.5 text-next-cyan">{serviceLabel(service)}</span>)}
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <div className="text-xs text-muted-foreground">{item.ideal_para ? `Ideal para: ${item.ideal_para}` : item.categoria_produto || item.linha || "Produto"}</div>
-                  <button type="button" onClick={() => handleEdit(item)} className="text-xs text-foreground/40 transition-colors hover:text-foreground">Editar</button>
-                </div>
-              </div>);
-            })}
-        </div>)}
-
-      <CatalogoModal open={modalOpen} onOpenChange={handleModalChange} item={selectedItem} canManageSite={isPlatformAdmin}/>
-
-      {syncDialogOpen && (
-        <div className="os-modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={() => setSyncDialogOpen(false)}>
-          <div className="os-modal-panel mx-4 w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
-            <div className="os-modal-header mb-4"><h3 className="text-lg font-bold text-foreground">Sincronizar catálogo</h3></div>
-            <p className="mb-1 text-sm text-muted-foreground">Esta ação cria produtos padrão que ainda não existem no catálogo.</p>
-            <p className="mb-5 text-xs text-amber-400">⚠️ Produtos já existentes podem ter seus campos sobrescritos pelos valores padrão. Confirme apenas se quiser restaurar os padrões.</p>
-            <div className="os-modal-footer flex gap-3 justify-end">
-              <button type="button" onClick={() => setSyncDialogOpen(false)} className="rounded-xl border border-border bg-secondary px-4 py-2 text-sm text-foreground">Cancelar</button>
-              <button type="button" onClick={async () => { setSyncDialogOpen(false); await seedCatalog.mutateAsync(); }} className="rounded-xl bg-next-cyan px-4 py-2 text-sm font-semibold text-white hover:bg-next-cyan/90">Confirmar sincronização</button>
+      {!isProducts && syncDialogOpen ? (
+        <div className="os-modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" onClick={() => setSyncDialogOpen(false)}>
+          <div className="os-modal-panel w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-xl" onClick={(event) => event.stopPropagation()}>
+            <h3 className="text-lg font-bold text-foreground">Sincronizar serviços</h3>
+            <p className="mt-2 text-sm text-muted-foreground">Cria serviços padrão que ainda não existem. Registros atuais podem receber os valores padrão.</p>
+            <div className="mt-5 flex justify-end gap-3">
+              <button type="button" onClick={() => setSyncDialogOpen(false)} className="rounded-xl border border-border bg-secondary px-4 py-2 text-sm">Cancelar</button>
+              <button type="button" onClick={async () => { setSyncDialogOpen(false); await seedCatalog.mutateAsync(); }} className="rounded-xl bg-next-cyan px-4 py-2 text-sm font-semibold text-white">Confirmar sincronização</button>
             </div>
           </div>
         </div>
-      )}
-    </div>);
+      ) : null}
+    </div>
+  );
 }
