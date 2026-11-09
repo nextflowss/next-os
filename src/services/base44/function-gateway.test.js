@@ -147,6 +147,40 @@ describe("gateway de Functions do Next OS", () => {
     ]);
   });
 
+  it("serializa leituras de configuração de IA, Google, Meta e WhatsApp", async () => {
+    const releases = [];
+    mocks.invoke.mockImplementation((name, payload) => new Promise((resolve) => {
+      releases.push({ name, operation: payload.operation, resolve });
+    }));
+
+    const requests = [
+      invokeNextOSBackendFunction("nextosAI", { operation: "usage_summary" }),
+      invokeNextOSBackendFunction("manageGoogleWorkspace", { operation: "status" }),
+      invokeNextOSBackendFunction("manageSocialPublishing", { operation: "status" }),
+      invokeNextOSBackendFunction("manageWhatsAppConnection", { operation: "status" }),
+    ];
+
+    await vi.waitFor(() => expect(releases).toHaveLength(1));
+    expect(releases[0]).toMatchObject({ name: "nextosAI", operation: "usage_summary" });
+    releases[0].resolve({ data: { ok: "ai" } });
+
+    await vi.waitFor(() => expect(releases).toHaveLength(2));
+    expect(releases[1]).toMatchObject({ name: "manageGoogleWorkspace", operation: "status" });
+    releases[1].resolve({ data: { ok: "google" } });
+
+    await vi.waitFor(() => expect(releases).toHaveLength(3));
+    expect(releases[2]).toMatchObject({ name: "manageSocialPublishing", operation: "status" });
+    releases[2].resolve({ data: { ok: "meta" } });
+
+    await vi.waitFor(() => expect(releases).toHaveLength(4));
+    expect(releases[3]).toMatchObject({ name: "manageWhatsAppConnection", operation: "status" });
+    releases[3].resolve({ data: { ok: "whatsapp" } });
+
+    await expect(Promise.all(requests)).resolves.toEqual([
+      { ok: "ai" }, { ok: "google" }, { ok: "meta" }, { ok: "whatsapp" },
+    ]);
+  });
+
   it("mantém a invocação nominal para Functions fora da ponte", async () => {
     mocks.invoke.mockResolvedValue({ data: { ok: true } });
 
