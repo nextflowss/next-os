@@ -109,7 +109,7 @@ function OSHome() {
   if (canAccessModule("propostas_ia")) return <Navigate to="/os/propostas" replace />;
   const first = ["hoje", "projetos", "ciclos", "tarefas", "pecas", "roteiros_ia", "contratos", "financeiro", "catalogo", "trabalhos", "documentacao"]
     .find((module) => canAccessModule(module));
-  const paths = { hoje: "/os/hoje", projetos: "/os/projetos", ciclos: "/os/ciclos", tarefas: "/os/tarefas", pecas: "/os/pecas", roteiros_ia: "/os/roteiros", contratos: "/os/contratos", financeiro: canAccessModule("financeiro_caixa") ? "/os/financeiro/caixa" : "/os/financeiro/receber", catalogo: "/os/catalogo", trabalhos: "/os/trabalhos", documentacao: "/os/docs" };
+  const paths = { hoje: "/os/hoje", projetos: "/os/projetos", ciclos: "/os/ciclos", tarefas: "/os/tarefas", pecas: "/os/pecas", roteiros_ia: "/os/roteiros", contratos: "/os/contratos", financeiro: canAccessModule("financeiro_caixa") ? "/os/financeiro/caixa" : "/os/financeiro/receber", catalogo: "/os/catalogo/servicos", trabalhos: "/os/trabalhos", documentacao: "/os/docs" };
   return first ? <Navigate to={paths[first]} replace /> : <AccessDenied />;
 }
 
@@ -161,7 +161,9 @@ const AuthenticatedApp = () => {
         <Route path="/os/hoje" element={<ModuleRoute module="hoje"><OSHoje /></ModuleRoute>} />
         <Route path="/os/clientes" element={<ModuleRoute module="clientes"><OSClientes /></ModuleRoute>} />
         <Route path="/os/contratos" element={<ModuleRoute module="contratos"><OSContratos /></ModuleRoute>} />
-        <Route path="/os/catalogo" element={<ModuleRoute module="catalogo"><OSCatalogo /></ModuleRoute>} />
+        <Route path="/os/catalogo" element={<ModuleRoute module="catalogo"><OSCatalogo mode="servicos" /></ModuleRoute>} />
+        <Route path="/os/catalogo/servicos" element={<ModuleRoute module="catalogo"><OSCatalogo mode="servicos" /></ModuleRoute>} />
+        <Route path="/os/catalogo/produtos" element={<ModuleRoute module="catalogo"><OSCatalogo mode="produtos" /></ModuleRoute>} />
         <Route path="/os/projetos" element={<ModuleRoute module="projetos"><OSProjetos /></ModuleRoute>} />
         <Route path="/os/ciclos" element={<ModuleRoute module="ciclos"><OSCiclos /></ModuleRoute>} />
         <Route path="/os/tarefas" element={<ModuleRoute module="tarefas"><OSTarefas /></ModuleRoute>} />
@@ -173,7 +175,7 @@ const AuthenticatedApp = () => {
         <Route path="/os/financeiro/pagar" element={<ModuleRoute module="financeiro"><OSFinanceiro /></ModuleRoute>} />
         <Route path="/os/financeiro/relatorios" element={<ModuleRoute module="financeiro"><OSFinanceiro /></ModuleRoute>} />
         <Route path="/os/financeiro/simulador" element={<ModuleRoute module="financeiro"><OSSimuladorDivisao /></ModuleRoute>} />
-        <Route path="/os/trabalhos" element={<ModuleRoute module="trabalhos"><OSTrabalhos /></ModuleRoute>} />
+        <Route path="/os/trabalhos" element={<PlatformAdminRoute><OSTrabalhos /></PlatformAdminRoute>} />
         <Route path="/os/mensuracao" element={<ModuleRoute module="pecas"><OSMensuracao /></ModuleRoute>} />
         <Route path="/os/central-ia" element={<ModuleRoute anyOf={["central_ia_producao", "central_ia_comercial"]}><ScopedAIPage component={OSCentralIA} /></ModuleRoute>} />
         <Route path="/os/propostas" element={<ModuleRoute module="propostas_ia"><ScopedAIPage component={OSPropostas} /></ModuleRoute>} />
