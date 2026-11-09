@@ -387,6 +387,7 @@ export default function OSTarefas() {
         const version = loadVersionRef.current;
         referenceReadyRef.current = false;
         setReferenceReady(false);
+        updateResourceReadiness({ CicloMensal: false, PecaConteudo: false, Agenda: false });
         void Promise.allSettled([
           readOperationalResource(queryClient, "CicloMensal", { force: true }),
           readOperationalResource(queryClient, "PecaConteudo", { force: true, cycleId }),
@@ -402,6 +403,11 @@ export default function OSTarefas() {
           setPecas((rows) => rowsAfterRead(rows, pieceResult));
           setAgenda((rows) => rowsAfterRead(rows, agendaResult));
           const results = [cycleResult, pieceResult, agendaResult];
+          updateResourceReadiness({
+            CicloMensal: cycleResult.status === "fulfilled",
+            PecaConteudo: pieceResult.status === "fulfilled",
+            Agenda: agendaResult.status === "fulfilled",
+          });
           const ready = results.every((result) => result.status === "fulfilled");
           setPartialLoadErrors(results.flatMap((result, i) => result.status === "rejected"
             ? [["Ciclos", "Entregáveis", "Agenda"][i]] : []));
@@ -444,9 +450,14 @@ export default function OSTarefas() {
         void load();
       } else {
         const refreshVersion = loadVersionRef.current;
+        updateResourceReadiness({ Tarefa: false, RoteiroGeracao: false });
         void Promise.allSettled(["Tarefa", "RoteiroGeracao"].map((resource) =>
           readOperationalResource(queryClient, resource, { force: true, cycleId }))).then(([tasksResult, scriptsResult]) => {
           if (loadVersionRef.current !== refreshVersion) return;
+          updateResourceReadiness({
+            Tarefa: tasksResult.status === "fulfilled",
+            RoteiroGeracao: scriptsResult.status === "fulfilled",
+          });
           setTarefas((current) => rowsAfterRead(current, tasksResult, pendingTaskIdsRef.current));
           setRoteiroGeracoes((current) => rowsAfterRead(current, scriptsResult));
         });
