@@ -154,6 +154,30 @@
     padding-top: calc(0.75rem + env(safe-area-inset-top));
   }
 
+  /* Site institucional e landing: no iPhone instalado, o viewport sobe por trás
+     da Dynamic Island/status bar. A safe area só é adicionada em modo PWA. */
+  .site-fixed-header,
+  .nextos-landing-header {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+
+  .site-main-content {
+    padding-top: calc(65px + env(safe-area-inset-top, 0px)) !important;
+  }
+
+  .site-fixed-theme-toggle {
+    top: calc(96px + env(safe-area-inset-top, 0px)) !important;
+  }
+
+  /* Âncoras do Portal nunca podem terminar escondidas sob a ilha do iPhone. */
+  #portal-scripts,
+  #portal-deliverables,
+  #portal-agenda,
+  #portal-finance,
+  #portal-contract {
+    scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 0.9rem);
+  }
+
   .os-mobile-drawer > aside {
     padding-top: env(safe-area-inset-top);
     padding-bottom: env(safe-area-inset-bottom);
@@ -176,9 +200,44 @@
       padding-top: calc(0.75rem + env(safe-area-inset-top));
     }
 
+    .site-fixed-header,
+    .nextos-landing-header {
+      padding-top: env(safe-area-inset-top, 0px);
+    }
+
+    .site-main-content {
+      padding-top: calc(65px + env(safe-area-inset-top, 0px)) !important;
+    }
+
+    .site-fixed-theme-toggle {
+      top: calc(96px + env(safe-area-inset-top, 0px)) !important;
+    }
+
     .os-login-shell {
       padding-top: env(safe-area-inset-top);
       padding-bottom: env(safe-area-inset-bottom);
+    }
+  }
+}
+
+@media (display-mode: standalone) and (min-width: 640px) {
+  .site-main-content {
+    padding-top: calc(89px + env(safe-area-inset-top, 0px)) !important;
+  }
+
+  .site-fixed-theme-toggle {
+    top: calc(104px + env(safe-area-inset-top, 0px)) !important;
+  }
+}
+
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) and (min-width: 640px) {
+    .site-main-content {
+      padding-top: calc(89px + env(safe-area-inset-top, 0px)) !important;
+    }
+
+    .site-fixed-theme-toggle {
+      top: calc(104px + env(safe-area-inset-top, 0px)) !important;
     }
   }
 }
