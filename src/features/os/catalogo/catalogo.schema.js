@@ -81,6 +81,7 @@ export function toCatalogPayload(values) {
 
   return {
     ...values,
+    tipo_item: "servico",
     slug: slugify(values.nome_produto),
     linha: category === "recorrente" ? "Recorrência" : category === "projeto" ? "Projeto" : "One-Demand",
     tipo_contrato: categoryToContractType(category),
