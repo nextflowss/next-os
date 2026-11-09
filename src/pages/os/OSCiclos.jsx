@@ -98,7 +98,7 @@ export default function OSCiclos() {
   const [ciclos, setCiclos] = useState(() => cached("CicloMensal", { includeArchived: true }) || []);
   const [clientes, setClientes] = useState(() => cached("Cliente") || []);
   const [contratos, setContratos] = useState(() => cached("Contrato") || []);
-  const [catalogo, setCatalogo] = useState(() => cached("Catalogo") || []);
+  const [catalogo, setCatalogo] = useState(() => (cached("Catalogo") || []).filter((item) => item.tipo_item !== "produto"));
   const [tarefas, setTarefas] = useState(() => cached("Tarefa") || []);
   const [pecas, setPecas] = useState(() => cached("PecaConteudo") || []);
   const [conversasRoteiro, setConversasRoteiro] = useState(
@@ -173,7 +173,8 @@ export default function OSCiclos() {
         };
         updateOptional("Cliente", setClientes);
         updateOptional("Contrato", setContratos);
-        updateOptional("Catalogo", setCatalogo);
+        if (Array.isArray(data.Catalogo)) setCatalogo(data.Catalogo.filter((item) => item.tipo_item !== "produto"));
+        else if ([401, 403].includes(Number(errors.Catalogo?.status))) setCatalogo([]);
         updateOptional("Tarefa", setTarefas);
         updateOptional("PecaConteudo", setPecas);
         updateOptional("RoteiroGeracao", setRoteiroGeracoes);
