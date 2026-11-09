@@ -41,6 +41,11 @@ function auditSuccessMeta(context, event) {
   };
 }
 
+function commandFailureSeverity(error) {
+  const status = Number(error?.status ?? error?.response?.status ?? error?.data?.status ?? 0);
+  return status === 409 ? "aviso" : "erro";
+}
+
 function backendAuditMeta(context) {
   return {
     command: context.command,
@@ -76,6 +81,7 @@ export async function executeAuditedEntityCommand(context, execute, audit) {
       referencia_id: context.recordId || "-",
       etapa: "persistencia",
       origem: "comando",
+      severidade: commandFailureSeverity(error),
       correlation_id: context.auditContext?.correlationId,
     });
     return commandFailure(error, context);
