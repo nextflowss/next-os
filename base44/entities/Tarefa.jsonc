@@ -105,6 +105,11 @@
         "aprovacao",
         "publicacao",
         "material_fotografico",
+        "design",
+        "trafego_pago",
+        "programacao",
+        "estrategia_marketing",
+        "automacao_ia",
         "outro"
       ]
     },
