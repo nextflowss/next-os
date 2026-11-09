@@ -43,7 +43,7 @@ function usePropostaContext() {
       const catalogo = data.Catalogo || [];
       return {
         clientes,
-        catalogo: catalogo.filter((item) => item.arquivado !== true),
+        catalogo: catalogo.filter((item) => item.arquivado !== true && item.tipo_item !== "produto"),
         contratos: [],
         companyIdentity,
       };
