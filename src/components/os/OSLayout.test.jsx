@@ -135,7 +135,7 @@ describe("menu de navegacao compacto", () => {
     expect(mobileNav.className).toContain("flex-1");
     expect(mobileNav.className).toContain("overflow-y-auto");
     expect(mobileNav.nextElementSibling.textContent).toContain("Sair");
-    fireEvent.click(within(mobileNav).getByRole("button",{name:"Operação"}));
+    fireEvent.click(within(mobileNav).getByRole("button",{name:"Produção"}));
     expect(within(mobileNav).getByRole("link",{name:"Roteiros IA"})).toBeTruthy();
   });
 
