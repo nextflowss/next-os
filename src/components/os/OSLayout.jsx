@@ -86,12 +86,13 @@ const quickNavItems = [
   { icon: BarChart3, label: "SaaS", to: "/os/saas", platformAdmin: true },
   { icon: Sun, label: "Hoje", to: "/os/hoje", module: "hoje" },
   { icon: CheckSquare, label: "Tarefas", to: "/os/tarefas", module: "tarefas" },
+  { icon: Film, label: "Entregáveis", to: "/os/pecas", module: "pecas" },
   { icon: Users, label: "Clientes", to: "/os/clientes", module: "clientes" },
   { icon: Bot, label: "Nex", to: "/os/central-ia", anyModule: ["central_ia_producao", "central_ia_comercial"] },
 ];
 
-// A reorganizacao afeta apenas a navegacao: rotas e permissoes nao mudam.
-// O trabalho diario fica exposto; recursos eventuais ficam agrupados em "Mais".
+// O menu expõe o trabalho diário e empacota o restante por finalidade.
+// Rotas e permissões permanecem independentes da organização visual.
 const navGroups = [
   { label: "Comercial", icon: FileSignature, items: [
     { icon: FileSignature, label: "Propostas", to: "/os/propostas", module: "propostas_ia" },
@@ -99,25 +100,26 @@ const navGroups = [
   ] },
   { label: "Produção", icon: Film, items: [
     { icon: RefreshCw, label: "Ciclos", to: "/os/ciclos", module: "ciclos" },
-    { icon: Sparkles, label: "Roteiros IA", to: "/os/roteiros", module: "roteiros_ia" },
-    { icon: Film, label: "Entregas", to: "/os/pecas", module: "pecas" },
     { icon: Briefcase, label: "Projetos", to: "/os/projetos", module: "projetos" },
+    { icon: Sparkles, label: "Roteiros IA", to: "/os/roteiros", module: "roteiros_ia" },
+    { icon: BarChart3, label: "Mensuração", to: "/os/mensuracao", module: "pecas" },
   ] },
   { label: "Financeiro", icon: WalletCards, items: [
     { icon: WalletCards, label: "Caixa", to: "/os/financeiro/caixa", module: "financeiro_caixa" },
     { icon: HandCoins, label: "Cobranças", to: "/os/financeiro/receber", module: "financeiro" },
     { icon: ReceiptText, label: "Despesas", to: "/os/financeiro/pagar", module: "financeiro" },
-  ] },
-  { label: "Mais", icon: Settings, items: [
-    { icon: LayoutDashboard, label: "Visão Geral", to: "/os", module: "visao_geral" },
-    { icon: BarChart3, label: "Resultados de conteúdo", to: "/os/mensuracao", module: "pecas" },
-    { icon: BarChart3, label: "Relatórios financeiros", to: "/os/financeiro/relatorios", module: "financeiro" },
+    { icon: BarChart3, label: "Relatório financeiro", to: "/os/financeiro/relatorios", module: "financeiro" },
     { icon: Calculator, label: "Simulador", to: "/os/financeiro/simulador", module: "financeiro" },
-    { icon: BookOpen, label: "Catálogo", to: "/os/catalogo", module: "catalogo" },
-    { icon: Briefcase, label: "Portfólio", to: "/os/trabalhos", module: "trabalhos" },
+  ] },
+  { label: "Catálogos", icon: BookOpen, items: [
+    { icon: BookOpen, label: "Serviços", to: "/os/catalogo/servicos", module: "catalogo" },
+    { icon: Package, label: "Produtos", to: "/os/catalogo/produtos", module: "catalogo" },
+  ] },
+  { label: "Sistema", icon: Settings, items: [
     { icon: Users, label: "Usuários", to: "/os/config/usuarios", module: "usuarios" },
     { icon: BookMarked, label: "Manual", to: "/os/docs", module: "documentacao" },
     { icon: Settings, label: "Configurações", to: "/os/config", module: "configuracoes" },
+    { icon: Briefcase, label: "Portfólio", to: "/os/trabalhos", module: "trabalhos", platformAdmin: true },
   ] },
 ];
 
@@ -151,7 +153,9 @@ export default function OSLayout() {
   const companyDisplayName = String(companyBranding?.nome_fantasia || companyBranding?.razao_social || empresaNome || "Empresa").trim();
   const companyBrand = companyLogoUrl && !companyLogoFailed
     ? <img src={companyLogoUrl} alt={`Logo ${companyDisplayName}`} onError={() => setCompanyLogoFailed(true)} className="h-8 max-w-[9rem] object-contain object-left" />
-    : <span className="max-w-[9rem] truncate text-sm font-black text-foreground" title={companyDisplayName}>{companyDisplayName}</span>;
+    : empresaIsPlataforma
+      ? <NextLogo size="sm" />
+      : <span className="max-w-[9rem] truncate text-sm font-black text-foreground" title={companyDisplayName}>{companyDisplayName}</span>;
 
   useEffect(() => {
     const root = document.querySelector(".os-app-shell");
@@ -181,9 +185,12 @@ export default function OSLayout() {
   const visibleGroups = navGroups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => item.module
-        ? canAccessModule(item.module)
-        : item.anyModule?.some((module) => canAccessModule(module))),
+      items: group.items.filter((item) => {
+        if (item.platformAdmin && !isPlatformAdmin) return false;
+        return item.module
+          ? canAccessModule(item.module)
+          : item.anyModule?.some((module) => canAccessModule(module));
+      }),
     }))
     .filter((group) => group.items.length > 0);
 
