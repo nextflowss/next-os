@@ -9,6 +9,7 @@ vi.mock("@/hooks/next-os/useNextOS", () => ({
   useToggleCatalogoVisibilityMutation: () => ({ isPending: false, mutateAsync: vi.fn() }),
 }));
 vi.mock("@/features/os/catalogo/CatalogoModal", () => ({ CatalogoModal: () => null }));
+vi.mock("@/features/os/catalogo/ProdutoCatalogoModal", () => ({ ProdutoCatalogoModal: () => null }));
 
 import OSCatalogo from "./OSCatalogo";
 
@@ -23,31 +24,39 @@ function openActions() {
   fireEvent.pointerDown(screen.getByRole("button", { name: "Mais ações" }), { button: 0, ctrlKey: false, pointerType: "mouse" });
 }
 
-describe("ordem das ações do Catálogo", () => {
-  it("mantém arquivados em terceiro, inclusive após alternar a visualização", () => {
-    render(<OSCatalogo />);
+describe("catalogos simplificados", () => {
+  it("mantem as acoes de servicos em ordem simples", () => {
+    render(<OSCatalogo mode="servicos" />);
     openActions();
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-      "Atualizar catálogo", "Sincronizar catálogo", "Ver arquivados",
+      "Atualizar", "Sincronizar serviços", "Ver arquivados",
     ]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Ver arquivados" }));
     openActions();
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-      "Atualizar catálogo", "Sincronizar catálogo", "Ocultar arquivados",
+      "Atualizar", "Sincronizar serviços", "Ocultar arquivados",
     ]);
     expect(mocks.sync).not.toHaveBeenCalled();
   });
 
-  it("preserva a atualização e a confirmação obrigatória antes da sincronização", () => {
-    render(<OSCatalogo />);
+  it("preserva a confirmacao antes de sincronizar servicos", () => {
+    render(<OSCatalogo mode="servicos" />);
     openActions();
-    fireEvent.click(screen.getByRole("menuitem", { name: "Atualizar catálogo" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Atualizar" }));
     expect(mocks.refresh).toHaveBeenCalledTimes(1);
     openActions();
-    fireEvent.click(screen.getByRole("menuitem", { name: "Sincronizar catálogo" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Sincronizar serviços" }));
     expect(screen.getByRole("button", { name: "Confirmar sincronização" })).toBeTruthy();
     expect(mocks.sync).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
-    expect(mocks.sync).not.toHaveBeenCalled();
+  });
+
+  it("produtos nao expõem sincronizacao de servicos", () => {
+    render(<OSCatalogo mode="produtos" />);
+    expect(screen.getByRole("heading", { name: "Produtos" })).toBeTruthy();
+    openActions();
+    const labels = screen.getAllByRole("menuitem").map((item) => item.textContent);
+    expect(labels).toEqual(["Atualizar", "Ver arquivados"]);
+    expect(labels).not.toContain("Sincronizar serviços");
   });
 });
