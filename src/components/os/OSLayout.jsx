@@ -27,8 +27,10 @@ import {
   Sun,
   Users,
   WalletCards,
+  Package,
 } from "lucide-react";
 import { authorizedDataService } from "@/services/access/access.service";
+import NextLogo from "../NextLogo";
 import ThemeToggle from "../ThemeToggle";
 import NotificationBell from "./NotificationBell";
 import UploadStatusPanel from "./UploadStatusPanel";
@@ -64,10 +66,12 @@ const OS_PAGE_TITLES = [
   ["/os/projetos", "Projetos"],
   ["/os/ciclos", "Ciclos de produção"],
   ["/os/tarefas", "Tarefas"],
-  ["/os/pecas", "Entregas"],
-  ["/os/mensuracao", "Resultados"],
+  ["/os/pecas", "Entregáveis"],
+  ["/os/mensuracao", "Mensuração"],
   ["/os/roteiros", "Roteiros IA"],
-  ["/os/catalogo", "Catálogo"],
+  ["/os/catalogo/produtos", "Produtos"],
+  ["/os/catalogo/servicos", "Serviços"],
+  ["/os/catalogo", "Catálogos"],
   ["/os/trabalhos", "Portfólio"],
   ["/os/docs", "Manual do Next OS"],
   ["/os/hoje", "Hoje"],
@@ -125,7 +129,7 @@ export default function OSLayout() {
   // Apenas um grupo fica aberto, e todos iniciam recolhidos.
   const [openGroup, setOpenGroup] = useState(null);
   const { pathname } = useLocation();
-  const { user, papel = user?.role, canAccessModule = () => true, logout = () => {}, refreshAccess = async () => null, billingRecoveryOnly = false, isPlatformAdmin = false, empresaId = "", empresaNome = "", workspaces = [], switchWorkspace = async () => null, switchingWorkspace = false } = useAuth();
+  const { user, papel = user?.role, canAccessModule = () => true, logout = () => {}, refreshAccess = async () => null, billingRecoveryOnly = false, isPlatformAdmin = false, empresaIsPlataforma = false, empresaId = "", empresaNome = "", workspaces = [], switchWorkspace = async () => null, switchingWorkspace = false } = useAuth();
   useEffect(() => {
     document.title = `${pageTitleForPath(pathname)} | Next`;
   }, [pathname]);
