@@ -313,8 +313,8 @@ export default function NextOSLanding() {
   };
 
   return (
-    <main className="min-h-screen overflow-x-hidden bg-[#050505] text-white selection:bg-next-pink/30">
-      <header className="sticky top-0 z-[80] border-b border-white/8 bg-[#050505]/88 backdrop-blur-2xl">
+    <main className="nextos-landing min-h-screen overflow-x-hidden bg-[#050505] text-white selection:bg-next-pink/30">
+      <header className="nextos-landing-header sticky top-0 z-[80] border-b border-white/8 bg-[#050505]/88 backdrop-blur-2xl">
         <div className="mx-auto flex h-[68px] max-w-7xl items-center justify-between px-5 sm:h-[72px] sm:px-8">
           <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className="flex items-center" aria-label="Voltar ao topo"><Wordmark /></button>
           <nav className="hidden items-center gap-7 text-sm text-white/48 lg:flex">
