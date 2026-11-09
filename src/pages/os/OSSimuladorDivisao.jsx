@@ -110,7 +110,7 @@ export default function OSSimuladorDivisao() {
       const data = await authorizedDataService.listResources(["SimulacaoDivisao", "Catalogo", "Cliente", "Contrato", "Projeto", "CicloMensal"]);
       setRows({
         SimulacaoDivisao: (data.SimulacaoDivisao || []).filter(x => !x.arquivado),
-        Catalogo: (data.Catalogo || []).filter(x => !x.arquivado && x.status !== "inativo"),
+        Catalogo: (data.Catalogo || []).filter(x => !x.arquivado && x.status !== "inativo" && x.tipo_item !== "produto"),
         Cliente: (data.Cliente || []).filter(x => !x.arquivado),
         Contrato: (data.Contrato || []).filter(x => !x.arquivado && x.status_contrato !== "encerrado"),
         Projeto: (data.Projeto || []).filter(x => !x.arquivado),
