@@ -23,6 +23,27 @@ export function isAutoCompletableOperationalTask(task = {}) {
     || isMonthlyPublicationTask(task);
 }
 
+// Conclusoes manuais devem esperar apenas as referencias que realmente
+// participam da regra daquela tarefa. Uma falha em Projeto/Contrato, por
+// exemplo, nao pode bloquear um roteiro cujo ciclo e historico de PDF ja
+// foram confirmados pelo servidor.
+export function requiredCompletionResources(task = {}) {
+  const resources = new Set(["Tarefa"]);
+  const cycleId = text(task?.ciclo_mensal_id);
+  const cycleLevelTask = cycleId && !text(task?.peca_conteudo_id);
+
+  if (cycleId) resources.add("CicloMensal");
+  if (cycleLevelTask && task?.tipo === "roteiro") resources.add("RoteiroGeracao");
+  if (isRecordingScheduleTask(task)) resources.add("Agenda");
+  if (cycleLevelTask && (task?.tipo === "edicao" || isMonthlyPublicationTask(task))) resources.add("PecaConteudo");
+
+  return [...resources];
+}
+
+export function areTaskCompletionReferencesReady(task = {}, readiness = {}) {
+  return requiredCompletionResources(task).every((resource) => readiness?.[resource] === true);
+}
+
 export function activeCyclePieces(pieces = [], cycleId = "") {
   return pieces.filter((piece) => piece?.arquivado !== true && piece?.ciclo_mensal_id === cycleId && piece?.status_da_peca !== "cancelado");
 }
