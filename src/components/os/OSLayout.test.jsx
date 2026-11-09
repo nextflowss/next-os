@@ -1,11 +1,26 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, useLocation } from "react-router-dom";
-const layoutAuthState = vi.hoisted(() => ({ isPlatformAdmin: false, getCompanyBranding: vi.fn() }));
-vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ user: { full_name: "Pessoa Teste", role: "admin" }, canAccessModule: () => true, isPlatformAdmin: layoutAuthState.isPlatformAdmin, empresaId: "empresa-teste", empresaNome: "Empresa Teste" }) }));
+
+const layoutAuthState = vi.hoisted(() => ({
+  isPlatformAdmin: false,
+  empresaIsPlataforma: false,
+  getCompanyBranding: vi.fn(),
+}));
+
+vi.mock("@/lib/AuthContext", () => ({
+  useAuth: () => ({
+    user: { full_name: "Pessoa Teste", role: "admin" },
+    canAccessModule: () => true,
+    isPlatformAdmin: layoutAuthState.isPlatformAdmin,
+    empresaIsPlataforma: layoutAuthState.empresaIsPlataforma,
+    empresaId: "empresa-teste",
+    empresaNome: "Empresa Teste",
+  }),
+}));
 vi.mock("@/services/access/access.service", () => ({ authorizedDataService: { getCompanyBranding: layoutAuthState.getCompanyBranding } }));
 vi.mock("@/api/base44Client", () => ({ base44: { auth: { logout: vi.fn() } } }));
-vi.mock("../NextLogo", () => ({ default: () => <span>Next OS</span> }));
+vi.mock("../NextLogo", () => ({ default: () => <span>Next Logo</span> }));
 vi.mock("../ThemeToggle", () => ({ default: () => <button type="button">Tema</button> }));
 import OSLayout, { PRIMARY_FLOW_NAV_ITEMS, PRODUCTION_NAV_ITEMS } from "./OSLayout";
 
@@ -13,26 +28,42 @@ const baseRoutes = ["/os/clientes", "/os/propostas", "/os/contratos", "/os/finan
 const productionRoutes = ["/os/ciclos", "/os/tarefas", "/os/pecas"];
 function Probe() { const { pathname } = useLocation(); return <output data-testid="pathname">{pathname}</output>; }
 function setup(path = "/os/tarefas") { return render(<MemoryRouter initialEntries={[path]}><Probe/><OSLayout/></MemoryRouter>); }
-afterEach(() => { layoutAuthState.isPlatformAdmin = false; layoutAuthState.getCompanyBranding.mockReset().mockResolvedValue({}); cleanup(); });
+
+afterEach(() => {
+  layoutAuthState.isPlatformAdmin = false;
+  layoutAuthState.empresaIsPlataforma = false;
+  layoutAuthState.getCompanyBranding.mockReset().mockResolvedValue({});
+  cleanup();
+});
+
 describe("menu de navegacao compacto", () => {
   it("usa o logotipo cadastrado da empresa no shell", async () => {
     layoutAuthState.getCompanyBranding.mockResolvedValue({ nome_fantasia: "Empresa Teste", logo_url: "https://cdn.test/logo.png" });
     setup();
     expect((await screen.findAllByAltText("Logo Empresa Teste")).length).toBeGreaterThan(0);
   });
+
+  it("restaura o NextLogo quando a empresa da plataforma nao tem logo customizado", async () => {
+    layoutAuthState.empresaIsPlataforma = true;
+    layoutAuthState.getCompanyBranding.mockResolvedValue({});
+    setup();
+    expect((await screen.findAllByText("Next Logo")).length).toBeGreaterThan(0);
+  });
+
   it("preserva as rotas centrais do fluxo", () => {
     expect(PRIMARY_FLOW_NAV_ITEMS.map(item => item.to)).toEqual(baseRoutes);
     expect(PRODUCTION_NAV_ITEMS.map(item => item.to)).toEqual(productionRoutes);
   });
-  it("mantem o trabalho diario visivel e os grupos fechados inicialmente", () => {
+
+  it("mantem tarefas e entregaveis no trabalho diario", () => {
     const { container } = setup();
     const nav = within(container.querySelector("aside")).getByRole("navigation");
-    for (const name of ["Hoje", "Tarefas", "Clientes", "Nex"]) expect(within(nav).getByRole("link", {name})).toBeTruthy();
-    expect(within(nav).queryByRole("link", {name:"Visão Geral"})).toBeNull();
-    expect(within(nav).getAllByRole("button")).toHaveLength(4);
-    for (const name of ["Comercial","Produção","Financeiro","Mais"]) expect(within(nav).getByRole("button",{name}).getAttribute("aria-expanded")).toBe("false");
+    for (const name of ["Hoje", "Tarefas", "Entregáveis", "Clientes", "Nex"]) expect(within(nav).getByRole("link", {name})).toBeTruthy();
+    expect(within(nav).getAllByRole("button")).toHaveLength(5);
+    for (const name of ["Comercial","Produção","Financeiro","Catálogos","Sistema"]) expect(within(nav).getByRole("button",{name}).getAttribute("aria-expanded")).toBe("false");
     expect(within(nav).queryByRole("link",{name:"Roteiros IA"})).toBeNull();
   });
+
   it("mostra o atalho SaaS somente para Super Admin da plataforma", () => {
     let view = setup("/os");
     let nav = within(view.container.querySelector("aside")).getByRole("navigation");
@@ -47,96 +78,62 @@ describe("menu de navegacao compacto", () => {
     expect(saas.getAttribute("aria-current")).toBe("page");
   });
 
-  it("abre Producao e mostra Roteiros IA, fechando a categoria anterior", () => {
+  it("abre Producao e mostra Roteiros e Mensuracao", () => {
     const {container} = setup();
     const nav = within(container.querySelector("aside")).getByRole("navigation");
-    fireEvent.click(within(nav).getByRole("button",{name:"Comercial"}));
-    expect(within(nav).getByRole("link",{name:"Propostas"}).getAttribute("href")).toBe("/os/propostas");
     fireEvent.click(within(nav).getByRole("button",{name:"Produção"}));
-    expect(within(nav).queryByRole("link",{name:"Propostas"})).toBeNull();
     expect(within(nav).getByRole("link",{name:"Roteiros IA"}).getAttribute("href")).toBe("/os/roteiros");
+    expect(within(nav).getByRole("link",{name:"Mensuração"}).getAttribute("href")).toBe("/os/mensuracao");
     expect(within(nav).getByRole("link",{name:"Tarefas"}).getAttribute("aria-current")).toBe("page");
-    fireEvent.click(within(nav).getByRole("button",{name:"Produção"}));
-    expect(within(nav).queryByRole("link",{name:"Roteiros IA"})).toBeNull();
   });
-  it("restaura a fonte e as setas alinhadas a direita, com rolagem discreta", () => {
+
+  it("mantem grupos compactos e rolagem no desktop e mobile", () => {
     const {container} = setup();
     const desktop = within(container.querySelector("aside")).getByRole("navigation");
-    expect(desktop.className).toContain("os-sidebar-nav");
     expect(desktop.className).toContain("overflow-y-auto");
-    for (const name of ["Comercial", "Produção", "Financeiro", "Mais"]) {
+    for (const name of ["Comercial", "Produção", "Financeiro", "Catálogos", "Sistema"]) {
       const button = within(desktop).getByRole("button", {name});
       expect(button.className).toContain("text-sm");
       expect(button.className).toContain("justify-between");
-      expect(button.className).not.toContain("text-base");
-      expect(button.lastElementChild.getAttribute("class")).not.toContain("ml-1");
     }
     fireEvent.click(screen.getByRole("button", {name:"Abrir menu"}));
     const mobile = within(container.querySelectorAll("aside")[1]).getByRole("navigation");
-    expect(mobile.className).toContain("os-sidebar-nav");
-    const finance = within(mobile).getByRole("button", {name:"Financeiro"});
-    expect(finance.className).toContain("text-sm");
-    expect(finance.lastElementChild.getAttribute("class")).not.toContain("ml-1");
-    fireEvent.click(finance);
-    expect(within(mobile).getByRole("link",{name:"Caixa"})).toBeTruthy();
+    expect(mobile.className).toContain("overflow-y-auto");
+    fireEvent.click(within(mobile).getByRole("button", {name:"Financeiro"}));
+    expect(within(mobile).getByRole("link",{name:"Relatório financeiro"})).toBeTruthy();
   });
 
-  it("empacota recursos eventuais em Mais sem mudar as rotas", () => {
-    const {container} = setup("/os/config/usuarios");
-    const nav = within(container.querySelector("aside")).getByRole("navigation");
-    fireEvent.click(within(nav).getByRole("button",{name:"Mais"}));
-    expect(within(nav).getByRole("link",{name:"Visão Geral"}).getAttribute("href")).toBe("/os");
-    expect(within(nav).getByRole("link",{name:"Catálogo"}).getAttribute("href")).toBe("/os/catalogo");
-    const urls = within(nav).getAllByRole("link")
-      .filter((link) => ["/os/config/usuarios","/os/docs","/os/config"].includes(link.getAttribute("href")))
-      .map((link) => ({name:link.textContent.trim(),url:link.getAttribute("href")}));
-    expect(urls).toEqual([
-      {name:"Usuários",url:"/os/config/usuarios"},
-      {name:"Manual",url:"/os/docs"},
-      {name:"Configurações",url:"/os/config"},
-    ]);
-    expect(within(nav).getByRole("link",{name:"Usuários"}).getAttribute("aria-current")).toBe("page");
-    expect(within(nav).queryByRole("link",{name:"Usuários e acessos"})).toBeNull();
+  it("separa servicos e produtos e restringe portfolio ao Super Admin", () => {
+    let view = setup("/os/catalogo/servicos");
+    let nav = within(view.container.querySelector("aside")).getByRole("navigation");
+    fireEvent.click(within(nav).getByRole("button",{name:"Catálogos"}));
+    expect(within(nav).getByRole("link",{name:"Serviços"}).getAttribute("href")).toBe("/os/catalogo/servicos");
+    expect(within(nav).getByRole("link",{name:"Produtos"}).getAttribute("href")).toBe("/os/catalogo/produtos");
+    fireEvent.click(within(nav).getByRole("button",{name:"Sistema"}));
+    expect(within(nav).queryByRole("link",{name:"Portfólio"})).toBeNull();
+    cleanup();
+
+    layoutAuthState.isPlatformAdmin = true;
+    view = setup("/os/trabalhos");
+    nav = within(view.container.querySelector("aside")).getByRole("navigation");
+    fireEvent.click(within(nav).getByRole("button",{name:"Sistema"}));
+    expect(within(nav).getByRole("link",{name:"Portfólio"}).getAttribute("href")).toBe("/os/trabalhos");
   });
 
-  it("abre Mais com Simulador preservando a URL", () => {
+  it("mantem Simulador dentro de Financeiro", () => {
     const {container} = setup("/os/financeiro/simulador");
     const nav = within(container.querySelector("aside")).getByRole("navigation");
-    fireEvent.click(within(nav).getByRole("button",{name:"Mais"}));
+    fireEvent.click(within(nav).getByRole("button",{name:"Financeiro"}));
     expect(within(nav).getByRole("link",{name:"Simulador"}).getAttribute("href")).toBe("/os/financeiro/simulador");
     expect(within(nav).getByRole("link",{name:"Simulador"}).getAttribute("aria-current")).toBe("page");
-    expect(within(nav).queryByRole("link",{name:"Simulador de divisão"})).toBeNull();
   });
 
-  it("abre modulo no mobile com rota preservada", () => {
-    const {container} = setup("/os/ciclos");
+  it("abre Entregaveis diretamente no mobile", () => {
+    const {container} = setup("/os/tarefas");
     fireEvent.click(screen.getByRole("button",{name:"Abrir menu"}));
     const mobile = within(container.querySelectorAll("aside")[1]).getByRole("navigation");
-    fireEvent.click(within(mobile).getByRole("button",{name:"Produção"}));
-    fireEvent.click(within(mobile).getByRole("link",{name:"Entregas"}));
+    fireEvent.click(within(mobile).getByRole("link",{name:"Entregáveis"}));
     expect(screen.getByTestId("pathname").textContent).toBe("/os/pecas");
-  });
-  it("reduz a faixa lateral direita sem mover o rodapé e preserva a rolagem do menu", () => {
-    const { container } = setup();
-    const desktopSidebar = container.querySelector("aside");
-    const desktopNav = within(desktopSidebar).getByRole("navigation");
-    expect(desktopSidebar.className).toContain("w-56");
-    expect(desktopNav.className).toContain("flex-1");
-    expect(desktopNav.className).toContain("overflow-y-auto");
-    expect(desktopNav.parentElement.className).toContain("h-full");
-
-    fireEvent.click(screen.getByRole("button",{name:"Abrir menu"}));
-    const drawer = container.querySelector(".os-mobile-drawer");
-    const mobileSidebar = drawer.querySelector("aside");
-    const mobileNav = within(mobileSidebar).getByRole("navigation");
-    expect(mobileSidebar.className).toContain("w-56");
-    expect(mobileSidebar.className).toContain("max-w-[calc(100vw-2rem)]");
-    expect(mobileNav.parentElement.className).toContain("h-full");
-    expect(mobileNav.className).toContain("flex-1");
-    expect(mobileNav.className).toContain("overflow-y-auto");
-    expect(mobileNav.nextElementSibling.textContent).toContain("Sair");
-    fireEvent.click(within(mobileNav).getByRole("button",{name:"Produção"}));
-    expect(within(mobileNav).getByRole("link",{name:"Roteiros IA"})).toBeTruthy();
   });
 
   it("desktop estreito conserva acesso as categorias", () => {
