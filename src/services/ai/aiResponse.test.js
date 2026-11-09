@@ -16,6 +16,7 @@ import {
 } from "./aiResponse";
 import {
   getNextosAIHealth,
+  getNextosAIUsageSummary,
   invokeNextosAI,
   transcribeAudioFile,
 } from "./nextosAIClient";
@@ -119,6 +120,28 @@ describe("nextosAIClient", () => {
     await expect(getNextosAIHealth()).resolves.toEqual({
       openai_configured: true,
     });
+  });
+
+  it("coalesce consultas simultâneas do resumo de uso de IA", async () => {
+    let release;
+    mocks.backendInvoke.mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
+
+    const first = getNextosAIUsageSummary("2099-12", { force: true });
+    const second = getNextosAIUsageSummary("2099-12", { force: true });
+    await vi.waitFor(() => expect(mocks.backendInvoke).toHaveBeenCalledTimes(1));
+
+    release({ calls: 7, estimatedAICreditsUsed: 12 });
+    await expect(Promise.all([first, second])).resolves.toEqual([
+      { calls: 7, estimatedAICreditsUsed: 12 },
+      { calls: 7, estimatedAICreditsUsed: 12 },
+    ]);
+    expect(mocks.backendInvoke).toHaveBeenCalledTimes(1);
+  });
+
+  it("não multiplica retry do resumo de IA fora do gateway", async () => {
+    mocks.backendInvoke.mockRejectedValue(Object.assign(new Error("limite"), { status: 429 }));
+    await expect(getNextosAIUsageSummary("2099-11", { force: true })).rejects.toMatchObject({ status: 429 });
+    expect(mocks.backendInvoke).toHaveBeenCalledTimes(1);
   });
 
   it("retorna somente data.text na transcrição", async () => {
