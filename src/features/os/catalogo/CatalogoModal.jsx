@@ -60,12 +60,12 @@ export function CatalogoModal({ open, onOpenChange, item, canManageSite = false 
   };
 
   return (<>
-    <BaseModal open={open} onOpenChange={onOpenChange} title={item?.id ? "Editar produto" : "Novo produto"} description="Defina o que é vendido, os serviços incluídos e o que vira Entregável na produção." className="max-w-4xl">
+    <BaseModal open={open} onOpenChange={onOpenChange} title={item?.id ? "Editar serviço" : "Novo serviço"} description="Defina o serviço, o escopo e o que vira entregável na operação." className="max-w-4xl">
       <form onSubmit={onSubmit} className="os-modal-form space-y-7" noValidate>
         <section className="space-y-3">
-          <div><h3 className="font-bold text-foreground">Produto</h3><p className="text-xs text-muted-foreground">Informações comerciais essenciais. Slug, linha e resumo de entrega são gerados automaticamente.</p></div>
+          <div><h3 className="font-bold text-foreground">Serviço</h3><p className="text-xs text-muted-foreground">Informações comerciais essenciais.</p></div>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <FormField label="Nome do produto" required error={errors.nome_produto?.message}><input {...register("nome_produto")} placeholder="Ex.: Plano Authority" className={formControlClassName}/></FormField>
+            <FormField label="Nome do serviço" required error={errors.nome_produto?.message}><input {...register("nome_produto")} placeholder="Ex.: Gestão de conteúdo" className={formControlClassName}/></FormField>
             <FormField label="Categoria" required error={errors.categoria_produto?.message}><select {...register("categoria_produto")} className={formControlClassName}>{PRODUCT_CATEGORIES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></FormField>
             <FormField label="Preço (R$)" required error={errors.preco?.message}><input type="number" step="0.01" disabled={precoTipo === "sob_consulta"} {...register("preco")} className={formControlClassName}/></FormField>
             <FormField label="Custo interno (R$)" error={errors.custo_interno?.message}><input type="number" min="0" step="0.01" {...register("custo_interno")} className={formControlClassName}/><p className="mt-1 text-xs text-muted-foreground">Valor interno fixo usado no controle de custos. Não aparece no site.</p></FormField>
@@ -147,12 +147,12 @@ export function CatalogoModal({ open, onOpenChange, item, canManageSite = false 
         </details>
 
         <div className="os-modal-footer flex flex-wrap items-center justify-between gap-3">
-          <div>{item?.id ? (item.arquivado === true ? <button type="button" onClick={handleRestore} className="text-sm text-next-cyan" disabled={isBusy}>Restaurar produto</button> : <button type="button" onClick={() => setArchiveDialogOpen(true)} className="text-sm text-amber-400" disabled={isBusy}>Arquivar produto</button>) : null}</div>
+          <div>{item?.id ? (item.arquivado === true ? <button type="button" onClick={handleRestore} className="text-sm text-next-cyan" disabled={isBusy}>Restaurar serviço</button> : <button type="button" onClick={() => setArchiveDialogOpen(true)} className="text-sm text-amber-400" disabled={isBusy}>Arquivar serviço</button>) : null}</div>
           <div className="flex gap-3"><button type="button" onClick={() => onOpenChange(false)} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60" disabled={isBusy}>Cancelar</button><button type="submit" disabled={isBusy} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{saveCatalogo.isPending ? "Salvando..." : "Salvar"}</button></div>
         </div>
       </form>
     </BaseModal>
 
-    <AlertDialog open={archiveDialogOpen} onOpenChange={setArchiveDialogOpen}><AlertDialogContent className="border-border bg-card text-foreground dark:text-white"><AlertDialogHeader><AlertDialogTitle>Arquivar produto?</AlertDialogTitle><AlertDialogDescription className="text-muted-foreground dark:text-white/40">O produto sairá das listagens ativas e poderá ser restaurado. Contratos e ciclos antigos permanecem preservados.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel className="border-border bg-secondary text-foreground dark:text-white">Cancelar</AlertDialogCancel><AlertDialogAction onClick={handleArchive} className="bg-amber-700 text-white dark:bg-amber-500">{archiveCatalogo.isPending ? "Arquivando..." : "Arquivar"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
+    <AlertDialog open={archiveDialogOpen} onOpenChange={setArchiveDialogOpen}><AlertDialogContent className="border-border bg-card text-foreground dark:text-white"><AlertDialogHeader><AlertDialogTitle>Arquivar serviço?</AlertDialogTitle><AlertDialogDescription className="text-muted-foreground dark:text-white/40">O serviço sairá das listagens ativas e poderá ser restaurado. Contratos e ciclos antigos permanecem preservados.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel className="border-border bg-secondary text-foreground dark:text-white">Cancelar</AlertDialogCancel><AlertDialogAction onClick={handleArchive} className="bg-amber-700 text-white dark:bg-amber-500">{archiveCatalogo.isPending ? "Arquivando..." : "Arquivar"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
   </>);
 }
