@@ -68,7 +68,7 @@ export default function OSProjetos() {
       const data = await authorizedDataService.listResources(resources);
       setProjetos(data.Projeto || []);
       setClientes((data.Cliente || []).filter((item) => item.arquivado !== true));
-      setCatalogo((data.Catalogo || []).filter((item) => item.arquivado !== true));
+      setCatalogo((data.Catalogo || []).filter((item) => item.arquivado !== true && item.tipo_item !== "produto"));
       setFinanceiro((data.Financeiro || []).filter((item) => item.arquivado !== true));
       setTarefas(data.Tarefa || []);
       setPecas(data.PecaConteudo || []);
