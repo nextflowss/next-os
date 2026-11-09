@@ -32,7 +32,7 @@ import { AgendaTaskModal, agendaSummary, WeeklyTaskAgenda } from "@/features/os/
 import { OperationalCycleTaskModal, isOperationalCycleTask } from "@/features/os/tarefas/OperationalCycleTaskModal";
 import { formControlClassName } from "@/components/shared/FormField";
 import { FilterDisclosure } from "@/components/os/FilterDisclosure";
-import { getTaskCompletionRequirements, isAutoCompletableOperationalTask } from "@/services/producao/task-completion-rules";
+import { areTaskCompletionReferencesReady, getTaskCompletionRequirements, isAutoCompletableOperationalTask } from "@/services/producao/task-completion-rules";
 import { clientDisplayName } from "@/lib/client-display";
 import { changedTaskFields, taskEditablePayload, rowsAfterRead } from "@/features/os/tarefas/task-state-consistency";
 import { confirmTaskWrite, mayHaveCommittedTaskWrite } from "@/services/producao/task-write-confirmation";
@@ -217,9 +217,11 @@ export default function OSTarefas() {
   const [partialLoadErrors, setPartialLoadErrors] = useState([]);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [referenceReady, setReferenceReady] = useState(false);
+  const [resourceReadiness, setResourceReadiness] = useState({});
   const retryTimerRef = useRef(null);
   const productionRefreshTimerRef = useRef(null);
   const referenceReadyRef = useRef(false);
+  const resourceReadinessRef = useRef({});
   const retryAttemptsRef = useRef(0);
   const loadVersionRef = useRef(0);
   const displayedCycleFilterRef = useRef(cycleFilter);
@@ -239,6 +241,12 @@ export default function OSTarefas() {
   const agendaDeepLink = searchParams.get("agenda") || "";
   const requestedView = searchParams.get("view") || "";
 
+  const updateResourceReadiness = (patch) => {
+    const next = { ...resourceReadinessRef.current, ...patch };
+    resourceReadinessRef.current = next;
+    setResourceReadiness(next);
+  };
+
   // Duas fases: listar tarefas primeiro e buscar referencias depois.
   // A segunda fase nunca e requisito para MOSTRAR dados confirmados.
   const load = async ({ force = false, backgroundRetry = false } = {}) => {
@@ -253,6 +261,7 @@ export default function OSTarefas() {
     if (!hasLoadedRef.current) setLoading(true);
     const essential = ["Tarefa", "Cliente", "CicloMensal"];
     const secondary = ["Projeto", "PecaConteudo", "RoteiroGeracao", "Agenda", "Contrato"];
+    updateResourceReadiness(Object.fromEntries([...essential, ...secondary].map((resource) => [resource, false])));
     // Escopo exato para Tarefas: outros modulos continuam com seu cache completo.
     const cycleId = cycleFilter !== "todos" ? cycleFilter : "";
     const labels = { Cliente: "Clientes", CicloMensal: "Ciclos", Projeto: "Projetos", PecaConteudo: "Entregáveis", RoteiroGeracao: "Histórico de roteiros", Agenda: "Agenda", Contrato: "Contratos" };
@@ -265,6 +274,7 @@ export default function OSTarefas() {
     try {
       const first = await Promise.allSettled(essential.map(fetchResource));
       if (!current()) return;
+      updateResourceReadiness(Object.fromEntries(essential.map((resource, index) => [resource, first[index].status === "fulfilled"])));
       const errors = essential.filter((_, index) => first[index].status === "rejected").map((item) => labels[item]).filter(Boolean);
       setClientes((rows) => rowsAfterRead(rows, first[1]));
       setCiclos((rows) => rowsAfterRead(rows, first[2]));
@@ -278,6 +288,7 @@ export default function OSTarefas() {
       // No maximo dois lotes de leitura, nunca um request para cada tarefa.
       const later = await Promise.allSettled(secondary.map(fetchResource));
       if (!current()) return;
+      updateResourceReadiness(Object.fromEntries(secondary.map((resource, index) => [resource, later[index].status === "fulfilled"])));
       setProjetos((rows) => rowsAfterRead(rows, later[0]));
       setPecas((rows) => rowsAfterRead(rows, later[1]));
       setRoteiroGeracoes((rows) => rowsAfterRead(rows, later[2]));
@@ -633,8 +644,8 @@ export default function OSTarefas() {
     const taskId = String(tarefa.id);
     const currentStatus = String(tarefa.status || "pendente");
     if (pendingTaskIdsRef.current.has(taskId) || currentStatus === nextStatus) return;
-    if (nextStatus === "concluida" && !referenceReady) {
-      toast.warning("Validando os dados antes de concluir a tarefa. Aguarde a sincronização.");
+    if (nextStatus === "concluida" && !areTaskCompletionReferencesReady(tarefa, resourceReadinessRef.current)) {
+      toast.warning("Validando os dados necessários desta tarefa. Aguarde a sincronização.");
       return;
     }
 
@@ -864,7 +875,7 @@ export default function OSTarefas() {
                       const stageStateKey = `${group.key}:${stage.key}`;
                       const stageOpen = stageOpenState[stageStateKey] === true;
                       const stageValidCompleted = stage.tasks.filter((task) => {
-                        if (!referenceReady) return isTaskComplete(task);
+                        if (!areTaskCompletionReferencesReady(task, resourceReadiness)) return isTaskComplete(task);
                         const taskCycle = getCiclo(task.ciclo_mensal_id);
                         return isTaskComplete(task) && getTaskCompletionRequirements({ task, tasks: tarefas, agenda, pieces: pecas, generations: roteiroGeracoes, cycle: taskCycle }).ready;
                       }).length;
@@ -1134,7 +1145,7 @@ export default function OSTarefas() {
             tarefas={tarefas}
             agenda={agenda}
             roteiroGeracoes={roteiroGeracoes}
-            completionAllowed={referenceReady}
+            completionAllowed={areTaskCompletionReferencesReady(modal, resourceReadiness)}
             ensureDrive={ensureDrive}
             onClose={() => setModal(null)}
             onSaved={load}
