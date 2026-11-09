@@ -46,7 +46,7 @@ async function withBackendReadSlot(operation) {
 }
 
 const RETRYABLE_READ_OPERATIONS = new Map([
-  ["manageNextOSAccess", new Set(["resolve_current_access", "list_access_profiles", "list_responsible_directory"])],
+  ["manageNextOSAccess", new Set(["resolve_current_access", "list_access_profiles", "list_responsible_directory", "list_my_saas_requests"])],
   ["nextosAuthorizedData", new Set(["list_resources", "list_related_records", "get_record", "get_proposal_company_identity", "get_company_branding", "list_financial_settlements"])],
   ["manageContractDocument", new Set(["preview"])],
   // Configuracoes monta varios paineis independentes. Colocar apenas as leituras
