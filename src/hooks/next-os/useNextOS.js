@@ -681,7 +681,7 @@ export function useContratosPageData() {
     }, [contractsConfirmed, contratosQuery.isError, contratosQuery.isFetching, contratosQuery.refetch]);
     const contratos = contratosQuery.data ?? [];
     const clientes = clientesQuery.data ?? [];
-    const catalogo = catalogoQuery.data ?? [];
+    const catalogo = (catalogoQuery.data ?? []).filter((item) => item.tipo_item !== "produto");
     const ciclos = ciclosQuery.data ?? [];
     const projetos = projetosQuery.data ?? [];
     const financeiro = financeiroQuery.data ?? [];
