@@ -1484,7 +1484,7 @@ function TarefaModal({ tarefa, clientes, ciclos, contratos, projetos, pecas, tar
           </Field>
           <Field label="Tipo *">
             <select disabled={structuralContextLocked} value={form.tipo || "outro"} onChange={(event) => setForm((current) => ({ ...current, tipo: event.target.value }))} className={structuralContextLocked ? lockedInputClass : editableInputClass}>
-              {["briefing", "planejamento", "roteiro", "gravacao", "material_fotografico", "edicao", "trafego_pago", "programacao", "estrategia_marketing", "producao", "revisao", "aprovacao", "publicacao", "outro"].map((tipo) => <option key={tipo} value={tipo}>{tipo}</option>)}
+              {["briefing", "planejamento", "roteiro", "gravacao", "material_fotografico", "edicao", "design", "trafego_pago", "programacao", "estrategia_marketing", "automacao_ia", "producao", "revisao", "aprovacao", "publicacao", "outro"].map((tipo) => <option key={tipo} value={tipo}>{tipo}</option>)}
             </select>
           </Field>
           <Field label="Produto">
