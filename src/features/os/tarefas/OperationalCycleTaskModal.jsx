@@ -374,11 +374,6 @@ export function OperationalCycleTaskModal({
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} {hasRoteiroPdf ? "Concluir roteiro aprovado" : "Concluir roteiro manualmente"}
             </button>}
             {completion.missing.length > 0 && <p className="text-xs text-muted-foreground">{completion.missing.join(" · ")}</p>}
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              {hasRoteiroPdf
-                ? "Existe PDF no fluxo do Next OS; a conclusão respeita a aprovação da versão atual pelo cliente."
-                : "Nenhum PDF foi criado no Next OS. Se os roteiros foram definidos na hora da gravação ou fora do app, você pode concluir esta etapa manualmente."}
-            </p>
           </div>
         ) : null}
 
