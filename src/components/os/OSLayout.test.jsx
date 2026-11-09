@@ -78,7 +78,7 @@ describe("menu de navegacao compacto", () => {
     expect(finance.className).toContain("text-sm");
     expect(finance.lastElementChild.getAttribute("class")).not.toContain("ml-1");
     fireEvent.click(finance);
-    expect(within(mobile).getByRole("link",{name:"Simulador"})).toBeTruthy();
+    expect(within(mobile).getByRole("link",{name:"Caixa"})).toBeTruthy();
   });
 
   it("empacota recursos eventuais em Mais sem mudar as rotas", () => {
