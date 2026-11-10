@@ -1299,26 +1299,49 @@ Deno.test("tenant A nao lista, le, altera nem referencia registros do tenant B",
   assertEquals(forgedReference.body.code, "TENANT_REFERENCE_FORBIDDEN");
 });
 
-Deno.test("roteiro usa aprovação do portal sem exigir entregáveis", async () => {
-  for (const status of ["aprovado", "aguardando_cliente", "ajuste_solicitado"]) {
-    const state = setup({ role: "admin" });
-    state.stores.Tarefa.push({ id: "script-task", empresa_id: "empresa-a", ciclo_mensal_id: "cycle-1", cliente_id: "client-1", titulo: "Criar roteiros", tipo: "roteiro", status: "em_andamento", prioridade: "normal", prazo: "2027-01-20", responsavel_id: "access-1", ordem: 3 });
-    state.stores.RoteiroGeracao.push({ id: "g1", empresa_id: "empresa-a", cliente_id: "client-1", ciclo_mensal_id: "cycle-1", drive_cliente_pdf_url: "https://drive.google.com/file/d/pdf/view", aprovacao_cliente_status: status });
-    const response = await result(await handleRequest(request({ operation: "command", resource: "Tarefa", action: "update", id: "script-task", data: { status: "concluida", concluida: true } }), state.deps));
-    assertEquals(response.status, status === "aprovado" ? 200 : 409);
-    assertEquals(state.stores.PecaConteudo.length, 0);
-    if (status !== "aprovado") assertEquals(response.body.code, "TASK_SCRIPT_APPROVAL_REQUIRED");
-  }
-});
+Deno.test("roteiro pode ser concluido manualmente com ou sem PDF e aprovacao", async () => {
+  const variants = [
+    null,
+    { drive_cliente_pdf_url: "https://drive.google.com/file/d/pdf/view", aprovacao_cliente_status: "aprovado" },
+    { drive_cliente_pdf_url: "https://drive.google.com/file/d/pdf/view", aprovacao_cliente_status: "aguardando_cliente" },
+    { drive_cliente_pdf_url: "https://drive.google.com/file/d/pdf/view", aprovacao_cliente_status: "ajuste_solicitado" },
+    { drive_cliente_pdf_url: "pdf", aprovacao_cliente_status: "aprovado", aprovacao_cliente_em: "2026-10-01", ultima_revisao_em: "2026-10-02" },
+    { drive_cliente_pdf_url: "", drive_producao_pdf_url: "pdf", aprovacao_cliente_status: "" },
+  ];
 
-Deno.test("roteiro nao usa aprovacao de outro ciclo nem PDF apenas de producao", async () => {
-  for (const patch of [{ ciclo_mensal_id: "cycle-other" }, { empresa_id: "empresa-other" }, { drive_cliente_pdf_url: "", drive_producao_pdf_url: "pdf" }, { aprovacao_cliente_em: "2026-10-01", ultima_revisao_em: "2026-10-02" }]) {
+  for (const [index, generation] of variants.entries()) {
     const state = setup({ role: "admin" });
-    state.stores.Tarefa.push({ id: "script-task", empresa_id: "empresa-a", ciclo_mensal_id: "cycle-1", titulo: "Roteiros", tipo: "roteiro", status: "pendente", prioridade: "normal", prazo: "2027-01-20", responsavel_id: "access-1" });
-    state.stores.RoteiroGeracao.push({ id: "g1", empresa_id: "empresa-a", ciclo_mensal_id: "cycle-1", drive_cliente_pdf_url: "pdf", aprovacao_cliente_status: "aprovado", ...patch });
-    const response = await result(await handleRequest(request({ operation: "command", resource: "Tarefa", action: "update", id: "script-task", data: { status: "concluida" } }), state.deps));
-    assertEquals(response.status, 409);
-    assertEquals(response.body.code, "TASK_SCRIPT_APPROVAL_REQUIRED");
+    state.stores.Tarefa.push({
+      id: "script-task",
+      empresa_id: "empresa-a",
+      ciclo_mensal_id: "cycle-1",
+      cliente_id: "client-1",
+      titulo: "Criar roteiros",
+      tipo: "roteiro",
+      status: "em_andamento",
+      prioridade: "normal",
+      prazo: "2027-01-20",
+      responsavel_id: "access-1",
+      ordem: 3,
+    });
+    if (generation) {
+      state.stores.RoteiroGeracao.push({
+        id: `g-${index}`,
+        empresa_id: "empresa-a",
+        cliente_id: "client-1",
+        ciclo_mensal_id: "cycle-1",
+        ...generation,
+      });
+    }
+    const response = await result(await handleRequest(request({
+      operation: "command",
+      resource: "Tarefa",
+      action: "update",
+      id: "script-task",
+      data: { status: "concluida", concluida: true },
+    }), state.deps));
+    assertEquals(response.status, 200);
+    assertEquals(state.stores.PecaConteudo.length, 0);
   }
 });
 
