@@ -645,10 +645,14 @@ body:has(.os-app-shell) [data-radix-scroll-area-scrollbar]:hover [data-radix-scr
 .os-delivery-bundle {
   box-shadow: inset 0 1px 0 hsl(var(--foreground) / 0.025);
   transition: transform 160ms ease, border-color 160ms ease, background-color 160ms ease;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.os-delivery-bundle:hover {
-  transform: translateY(-1px);
+@media (hover: hover) and (pointer: fine) {
+  .os-delivery-bundle:hover {
+    transform: translateY(-1px);
+  }
 }
 
 .os-delivery-bundle--late {
