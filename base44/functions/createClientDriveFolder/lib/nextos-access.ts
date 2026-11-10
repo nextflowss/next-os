@@ -84,7 +84,7 @@ const RESOURCE_MODULES: Record<string, string[]> = {
   Catalogo: ["catalogo", "propostas_ia", "ciclos", "financeiro"],
   AppConfig: ["configuracoes"],
   Trabalho: ["trabalhos"],
-  MidiaPortfolio: ["trabalhos"],
+  MidiaPortfolio: ["trabalhos", "pecas"],
   Patrimonio: ["financeiro_caixa"],
   Projeto: ["projetos", "tarefas", "pecas", "financeiro"],
   CicloMensal: ["hoje", "visao_geral", "ciclos", "tarefas", "pecas", "roteiros_ia", "central_ia_producao", "financeiro"],
@@ -99,7 +99,7 @@ const RESOURCE_MODULES: Record<string, string[]> = {
   RoteiroGeracao: ["roteiros_ia"],
 };
 
-const MUTABLE_BY_PRODUCTION = new Set(["Projeto", "CicloMensal", "Tarefa", "ApontamentoHora", "Agenda", "PecaConteudo", "ConversaIA", "MensagemIA", "RoteiroGeracao"]);
+const MUTABLE_BY_PRODUCTION = new Set(["Projeto", "CicloMensal", "Tarefa", "ApontamentoHora", "Agenda", "PecaConteudo", "MidiaPortfolio", "ConversaIA", "MensagemIA", "RoteiroGeracao"]);
 const MUTABLE_BY_ADMIN = new Set(Object.keys(RESOURCE_MODULES));
 
 export function normalizeEmail(value: unknown) {
