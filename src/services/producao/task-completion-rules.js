@@ -1,4 +1,3 @@
-import { getCycleScriptApproval } from "@/services/producao/cycle-script-approval";
 /** @typedef {{id?:string, tipo?:string, titulo?:string, ciclo_mensal_id?:string, peca_conteudo_id?:string, ordem?:number, descricao?:string, checklist?:string, cliente_id?:string, empresa_id?:string, status?:string, arquivado?:boolean}} OperationalTask */
 /** @typedef {{task?: OperationalTask, tasks?: OperationalTask[], agenda?: any[], pieces?: any[], cycle?: any, generations?: any[]}} CompletionInputs */
 const PUBLISHABLE_TYPES = new Set(["reels", "video_curto", "storytelling", "criativo_campanha", "video_institucional", "stories", "carrossel", "arte_estatica", "foto"]);
@@ -33,7 +32,6 @@ export function requiredCompletionResources(task = {}) {
   const cycleLevelTask = cycleId && !text(task?.peca_conteudo_id);
 
   if (cycleId) resources.add("CicloMensal");
-  if (cycleLevelTask && task?.tipo === "roteiro") resources.add("RoteiroGeracao");
   if (isRecordingScheduleTask(task)) resources.add("Agenda");
   if (cycleLevelTask && (task?.tipo === "edicao" || isMonthlyPublicationTask(task))) resources.add("PecaConteudo");
 
@@ -87,18 +85,9 @@ export function getTaskCompletionRequirements({ task = {}, tasks = [], agenda = 
     if (planning.length < 10) missing.push("Registrar ou revisar as pautas do período");
   }
 
-  if (task?.tipo === "roteiro" && cycleId && !text(task?.peca_conteudo_id)) {
-    const scriptApproval = getCycleScriptApproval(
-      generations,
-      cycleId,
-      text(cycle?.cliente_id || task?.cliente_id),
-      text(cycle?.empresa_id || task?.empresa_id),
-    );
-    // Se nenhum PDF foi criado no Next OS, o roteiro pode ter sido preparado
-    // diretamente na gravação/fora do app. Nesse caso a conclusão manual é válida.
-    // Se existe PDF no fluxo, preservamos a aprovação do cliente como requisito.
-    if (scriptApproval.scripts.length > 0) missing.push(...scriptApproval.missing);
-  }
+  // Roteiros podem ser concluídos manualmente mesmo quando foram criados,
+  // enviados ou aprovados fora do Next OS. PDF no Drive e aprovação no Portal
+  // são recursos opcionais do fluxo e nunca bloqueiam a conclusão da tarefa.
 
   if (isRecordingScheduleTask(task)) {
     const events = agenda.filter((event) => event?.arquivado !== true
