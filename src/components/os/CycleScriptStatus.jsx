@@ -6,7 +6,7 @@ export default function CycleScriptStatus({ generations = [], cycle }) {
   return <div className="space-y-3">
     <div className="rounded-xl border border-border bg-secondary/60 p-4">
       <p className="text-sm font-semibold">Pacote de roteiros</p>
-      <p className="mt-1 text-xs text-muted-foreground">A aprovação do PDF Cliente no Portal libera esta etapa. Os entregáveis são liberados quando a gravação entra em andamento, permitindo edição e upload de cada vídeo separadamente.</p>
+      <p className="mt-1 text-xs text-muted-foreground">PDF e aprovação no Portal são opcionais. Use-os quando quiser centralizar a validação no Next OS; a tarefa de roteiro também pode ser concluída manualmente quando o roteiro foi tratado por WhatsApp ou fora do sistema.</p>
     </div>
     {approval.scripts.map((script) => {
       const approved = approval.approved.includes(script);
