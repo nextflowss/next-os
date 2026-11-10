@@ -1,7 +1,6 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { validateFinancialSplit } from "../financial-split.ts";
 import { createAuthorizedReadLimiter, authorizedReadFailure } from "../authorized-read-control.ts";
-import { approvedCycleScripts } from "../script-approval.ts";
 import { ensureCycleDeliverablesOnServer, isRecordingHandoffTask, isCycleEditingHandoffTask } from "../recording-deliverables.ts";
 import {
   canAccessModule,
@@ -747,16 +746,6 @@ async function requireTaskCompletionEvidence(entities: any, current: Record<stri
     const planning = taskText(cycle?.pautas_mes) || taskText(merged?.descricao) || taskText(merged?.checklist);
     if (planning.length < 10) {
       throw new SafeDataError(409, "Registre ou revise as pautas do mês antes de concluir esta etapa.", "TASK_PLANNING_REQUIRED");
-    }
-  }
-
-  if (merged.tipo === "roteiro") {
-    const rows = await entities.RoteiroGeracao.filter({ empresa_id: empresaId, ciclo_mensal_id: cycleId }, "-gerado_em", 200);
-    const approval = approvedCycleScripts(Array.isArray(rows) ? rows : [], cycleId, empresaId, taskText(cycle.cliente_id));
-    if (!approval.ready) {
-      throw new SafeDataError(409, approval.submitted
-        ? `Aguarde a aprovação da versão atual dos roteiros no Portal (${approval.approved}/${approval.submitted}).`
-        : "Salve o PDF Cliente do roteiro deste ciclo e obtenha a aprovação no Portal.", "TASK_SCRIPT_APPROVAL_REQUIRED");
     }
   }
 
