@@ -228,6 +228,14 @@ export default function OSPecas() {
     setModalOpen(true);
   }, [pieceDeepLink, pecas]);
 
+  const openSelectedBundle = (key, event) => {
+    if (!key) return;
+    if (event?.pointerType && event.pointerType !== "mouse") {
+      event.preventDefault();
+    }
+    setSelectedBundleKey(key);
+  };
+
   const closeSelectedBundle = () => {
     setSelectedBundleKey("");
     setViewMode("board");
@@ -473,7 +481,16 @@ export default function OSPecas() {
                     <button
                       type="button"
                       key={bundle.key}
-                      onClick={() => setSelectedBundleKey(bundle.key)}
+                      onPointerUp={(event) => {
+                        if (event.pointerType === "touch" || event.pointerType === "pen") {
+                          openSelectedBundle(bundle.key, event);
+                        }
+                      }}
+                      onClick={(event) => {
+                        if (event.detail === 0 || event.nativeEvent?.pointerType === "mouse" || !event.nativeEvent?.pointerType) {
+                          openSelectedBundle(bundle.key, event);
+                        }
+                      }}
                       className={`os-delivery-bundle w-full rounded-xl border bg-secondary p-3 text-left transition hover:border-next-pink/30 hover:bg-foreground/[0.03] ${overdue ? "os-delivery-bundle--late border-red-500/30" : "border-border"}`}
                     >
                       <div className="flex items-start justify-between gap-3">
