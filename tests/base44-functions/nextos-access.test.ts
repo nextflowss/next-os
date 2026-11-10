@@ -105,6 +105,20 @@ Deno.test("matriz ADMIN de tenant acessa modulos comerciais sem receber Trabalho
   assert(canAccessModule(platformProfile, "trabalhos"));
 });
 
+Deno.test("mensuracao usa Entregaveis sem liberar Portfolio da plataforma", () => {
+  const tenantAdmin = { ...activeProfile("admin"), empresa_plano: "business", empresa_is_plataforma: false };
+  assert(!canAccessModule(tenantAdmin, "trabalhos"));
+  assert(canAccessModule(tenantAdmin, "pecas"));
+  assert(canReadResource(tenantAdmin, "MidiaPortfolio"));
+  assert(canPerform(tenantAdmin, "create", "MidiaPortfolio"));
+
+  const production = { ...activeProfile("producao"), empresa_plano: "business", empresa_is_plataforma: false };
+  assert(canReadResource(production, "MidiaPortfolio"));
+  assert(canPerform(production, "create", "MidiaPortfolio"));
+  assert(canPerform(production, "update", "MidiaPortfolio"));
+  assert(!canAccessModule(production, "trabalhos"));
+});
+
 Deno.test("matriz PRODUCAO permite somente modulos operacionais e bloqueia areas comerciais, sensiveis e configuracoes", () => {
   const profile = activeProfile("producao");
   assertEquals(getEffectiveModules(profile), [
