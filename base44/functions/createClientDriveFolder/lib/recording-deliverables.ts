@@ -1,6 +1,7 @@
 // Geracao idempotente de entregaveis no servidor; nunca depende de o Safari
 // continuar aberto durante o handoff da gravacao para a edicao.
 import { findApprovedRoteiroForDeliverable, loadApprovedCycleRoteiroPackage } from "./approved-roteiro-captions.ts";
+import { buildWeeklyDeliverySchedule } from "../../../shared/cycle-delivery-deadlines.ts";
 const FORMAT_PREFIX: Record<string, string> = {
   video_curto: "Vídeo", reels: "Reel", storytelling: "Storytelling",
   criativo_campanha: "Criativo", video_institucional: "Vídeo institucional",
@@ -98,7 +99,12 @@ export async function ensureCycleDeliverablesOnServer(options: {
     return { created: [], skipped: 0, warning: "Produto do ciclo indisponível para a geração automática." };
   }
   const blueprints = cyclePieceBlueprints(product);
-  if (!blueprints.length) {
+  const weeklySchedule = buildWeeklyDeliverySchedule(cycle, blueprints.length);
+  const scheduledBlueprints = blueprints.map((blueprint, index) => ({
+    ...blueprint,
+    milestone: weeklySchedule[index] || null,
+  }));
+  if (!scheduledBlueprints.length) {
     return { created: [], skipped: 0, warning: "O produto não possui entregáveis configurados." };
   }
   if (!Array.isArray(existing) || existing.length >= 200) {
@@ -107,14 +113,14 @@ export async function ensureCycleDeliverablesOnServer(options: {
   const unmatched = existing.filter((row: any) => row?.arquivado !== true && row?.status_da_peca !== "cancelado");
   const editor = active.find((row: any) => row?.tipo === "edicao" && !text(row?.peca_conteudo_id));
   const owner = text(editor?.responsavel_id || cycle?.responsavel_id || task?.responsavel_id);
-  const missing: Array<{ name: string; type: string; duration: number; order: number }> = [];
-  const matched: Array<{ row: any; blueprint: { name: string; type: string; duration: number }; exact: boolean }> = [];
+  const missing: Array<{ name: string; type: string; duration: number; milestone: any; order: number }> = [];
+  const matched: Array<{ row: any; blueprint: { name: string; type: string; duration: number; milestone: any }; exact: boolean }> = [];
   let skipped = 0;
   let nextOrder = unmatched.reduce((max: number, row: any) => Math.max(max, Number(row.ordem_da_peca || 0)), 0) + 1;
   // Primeira passada: reservar TODOS os titulos exatos antes de conciliar
   // por formato. Um Reel 03 existente nao pode ocupar a vaga do Reel 02.
-  const withoutExactMatch: typeof blueprints = [];
-  for (const blueprint of blueprints) {
+  const withoutExactMatch: typeof scheduledBlueprints = [];
+  for (const blueprint of scheduledBlueprints) {
     const normalized = blueprint.name.trim().toLocaleLowerCase("pt-BR");
     const at = unmatched.findIndex((row: any) =>
       (!text(row.tipo_de_peca) || row.tipo_de_peca === blueprint.type)
@@ -140,9 +146,11 @@ export async function ensureCycleDeliverablesOnServer(options: {
   const canAutoBackfill = (row: any) => row.publicado !== true
     && !text(row.link_do_arquivo) && !text(row.link_brutos)
     && !["revisao_interna", "aguardando_aprovacao", "aprovado", "publicado", "cancelado"].includes(text(row.status_da_peca));
-  const needsBackfill = matched.some(({ row, exact }) => exact && canAutoBackfill(row)
+  const needsScriptBackfill = matched.some(({ row, exact }) => exact && canAutoBackfill(row)
     && (!text(row.tema_titulo) || !text(row.legenda_pronta) || !text(row.roteiro_conversa_id)));
-  if (!missing.length && !needsBackfill) return { created: [], skipped, updated: 0, warning: "" };
+  const needsDeadlineBackfill = matched.some(({ row, blueprint }) => blueprint.milestone
+    && (!Number(row.semana_entrega) || !text(row.prazo_gravacao) || !text(row.prazo_edicao) || !text(row.prazo)));
+  if (!missing.length && !needsScriptBackfill && !needsDeadlineBackfill) return { created: [], skipped, updated: 0, warning: "" };
   if (missing.length && !owner) throw new Error("Defina o responsável pela edição antes de gerar os entregáveis.");
 
   // O pacote de roteiros pode ter sido aprovado ANTES de a gravação gerar
@@ -163,18 +171,27 @@ export async function ensureCycleDeliverablesOnServer(options: {
   // ou revisão que a equipe já editou em um entregável existente.
   let updated = 0;
   let failedUpdates = 0;
-  if (approvedScripts && needsBackfill) {
-    const patches = matched.filter(({ exact, row }) => exact && canAutoBackfill(row))
-      .map(({ row, blueprint }) => {
-        const approved = findApprovedRoteiroForDeliverable(approvedScripts, blueprint);
-        if (!approved || (text(row.roteiro_conversa_id) && text(row.roteiro_conversa_id) !== approved.conversationId)) return null;
+  if ((approvedScripts && needsScriptBackfill) || needsDeadlineBackfill) {
+    const patches = matched.map(({ exact, row, blueprint }) => {
         const data: Record<string, unknown> = {};
-        if (!text(row.tema_titulo)) data.tema_titulo = approved.title;
-        if (!text(row.legenda_pronta)) data.legenda_pronta = approved.caption;
-        if (!text(row.roteiro_conversa_id) && !text(row.status_roteiro) && !text(row.roteiros_ia)) {
-          data.roteiro_conversa_id = approved.conversationId;
-          data.status_roteiro = "gerado";
-          data.roteiros_ia = JSON.stringify({ status: "roteiros_gerados", ideias: [approved.script] });
+        const milestone = blueprint.milestone;
+        if (milestone) {
+          if (!Number(row.semana_entrega)) data.semana_entrega = milestone.week;
+          if (!text(row.prazo_gravacao)) data.prazo_gravacao = milestone.recordingDue;
+          if (!text(row.prazo_edicao)) data.prazo_edicao = milestone.editingDue;
+          if (!text(row.prazo)) data.prazo = milestone.deliveryDue;
+        }
+        if (approvedScripts && exact && canAutoBackfill(row)) {
+          const approved = findApprovedRoteiroForDeliverable(approvedScripts, blueprint);
+          if (approved && (!text(row.roteiro_conversa_id) || text(row.roteiro_conversa_id) === approved.conversationId)) {
+            if (!text(row.tema_titulo)) data.tema_titulo = approved.title;
+            if (!text(row.legenda_pronta)) data.legenda_pronta = approved.caption;
+            if (!text(row.roteiro_conversa_id) && !text(row.status_roteiro) && !text(row.roteiros_ia)) {
+              data.roteiro_conversa_id = approved.conversationId;
+              data.status_roteiro = "gerado";
+              data.roteiros_ia = JSON.stringify({ status: "roteiros_gerados", ideias: [approved.script] });
+            }
+          }
         }
         return Object.keys(data).length ? { id: row.id, data } : null;
       }).filter(Boolean) as Array<{ id: string; data: Record<string, unknown> }>;
@@ -200,7 +217,10 @@ export async function ensureCycleDeliverablesOnServer(options: {
       ciclo_mensal_id: cycleId,
       projeto_id: "",
       cliente_id: cycle.cliente_id,
-      prazo: cycle.prazo_do_mes || "",
+      semana_entrega: piece.milestone?.week || 0,
+      prazo_gravacao: piece.milestone?.recordingDue || "",
+      prazo_edicao: piece.milestone?.editingDue || "",
+      prazo: piece.milestone?.deliveryDue || cycle.prazo_do_mes || "",
       produto: product.nome_produto || "",
       responsavel_id: owner,
       publicado: false,
