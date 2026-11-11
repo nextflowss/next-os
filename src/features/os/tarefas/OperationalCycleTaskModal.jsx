@@ -102,8 +102,8 @@ function ProductionScriptLink({ script }) {
 function ModalShell({ task, cliente, ciclo, onClose, onOpenAdvanced, children }) {
   return (
     <div className="os-modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}>
-      <div className="os-modal-panel flex max-h-[calc(100dvh-2rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-card" onClick={(event) => event.stopPropagation()}>
-        <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
+      <div className="os-modal-panel flex min-h-0 max-h-[calc(100dvh-2rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-card" onClick={(event) => event.stopPropagation()}>
+        <div className="shrink-0 flex items-start justify-between gap-4 border-b border-border px-5 py-4">
           <div className="min-w-0">
             <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-next-pink">Próxima ação</p>
             <h2 className="mt-1 truncate text-xl font-black text-foreground">{task?.titulo || "Tarefa"}</h2>
@@ -112,11 +112,11 @@ function ModalShell({ task, cliente, ciclo, onClose, onOpenAdvanced, children })
           <button type="button" onClick={onClose} aria-label="Fechar"><X className="h-5 w-5 text-muted-foreground" /></button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-5">
+        <div className="os-modal-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 py-5">
           {children}
         </div>
 
-        <div className="flex items-center justify-between gap-3 border-t border-border px-5 py-4">
+        <div className="shrink-0 flex items-center justify-between gap-3 border-t border-border px-5 py-4">
           <button type="button" onClick={onOpenAdvanced} className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground">
             <MoreHorizontal className="h-4 w-4" /> Mais opções
           </button>
