@@ -212,7 +212,7 @@ async function maintainCycleOperationalDeadlines(entities: any, cycle: any, task
         ? (plannedPublication || milestone.deliveryDue)
         : (currentDeadline || plannedPublication || milestone.deliveryDue),
     });
-    if (!Object.keys(patch).length) continue;
+    if (!Object.keys(patch).length || !entities.PecaConteudo?.update) continue;
     const updated = await entities.PecaConteudo.update(piece.id, patch);
     normalizedPieces[index] = { ...piece, ...patch, ...(updated || {}) };
     pieceUpdates += 1;
@@ -240,13 +240,15 @@ async function maintainCycleOperationalDeadlines(entities: any, cycle: any, task
       deadline = currentDeadline;
     }
 
-    if (deadline === currentDeadline) continue;
+    if (deadline === currentDeadline || !entities.Tarefa?.update) continue;
     const updated = await entities.Tarefa.update(task.id, { prazo: deadline });
     normalizedTasks[index] = { ...task, prazo: deadline, ...(updated || {}) };
     taskUpdates += 1;
   }
 
-  return { tasks: normalizedTasks, pieces: normalizedPieces, taskUpdates, pieceUpdates };
+  const pieceById = new Map(normalizedPieces.map((piece: any) => [String(piece.id), piece]));
+  const mergedPieces = (Array.isArray(pieces) ? pieces : []).map((piece: any) => pieceById.get(String(piece.id)) || piece);
+  return { tasks: normalizedTasks, pieces: mergedPieces, taskUpdates, pieceUpdates };
 }
 
 async function appendAutomaticCycleCreatedEvent(entities: any, cycle: any, now: Date) {
