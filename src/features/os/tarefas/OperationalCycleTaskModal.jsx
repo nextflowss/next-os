@@ -15,7 +15,7 @@ import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
 import { formatDateBR } from "@/lib/date-format";
 import { unwrapCommandResult } from "@/services/core/command-result";
-import { getLatestProductionScriptLink, getTaskDriveShortcuts, resolveDriveFolderForTask, resolveDriveUploadTarget } from "@/services/drive/driveFolders";
+import { getLatestProductionScriptLink, getTaskDriveShortcuts, resolveDriveFolderForTask } from "@/services/drive/driveFolders";
 import { TaskTimeTrackingPanel } from "@/features/os/tarefas/TaskTimeTrackingPanel";
 import CycleScriptStatus from "@/components/os/CycleScriptStatus";
 import { cyclePeriodDisplay } from "@/services/contratos/contract-cycle-period";
@@ -186,7 +186,6 @@ export function OperationalCycleTaskModal({
   const productionScript = getLatestProductionScriptLink(roteiroGeracoes, ciclo?.id || "");
   const roteiroConversationId = findCycleRoteiroConversationId(roteiroGeracoes, ciclo?.id, cliente?.id);
   const roteiroTaskHref = roteiroTaskUrl({ clientId: cliente?.id, cycleId: ciclo?.id, conversationId: roteiroConversationId });
-  const driveUploadTarget = resolveDriveUploadTarget(driveFolder.folderId, ciclo || {}, cliente || {}, {});
 
   const loadRecordingMaterials = async ({ silent = false } = {}) => {
     if (kind !== "gravacao" || !task?.id) return;
