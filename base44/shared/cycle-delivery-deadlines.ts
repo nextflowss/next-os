@@ -1,3 +1,5 @@
+const VIDEO_DELIVERY_TYPES = new Set(["reels", "video_curto", "video_institucional", "storytelling", "criativo_campanha"]);
+
 export type DeliveryMilestone = {
   index: number;
   week: number;
@@ -104,15 +106,16 @@ export function nextTaskDeadline(task: any, cycle: any, pieces: any[]) {
     .filter((piece) => piece?.arquivado !== true && !["cancelado", "publicado"].includes(String(piece?.status_da_peca || "")))
     .sort((a, b) => Number(a?.ordem_da_peca || 0) - Number(b?.ordem_da_peca || 0));
   const order = Number(task?.ordem || 0);
-  if (order <= 4) return initialTaskDeadline(cycle, order, Math.max(1, openPieces.length || pieces?.length || 1));
+  const openVideoPieces = openPieces.filter((piece) => VIDEO_DELIVERY_TYPES.has(String(piece?.tipo_de_peca || "")));
+  if (order <= 4) return initialTaskDeadline(cycle, order, Math.max(1, openVideoPieces.length || openPieces.length || pieces?.length || 1));
   if (order === 5) {
-    if (!openPieces.length) return "";
-    const next = openPieces.find((piece) => !String(piece?.link_brutos || "").trim());
+    if (!openVideoPieces.length) return "";
+    const next = openVideoPieces.find((piece) => !String(piece?.link_brutos || "").trim());
     return next ? String(next?.prazo_gravacao || "").slice(0, 10) : "";
   }
   if (order === 6) {
-    if (!openPieces.length) return "";
-    const next = openPieces.find((piece) =>
+    if (!openVideoPieces.length) return "";
+    const next = openVideoPieces.find((piece) =>
       !String(piece?.link_do_arquivo || "").trim()
       && !["aguardando_aprovacao", "aprovado"].includes(String(piece?.status_da_peca || "")));
     return next ? String(next?.prazo_edicao || "").slice(0, 10) : "";
