@@ -769,7 +769,7 @@ Deno.test("iniciar captacao libera entregaveis individuais sem concluir a etapa 
 
 Deno.test("concluir captacao ja iniciada nao repete geracao de entregaveis", async () => {
   const state = setup({ role: "admin" });
-  state.stores.Catalogo.push({ id: "product-fast", empresa_id: "empresa-a", nome_produto: "Plano reels", qtd_videos: 2 });
+  state.stores.Catalogo.push({ id: "product-1", empresa_id: "empresa-a", nome_produto: "Plano reels", qtd_videos: 2 });
   const recording = {
     id: "recording-fast", empresa_id: "empresa-a", ciclo_mensal_id: "cycle-1",
     tipo: "gravacao", titulo: "Gravar e selecionar materiais",
