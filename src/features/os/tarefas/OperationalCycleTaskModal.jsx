@@ -147,7 +147,8 @@ export function OperationalCycleTaskModal({
   const savingBriefingRef = useRef(false);
   const savingPlanningRef = useRef(false);
   const [briefingModalOpen, setBriefingModalOpen] = useState(false);
-  const [recordingMaterials, setRecordingMaterials] = useState({ folders: [], editingTask: null });
+  const [recordingMaterials, setRecordingMaterials] = useState(() =>
+    recordingMaterialsService.peek(task?.id) || { folders: [], editingTask: null });
   const [recordingMaterialsLoading, setRecordingMaterialsLoading] = useState(false);
   const [recordingMaterialsError, setRecordingMaterialsError] = useState("");
   const [releasingFolderId, setReleasingFolderId] = useState("");
@@ -187,12 +188,21 @@ export function OperationalCycleTaskModal({
   const roteiroConversationId = findCycleRoteiroConversationId(roteiroGeracoes, ciclo?.id, cliente?.id);
   const roteiroTaskHref = roteiroTaskUrl({ clientId: cliente?.id, cycleId: ciclo?.id, conversationId: roteiroConversationId });
 
-  const loadRecordingMaterials = async ({ silent = false } = {}) => {
+  const loadRecordingMaterials = async ({ force = false, silent = false } = {}) => {
     if (kind !== "gravacao" || !task?.id) return;
+    const cached = recordingMaterialsService.peek(task.id);
+    if (cached && !force) {
+      setRecordingMaterials(cached);
+      setRecordingMaterialsError("");
+      return;
+    }
+
     if (!silent) setRecordingMaterialsLoading(true);
     setRecordingMaterialsError("");
     try {
-      const result = await recordingMaterialsService.list(task.id);
+      const result = force
+        ? await recordingMaterialsService.refresh(task.id)
+        : await recordingMaterialsService.list(task.id);
       setRecordingMaterials({
         folders: Array.isArray(result?.folders) ? result.folders : [],
         editingTask: result?.editingTask || null,
@@ -205,7 +215,24 @@ export function OperationalCycleTaskModal({
   };
 
   useEffect(() => {
-    if (kind === "gravacao" && task?.id) void loadRecordingMaterials();
+    if (kind !== "gravacao" || !task?.id) return undefined;
+
+    const cached = recordingMaterialsService.peek(task.id);
+    if (cached) {
+      setRecordingMaterials(cached);
+      setRecordingMaterialsError("");
+    } else {
+      void loadRecordingMaterials();
+    }
+
+    return recordingMaterialsService.subscribe(task.id, (result) => {
+      setRecordingMaterials({
+        folders: Array.isArray(result?.folders) ? result.folders : [],
+        editingTask: result?.editingTask || null,
+      });
+      setRecordingMaterialsError("");
+      setRecordingMaterialsLoading(false);
+    });
   }, [kind, task?.id, ciclo?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const releaseRecordingMaterial = async (folder) => {
@@ -332,7 +359,7 @@ export function OperationalCycleTaskModal({
     try {
       await ensureDrive.mutateAsync({ clienteId: cliente.id, cicloId: ciclo.id, mesReferencia: ciclo.mes_referencia });
       await onSaved?.();
-      if (kind === "gravacao") void loadRecordingMaterials();
+      if (kind === "gravacao" && task?.id) void recordingMaterialsService.markChanged(task.id);
     } catch (error) {
       toast.error(error?.message || "Não foi possível preparar as pastas do Drive.");
     }
@@ -475,7 +502,7 @@ export function OperationalCycleTaskModal({
                   <p className="text-sm font-semibold text-foreground">Pastas de gravação</p>
                   <p className="mt-0.5 text-xs text-muted-foreground">Abra a pasta, envie os arquivos e depois libere somente aquela gravação.</p>
                 </div>
-                <button type="button" onClick={() => void loadRecordingMaterials()} disabled={recordingMaterialsLoading} className="rounded-lg border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-foreground disabled:opacity-50">
+                <button type="button" onClick={() => void loadRecordingMaterials({ force: true })} disabled={recordingMaterialsLoading} className="rounded-lg border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-foreground disabled:opacity-50">
                   {recordingMaterialsLoading ? "Atualizando..." : "Atualizar"}
                 </button>
               </div>
