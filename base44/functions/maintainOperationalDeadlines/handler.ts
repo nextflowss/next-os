@@ -183,7 +183,7 @@ function activeCyclePieces(pieces: any[]) {
     .sort((a, b) => Number(a?.ordem_da_peca || 0) - Number(b?.ordem_da_peca || 0));
 }
 
-async function maintainCycleOperationalDeadlines(entities: any, cycle: any, tasks: any[], pieces: any[]) {
+async function maintainCycleOperationalDeadlines(entities: any, cycle: any, tasks: any[], pieces: any[], now: Date) {
   const activePieces = activeCyclePieces(pieces);
   const schedule = buildWeeklyDeliverySchedule(cycle, activePieces.length);
   let pieceUpdates = 0;
@@ -218,8 +218,47 @@ async function maintainCycleOperationalDeadlines(entities: any, cycle: any, task
     pieceUpdates += 1;
   }
 
-  const videoCount = Math.max(1, normalizedPieces.length);
+  const videoTypes = new Set(["reels", "video_curto", "video_institucional", "storytelling", "criativo_campanha"]);
+  const videoPieces = normalizedPieces.filter((piece: any) => videoTypes.has(String(piece?.tipo_de_peca || "")));
+  const videoCount = Math.max(1, videoPieces.length || normalizedPieces.length);
   const normalizedTasks = [...(Array.isArray(tasks) ? tasks : [])];
+  let taskStateUpdates = 0;
+
+  const taskByOrder = (order: number) => normalizedTasks.find((task: any) => Number(task?.ordem || 0) === order && task?.arquivado !== true);
+  const recordingTask = taskByOrder(5);
+  const schedulingTask = taskByOrder(4);
+  const editingTask = taskByOrder(6);
+  const publishingTask = taskByOrder(7);
+  const isClosedTask = (task: any) => !task || CLOSED_TASKS.has(taskStatus(task));
+  const recordingStarted = recordingTask && ["em_andamento", "revisao", "concluida"].includes(taskStatus(recordingTask));
+  const allVideosRecorded = videoPieces.length > 0 && videoPieces.every((piece: any) =>
+    Boolean(String(piece?.link_brutos || piece?.link_do_arquivo || "").trim())
+    || ["aguardando_aprovacao", "aprovado", "publicado"].includes(String(piece?.status_da_peca || "")));
+  const allVideosEdited = videoPieces.length > 0 && videoPieces.every((piece: any) =>
+    Boolean(String(piece?.link_do_arquivo || "").trim())
+    || ["aguardando_aprovacao", "aprovado", "publicado"].includes(String(piece?.status_da_peca || "")));
+  const allPublished = normalizedPieces.length > 0 && normalizedPieces.every((piece: any) =>
+    piece?.publicado === true || String(piece?.status_da_peca || "") === "publicado");
+
+  const inferredCompletions = [
+    { task: schedulingTask, ready: Boolean(recordingStarted || allVideosRecorded) },
+    { task: recordingTask, ready: allVideosRecorded },
+    { task: editingTask, ready: allVideosEdited },
+    { task: publishingTask, ready: allPublished },
+  ];
+  for (const item of inferredCompletions) {
+    if (!item.ready || isClosedTask(item.task) || !entities.Tarefa?.update) continue;
+    const patch = {
+      status: "concluida",
+      concluida: true,
+      data_conclusao: String(item.task?.data_conclusao || recordingTask?.data_inicio || now.toISOString()).slice(0, 10),
+    };
+    const updated = await entities.Tarefa.update(item.task.id, patch);
+    const at = normalizedTasks.findIndex((task: any) => task.id === item.task.id);
+    if (at >= 0) normalizedTasks[at] = { ...item.task, ...patch, ...(updated || {}) };
+    taskStateUpdates += 1;
+  }
+
   for (let index = 0; index < normalizedTasks.length; index += 1) {
     const task = normalizedTasks[index];
     if (task?.arquivado === true || CLOSED_TASKS.has(taskStatus(task))) continue;
@@ -248,7 +287,7 @@ async function maintainCycleOperationalDeadlines(entities: any, cycle: any, task
 
   const pieceById = new Map(normalizedPieces.map((piece: any) => [String(piece.id), piece]));
   const mergedPieces = (Array.isArray(pieces) ? pieces : []).map((piece: any) => pieceById.get(String(piece.id)) || piece);
-  return { tasks: normalizedTasks, pieces: mergedPieces, taskUpdates, pieceUpdates };
+  return { tasks: normalizedTasks, pieces: mergedPieces, taskUpdates, pieceUpdates, taskStateUpdates };
 }
 
 async function appendAutomaticCycleCreatedEvent(entities: any, cycle: any, now: Date) {
@@ -467,6 +506,7 @@ export async function handleRequest(
     let projectUpdates = 0;
     let taskDeadlineUpdates = 0;
     let pieceDeadlineUpdates = 0;
+    let taskStateUpdates = 0;
 
     for (const cycle of cycles) {
       if (CLOSED_CYCLES.has(String(cycle.status_do_ciclo || "")) && cycle.status_do_ciclo !== "concluido") continue;
@@ -477,9 +517,10 @@ export async function handleRequest(
           ? filterAll(entities.Agenda, { ciclo_mensal_id: cycle.id }, "data")
           : Promise.resolve([]),
       ]);
-      const deadlineMaintenance = await maintainCycleOperationalDeadlines(entities, cycle, tasks, pieces);
+      const deadlineMaintenance = await maintainCycleOperationalDeadlines(entities, cycle, tasks, pieces, now);
       taskDeadlineUpdates += deadlineMaintenance.taskUpdates;
       pieceDeadlineUpdates += deadlineMaintenance.pieceUpdates;
+      taskStateUpdates += deadlineMaintenance.taskStateUpdates;
       const derived = deriveCycle(cycle, deadlineMaintenance.tasks, deadlineMaintenance.pieces, agenda, now);
       const currentStatus = String(cycle.status_do_ciclo || "planejamento");
       const statusChanged = cycle.status_override_ativo !== true && derived.status !== currentStatus;
@@ -524,6 +565,7 @@ export async function handleRequest(
       projectUpdates,
       taskDeadlineUpdates,
       pieceDeadlineUpdates,
+      taskStateUpdates,
       checkedCycles: cycles.length,
       checkedProjects: projects.length,
       automaticCycles,
