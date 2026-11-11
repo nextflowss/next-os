@@ -1,3 +1,5 @@
+import { initialTaskDeadline } from "./cycle-delivery-deadlines.ts";
+
 // Handoff unico, idempotente e no servidor. Nao depende de sete POSTs
 // encadeados no Safari. Nunca sobrescreve tarefas manuais ou concluidas.
 export const CYCLE_TASK_TEMPLATES = [
@@ -11,11 +13,15 @@ export const CYCLE_TASK_TEMPLATES = [
 ];
 const VIDEO_TYPES = new Set(["reels", "video_curto", "video_institucional"]);
 
-export function cycleTaskTemplates(product: any) {
+export function cycleVideoCount(product: any) {
   const configured = Array.isArray(product?.entregaveis) && product.entregaveis.length
     ? product.entregaveis.reduce((sum: number, item: any) => sum + (VIDEO_TYPES.has(String(item?.tipo || "")) ? Math.max(0, Number(item.quantidade || 0)) : 0), 0)
     : Number(product?.qtd_videos || 0);
-  const videoCount = configured || 4;
+  return configured || 4;
+}
+
+export function cycleTaskTemplates(product: any) {
+  const videoCount = cycleVideoCount(product);
   return CYCLE_TASK_TEMPLATES.map((template) => ({
     ...template, titulo: template.titulo.replaceAll("4 vídeos", `${videoCount} vídeos`),
   }));
@@ -87,7 +93,7 @@ export async function initializeCycleTasks(options: {
           tipo: template.tipo,
           status: "pendente",
           concluida: false,
-          prazo: cycle.prazo_do_mes || "",
+          prazo: initialTaskDeadline(cycle, template.ordem, cycleVideoCount(product)),
           prioridade: template.ordem >= 7 ? "alta" : "normal",
           produto: product?.nome_produto || "",
           responsavel_id: ids[0],
