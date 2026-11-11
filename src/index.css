@@ -388,6 +388,17 @@ body:has(.os-app-shell) [data-radix-scroll-area-scrollbar]:hover [data-radix-scr
 
 .os-main-content { scroll-behavior: smooth; }
 
+html.os-modal-open,
+html.os-modal-open body {
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+}
+
+.os-main-content--modal-locked {
+  overflow-y: hidden !important;
+  overscroll-behavior: none !important;
+}
+
 /* Desktop mouse/trackpad: allow vertical wheel chaining between nested scroll areas.
  * Modals keep their overlay locked, but their internal scrollers and the main page
  * no longer trap wheel input at their boundaries. */
@@ -942,9 +953,14 @@ body:has(.os-app-shell) [data-radix-scroll-area-scrollbar]:hover [data-radix-scr
     max-height: calc(100dvh - var(--os-mobile-topbar-offset) - max(1rem, env(safe-area-inset-bottom)) - 0.5rem) !important;
     margin-top: 0 !important;
     margin-bottom: 0 !important;
-    overflow-y: auto !important;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
+  }
+
+  /* Painéis estruturados controlam o próprio scroll interno. Não transforme
+     o painel inteiro em um segundo scroller no iPhone. */
+  .os-modal-overlay > :not(.absolute):not(.os-modal-panel) {
+    overflow-y: auto;
   }
 }
 
