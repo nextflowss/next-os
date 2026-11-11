@@ -56,6 +56,45 @@ describe("selectors da página Hoje", () => {
     expect(result.summary).toMatchObject({ dueToday: 1, overdue: 1, blocked: 1, approvals: 0 });
   });
 
+  it("usa o próximo marco do entregável para gravação, edição e publicação", () => {
+    const tarefas = [
+      task("record", { tipo: "gravacao", ordem: 5, prazo: "2026-08-01" }),
+      task("edit", { tipo: "edicao", ordem: 6, prazo: "2026-08-01" }),
+      task("publish", { tipo: "publicacao", ordem: 7, prazo: "2026-08-01" }),
+    ];
+    const pecas = [
+      piece("one", {
+        ordem_da_peca: 1,
+        prazo_gravacao: "2026-08-05",
+        prazo_edicao: "2026-08-07",
+        prazo: "2026-08-09",
+        link_brutos: "",
+        link_do_arquivo: "",
+      }),
+      piece("two", {
+        ordem_da_peca: 2,
+        prazo_gravacao: "2026-08-12",
+        prazo_edicao: "2026-08-14",
+        prazo: "2026-08-16",
+        link_brutos: "",
+        link_do_arquivo: "",
+      }),
+    ];
+
+    const first = buildTodayOperations({ tarefas, pecas, today: "2026-08-03" });
+    expect(first.queue.map((item) => [item.task.id, item.deadline])).toEqual([
+      ["record", "2026-08-05"],
+    ]);
+
+    pecas[0].link_brutos = "drive://raw";
+    pecas[0].link_do_arquivo = "drive://final";
+    pecas[0].status_da_peca = "publicado";
+    const advanced = buildTodayOperations({ tarefas, pecas, today: "2026-08-10" });
+    expect(advanced.queue.map((item) => [item.task.id, item.deadline])).toEqual([
+      ["record", "2026-08-12"],
+    ]);
+  });
+
   it("exclui concluídas e canceladas da fila e preserva tarefas sem prazo quando bloqueadas", () => {
     const tarefas = [
       task("done", { status: "concluida" }),
