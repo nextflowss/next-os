@@ -465,6 +465,8 @@ export async function handleRequest(
     const cycles = allCycles.filter((cycle) => cycle.arquivado !== true);
     let cycleUpdates = 0;
     let projectUpdates = 0;
+    let taskDeadlineUpdates = 0;
+    let pieceDeadlineUpdates = 0;
 
     for (const cycle of cycles) {
       if (CLOSED_CYCLES.has(String(cycle.status_do_ciclo || "")) && cycle.status_do_ciclo !== "concluido") continue;
@@ -475,7 +477,10 @@ export async function handleRequest(
           ? filterAll(entities.Agenda, { ciclo_mensal_id: cycle.id }, "data")
           : Promise.resolve([]),
       ]);
-      const derived = deriveCycle(cycle, tasks, pieces, agenda, now);
+      const deadlineMaintenance = await maintainCycleOperationalDeadlines(entities, cycle, tasks, pieces);
+      taskDeadlineUpdates += deadlineMaintenance.taskUpdates;
+      pieceDeadlineUpdates += deadlineMaintenance.pieceUpdates;
+      const derived = deriveCycle(cycle, deadlineMaintenance.tasks, deadlineMaintenance.pieces, agenda, now);
       const currentStatus = String(cycle.status_do_ciclo || "planejamento");
       const statusChanged = cycle.status_override_ativo !== true && derived.status !== currentStatus;
       const patch = changed(cycle, {
@@ -513,7 +518,17 @@ export async function handleRequest(
       await appendEvent(entities, project, "Projeto", "project_status_advanced_by_evidence", String(project.status || "planejamento"), nextStatus, now);
     }
 
-    return Response.json({ ok: true, cycleUpdates, projectUpdates, checkedCycles: cycles.length, checkedProjects: projects.length, automaticCycles, at: now.toISOString() });
+    return Response.json({
+      ok: true,
+      cycleUpdates,
+      projectUpdates,
+      taskDeadlineUpdates,
+      pieceDeadlineUpdates,
+      checkedCycles: cycles.length,
+      checkedProjects: projects.length,
+      automaticCycles,
+      at: now.toISOString(),
+    });
   } catch (error) {
     console.error("[maintainOperationalDeadlines]", { code: String((error as any)?.code || "MAINTENANCE_FAILED") });
     return Response.json({ error: "Operational deadline maintenance failed." }, { status: 500 });
