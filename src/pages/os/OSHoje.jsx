@@ -150,6 +150,7 @@ export default function OSHoje() {
                 onComplete={canPerform("update", "Tarefa") ? (task) => void runTaskAction(task, "complete") : undefined}
                 actionTaskId=""
                 responsibleDirectory={responsibleDirectory}
+                today={today}
               /> : null}
               <TodayOperationalGrid operations={operations} clientsById={clientsById} cyclesById={cyclesById} responsibleDirectory={responsibleDirectory} />
             </>
