@@ -130,6 +130,89 @@ Deno.test("manutencao conclui ciclo quando tarefas, entregaveis e agenda estao f
   assertEquals(updates[0].data.saude_do_ciclo, "otimo");
 });
 
+Deno.test("manutencao distribui prazos semanais legados e aponta tarefas para o proximo marco", async () => {
+  const cycle: any = {
+    id: "cycle-weekly",
+    empresa_id: "empresa-1",
+    cliente_id: "client-1",
+    contrato_id: "",
+    periodo_inicio: "2026-11-01",
+    periodo_fim: "2026-11-30",
+    prazo_do_mes: "2026-11-30",
+    status_do_ciclo: "em_andamento",
+    saude_do_ciclo: "bom",
+    arquivado: false,
+    status_override_ativo: false,
+  };
+  const tasks: any[] = [
+    { id: "record", ciclo_mensal_id: cycle.id, ordem: 5, tipo: "gravacao", status: "em_andamento", prazo: "2026-11-30", arquivado: false },
+    { id: "edit", ciclo_mensal_id: cycle.id, ordem: 6, tipo: "edicao", status: "em_andamento", prazo: "2026-11-30", arquivado: false },
+    { id: "publish", ciclo_mensal_id: cycle.id, ordem: 7, tipo: "publicacao", status: "pendente", prazo: "2026-11-30", arquivado: false },
+  ];
+  const pieces: any[] = Array.from({ length: 4 }, (_, index) => ({
+    id: `p${index + 1}`,
+    ciclo_mensal_id: cycle.id,
+    ordem_da_peca: index + 1,
+    tipo_de_peca: "reels",
+    status_da_peca: "producao",
+    prazo: "2026-11-30",
+    link_brutos: "",
+    link_do_arquivo: "",
+    arquivado: false,
+  }));
+  const entities: Record<string, any> = {
+    CicloMensal: {
+      filter: async () => [cycle],
+      update: async (_id: string, patch: any) => Object.assign(cycle, patch),
+    },
+    Projeto: { filter: async () => [] },
+    Contrato: { filter: async () => [] },
+    Cliente: { filter: async () => [] },
+    Catalogo: { filter: async () => [] },
+    Tarefa: {
+      filter: async () => tasks,
+      update: async (id: string, patch: any) => {
+        const row = tasks.find((item) => item.id === id);
+        Object.assign(row, patch);
+        return row;
+      },
+    },
+    PecaConteudo: {
+      filter: async () => pieces,
+      update: async (id: string, patch: any) => {
+        const row = pieces.find((item) => item.id === id);
+        Object.assign(row, patch);
+        return row;
+      },
+    },
+    Agenda: { filter: async () => [] },
+    EventoSistema: { create: async () => ({ id: "event-weekly" }) },
+  };
+
+  const response = await result(await handleRequest(
+    request({ mode: "scheduled_deadline_maintenance" }),
+    {
+      createClient: () => ({
+        auth: { me: async () => ({ id: "admin-1", role: "admin" }) },
+        asServiceRole: { entities },
+        cleanup: () => undefined,
+      }),
+      now: () => new Date("2026-11-03T12:00:00Z"),
+    },
+  ));
+
+  assertEquals(response.status, 200);
+  assertEquals(response.body.pieceDeadlineUpdates, 4);
+  assertEquals(response.body.taskDeadlineUpdates, 3);
+  assertEquals(pieces.map((piece) => [piece.semana_entrega, piece.prazo_gravacao, piece.prazo_edicao, piece.prazo]), [
+    [1, "2026-11-03", "2026-11-05", "2026-11-07"],
+    [2, "2026-11-10", "2026-11-12", "2026-11-14"],
+    [3, "2026-11-17", "2026-11-19", "2026-11-21"],
+    [4, "2026-11-24", "2026-11-26", "2026-11-28"],
+  ]);
+  assertEquals(tasks.map((task) => task.prazo), ["2026-11-03", "2026-11-05", "2026-11-07"]);
+});
+
 Deno.test("automacao cria o primeiro mes mesmo sem responsavel anterior e sinaliza configuracao pendente", async () => {
   const createdCycles: any[] = [];
   const entities: Record<string, any> = {
