@@ -134,7 +134,7 @@ function compareTodayTasks(left, right) {
 function isRelevantTodayTask(item, today) {
   if (!item.isOpen) return false;
   if (item.isOverdue || item.isToday || item.isBlocked) return true;
-  if (["urgente", "alta"].includes(item.task.prioridade)) return true;
+  if (item.task.prioridade === "urgente") return true;
   const nextRelevantDate = addDaysToDateKey(today, 3);
   return Boolean(item.deadline && item.deadline > today && item.deadline <= nextRelevantDate);
 }
