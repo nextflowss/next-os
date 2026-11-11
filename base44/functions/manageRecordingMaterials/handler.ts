@@ -141,11 +141,11 @@ async function loadFolders(options: {
     empresa_id: options.empresaId,
     comando: "recording_material_released",
   }, "-data_evento", 500).catch(() => []);
-  const releasedByKey = new Map(
-    (Array.isArray(events) ? events : [])
-      .map((event: any) => [text(event?.correlation_id, 300), event])
-      .filter(([key]: any[]) => key.startsWith(`recording-material:${options.cycleId}:`)),
-  );
+  const releasedByKey = new Map<string, any>();
+  for (const event of Array.isArray(events) ? events : []) {
+    const key = text(event?.correlation_id, 300);
+    if (key.startsWith(`recording-material:${options.cycleId}:`)) releasedByKey.set(key, event);
+  }
   return folders.map((folder: any) => publicFolder(folder, releasedByKey, options.cycleId));
 }
 
