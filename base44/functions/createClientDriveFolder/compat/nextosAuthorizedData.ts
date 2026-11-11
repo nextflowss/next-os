@@ -2660,12 +2660,20 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     // continua a criacao e uma nova tentativa aproveita as pecas existentes.
     let deliveryGeneration: { created: any[]; skipped: number; warning: string } | null = null;
     const transitionedStatus = String(body?.data?.status || "");
-    const startedRecording = resource === "Tarefa" && action === "update"
-      && ["em_andamento", "concluida"].includes(transitionedStatus) && isRecordingHandoffTask(record);
-    const editingStarted = resource === "Tarefa" && action === "update"
-      && ["em_andamento", "concluida"].includes(transitionedStatus)
-      && isCycleEditingHandoffTask(record);
-    if (startedRecording || editingStarted) {
+    const previousStatus = String(previousRecord?.status || "");
+    const recordingNeedsGeneration = resource === "Tarefa" && action === "update"
+      && isRecordingHandoffTask(record)
+      && (
+        transitionedStatus === "em_andamento"
+        || (transitionedStatus === "concluida" && !["em_andamento", "concluida"].includes(previousStatus))
+      );
+    const editingNeedsGeneration = resource === "Tarefa" && action === "update"
+      && isCycleEditingHandoffTask(record)
+      && (
+        transitionedStatus === "em_andamento"
+        || (transitionedStatus === "concluida" && !["em_andamento", "concluida"].includes(previousStatus))
+      );
+    if (recordingNeedsGeneration || editingNeedsGeneration) {
       try {
         deliveryGeneration = await ensureCycleDeliverablesOnServer({
           entities,
