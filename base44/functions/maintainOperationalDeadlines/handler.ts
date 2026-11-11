@@ -200,15 +200,15 @@ async function maintainCycleOperationalDeadlines(entities: any, cycle: any, task
       && !String(piece?.prazo_edicao || "").trim();
     const plannedPublication = String(piece?.data_publicacao_prevista || "").slice(0, 10);
     const currentDeadline = String(piece?.prazo || "").slice(0, 10);
-    const cycleDeadline = String(cycle?.prazo_do_mes || "").slice(0, 10);
-    const shouldReplaceLegacyFinalDeadline = legacyMilestones
-      && (!currentDeadline || currentDeadline === cycleDeadline);
 
     const patch = changed(piece, {
       semana_entrega: Number(piece?.semana_entrega || 0) || milestone.week,
       prazo_gravacao: String(piece?.prazo_gravacao || "").slice(0, 10) || milestone.recordingDue,
       prazo_edicao: String(piece?.prazo_edicao || "").slice(0, 10) || milestone.editingDue,
-      prazo: shouldReplaceLegacyFinalDeadline
+      // Registros sem os novos marcos são do modelo legado, em que o prazo
+      // geral do ciclo era copiado para cada entregável. Ao migrar, a data de
+      // publicação planejada tem precedência; sem ela, aplica-se a onda semanal.
+      prazo: legacyMilestones
         ? (plannedPublication || milestone.deliveryDue)
         : (currentDeadline || plannedPublication || milestone.deliveryDue),
     });
