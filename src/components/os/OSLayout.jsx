@@ -163,6 +163,32 @@ export default function OSLayout() {
   }, []);
 
   useEffect(() => {
+    const mainScroller = document.querySelector(".os-main-content");
+    if (!mainScroller || !document.body) return undefined;
+
+    const syncModalScrollLock = () => {
+      const hasOpenModal = Boolean(document.querySelector(".os-modal-overlay"));
+      mainScroller.classList.toggle("os-main-content--modal-locked", hasOpenModal);
+      document.documentElement.classList.toggle("os-modal-open", hasOpenModal);
+    };
+
+    const observer = new MutationObserver(syncModalScrollLock);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["class", "data-state"],
+    });
+    syncModalScrollLock();
+
+    return () => {
+      observer.disconnect();
+      mainScroller.classList.remove("os-main-content--modal-locked");
+      document.documentElement.classList.remove("os-modal-open");
+    };
+  }, []);
+
+  useEffect(() => {
     const refreshWhenVisible = () => {
       if (document.visibilityState === "visible") void refreshAccess();
     };
