@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { CalendarDays, CheckCircle2, Circle, ExternalLink, FileText, FolderOpen, Loader2, MessageCircle, MoreHorizontal, Sparkles, Wand2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -7,11 +7,11 @@ import { findCycleRoteiroConversationId, roteiroTaskUrl } from "./roteiroTaskNav
 import { atualizarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { cicloService } from "@/services/ciclos/ciclo.service";
 import { tarefaService } from "@/services/producao/tarefa.service";
+import { recordingMaterialsService } from "@/services/producao/recording-materials.service";
 import { persistMonthlyBriefing } from "./monthlyBriefingPersistence";
 import { persistMonthlyPlanning } from "./monthlyPlanningPersistence";
 import { atualizarTarefa, concluirTarefa } from "@/commands/producao/tarefa.commands";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
-import { DriveUploadButton } from "@/components/os/DriveUploadButton";
 import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
 import { formatDateBR } from "@/lib/date-format";
 import { unwrapCommandResult } from "@/services/core/command-result";
@@ -147,6 +147,10 @@ export function OperationalCycleTaskModal({
   const savingBriefingRef = useRef(false);
   const savingPlanningRef = useRef(false);
   const [briefingModalOpen, setBriefingModalOpen] = useState(false);
+  const [recordingMaterials, setRecordingMaterials] = useState({ folders: [], editingTask: null });
+  const [recordingMaterialsLoading, setRecordingMaterialsLoading] = useState(false);
+  const [recordingMaterialsError, setRecordingMaterialsError] = useState("");
+  const [releasingFolderId, setReleasingFolderId] = useState("");
   const [draft, setDraft] = useState(() => {
     if (kind === "briefing") return String(task?.descricao || ciclo?.briefing_mensal || "");
     if (kind === "planejamento") return String(task?.descricao || ciclo?.pautas_mes || "");
@@ -183,6 +187,46 @@ export function OperationalCycleTaskModal({
   const roteiroConversationId = findCycleRoteiroConversationId(roteiroGeracoes, ciclo?.id, cliente?.id);
   const roteiroTaskHref = roteiroTaskUrl({ clientId: cliente?.id, cycleId: ciclo?.id, conversationId: roteiroConversationId });
   const driveUploadTarget = resolveDriveUploadTarget(driveFolder.folderId, ciclo || {}, cliente || {}, {});
+
+  const loadRecordingMaterials = async ({ silent = false } = {}) => {
+    if (kind !== "gravacao" || !task?.id) return;
+    if (!silent) setRecordingMaterialsLoading(true);
+    setRecordingMaterialsError("");
+    try {
+      const result = await recordingMaterialsService.list(task.id);
+      setRecordingMaterials({
+        folders: Array.isArray(result?.folders) ? result.folders : [],
+        editingTask: result?.editingTask || null,
+      });
+    } catch (error) {
+      setRecordingMaterialsError(error?.message || "Não foi possível consultar as pastas de gravação.");
+    } finally {
+      if (!silent) setRecordingMaterialsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (kind === "gravacao" && task?.id) void loadRecordingMaterials();
+  }, [kind, task?.id, ciclo?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const releaseRecordingMaterial = async (folder) => {
+    if (!folder?.id || releasingFolderId) return;
+    setReleasingFolderId(folder.id);
+    try {
+      const result = await recordingMaterialsService.release(task.id, folder.id);
+      setRecordingMaterials({
+        folders: Array.isArray(result?.folders) ? result.folders : recordingMaterials.folders,
+        editingTask: result?.editingTask || recordingMaterials.editingTask,
+      });
+      toast.success(result?.idempotent
+        ? `${folder.label} já estava liberada para edição.`
+        : `${folder.label} liberada. O editor foi avisado.`);
+    } catch (error) {
+      toast.error(error?.message || "Não foi possível liberar esta pasta para edição.");
+    } finally {
+      setReleasingFolderId("");
+    }
+  };
 
   const refreshAndClose = () => {
     // A confirmacao da gravacao e independente do refresh da lista. Uma
@@ -289,6 +333,7 @@ export function OperationalCycleTaskModal({
     try {
       await ensureDrive.mutateAsync({ clienteId: cliente.id, cicloId: ciclo.id, mesReferencia: ciclo.mes_referencia });
       await onSaved?.();
+      if (kind === "gravacao") void loadRecordingMaterials();
     } catch (error) {
       toast.error(error?.message || "Não foi possível preparar as pastas do Drive.");
     }
@@ -400,8 +445,9 @@ export function OperationalCycleTaskModal({
           <div className="space-y-4">
             <div className="rounded-xl border border-border bg-secondary/60 p-4">
               <p className="text-sm font-semibold text-foreground">Materiais da gravação</p>
-              <p className="mt-1 text-xs text-muted-foreground">Use as pastas do ciclo para separar os materiais selecionados e, quando terminar essa etapa, conclua abaixo.</p>
+              <p className="mt-1 text-xs text-muted-foreground">Cada pasta pode ser liberada assim que o material estiver nela. Na primeira liberação, a edição entra em andamento automaticamente e o editor recebe o link da pasta.</p>
             </div>
+
             <div className="grid gap-2 sm:grid-cols-2">
               {driveShortcuts.length ? driveShortcuts.map((shortcut) => (
                 <DriveFolderLink
@@ -415,7 +461,7 @@ export function OperationalCycleTaskModal({
               )) : (
                 <DriveFolderLink
                   url={driveFolder.url}
-                  label={driveFolder.label || "Pasta da gravação"}
+                  label={driveFolder.label || "Selecionados"}
                   loading={ensureDrive?.isPending}
                   onCreate={!driveFolder.url ? () => void ensureDriveStructure() : undefined}
                   createLabel="Preparar pasta"
@@ -423,11 +469,61 @@ export function OperationalCycleTaskModal({
               )}
               <ProductionScriptLink script={productionScript} />
             </div>
-            {driveUploadTarget ? (
-              <div className="rounded-xl border border-next-cyan/15 bg-next-cyan/[0.04] p-3">
-                <DriveUploadButton clienteId={cliente?.id} cicloId={ciclo?.id} tarefaId={task?.id} target={driveUploadTarget} label="Enviar material para o Drive" onUploaded={() => void onSaved?.()} />
+
+            <div className="rounded-xl border border-next-cyan/15 bg-next-cyan/[0.04] p-3">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold text-foreground">Pastas de gravação</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">Abra a pasta, envie os arquivos e depois libere somente aquela gravação.</p>
+                </div>
+                <button type="button" onClick={() => void loadRecordingMaterials()} disabled={recordingMaterialsLoading} className="rounded-lg border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-foreground disabled:opacity-50">
+                  {recordingMaterialsLoading ? "Atualizando..." : "Atualizar"}
+                </button>
+              </div>
+
+              {recordingMaterialsLoading ? (
+                <div className="flex items-center gap-2 py-3 text-xs text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Consultando pastas...</div>
+              ) : recordingMaterialsError ? (
+                <div className="rounded-lg border border-amber-400/20 bg-amber-400/[0.05] p-3 text-xs text-amber-200">
+                  {recordingMaterialsError}
+                </div>
+              ) : recordingMaterials.folders.length ? (
+                <div className="space-y-2">
+                  {recordingMaterials.folders.map((folder) => (
+                    <div key={folder.id} className="flex flex-col gap-2 rounded-xl border border-border bg-card/60 p-3 sm:flex-row sm:items-center">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          {folder.released ? <CheckCircle2 className="h-4 w-4 shrink-0 text-green-400" /> : <Circle className="h-4 w-4 shrink-0 text-muted-foreground/60" />}
+                          <p className="truncate text-sm font-semibold text-foreground">{folder.label}</p>
+                        </div>
+                        <p className={`mt-1 pl-6 text-xs ${folder.released ? "text-green-400" : "text-muted-foreground"}`}>
+                          {folder.released ? "Liberada para edição" : "Aguardando liberação"}
+                        </p>
+                      </div>
+                      <div className="flex gap-2">
+                        <a href={folder.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-secondary px-3 py-2 text-xs font-semibold text-foreground">
+                          <ExternalLink className="h-3.5 w-3.5" /> Abrir pasta
+                        </a>
+                        {!folder.released ? (
+                          <button type="button" onClick={() => void releaseRecordingMaterial(folder)} disabled={Boolean(releasingFolderId)} className="inline-flex items-center gap-1.5 rounded-lg bg-next-pink px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
+                            {releasingFolderId === folder.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />} Liberar
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="py-3 text-xs text-muted-foreground">Nenhuma pasta “Gravação N” encontrada. Prepare a estrutura do Drive e atualize.</p>
+              )}
+            </div>
+
+            {recordingMaterials.editingTask?.status === "em_andamento" ? (
+              <div className="rounded-xl border border-green-500/20 bg-green-500/[0.06] px-4 py-3 text-xs text-green-300">
+                Edição em andamento. Novas pastas liberadas serão enviadas ao editor sem reiniciar a tarefa.
               </div>
             ) : null}
+
             <button type="button" onClick={() => void completeManualTask()} disabled={saving} className="inline-flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Concluir gravação
             </button>
