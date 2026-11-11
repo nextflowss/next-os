@@ -106,19 +106,21 @@ export function nextTaskDeadline(task: any, cycle: any, pieces: any[]) {
   const order = Number(task?.ordem || 0);
   if (order <= 4) return initialTaskDeadline(cycle, order, Math.max(1, openPieces.length || pieces?.length || 1));
   if (order === 5) {
+    if (!openPieces.length) return "";
     const next = openPieces.find((piece) => !String(piece?.link_brutos || "").trim());
-    return String(next?.prazo_gravacao || "").slice(0, 10) || initialTaskDeadline(cycle, 5, Math.max(1, pieces?.length || 1));
+    return next ? String(next?.prazo_gravacao || "").slice(0, 10) : "";
   }
   if (order === 6) {
+    if (!openPieces.length) return "";
     const next = openPieces.find((piece) =>
       !String(piece?.link_do_arquivo || "").trim()
       && !["aguardando_aprovacao", "aprovado"].includes(String(piece?.status_da_peca || "")));
-    return String(next?.prazo_edicao || "").slice(0, 10) || initialTaskDeadline(cycle, 6, Math.max(1, pieces?.length || 1));
+    return next ? String(next?.prazo_edicao || "").slice(0, 10) : "";
   }
   if (order === 7) {
+    if (!openPieces.length) return "";
     const next = openPieces[0];
-    return String(next?.prazo || next?.data_publicacao_prevista || "").slice(0, 10)
-      || initialTaskDeadline(cycle, 7, Math.max(1, pieces?.length || 1));
+    return String(next?.prazo || next?.data_publicacao_prevista || "").slice(0, 10);
   }
   return String(task?.prazo || cycleEnd(cycle) || "").slice(0, 10);
 }
