@@ -79,13 +79,15 @@ function operationalTaskDeadline(task, pieces = []) {
   const openPieces = pieces
     .filter((piece) => isOpenPiece(piece))
     .sort((a, b) => Number(a?.ordem_da_peca || 0) - Number(b?.ordem_da_peca || 0));
+  const videoTypes = new Set(["reels", "video_curto", "video_institucional", "storytelling", "criativo_campanha"]);
+  const openVideoPieces = openPieces.filter((piece) => videoTypes.has(String(piece?.tipo_de_peca || "")));
 
   if (order === 5) {
-    const next = openPieces.find((piece) => !String(piece?.link_brutos || "").trim());
+    const next = openVideoPieces.find((piece) => !String(piece?.link_brutos || "").trim());
     return next ? String(next?.prazo_gravacao || task?.prazo || "").slice(0, 10) : "";
   }
   if (order === 6) {
-    const next = openPieces.find((piece) =>
+    const next = openVideoPieces.find((piece) =>
       !String(piece?.link_do_arquivo || "").trim()
       && !["aguardando_aprovacao", "aprovado"].includes(String(piece?.status_da_peca || "")));
     return next ? String(next?.prazo_edicao || task?.prazo || "").slice(0, 10) : "";
