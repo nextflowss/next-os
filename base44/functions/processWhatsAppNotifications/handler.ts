@@ -629,6 +629,35 @@ export function eventNotification(row: any, lookups: any): any {
   if (entity === "Tarefa") {
     const current = { ...before, ...task, ...after };
     const owners = responsibleIds(current);
+
+    if (command === "recording_material_released") {
+      const editingTaskId = safeText(after?.editing_task_id, 160);
+      const editingTask = editingTaskId ? lookups.tasks.get(editingTaskId) : null;
+      const editingOwners = responsibleIds(editingTask);
+      if (!editingTask || !editingOwners.length) return null;
+      const materialLabel = safeText(after?.material_label || "Material da gravação", 180);
+      const materialUrl = safeText(after?.material_url, 2000);
+      const context = operationalContext(lookups, {
+        ciclo_mensal_id: after?.ciclo_mensal_id || cycleId,
+        cliente_id: after?.cliente_id || clientId,
+      });
+      return {
+        ...common,
+        key: `recording-material:${safeText(after?.ciclo_mensal_id || cycleId, 160)}:${safeText(after?.material_folder_id || after?.material_index, 240)}`,
+        ownerIds: editingOwners,
+        type: "entregavel_material_edicao",
+        title: "Novo material para edição",
+        message: [
+          materialLabel,
+          context,
+          materialUrl ? `Pasta: ${materialUrl}` : "",
+        ].filter(Boolean).join("\n"),
+        priority: "alta",
+        route: `/os/tarefas?tarefa=${encode(editingTaskId)}`,
+        requiredModule: "tarefas",
+      };
+    }
+
     const route = `/os/tarefas?tarefa=${encode(id)}`;
     const due = safeText(current?.prazo, 20);
     const context = operationalContext(lookups, current);
@@ -668,10 +697,9 @@ export function eventNotification(row: any, lookups: any): any {
     const taskStatusTracked = ["status", "status_anterior"].some((field) => hasOwn(before, field))
       || ["status", "status_novo"].some((field) => hasOwn(after, field));
     const concluded = command === "ConcluirTarefa" || (taskStatusTracked && previousTaskStatus !== "concluida" && nextTaskStatus === "concluida");
-    if (concluded && String(current?.tipo || "") === "gravacao") {
-      const nextOwners = nextTaskOwners(lookups.taskList, cycleId, ["edicao"]);
-      if (nextOwners.length) return { ...common, ownerIds: nextOwners, type: "tarefa_handoff_edicao", title: "Material liberado para edição", message: taskMessage, priority: "alta", route };
-    }
+    // A gravação pode ser concluída depois de várias liberações parciais.
+    // O handoff para edição nasce de cada pasta liberada, não do encerramento
+    // da tarefa de gravação; assim não há aviso duplicado no fim do processo.
     if (concluded && String(current?.tipo || "") === "edicao") {
       const nextOwners = nextTaskOwners(lookups.taskList, cycleId, ["revisao", "aprovacao"]);
       const targetOwners = nextOwners.length ? nextOwners : responsibleIds(cycle);
