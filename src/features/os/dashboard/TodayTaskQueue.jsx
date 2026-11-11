@@ -44,6 +44,18 @@ function formatDate(value) {
   return year && month && day ? `${day}/${month}/${year}` : value;
 }
 
+function deadlineLabel(deadline, today) {
+  if (!deadline) return "Sem prazo";
+  const from = new Date(`${today}T12:00:00`);
+  const to = new Date(`${deadline}T12:00:00`);
+  const diff = Math.round((to.getTime() - from.getTime()) / 86_400_000);
+  if (diff === 0) return "Hoje";
+  if (diff === 1) return "Amanhã";
+  if (diff > 1) return `em ${diff} dias`;
+  if (diff === -1) return "1 dia atrasada";
+  return `${Math.abs(diff)} dias atrasada`;
+}
+
 function compactCycleLabel(cycle, clientName = "") {
   if (!cycle) return "Sem ciclo";
   const periodLabel = cyclePeriodDisplay(cycle, {}, "compact");
@@ -111,7 +123,7 @@ export function TodayAgenda({ agenda = [], today, clientsById }) {
   );
 }
 
-export function TodayTaskQueue({ items, clientsById, cyclesById, piecesById, onStart, onComplete, actionTaskId, responsibleDirectory = [] }) {
+export function TodayTaskQueue({ items, clientsById, cyclesById, piecesById, onStart, onComplete, actionTaskId, responsibleDirectory = [], today }) {
   return (
     <DashboardSection
       title="Prioridades de hoje"
@@ -133,16 +145,22 @@ export function TodayTaskQueue({ items, clientsById, cyclesById, piecesById, onS
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="min-w-0 truncate text-sm font-semibold text-foreground">{task.titulo}</h3>
-                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${STATUS_STYLE[item.effectiveStatus] || STATUS_STYLE.pendente}`}>{TASK_STATUS_LABELS[item.effectiveStatus] || item.effectiveStatus}</span>
-                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium capitalize ${PRIORITY_STYLE[task.prioridade] || PRIORITY_STYLE.normal}`}>{task.prioridade || "normal"}</span>
+                      {item.isBlocked ? (
+                        <span className="rounded-full border border-orange-500/20 bg-orange-500/10 px-2 py-0.5 text-[10px] font-semibold text-orange-400">Bloqueada</span>
+                      ) : item.deadline ? (
+                        <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${item.isOverdue ? "border-red-500/20 bg-red-500/10 text-red-400" : item.isToday ? "border-next-cyan/20 bg-next-cyan/10 text-next-cyan" : "border-border bg-secondary text-muted-foreground"}`}>
+                          {deadlineLabel(item.deadline, today)}
+                        </span>
+                      ) : null}
+                      {["alta", "urgente"].includes(task.prioridade) ? <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium capitalize ${PRIORITY_STYLE[task.prioridade]}`}>{task.prioridade}</span> : null}
                       {task.tipo === "gravacao" ? <span className="inline-flex items-center gap-1 rounded-full border border-next-cyan/20 bg-next-cyan/10 px-2 py-0.5 text-[10px] text-next-cyan"><Video className="h-3 w-3" /> Gravação</span> : null}
                     </div>
-                    <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                    <div className="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-xs text-muted-foreground">
                       <span>{clientDisplayName(client, "Sem cliente")}</span>
-                      <span>{compactCycleLabel(cycle, clientDisplayName(client, ""))}</span>
-                      {piece ? <span>Entregável: {piece.nome_peca}</span> : null}
+                      <span>·</span>
                       <ResponsibleStatus identity={responsible} compact />
-                      <span className={item.isOverdue ? "font-semibold text-red-400" : ""}>{item.isToday ? "Hoje" : formatDate(task.prazo)}</span>
+                      {item.deadline ? <><span>·</span><span>Prazo {formatDate(item.deadline)}</span></> : null}
+                      {piece ? <><span>·</span><span>{piece.nome_peca}</span></> : null}
                     </div>
                     {item.isBlocked ? (
                       <p className="mt-2 flex items-start gap-1.5 text-xs text-orange-400">
@@ -156,7 +174,7 @@ export function TodayTaskQueue({ items, clientsById, cyclesById, piecesById, onS
                   <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap lg:shrink-0 lg:justify-end">
                     {onStart && task.status === "pendente" && !item.isBlocked ? <ActionButton disabled={busy} onClick={() => onStart(task)} icon={CirclePlay} label="Iniciar" /> : null}
                     {onComplete && !item.isBlocked && !["concluida", "cancelada"].includes(task.status) ? <ActionButton disabled={busy} onClick={() => onComplete(task)} icon={Check} label="Concluir" primary /> : null}
-                    <RouteButton to="/os/tarefas" label="Abrir tarefa" />
+                    <RouteButton to="/os/tarefas" label="Abrir" />
                     {piece ? <RouteButton to="/os/pecas" label="Abrir entregável" compact /> : null}
                     {cycle ? <RouteButton to="/os/ciclos" label="Abrir ciclo" compact /> : null}
                   </div>
