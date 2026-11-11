@@ -767,6 +767,32 @@ Deno.test("iniciar captacao libera entregaveis individuais sem concluir a etapa 
   assertEquals(state.stores.PecaConteudo[0].link_do_arquivo, "https://drive.google.com/file/d/video-1/view");
 });
 
+Deno.test("concluir captacao ja iniciada nao repete geracao de entregaveis", async () => {
+  const state = setup({ role: "admin" });
+  state.stores.Catalogo.push({ id: "product-fast", empresa_id: "empresa-a", nome_produto: "Plano reels", qtd_videos: 2 });
+  const recording = {
+    id: "recording-fast", empresa_id: "empresa-a", ciclo_mensal_id: "cycle-1",
+    tipo: "gravacao", titulo: "Gravar e selecionar materiais",
+    ordem: 5, status: "pendente", concluida: false, responsavel_id: "access-1",
+  };
+  state.stores.Tarefa.push(recording);
+
+  const started = await result(await handleRequest(request({
+    operation: "command", resource: "Tarefa", action: "update", id: recording.id,
+    data: { status: "em_andamento", concluida: false },
+  }), state.deps));
+  assertEquals(started.status, 200);
+  assertEquals(started.body.deliveryGeneration.pieces_created, 2);
+
+  const completed = await result(await handleRequest(request({
+    operation: "command", resource: "Tarefa", action: "update", id: recording.id,
+    data: { status: "concluida", concluida: true },
+  }), state.deps));
+  assertEquals(completed.status, 200);
+  assertEquals(completed.body.deliveryGeneration, undefined);
+  assertEquals(state.stores.PecaConteudo.length, 2);
+});
+
 Deno.test("lote controla concorrencia das consultas reais inclusive historico privado", async () => {
   const state = setup();
   const entities = state.deps.createClient().asServiceRole.entities;
