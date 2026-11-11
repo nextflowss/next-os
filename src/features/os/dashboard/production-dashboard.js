@@ -74,18 +74,43 @@ function isTaskBlocked(task, tasks) {
   return getEffectiveTaskStatus(task, tasks) === "bloqueada";
 }
 
-function decorateTask(task, tasks, today) {
+function operationalTaskDeadline(task, pieces = []) {
+  const order = Number(task?.ordem || 0);
+  const openPieces = pieces
+    .filter((piece) => isOpenPiece(piece))
+    .sort((a, b) => Number(a?.ordem_da_peca || 0) - Number(b?.ordem_da_peca || 0));
+
+  if (order === 5) {
+    const next = openPieces.find((piece) => !String(piece?.link_brutos || "").trim());
+    return next ? String(next?.prazo_gravacao || task?.prazo || "").slice(0, 10) : "";
+  }
+  if (order === 6) {
+    const next = openPieces.find((piece) =>
+      !String(piece?.link_do_arquivo || "").trim()
+      && !["aguardando_aprovacao", "aprovado"].includes(String(piece?.status_da_peca || "")));
+    return next ? String(next?.prazo_edicao || task?.prazo || "").slice(0, 10) : "";
+  }
+  if (order === 7) {
+    const next = openPieces[0];
+    return next ? String(next?.prazo || next?.data_publicacao_prevista || task?.prazo || "").slice(0, 10) : "";
+  }
+  return String(task?.prazo || "").slice(0, 10);
+}
+
+function decorateTask(task, tasks, today, pieces = []) {
   const hasDependencies = Array.isArray(task?.dependencias) && task.dependencias.length > 0;
   const effectiveStatus = hasDependencies ? getEffectiveTaskStatus(task, tasks) : task?.arquivado === true ? "arquivada" : task?.status || "pendente";
   const blockers = hasDependencies ? getTaskBlockers(task, tasks) : [];
   const open = isTaskOperationallyOpen(task);
+  const deadline = operationalTaskDeadline(task, pieces);
   return {
     task,
+    deadline,
     effectiveStatus,
     blockers,
     isOpen: open,
-    isOverdue: Boolean(open && task.prazo && task.prazo < today),
-    isToday: Boolean(open && task.prazo === today),
+    isOverdue: Boolean(open && deadline && deadline < today),
+    isToday: Boolean(open && deadline === today),
     isBlocked: Boolean(open && (effectiveStatus === "bloqueada" || task.status === "bloqueada")),
   };
 }
@@ -102,7 +127,7 @@ function todayQueueRank(item) {
 function compareTodayTasks(left, right) {
   return todayQueueRank(left) - todayQueueRank(right)
     || (PRIORITY_WEIGHT[left.task.prioridade] ?? 2) - (PRIORITY_WEIGHT[right.task.prioridade] ?? 2)
-    || String(left.task.prazo || "9999-12-31").localeCompare(String(right.task.prazo || "9999-12-31"))
+    || String(left.deadline || "9999-12-31").localeCompare(String(right.deadline || "9999-12-31"))
     || String(left.task.titulo || "").localeCompare(String(right.task.titulo || ""), "pt-BR");
 }
 
@@ -111,17 +136,23 @@ function isRelevantTodayTask(item, today) {
   if (item.isOverdue || item.isToday || item.isBlocked) return true;
   if (["urgente", "alta"].includes(item.task.prioridade)) return true;
   const nextRelevantDate = addDaysToDateKey(today, 3);
-  return Boolean(item.task.prazo && item.task.prazo > today && item.task.prazo <= nextRelevantDate);
+  return Boolean(item.deadline && item.deadline > today && item.deadline <= nextRelevantDate);
 }
 
 export function buildTodayOperations({ tarefas = [], pecas = [], today = localDateKey() }) {
-  const decoratedTasks = tarefas.map((task) => decorateTask(task, tarefas, today));
+  const piecesByCycle = new Map();
+  for (const piece of pecas) {
+    if (!piece?.ciclo_mensal_id) continue;
+    if (!piecesByCycle.has(piece.ciclo_mensal_id)) piecesByCycle.set(piece.ciclo_mensal_id, []);
+    piecesByCycle.get(piece.ciclo_mensal_id).push(piece);
+  }
+  const decoratedTasks = tarefas.map((task) => decorateTask(task, tarefas, today, piecesByCycle.get(task.ciclo_mensal_id) || []));
   const queue = decoratedTasks.filter((item) => isRelevantTodayTask(item, today)).sort(compareTodayTasks);
   const approvals = pecas
     .filter((piece) => piece.arquivado !== true && workflowPieceStatus(piece) === "aguardando_aprovacao")
     .sort((a, b) => String(a.prazo || "9999-12-31").localeCompare(String(b.prazo || "9999-12-31")));
   const recordings = decoratedTasks
-    .filter((item) => item.isOpen && item.task.tipo === "gravacao" && item.task.prazo === today)
+    .filter((item) => item.isOpen && item.task.tipo === "gravacao" && item.deadline === today)
     .sort(compareTodayTasks);
   const blocked = decoratedTasks.filter((item) => item.isBlocked).sort(compareTodayTasks);
   const dueTodayPieces = pecas
