@@ -18,6 +18,10 @@ function setup() {
       { id:"editing-1", empresa_id:"empresa-a", ciclo_mensal_id:"cycle-1", cliente_id:"client-1", tipo:"edicao", titulo:"Editar materiais", status:"pendente", responsavel_id:"editor-1", responsaveis_ids:["editor-1"], ordem:6, arquivado:false },
     ],
     CicloMensal: [{ id:"cycle-1", empresa_id:"empresa-a", cliente_id:"client-1", driveProjetosFolderId:"selected-root", arquivado:false }],
+    PecaConteudo: [
+      { id:"piece-1", empresa_id:"empresa-a", ciclo_mensal_id:"cycle-1", cliente_id:"client-1", nome_peca:"Reel 01", tipo_de_peca:"reels", ordem_da_peca:1, status_da_peca:"producao", link_brutos:"", arquivado:false },
+      { id:"piece-2", empresa_id:"empresa-a", ciclo_mensal_id:"cycle-1", cliente_id:"client-1", nome_peca:"Reel 02", tipo_de_peca:"reels", ordem_da_peca:2, status_da_peca:"producao", link_brutos:"", arquivado:false },
+    ],
     EventoSistema: [],
   };
   const entity = (name:string) => ({
@@ -41,6 +45,7 @@ function setup() {
     UsuarioAcesso: { get:async()=>profile, filter:async()=>[profile] },
     Tarefa: entity("Tarefa"),
     CicloMensal: entity("CicloMensal"),
+    PecaConteudo: entity("PecaConteudo"),
     EventoSistema: entity("EventoSistema"),
   };
   const driveFiles = [
@@ -84,6 +89,8 @@ Deno.test("liberar primeira pasta inicia edicao e cria evento idempotente", asyn
   const after=JSON.parse(s.stores.EventoSistema[0].dados_posteriores);
   equal(after.material_label,"Gravação 1");
   equal(after.editing_task_id,"editing-1");
+  equal(after.peca_conteudo_id,"piece-1");
+  equal(s.stores.PecaConteudo[0].link_brutos,"https://drive.google.com/drive/folders/folder-1");
 
   const second=await handleRequest(request(),s.deps);
   equal(second.status,200);
