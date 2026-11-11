@@ -52,7 +52,7 @@ describe("selectors da página Hoje", () => {
 
     const result = buildTodayOperations({ tarefas, pecas: [], today });
 
-    expect(result.queue.map((item) => item.task.id)).toEqual(["overdue", "blocked-critical", "today", "high", "upcoming"]);
+    expect(result.queue.map((item) => item.task.id)).toEqual(["overdue", "blocked-critical", "today", "upcoming"]);
     expect(result.summary).toMatchObject({ dueToday: 1, overdue: 1, blocked: 1, approvals: 0 });
   });
 
@@ -64,6 +64,7 @@ describe("selectors da página Hoje", () => {
     ];
     const pecas = [
       piece("one", {
+        tipo_de_peca: "reels",
         ordem_da_peca: 1,
         prazo_gravacao: "2026-08-05",
         prazo_edicao: "2026-08-07",
@@ -72,6 +73,7 @@ describe("selectors da página Hoje", () => {
         link_do_arquivo: "",
       }),
       piece("two", {
+        tipo_de_peca: "reels",
         ordem_da_peca: 2,
         prazo_gravacao: "2026-08-12",
         prazo_edicao: "2026-08-14",
