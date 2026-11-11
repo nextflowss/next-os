@@ -171,7 +171,7 @@ export async function ensureCycleDeliverablesOnServer(options: {
   // ou revisão que a equipe já editou em um entregável existente.
   let updated = 0;
   let failedUpdates = 0;
-  if (approvedScripts && needsScriptBackfill || needsDeadlineBackfill) {
+  if ((approvedScripts && needsScriptBackfill) || needsDeadlineBackfill) {
     const patches = matched.map(({ exact, row, blueprint }) => {
         const data: Record<string, unknown> = {};
         const milestone = blueprint.milestone;
