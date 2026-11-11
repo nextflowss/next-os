@@ -1,7 +1,7 @@
 // Geracao idempotente de entregaveis no servidor; nunca depende de o Safari
 // continuar aberto durante o handoff da gravacao para a edicao.
 import { findApprovedRoteiroForDeliverable, loadApprovedCycleRoteiroPackage } from "./approved-roteiro-captions.ts";
-import { buildWeeklyDeliverySchedule } from "../../../shared/cycle-delivery-deadlines.ts";
+import { buildWeeklyDeliverySchedule } from "./cycle-delivery-deadlines.ts";
 const FORMAT_PREFIX: Record<string, string> = {
   video_curto: "Vídeo", reels: "Reel", storytelling: "Storytelling",
   criativo_campanha: "Criativo", video_institucional: "Vídeo institucional",
