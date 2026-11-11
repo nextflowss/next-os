@@ -5,6 +5,7 @@ import { isRecordingHandoffTask } from "../../shared/recording-deliverables.ts";
 
 const DRIVE_FILES_API = "https://www.googleapis.com/drive/v3/files";
 const DRIVE_FOLDER_MIME = "application/vnd.google-apps.folder";
+const VIDEO_TYPES = new Set(["reels", "video_curto", "video_institucional", "storytelling", "criativo_campanha"]);
 
 export type RecordingMaterialsDependencies = {
   createClient?: (request: Request) => any;
@@ -116,12 +117,20 @@ async function loadContext(entities: any, empresaId: string, recordingTaskId: st
   if (!selectionFolderId) {
     throw new RecordingMaterialsError(409, "Prepare a estrutura do Drive deste ciclo antes de liberar materiais.", "RECORDING_DRIVE_STRUCTURE_REQUIRED");
   }
-  const tasks = await entities.Tarefa.filter({ empresa_id: empresaId, ciclo_mensal_id: cycleId }, "ordem", 200);
+  const [tasks, pieces] = await Promise.all([
+    entities.Tarefa.filter({ empresa_id: empresaId, ciclo_mensal_id: cycleId }, "ordem", 200),
+    entities.PecaConteudo?.filter
+      ? entities.PecaConteudo.filter({ empresa_id: empresaId, ciclo_mensal_id: cycleId }, "ordem_da_peca", 200)
+      : Promise.resolve([]),
+  ]);
   const editingTask = (Array.isArray(tasks) ? tasks : [])
     .filter((row: any) => row?.arquivado !== true && !["cancelada", "concluida"].includes(text(row?.status, 80)))
     .filter((row: any) => text(row?.tipo, 80) === "edicao" && !text(row?.peca_conteudo_id, 160))
     .sort((a: any, b: any) => Number(a?.ordem || 9999) - Number(b?.ordem || 9999))[0] || null;
-  return { task, cycle, cycleId, clientId: text(cycle?.cliente_id || task?.cliente_id, 160), selectionFolderId, editingTask };
+  const videoPieces = (Array.isArray(pieces) ? pieces : [])
+    .filter((piece: any) => piece?.arquivado !== true && piece?.status_da_peca !== "cancelado" && VIDEO_TYPES.has(text(piece?.tipo_de_peca, 80)))
+    .sort((a: any, b: any) => Number(a?.ordem_da_peca || 0) - Number(b?.ordem_da_peca || 0));
+  return { task, cycle, cycleId, clientId: text(cycle?.cliente_id || task?.cliente_id, 160), selectionFolderId, editingTask, videoPieces };
 }
 
 async function loadFolders(options: {
@@ -229,6 +238,16 @@ export async function handleRequest(request: Request, dependencies: RecordingMat
     }
 
     const now = deps.now();
+    const linkedPiece = context.videoPieces?.[Math.max(0, Number(folder.index || 1) - 1)] || null;
+    if (linkedPiece?.id && text(linkedPiece.link_brutos, 2000) !== folder.url) {
+      await entities.PecaConteudo.update(linkedPiece.id, {
+        link_brutos: folder.url,
+        ...(["briefing", "roteiro"].includes(text(linkedPiece.status_da_peca, 80))
+          ? { status_da_peca: "producao" }
+          : {}),
+      });
+    }
+
     let editingTask = context.editingTask;
     const editingStarted = text(editingTask.status, 80) !== "em_andamento";
     if (editingStarted) {
@@ -249,6 +268,7 @@ export async function handleRequest(request: Request, dependencies: RecordingMat
       material_label: folder.label,
       material_url: folder.url,
       editing_started: editingStarted,
+      peca_conteudo_id: linkedPiece?.id || "",
     };
     await entities.EventoSistema.create({
       empresa_id: empresaId,
