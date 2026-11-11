@@ -55,6 +55,7 @@ const RETRYABLE_READ_OPERATIONS = new Map([
   ["manageGoogleWorkspace", new Set(["status", "list_options"])],
   ["manageSocialPublishing", new Set(["status", "list_channels"])],
   ["manageWhatsAppConnection", new Set(["status"])],
+  ["manageRecordingMaterials", new Set(["list"])],
 ]);
 
 function isRetryableRead(functionName, payload) {
