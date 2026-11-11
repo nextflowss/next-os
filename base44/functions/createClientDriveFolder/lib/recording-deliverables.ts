@@ -175,11 +175,13 @@ export async function ensureCycleDeliverablesOnServer(options: {
     const patches = matched.map(({ exact, row, blueprint }) => {
         const data: Record<string, unknown> = {};
         const milestone = blueprint.milestone;
+        const legacyMilestones = !Number(row.semana_entrega) && !text(row.prazo_gravacao) && !text(row.prazo_edicao);
         if (milestone) {
           if (!Number(row.semana_entrega)) data.semana_entrega = milestone.week;
           if (!text(row.prazo_gravacao)) data.prazo_gravacao = milestone.recordingDue;
           if (!text(row.prazo_edicao)) data.prazo_edicao = milestone.editingDue;
-          if (!text(row.prazo)) data.prazo = milestone.deliveryDue;
+          if (legacyMilestones) data.prazo = text(row.data_publicacao_prevista) || milestone.deliveryDue;
+          else if (!text(row.prazo)) data.prazo = milestone.deliveryDue;
         }
         if (approvedScripts && exact && canAutoBackfill(row)) {
           const approved = findApprovedRoteiroForDeliverable(approvedScripts, blueprint);
