@@ -16,20 +16,10 @@ import {
 } from "lucide-react";
 
 import { CompactEmpty, DashboardSection } from "@/features/os/dashboard/ProductionDashboardComponents";
-import { TASK_STATUS_LABELS } from "@/lib/next-os-constants";
 import { ResponsibleStatus } from "@/components/os/ResponsibleUserSelect";
 import { responsibleIdentity } from "@/lib/responsible-users";
 import { cyclePeriodDisplay } from "@/services/contratos/contract-cycle-period";
 import { clientDisplayName } from "@/lib/client-display";
-
-const STATUS_STYLE = {
-  pendente: "border-border bg-secondary text-muted-foreground",
-  em_andamento: "border-next-cyan/20 bg-next-cyan/10 text-next-cyan",
-  bloqueada: "border-orange-500/20 bg-orange-500/10 text-orange-400",
-  revisao: "border-next-purple/20 bg-next-purple/10 text-next-purple",
-  concluida: "border-green-500/20 bg-green-500/10 text-green-400",
-  cancelada: "border-red-500/20 bg-red-500/10 text-red-400",
-};
 
 const PRIORITY_STYLE = {
   urgente: "border-red-500/20 bg-red-500/10 text-red-400",
@@ -127,12 +117,12 @@ export function TodayTaskQueue({ items, clientsById, cyclesById, piecesById, onS
   return (
     <DashboardSection
       title="Prioridades de hoje"
-      description="Atrasos e bloqueios vêm antes do restante da agenda."
+      description="Só o que exige ação agora."
       action={<Link to="/os/tarefas" className="inline-flex items-center gap-1 text-xs font-semibold text-next-pink hover:text-foreground">Ver todas <ArrowRight className="h-3.5 w-3.5" /></Link>}
     >
       {!items.length ? <CompactEmpty message="Nenhuma tarefa corresponde aos filtros atuais." success /> : (
         <div className="divide-y divide-border">
-          {items.slice(0, 8).map((item) => {
+          {items.slice(0, 6).map((item) => {
             const task = item.task;
             const client = clientsById.get(task.cliente_id);
             const cycle = cyclesById.get(task.ciclo_mensal_id);
@@ -182,7 +172,7 @@ export function TodayTaskQueue({ items, clientsById, cyclesById, piecesById, onS
               </article>
             );
           })}
-          {items.length > 8 ? <p className="pt-3 text-xs text-muted-foreground">Mais {items.length - 8} tarefa(s) correspondem aos filtros. Abra Tarefas para ver o conjunto completo.</p> : null}
+          {items.length > 6 ? <p className="pt-3 text-xs text-muted-foreground">Mais {items.length - 6} ação(ões). Abra Tarefas para ver tudo.</p> : null}
         </div>
       )}
     </DashboardSection>
