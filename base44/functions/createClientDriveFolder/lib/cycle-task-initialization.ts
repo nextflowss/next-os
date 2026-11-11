@@ -1,4 +1,4 @@
-import { initialTaskDeadline } from "../../../shared/cycle-delivery-deadlines.ts";
+import { initialTaskDeadline } from "./cycle-delivery-deadlines.ts";
 
 // Handoff unico, idempotente e no servidor. Nao depende de sete POSTs
 // encadeados no Safari. Nunca sobrescreve tarefas manuais ou concluidas.
