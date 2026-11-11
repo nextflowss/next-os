@@ -21,7 +21,7 @@ function setup(options: { role?: "admin" | "producao" | "financeiro", failOne?: 
   };
   const cycle: any = {
     id: "cycle-1", empresa_id: company, cliente_id: "client", produto_id: "product",
-    responsavel_id: owner.id, responsaveis_ids: [owner.id], prazo_do_mes: "2026-10-31",
+    responsavel_id: owner.id, responsaveis_ids: [owner.id], periodo_inicio: "2026-10-01", periodo_fim: "2026-10-31", prazo_do_mes: "2026-10-31",
     status_do_ciclo: "planejamento",
   };
   const product = { id: "product", empresa_id: company, nome_produto: "Plano 4 Reels", qtd_videos: 4 };
@@ -79,6 +79,10 @@ Deno.test("iniciar ciclo salva sete tarefas e vincula nomes e perfis canonicos",
   equal(s.tasks.find((task) => task.ordem === 6)?.responsavel_id, "editor");
   equal(s.tasks.find((task) => task.ordem === 6)?.responsavel_nome_snapshot, "Douglas Angel");
   equal(s.tasks.find((task) => task.ordem === 7)?.responsavel_id, "owner");
+  equal(s.tasks.map((task) => task.prazo), [
+    "2026-10-01", "2026-10-02", "2026-10-02", "2026-10-02",
+    "2026-10-03", "2026-10-05", "2026-10-07",
+  ]);
   equal(s.cycle.total_tarefas, 7);
 });
 
