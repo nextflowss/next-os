@@ -1,5 +1,6 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { contractPeriodForDate } from "../../shared/contract-period.ts";
+import { buildWeeklyDeliverySchedule, initialTaskDeadline, nextTaskDeadline } from "../../shared/cycle-delivery-deadlines.ts";
 
 export type MaintainOperationalDeadlinesDependencies = {
   createClient: (request: Request) => any;
@@ -174,6 +175,78 @@ function deriveProjectStatus(project: any, tasks: any[], pieces: any[], agenda: 
 
 function changed(record: any, patch: Record<string, unknown>) {
   return Object.fromEntries(Object.entries(patch).filter(([key, value]) => record?.[key] !== value));
+}
+
+function activeCyclePieces(pieces: any[]) {
+  return (Array.isArray(pieces) ? pieces : [])
+    .filter((piece) => piece?.arquivado !== true && String(piece?.status_da_peca || "") !== "cancelado")
+    .sort((a, b) => Number(a?.ordem_da_peca || 0) - Number(b?.ordem_da_peca || 0));
+}
+
+async function maintainCycleOperationalDeadlines(entities: any, cycle: any, tasks: any[], pieces: any[]) {
+  const activePieces = activeCyclePieces(pieces);
+  const schedule = buildWeeklyDeliverySchedule(cycle, activePieces.length);
+  let pieceUpdates = 0;
+  let taskUpdates = 0;
+
+  const normalizedPieces = [...activePieces];
+  for (let index = 0; index < normalizedPieces.length; index += 1) {
+    const piece = normalizedPieces[index];
+    const milestone = schedule[index];
+    if (!milestone) continue;
+
+    const legacyMilestones = !Number(piece?.semana_entrega)
+      && !String(piece?.prazo_gravacao || "").trim()
+      && !String(piece?.prazo_edicao || "").trim();
+    const plannedPublication = String(piece?.data_publicacao_prevista || "").slice(0, 10);
+    const currentDeadline = String(piece?.prazo || "").slice(0, 10);
+    const cycleDeadline = String(cycle?.prazo_do_mes || "").slice(0, 10);
+    const shouldReplaceLegacyFinalDeadline = legacyMilestones
+      && (!currentDeadline || currentDeadline === cycleDeadline);
+
+    const patch = changed(piece, {
+      semana_entrega: Number(piece?.semana_entrega || 0) || milestone.week,
+      prazo_gravacao: String(piece?.prazo_gravacao || "").slice(0, 10) || milestone.recordingDue,
+      prazo_edicao: String(piece?.prazo_edicao || "").slice(0, 10) || milestone.editingDue,
+      prazo: shouldReplaceLegacyFinalDeadline
+        ? (plannedPublication || milestone.deliveryDue)
+        : (currentDeadline || plannedPublication || milestone.deliveryDue),
+    });
+    if (!Object.keys(patch).length) continue;
+    const updated = await entities.PecaConteudo.update(piece.id, patch);
+    normalizedPieces[index] = { ...piece, ...patch, ...(updated || {}) };
+    pieceUpdates += 1;
+  }
+
+  const videoCount = Math.max(1, normalizedPieces.length);
+  const normalizedTasks = [...(Array.isArray(tasks) ? tasks : [])];
+  for (let index = 0; index < normalizedTasks.length; index += 1) {
+    const task = normalizedTasks[index];
+    if (task?.arquivado === true || CLOSED_TASKS.has(taskStatus(task))) continue;
+    const order = Number(task?.ordem || 0);
+    const currentDeadline = String(task?.prazo || "").slice(0, 10);
+    let deadline = "";
+
+    if ([5, 6, 7].includes(order)) {
+      deadline = nextTaskDeadline(task, cycle, normalizedPieces);
+    } else if (order >= 1 && order <= 4) {
+      const cycleDeadline = String(cycle?.prazo_do_mes || "").slice(0, 10);
+      if (!currentDeadline || currentDeadline === cycleDeadline) {
+        deadline = initialTaskDeadline(cycle, order, videoCount);
+      } else {
+        deadline = currentDeadline;
+      }
+    } else {
+      deadline = currentDeadline;
+    }
+
+    if (deadline === currentDeadline) continue;
+    const updated = await entities.Tarefa.update(task.id, { prazo: deadline });
+    normalizedTasks[index] = { ...task, prazo: deadline, ...(updated || {}) };
+    taskUpdates += 1;
+  }
+
+  return { tasks: normalizedTasks, pieces: normalizedPieces, taskUpdates, pieceUpdates };
 }
 
 async function appendAutomaticCycleCreatedEvent(entities: any, cycle: any, now: Date) {
