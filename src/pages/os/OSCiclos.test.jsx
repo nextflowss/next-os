@@ -28,7 +28,24 @@ vi.mock("@/lib/AuthContext", () => ({
 vi.mock("@/hooks/next-os/useNextOS", () => ({
   useResponsibleDirectory: () => ({ data: [] }),
 }));
-vi.mock("@/features/os/ciclos/GerarTarefasCicloDialog", () => ({ GerarTarefasCicloDialog: () => null }));
+vi.mock("@/features/os/ciclos/GerarTarefasCicloDialog", () => ({
+  GerarTarefasCicloDialog: ({ ciclo, onSuccess }) => (
+    <button type="button" onClick={() => onSuccess?.({
+      cycle: { ...ciclo, total_tarefas: 7, tarefas_concluidas: 0 },
+      tasks: Array.from({ length: 7 }, (_, index) => ({
+        id: `task-${index + 1}`,
+        ciclo_mensal_id: ciclo.id,
+        cliente_id: ciclo.cliente_id,
+        ordem: index + 1,
+        titulo: `Tarefa ${index + 1}`,
+        tipo: index < 3 ? "planejamento" : index < 5 ? "gravacao" : index === 5 ? "edicao" : "publicacao",
+        status: "pendente",
+        concluida: false,
+        arquivado: false,
+      })),
+    })}>Confirmar início simulado</button>
+  ),
+}));
 vi.mock("@/features/os/ciclos/CycleLifecycleDialog", () => ({ CycleLifecycleDialog: () => null }));
 
 import OSCiclos from "./OSCiclos";
@@ -45,7 +62,7 @@ function renderPage() {
 const sample = {
   resources: {
     CicloMensal: [{ id: "cycle-1", nome_ciclo: "Cliente Teste", cliente_id: "client-1",
-      contrato_id: "contract-1", mes_referencia: "2026-10", prazo_do_mes: "2026-11-18", status_do_ciclo: "em_andamento" }],
+      contrato_id: "contract-1", mes_referencia: "2026-10", prazo_do_mes: "2026-11-18", status_do_ciclo: "em_andamento", responsavel_id: "owner", responsaveis_ids: ["owner"] }],
     Cliente: [{ id: "client-1", nome: "Cliente Teste" }],
     Catalogo: [], Contrato: [{ id: "contract-1", cliente_id: "client-1", data_inicio: "2026-10-19", data_fim: "2027-04-18", duracao_minima_meses: 6 }],
     Tarefa: [], PecaConteudo: [], RoteiroGeracao: [],
@@ -102,6 +119,20 @@ describe("Ciclos: recuperação de falhas de leitura", () => {
     expect(await screen.findByText("Cliente Teste")).toBeTruthy();
     expect(await screen.findByText(/dados auxiliares indisponíveis: Tarefas/)).toBeTruthy();
     expect(screen.queryByText("Nenhum ciclo encontrado.")).toBeNull();
+  });
+
+  it("remove Iniciar produção imediatamente quando o servidor confirma as tarefas, sem esperar o cache expirar", async () => {
+    mocks.listResourcesPartial.mockResolvedValueOnce(sample);
+    renderPage();
+
+    const start = await screen.findByRole("button", { name: /Iniciar produção/i });
+    fireEvent.click(start);
+    fireEvent.click(await screen.findByRole("button", { name: "Confirmar início simulado" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: /Iniciar produção/i })).toBeNull();
+    });
+    expect(mocks.listResourcesPartial).toHaveBeenCalledTimes(1);
   });
 
   it("não apaga o ciclo confirmado quando uma recarga posterior falha", async () => {
