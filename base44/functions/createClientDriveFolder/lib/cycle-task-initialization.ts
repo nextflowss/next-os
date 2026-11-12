@@ -126,15 +126,20 @@ export async function initializeCycleTasks(options: {
     // Nao substituir progresso ou status manuais; apenas atualizar contador.
     const allActive = existingTasks.filter((task) => task.arquivado !== true && task.status !== "cancelada");
     const completed = allActive.filter((task) => task.status === "concluida").length;
-    await entities.CicloMensal.update(id, {
+    const cyclePatch = {
       responsavel_id: planner,
       responsaveis_ids: cycleOwners,
       responsavel_nome_snapshot: String(eligible.get(planner)?.nome || ""),
       total_tarefas: allActive.length,
       tarefas_concluidas: completed,
-    });
-    return { tasks: allActive.sort((x, y) => Number(x.ordem || 0) - Number(y.ordem || 0)),
-      created: created.length, reused: allActive.length - created.length };
+    };
+    const updatedCycle = await entities.CicloMensal.update(id, cyclePatch);
+    return {
+      tasks: allActive.sort((x, y) => Number(x.ordem || 0) - Number(y.ordem || 0)),
+      cycle: { ...cycle, ...cyclePatch, ...(updatedCycle || {}) },
+      created: created.length,
+      reused: allActive.length - created.length,
+    };
   })();
   activeByCycle.set(key, promise);
   try { return await promise; } finally { if (activeByCycle.get(key) === promise) activeByCycle.delete(key); }
