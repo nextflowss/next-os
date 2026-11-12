@@ -1,5 +1,6 @@
 import { authorizedDataService } from "@/services/access/access.service";
 import { createBase44ServiceError } from "@/services/core/service-error";
+import scheduleRoteiroRead from "@/services/ia/roteiro-read-scheduler";
 
 async function executeMensagemIAWrite(operation, write) {
   try {
@@ -14,11 +15,11 @@ async function executeMensagemIAWrite(operation, write) {
 
 export const mensagemIAService = {
   getById(id) {
-    return authorizedDataService.getRecord("MensagemIA", id);
+    return scheduleRoteiroRead(["message", id], () => authorizedDataService.getRecord("MensagemIA", id));
   },
 
   async listByConversa(conversaId, limit = 300) {
-    const records = await authorizedDataService.listRelatedRecords("MensagemIA", "conversa_id", conversaId, "ordem");
+    const records = await scheduleRoteiroRead(["messages", conversaId], () => authorizedDataService.listRelatedRecords("MensagemIA", "conversa_id", conversaId, "ordem"));
     return records
       .sort((left, right) => {
         const leftCreated = left.created_date ? new Date(left.created_date).getTime() : 0;
