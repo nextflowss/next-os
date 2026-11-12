@@ -35,9 +35,12 @@ export async function handleRequest(request: Request, deps: CycleStartDependenci
       throw new CycleStartError(400, "Operação inválida.", "INVALID_OPERATION");
     }
     cycleId = String(body.cycleId || "").trim();
+    const planningId = String(body.planningId || "").trim();
     const recordingIds = Array.isArray(body.recordingIds) ? body.recordingIds.slice(0, 20).map(String) : [];
     const editingId = String(body.editingId || "").trim();
-    if (!cycleId || cycleId.length > 130 || !recordingIds.length || !editingId || editingId.length > 130) {
+    const publishingId = String(body.publishingId || "").trim();
+    if (!cycleId || cycleId.length > 130 || !recordingIds.length || !editingId || editingId.length > 130
+      || planningId.length > 130 || publishingId.length > 130) {
       throw new CycleStartError(400, "Selecione os responsáveis por gravação e edição.", "ASSIGNMENTS_REQUIRED");
     }
     const entities = base44.asServiceRole.entities;
@@ -53,7 +56,7 @@ export async function handleRequest(request: Request, deps: CycleStartDependenci
     }
     stage = "create_tasks";
     const result = await initializeCycleTasks({
-      entities, cycle, product, empresaId, recordingIds, editingId,
+      entities, cycle, product, empresaId, planningId, recordingIds, editingId, publishingId,
     });
     return Response.json({
       ok: true, cycleId, created: result.created, reused: result.reused,
