@@ -76,6 +76,10 @@ Deno.test("iniciar ciclo salva sete tarefas e vincula nomes e perfis canonicos",
   const body = await response.json();
   equal(body.created, 7);
   equal(body.tasks.length, 7);
+  equal(body.cycle.total_tarefas, 7);
+  equal(body.cycle.responsavel_id, "planner");
+  equal(body.tasks[0].ciclo_mensal_id, "cycle-1");
+  equal(body.tasks[0].cliente_id, "client");
   equal(s.tasks.find((task) => task.ordem === 1)?.responsavel_id, "planner");
   equal(s.tasks.find((task) => task.ordem === 2)?.responsavel_id, "planner");
   equal(s.tasks.find((task) => task.ordem === 3)?.responsavel_id, "planner");
