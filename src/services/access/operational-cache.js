@@ -147,6 +147,51 @@ export function mergeConfirmedRecord(previous, record, includeArchived = false) 
   return previous;
 }
 
+export function upsertConfirmedRecords(previous, records, includeArchived = false) {
+  if (!Array.isArray(previous) || !Array.isArray(records) || !records.length) return previous;
+  const next = [...previous];
+  for (const record of records) {
+    if (!record?.id) continue;
+    const index = next.findIndex((item) => String(item?.id) === String(record.id));
+    if (record.deleted || (record.arquivado === true && !includeArchived)) {
+      if (index >= 0) next.splice(index, 1);
+      continue;
+    }
+    if (index >= 0) next[index] = { ...next[index], ...record };
+    else next.push(record);
+  }
+  return next;
+}
+
+export async function reconcileConfirmedBatch(resource, records, client = queryClientInstance, expectedScope = undefined) {
+  if (!Array.isArray(records) || !records.length) return;
+  if (expectedScope !== undefined && expectedScope !== activeSnapshotScope) return;
+  const root = roots[resource];
+  if (!root) return;
+  const queryKey = [...nextOsKeys.all, root];
+  const sameScope = () => expectedScope === undefined || expectedScope === activeSnapshotScope;
+
+  await client.cancelQueries({ queryKey });
+  if (!sameScope()) return;
+  for (const [key, previous] of client.getQueriesData({ queryKey })) {
+    if (!Array.isArray(previous)) continue;
+    client.setQueryData(key, upsertConfirmedRecords(previous, records, key.includes("todos")));
+  }
+  await client.invalidateQueries({ queryKey, refetchType: "none" });
+
+  const cycleIds = [...new Set(records.map((record) => cycleIdForRecord(resource, record)).filter(Boolean))];
+  await Promise.all((related[resource] || []).map((name) => client.invalidateQueries({
+    queryKey: [...nextOsKeys.all, name], refetchType: "none",
+  })));
+  if (["Tarefa", "Agenda", "PecaConteudo", "RoteiroGeracao", "CicloMensal"].includes(resource)) {
+    await invalidateScopedCycles(client, cycleIds);
+  }
+  if (client === queryClientInstance && sameScope()) {
+    persistSnapshot(client);
+    notifyOperationalChange({ kind: "batch_confirmed", resource, records, cycleIds });
+  }
+}
+
 function cycleIdForRecord(resource, record) {
   return String(resource === "CicloMensal" ? (record?.id || "") : (record?.ciclo_mensal_id || "")).trim();
 }
