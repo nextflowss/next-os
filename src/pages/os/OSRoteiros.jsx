@@ -15,6 +15,7 @@ import { CycleRoteiroContextPanel } from "@/features/os/roteiros/CycleRoteiroCon
 import { clientDisplayName } from "@/lib/client-display";
 import useRoteiroDesktopViewport from "@/features/os/roteiros/useRoteiroDesktopViewport";
 import { fetchAICached, getCachedAIValue, invalidateAICache } from "@/features/os/roteiros/aiHistoryCache";
+import scheduleRoteiroRead from "@/services/ia/roteiro-read-scheduler";
 
 const EMPTY_CONTEXT = { clienteId: "", cicloId: "", pecaId: "" };
 
@@ -75,7 +76,7 @@ export default function OSRoteiros() {
     const id = activeContext.cicloId;
     if (!id || ciclos.some((item) => item.id === id) || ciclosQuery.isLoading) return;
     let cancelled = false;
-    void authorizedDataService.getRecord("CicloMensal", id)
+    void scheduleRoteiroRead(["cycle-fallback", id], () => authorizedDataService.getRecord("CicloMensal", id))
       .then((record) => {
         if (!cancelled) setRecoveredCycle({ cycleId: id, record: record?.id === id ? record : null, error: "" });
       })
