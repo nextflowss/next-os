@@ -1,6 +1,6 @@
 import { authorizedDataService } from "@/services/access/access.service";
 import { createBase44ServiceError } from "@/services/core/service-error";
-import roteiroInflight from "@/services/ia/roteiro-inflight";
+import scheduleRoteiroRead from "@/services/ia/roteiro-read-scheduler";
 
 async function executeRoteiroGeracaoWrite(operation, write) {
   try {
@@ -15,15 +15,15 @@ async function executeRoteiroGeracaoWrite(operation, write) {
 
 export const roteiroGeracaoService = {
   getById(id) {
-    return authorizedDataService.getRecord("RoteiroGeracao", id);
+    return scheduleRoteiroRead(["generation", id], () => authorizedDataService.getRecord("RoteiroGeracao", id));
   },
 
   listByConversation(conversaId) {
-    return authorizedDataService.listRelatedRecords("RoteiroGeracao", "conversa_id", conversaId, "numero_geracao");
+    return scheduleRoteiroRead(["generation-by-conversation", conversaId], () => authorizedDataService.listRelatedRecords("RoteiroGeracao", "conversa_id", conversaId, "numero_geracao"));
   },
 
   listByCycle(cicloId) {
-    return roteiroInflight(["cycle-generations", cicloId], () =>
+    return scheduleRoteiroRead(["cycle-generations", cicloId], () =>
       authorizedDataService.listRelatedRecords("RoteiroGeracao", "ciclo_mensal_id", cicloId, "numero_geracao"));
   },
 
