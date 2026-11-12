@@ -342,6 +342,7 @@ function CentralIAChat({ activeConversaId, onConversaChange, conversationPending
         </div>
         <p className="mt-2 text-[10px] text-muted-foreground">
           Ações sensíveis exigem confirmação.
+          {papel === "admin" ? " Você também pode dizer “Nex, aprenda que...” para salvar uma orientação permanente." : ""}
         </p>
       </div>
     </div>
