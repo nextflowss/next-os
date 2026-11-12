@@ -150,7 +150,7 @@ function ProfileForm({ initial, policy, onCancel, onSave, saving, includeEmail =
       <textarea value={draft.observacoes} onChange={(event) => setDraft({ ...draft, observacoes: event.target.value })} placeholder="Observações" className="min-h-20 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm" />
       <div className="flex justify-end gap-2">
         {onCancel ? <button type="button" onClick={onCancel} className="rounded-xl border border-border px-4 py-2 text-sm">Cancelar</button> : null}
-        <button type="button" disabled={saving} onClick={() => onSave(draft)} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+        <button type="button" disabled={saving} onClick={() => onSave({ ...draft, whatsapp_notificacoes_tipos: (draft.whatsapp_notificacoes_tipos || []).filter((item) => WHATSAPP_NOTIFICATION_TYPES.includes(item)) })} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Salvar
         </button>
       </div>
