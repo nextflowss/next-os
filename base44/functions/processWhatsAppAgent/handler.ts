@@ -1030,6 +1030,7 @@ async function runCentralAgent(
     empresaId: waText(profile?.empresa_id, 120),
     jobId,
     responseMode: "concise",
+    channel: "whatsapp",
     messages: [{
       role: "user",
       content: [
