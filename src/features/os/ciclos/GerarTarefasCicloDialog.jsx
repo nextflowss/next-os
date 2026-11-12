@@ -5,6 +5,7 @@ import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
 import { normalizeTaskTemplates } from "@/lib/nextos";
 import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 import { driveService } from "@/services/drive/drive.service";
+import { reconcileConfirmedBatch } from "@/services/access/operational-cache";
 
 export function GerarTarefasCicloDialog({ ciclo, produto, onClose, onSuccess }) {
   const [assignments, setAssignments] = useState(() => ({
@@ -34,7 +35,6 @@ export function GerarTarefasCicloDialog({ ciclo, produto, onClose, onSuccess }) 
         });
       }
       setDriveState("ready");
-      void Promise.resolve(onSuccess?.()).catch(() => undefined);
     } catch (caught) {
       setDriveState("error");
       setDriveError(caught?.message || "A estrutura do Drive ainda não ficou pronta.");
@@ -60,9 +60,13 @@ export function GerarTarefasCicloDialog({ ciclo, produto, onClose, onSuccess }) 
       if (!outcome?.ok || !Array.isArray(outcome?.tasks)) {
         throw new Error("O servidor não confirmou a inicialização do ciclo.");
       }
+      await Promise.all([
+        reconcileConfirmedBatch("Tarefa", outcome.tasks),
+        outcome.cycle ? reconcileConfirmedBatch("CicloMensal", [outcome.cycle]) : Promise.resolve(),
+      ]);
       setResult(outcome);
       setStage("");
-      void Promise.resolve(onSuccess?.()).catch(() => undefined);
+      await Promise.resolve(onSuccess?.(outcome));
       void prepareDrive();
     } catch (caught) {
       setError(caught?.message || "Não foi possível iniciar o ciclo. Tente novamente.");
