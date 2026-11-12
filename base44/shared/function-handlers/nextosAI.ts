@@ -861,6 +861,10 @@ export async function handleRequest(
         ...buildAICreditSummary(quota, usage),
       });
     }
+    if (operation === "manage_nex_instruction") {
+      const managed = await manageNexInstruction(base44.asServiceRole.entities, profile, user, body);
+      return Response.json(managed);
+    }
     if (!AI_OPS.has(operation)) return error(400, "Operação não permitida.");
     const empresaId = String(profile?.empresa_id || "").trim();
     const userId = String(user?.id || user?.email || "");
@@ -917,7 +921,9 @@ export async function handleRequest(
       const localDate = /^\d{4}-\d{2}-\d{2}$/.test(suppliedLocalDate)
         ? suppliedLocalDate
         : new Date().toISOString().slice(0, 10);
-      const prompt = centralInstructions(profile, context, responseMode, localDate);
+      const learnedInstructions = await listActiveNexInstructions(base44.asServiceRole.entities, empresaId);
+      const channel = String(body?.channel || "web").trim().toLowerCase() === "whatsapp" ? "whatsapp" : "web";
+      const prompt = centralInstructions(profile, context, responseMode, localDate, learnedInstructions, channel);
       const result = await runAIGateway({
         operation,
         messages: [{ role: "system", content: prompt }, ...compactMessages],
