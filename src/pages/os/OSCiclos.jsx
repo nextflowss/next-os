@@ -261,6 +261,53 @@ export default function OSCiclos() {
     };
   }, []);
 
+  useEffect(() => {
+    const applyConfirmed = (resource, records) => {
+      if (!Array.isArray(records) || !records.length) return;
+      if (resource === "Tarefa") setTarefas((current) => upsertConfirmedRecords(current, records));
+      else if (resource === "CicloMensal") setCiclos((current) => upsertConfirmedRecords(current, records, true));
+      else if (resource === "PecaConteudo") setPecas((current) => upsertConfirmedRecords(current, records));
+      else if (resource === "Cliente") setClientes((current) => upsertConfirmedRecords(current, records));
+      else if (resource === "Contrato") setContratos((current) => upsertConfirmedRecords(current, records));
+      else if (resource === "RoteiroGeracao") setRoteiroGeracoes((current) => upsertConfirmedRecords(current, records));
+    };
+
+    const unsubscribe = subscribeOperationalChanges((event) => {
+      if (event.kind === "confirmed" && event.record?.id) {
+        applyConfirmed(event.resource, [event.record]);
+        return;
+      }
+      if (event.kind === "batch_confirmed") {
+        applyConfirmed(event.resource, event.records);
+        return;
+      }
+      if (event.kind !== "production_sync" || document.visibilityState === "hidden" || navigator.onLine === false) return;
+
+      if (productionRefreshTimerRef.current) clearTimeout(productionRefreshTimerRef.current);
+      productionRefreshTimerRef.current = setTimeout(() => {
+        productionRefreshTimerRef.current = null;
+        // Um recálculo pode alterar progresso/saúde do ciclo sem devolver todos
+        // os registros na resposta original. Confirmar só as três coleções que
+        // compõem o card, agrupando vários eventos consecutivos em um lote.
+        void Promise.allSettled([
+          readOperationalResource(queryClient, "CicloMensal", { force: true, includeArchived: true }),
+          readOperationalResource(queryClient, "Tarefa", { force: true }),
+          readOperationalResource(queryClient, "PecaConteudo", { force: true }),
+        ]).then(([cycleResult, taskResult, pieceResult]) => {
+          if (cycleResult.status === "fulfilled" && Array.isArray(cycleResult.value)) setCiclos(cycleResult.value);
+          if (taskResult.status === "fulfilled" && Array.isArray(taskResult.value)) setTarefas(taskResult.value);
+          if (pieceResult.status === "fulfilled" && Array.isArray(pieceResult.value)) setPecas(pieceResult.value);
+        });
+      }, 600);
+    });
+
+    return () => {
+      unsubscribe();
+      if (productionRefreshTimerRef.current) clearTimeout(productionRefreshTimerRef.current);
+      productionRefreshTimerRef.current = null;
+    };
+  }, [queryClient]);
+
   const getCliente = (id) => clientes.find((item) => item.id === id);
   const getContrato = (id) => contratos.find((item) => item.id === id);
   const getProduto = (id) => catalogo.find((item) => item.id === id);
