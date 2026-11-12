@@ -36,12 +36,12 @@ export async function handleRequest(request: Request, deps: CycleStartDependenci
     }
     cycleId = String(body.cycleId || "").trim();
     const planningId = String(body.planningId || "").trim();
-    const recordingIds = Array.isArray(body.recordingIds) ? body.recordingIds.slice(0, 20).map(String) : [];
+    const recordingIds = Array.isArray(body.recordingIds) ? body.recordingIds.slice(0, 1).map(String) : [];
     const editingId = String(body.editingId || "").trim();
     const publishingId = String(body.publishingId || "").trim();
     if (!cycleId || cycleId.length > 130 || !recordingIds.length || !editingId || editingId.length > 130
       || planningId.length > 130 || publishingId.length > 130) {
-      throw new CycleStartError(400, "Selecione os responsáveis por gravação e edição.", "ASSIGNMENTS_REQUIRED");
+      throw new CycleStartError(400, "Defina os responsáveis de Planejamento, Gravação, Edição e Publicação.", "ASSIGNMENTS_REQUIRED");
     }
     const entities = base44.asServiceRole.entities;
     const cycle = await entities.CicloMensal.get(cycleId).catch(() => null);
