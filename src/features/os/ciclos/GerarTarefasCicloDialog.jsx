@@ -130,7 +130,7 @@ export function GerarTarefasCicloDialog({ ciclo, produto, onClose, onSuccess }) 
             <div className="space-y-4 rounded-xl border border-border bg-secondary/40 p-4">
               <p className="text-sm font-semibold text-foreground">Delegações especializadas</p>
               <div className="grid gap-3">
-                <ResponsibleUserSelect resource="Tarefa" value={assignments.planejamento} onChange={(value) => setAssignments((current) => ({ ...current, planejamento: value }))} recommendedCategory="estrategia_marketing" required compact label="Planejamento e roteiros" />
+                <ResponsibleUserSelect resource="Tarefa" value={assignments.planejamento} onChange={(value) => setAssignments((current) => ({ ...current, planejamento: value }))} recommendedCategory="estrategia_marketing" required compact label="Planejamento" />
                 <ResponsibleUserSelect resource="Tarefa" value={assignments.gravacao} onChange={(value) => setAssignments((current) => ({ ...current, gravacao: value }))} recommendedCategory="gravacao" required compact label="Gravação" multiple />
                 <ResponsibleUserSelect resource="Tarefa" value={assignments.edicao} onChange={(value) => setAssignments((current) => ({ ...current, edicao: value }))} recommendedCategory="edicao" required compact label="Edição" />
                 <ResponsibleUserSelect resource="Tarefa" value={assignments.publicacao} onChange={(value) => setAssignments((current) => ({ ...current, publicacao: value }))} required compact label="Publicação" />
