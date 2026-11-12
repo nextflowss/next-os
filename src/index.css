@@ -1248,8 +1248,10 @@ html.os-modal-open body {
 }
 
 .os-ai-chat-messages {
+  min-height: 0;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
 }
 
 .os-ai-action-strip,
@@ -1274,29 +1276,31 @@ html.os-modal-open body {
     overflow: hidden;
   }
 
-  /* Roteiros: planejamento + aprovação não podem reduzir o chat a 0px.
-     Rolar a página e manter uma janela real para histórico e campo de mensagem. */
+  /* Roteiros: a página não rola junto com a conversa.
+     Contexto/ações ficam compactos e somente as mensagens usam scroll longo. */
   .os-roteiros-page.os-ai-page {
-    overflow-x: hidden;
-    overflow-y: auto;
-    overscroll-behavior-y: contain;
-    -webkit-overflow-scrolling: touch;
+    overflow: hidden;
+    overscroll-behavior: none;
   }
 
   .os-roteiros-page .os-roteiros-workspace {
-    flex: 0 0 auto;
-    overflow: visible;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
   }
 
   .os-roteiros-page .os-ai-chat-shell {
-    height: auto;
-    flex: 0 0 auto;
+    height: 100%;
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
   }
 
   .os-roteiros-page .os-ai-chat {
-    flex: 0 0 auto;
-    height: clamp(19rem, 54dvh, 34rem);
-    min-height: 19rem;
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+    max-height: 100%;
   }
 
   .os-ai-page-header {
@@ -1587,7 +1591,8 @@ html.os-modal-open body {
 .os-roteiros-page .os-ai-chat-shell {
   gap: 0.6rem;
 }
-.os-roteiros-page .os-roteiros-package {
+.os-roteiros-page .os-roteiros-package,
+.os-roteiros-page .os-roteiros-history {
   flex: 0 0 auto;
 }
 .os-roteiros-page .os-ai-chat {
@@ -1596,6 +1601,13 @@ html.os-modal-open body {
 .os-roteiros-page .os-ai-composer {
   position: relative;
   z-index: 2;
+  flex: 0 0 auto;
+}
+.os-roteiros-page details > summary::-webkit-details-marker {
+  display: none;
+}
+.os-roteiros-page details > summary::marker {
+  content: "";
 }
 .os-roteiros-page .os-roteiros-drive-status a {
   white-space: nowrap;
@@ -1629,8 +1641,9 @@ html.os-modal-open body {
     padding: 0.5rem 0.6rem;
   }
   .os-roteiros-page .os-ai-chat {
-    height: clamp(22rem, 57dvh, 38rem);
-    min-height: 22rem;
+    height: auto;
+    min-height: 0;
+    max-height: 100%;
   }
   .os-roteiros-page .os-roteiros-package {
     padding: 0.6rem;
