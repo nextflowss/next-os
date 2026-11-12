@@ -89,7 +89,36 @@ Deno.test("iniciar ciclo salva sete tarefas e vincula nomes e perfis canonicos",
     "2026-10-01", "2026-10-02", "2026-10-02", "2026-10-02",
     "2026-10-03", "2026-10-05", "2026-10-07",
   ]);
+  equal(s.cycle.responsavel_id, "planner");
+  equal(s.cycle.responsaveis_ids, ["planner", "recorder", "editor", "publisher"]);
+  equal(s.cycle.responsavel_nome_snapshot, "Planner Teste");
   equal(s.cycle.total_tarefas, 7);
+});
+
+Deno.test("a mesma pessoa pode assumir as quatro etapas e o ciclo fica com um unico responsavel", async () => {
+  const s = setup();
+  const response = await handleRequest(s.request({
+    planningId: "planner",
+    recordingIds: ["planner"],
+    editingId: "planner",
+    publishingId: "planner",
+  }), s.deps);
+  equal(response.status, 200);
+  equal(new Set(s.tasks.map((task) => task.responsavel_id)).size, 1);
+  equal(s.tasks.every((task) => task.responsavel_id === "planner"), true);
+  equal(s.cycle.responsavel_id, "planner");
+  equal(s.cycle.responsaveis_ids, ["planner"]);
+});
+
+Deno.test("backend limita gravacao a um responsavel mesmo se cliente antigo enviar varios", async () => {
+  const s = setup();
+  const response = await handleRequest(s.request({
+    recordingIds: ["recorder", "owner", "publisher"],
+  }), s.deps);
+  equal(response.status, 200);
+  equal(s.tasks.find((task) => task.ordem === 4)?.responsaveis_ids, ["recorder"]);
+  equal(s.tasks.find((task) => task.ordem === 5)?.responsaveis_ids, ["recorder"]);
+  equal(s.cycle.responsaveis_ids, ["planner", "recorder", "editor", "publisher"]);
 });
 
 Deno.test("formato antigo usa responsavel principal para planejamento e publicacao", async () => {
@@ -100,6 +129,8 @@ Deno.test("formato antigo usa responsavel principal para planejamento e publicac
   equal(s.tasks.find((task) => task.ordem === 2)?.responsavel_id, "owner");
   equal(s.tasks.find((task) => task.ordem === 3)?.responsavel_id, "owner");
   equal(s.tasks.find((task) => task.ordem === 7)?.responsavel_id, "owner");
+  equal(s.cycle.responsavel_id, "owner");
+  equal(s.cycle.responsaveis_ids, ["owner", "recorder", "editor"]);
 });
 
 Deno.test("duplo clique nao cria novas tarefas nem reescreve concluida", async () => {
