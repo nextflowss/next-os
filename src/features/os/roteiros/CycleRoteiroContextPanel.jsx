@@ -62,7 +62,7 @@ export function CycleRoteiroContextPanel({
             </div>
           </div>
         </div>
-        {!completed && <div className="mt-3 flex items-center gap-2">
+        {!completed && <div className="mt-2 flex items-center gap-2">
           <span className={"inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-[11px] font-semibold " +
             (briefing || pautas ? "border-green-500/25 bg-green-500/10 text-green-300" : "border-amber-500/20 text-amber-300")}>
             {briefing || pautas ? <CheckCircle2 className="h-3.5 w-3.5" /> : null}
@@ -70,13 +70,8 @@ export function CycleRoteiroContextPanel({
               ? "Dados indisponíveis" : briefing || pautas ? "Contexto carregado" : "Sem briefing · opcional"}
           </span>
         </div>}
-        {!completed && !loading && !error && !unavailable && !briefing && !pautas ? (
-          <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-            Você pode gerar normalmente. O briefing e as pautas são referências opcionais e podem ser adicionados depois.
-          </p>
-        ) : null}
         {completed ? (
-          <p role="status" className="mt-1 text-[10px] font-semibold text-green-300">{generated} roteiros prontos</p>
+          <p role="status" className="mt-1 text-[10px] font-semibold text-green-300">{generated} roteiros gerados</p>
         ) : <div className="mt-2 grid grid-cols-3 divide-x divide-border rounded-lg border border-border bg-secondary/30 py-1.5 text-center"
           aria-label="Resumo dos roteiros do período">
           <div className="min-w-0 px-1.5">
@@ -101,6 +96,7 @@ export function CycleRoteiroContextPanel({
             type="button"
             aria-expanded={expanded}
             aria-controls="cycle-roteiro-preview"
+            aria-label={expanded ? "Ocultar contexto do ciclo" : "Ver contexto do ciclo"}
             onClick={() => setExpanded(current => !current)}
             className="inline-flex min-h-8 min-w-0 items-center justify-center gap-1 rounded-lg border border-border bg-secondary px-2 text-[10px] font-semibold text-foreground hover:bg-secondary/70"
           >
