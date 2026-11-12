@@ -12,8 +12,10 @@ function setup(options: { role?: "admin" | "producao" | "financeiro", failOne?: 
   const company = "empresa-teste";
   const user = { id: "user", email: "admin@next.test", role: "user" };
   const owner = { id: "owner", user_id: "uid-owner", nome: "Jacob Moraes", empresa_id: company, status: "ativo" };
+  const planner = { id: "planner", user_id: "uid-plan", nome: "Planner Teste", empresa_id: company, status: "ativo" };
   const recorder = { id: "recorder", user_id: "uid-rec", nome: "João Franco", empresa_id: company, status: "ativo" };
   const editor = { id: "editor", user_id: "uid-ed", nome: "Douglas Angel", empresa_id: company, status: "ativo" };
+  const publisher = { id: "publisher", user_id: "uid-pub", nome: "Publicador Teste", empresa_id: company, status: "ativo" };
   const profile = {
     ...owner, id: "profile-admin", user_id: user.id,
     email_normalizado: user.email, papel: role, modulos_habilitados: ROLE_MAX_MODULES[role],
@@ -31,7 +33,7 @@ function setup(options: { role?: "admin" | "producao" | "financeiro", failOne?: 
   const entities: any = {
     UsuarioAcesso: {
       get: async (id: string) => id === profile.id ? profile : null,
-      filter: async (query: any) => query.user_id ? [profile] : query.status === "ativo" ? [owner, recorder, editor] : [profile],
+      filter: async (query: any) => query.user_id ? [profile] : query.status === "ativo" ? [owner, planner, recorder, editor, publisher] : [profile],
     },
     Empresa: {
       get: async (id: string) => id === company ? { id, status: "ativa", plano: "business", nome: "Next" } : null,
@@ -62,7 +64,7 @@ function setup(options: { role?: "admin" | "producao" | "financeiro", failOne?: 
   };
   const request = (payload: any) => new Request("http://test/initializeCycleTasks", {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ operation: "start_cycle", cycleId: cycle.id, recordingIds: [recorder.id], editingId: editor.id, ...payload }),
+    body: JSON.stringify({ operation: "start_cycle", cycleId: cycle.id, planningId: planner.id, recordingIds: [recorder.id], editingId: editor.id, publishingId: publisher.id, ...payload }),
   });
   return { company, cycle, tasks, product, entities, deps, request };
 }
@@ -74,16 +76,30 @@ Deno.test("iniciar ciclo salva sete tarefas e vincula nomes e perfis canonicos",
   const body = await response.json();
   equal(body.created, 7);
   equal(body.tasks.length, 7);
+  equal(s.tasks.find((task) => task.ordem === 1)?.responsavel_id, "planner");
+  equal(s.tasks.find((task) => task.ordem === 2)?.responsavel_id, "planner");
+  equal(s.tasks.find((task) => task.ordem === 3)?.responsavel_id, "planner");
   equal(s.tasks.find((task) => task.ordem === 4)?.responsavel_id, "recorder");
   equal(s.tasks.find((task) => task.ordem === 5)?.responsavel_id, "recorder");
   equal(s.tasks.find((task) => task.ordem === 6)?.responsavel_id, "editor");
   equal(s.tasks.find((task) => task.ordem === 6)?.responsavel_nome_snapshot, "Douglas Angel");
-  equal(s.tasks.find((task) => task.ordem === 7)?.responsavel_id, "owner");
+  equal(s.tasks.find((task) => task.ordem === 7)?.responsavel_id, "publisher");
+  equal(s.tasks.find((task) => task.ordem === 7)?.responsavel_nome_snapshot, "Publicador Teste");
   equal(s.tasks.map((task) => task.prazo), [
     "2026-10-01", "2026-10-02", "2026-10-02", "2026-10-02",
     "2026-10-03", "2026-10-05", "2026-10-07",
   ]);
   equal(s.cycle.total_tarefas, 7);
+});
+
+Deno.test("formato antigo usa responsavel principal para planejamento e publicacao", async () => {
+  const s = setup();
+  const response = await handleRequest(s.request({ planningId: "", publishingId: "" }), s.deps);
+  equal(response.status, 200);
+  equal(s.tasks.find((task) => task.ordem === 1)?.responsavel_id, "owner");
+  equal(s.tasks.find((task) => task.ordem === 2)?.responsavel_id, "owner");
+  equal(s.tasks.find((task) => task.ordem === 3)?.responsavel_id, "owner");
+  equal(s.tasks.find((task) => task.ordem === 7)?.responsavel_id, "owner");
 });
 
 Deno.test("duplo clique nao cria novas tarefas nem reescreve concluida", async () => {
