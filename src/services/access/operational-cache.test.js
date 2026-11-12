@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
-import { mergeConfirmedRecord, reconcileOperationalCache, resetOperationalCacheForAccess, invalidateProductionCaches, getOperationalAccessScope } from "./operational-cache";
+import { mergeConfirmedRecord, upsertConfirmedRecords, reconcileConfirmedBatch, reconcileOperationalCache, resetOperationalCacheForAccess, invalidateProductionCaches, getOperationalAccessScope } from "./operational-cache";
 
 let client;
 beforeEach(() => { client = new QueryClient({ defaultOptions: { queries: { retry: false } } }); });
@@ -104,6 +104,29 @@ describe("cache de alteracoes confirmadas", () => {
   it("nao duplica um novo registro com placeholders de uma mutation", () => {
     const rows = [{ id: "optimistic-new" }];
     expect(mergeConfirmedRecord(rows, { id: "server-new" })).toEqual(rows);
+  });
+
+  it("lote confirmado insere registros novos e atualiza existentes sem esperar o staleTime", async () => {
+    client.setQueryData(["next-os", "tarefas"], [
+      { id: "old", status: "pendente", ciclo_mensal_id: "c1" },
+    ]);
+    client.setQueryData(["next-os", "ciclos"], [{ id: "c1", total_tarefas: 0 }]);
+
+    await reconcileConfirmedBatch("Tarefa", [
+      { id: "old", status: "concluida", ciclo_mensal_id: "c1" },
+      { id: "new", status: "pendente", ciclo_mensal_id: "c1" },
+    ], client);
+
+    expect(client.getQueryData(["next-os", "tarefas"])).toEqual([
+      { id: "old", status: "concluida", ciclo_mensal_id: "c1" },
+      { id: "new", status: "pendente", ciclo_mensal_id: "c1" },
+    ]);
+    expect(client.getQueryState(["next-os", "ciclos"]).isInvalidated).toBe(true);
+  });
+
+  it("upsert de lote remove arquivado da lista ativa e preserva na lista todos", () => {
+    expect(upsertConfirmedRecords([{ id: "x" }], [{ id: "x", arquivado: true }], false)).toEqual([]);
+    expect(upsertConfirmedRecords([{ id: "x" }], [{ id: "x", arquivado: true }], true)).toEqual([{ id: "x", arquivado: true }]);
   });
   it("remove arquivados das listas ativas mas preserva historico todos", async () => {
     client.setQueryData(["next-os", "contratos", "ativos"], [{ id: "c" }]);
