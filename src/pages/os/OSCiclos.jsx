@@ -36,6 +36,7 @@ import { publicUrl } from "@/lib/public-origin";
 import { copyDeferredTextFromGesture, copyTextToClipboard } from "@/lib/clipboard";
 import { PortalShareDialog } from "@/features/os/ciclos/PortalShareDialog";
 import { portalShareErrorMessage } from "@/features/os/ciclos/portalShareNavigation";
+import { upsertConfirmedRecords } from "@/services/access/operational-cache";
 
 const SAUDE_COLORS = {
   saudavel: "bg-next-cyan/10 text-next-cyan border-next-cyan/20",
@@ -327,6 +328,26 @@ export default function OSCiclos() {
     void load();
     const keys = cycleCascadeInvalidationKeys(result?.operation);
     void Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+  };
+
+  const handleCycleStartSuccess = (outcome) => {
+    const confirmedTasks = Array.isArray(outcome?.tasks) ? outcome.tasks : [];
+    if (confirmedTasks.length) {
+      setTarefas((current) => upsertConfirmedRecords(current, confirmedTasks));
+    }
+    if (outcome?.cycle?.id) {
+      setCiclos((current) => upsertConfirmedRecords(current, [outcome.cycle], true));
+    }
+
+    // Confirmacao curta e direcionada: a UI muda imediatamente com a resposta
+    // do write; o servidor e relido em segundo plano somente para Ciclo/Tarefa.
+    void Promise.allSettled([
+      readOperationalResource(queryClient, "CicloMensal", { force: true, includeArchived: true }),
+      readOperationalResource(queryClient, "Tarefa", { force: true }),
+    ]).then(([cycleResult, taskResult]) => {
+      if (cycleResult.status === "fulfilled" && Array.isArray(cycleResult.value)) setCiclos(cycleResult.value);
+      if (taskResult.status === "fulfilled" && Array.isArray(taskResult.value)) setTarefas(taskResult.value);
+    });
   };
 
   const handleEnsureDrive = async (ciclo) => {
@@ -667,7 +688,7 @@ export default function OSCiclos() {
           ciclo={tarefasDialog.ciclo}
           produto={tarefasDialog.produto}
           onClose={() => setTarefasDialog(null)}
-          onSuccess={load}
+          onSuccess={handleCycleStartSuccess}
         />
       )}
 
