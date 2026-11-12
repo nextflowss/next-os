@@ -95,7 +95,7 @@ function validateEmail(value: unknown) {
 }
 
 const WHATSAPP_NOTIFICATION_TYPES = [
-  "tarefas", "agenda", "aprovacoes", "entregaveis", "financeiro", "contratos", "ciclos", "comercial",
+  "tarefas", "agenda", "aprovacoes", "entregaveis", "financeiro", "contratos", "ciclos", "projetos", "comercial",
 ] as const;
 
 function normalizeWhatsAppNumber(value: unknown) {
