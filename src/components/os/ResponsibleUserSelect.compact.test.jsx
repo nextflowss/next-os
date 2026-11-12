@@ -47,7 +47,7 @@ describe("ResponsibleUserSelect compacto", () => {
         onChange={vi.fn()}
         compact
         required
-        label="Planejamento e roteiros"
+        label="Planejamento"
         recommendedCategory="estrategia_marketing"
       />,
     );
