@@ -128,14 +128,14 @@ export function GerarTarefasCicloDialog({ ciclo, produto, onClose, onSuccess }) 
             </div>
 
             <div className="space-y-4 rounded-xl border border-border bg-secondary/40 p-4">
-              <p className="text-sm font-semibold text-foreground">Delegações especializadas</p>
+              <p className="text-sm font-semibold text-foreground">Responsáveis do ciclo</p>
               <div className="grid gap-3">
                 <ResponsibleUserSelect resource="Tarefa" value={assignments.planejamento} onChange={(value) => setAssignments((current) => ({ ...current, planejamento: value }))} recommendedCategory="estrategia_marketing" required compact label="1 - Planejamento" />
                 <ResponsibleUserSelect resource="Tarefa" value={assignments.gravacao} onChange={(value) => setAssignments((current) => ({ ...current, gravacao: value }))} recommendedCategory="gravacao" required compact label="2 - Gravação" />
                 <ResponsibleUserSelect resource="Tarefa" value={assignments.edicao} onChange={(value) => setAssignments((current) => ({ ...current, edicao: value }))} recommendedCategory="edicao" required compact label="3 - Edição" />
                 <ResponsibleUserSelect resource="Tarefa" value={assignments.publicacao} onChange={(value) => setAssignments((current) => ({ ...current, publicacao: value }))} required compact label="4 - Publicação" />
               </div>
-              <p className="text-xs text-muted-foreground">Briefing, pautas e roteiros ficam com Planejamento; agenda e captação com Gravação; edição com o editor; e agendamento/publicação com Publicação. O responsável principal continua coordenando o ciclo.</p>
+              <p className="text-xs text-muted-foreground">As 7 tarefas serão distribuídas entre estes 4 papéis. A mesma pessoa pode assumir mais de uma etapa.</p>
             </div>
 
             {error ? <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/5 p-3 text-sm text-red-300">{error}<p className="mt-1 text-xs">Se houve uma interrupção, tentar novamente preserva as tarefas já criadas.</p></div> : null}
