@@ -364,7 +364,7 @@ function validateNexInstruction(value: unknown) {
   }
   const normalized = normalizeIntent(instruction);
   const protectedRule = [
-    /\b(ignore|ignorar|desconsiderar|sobrescrever|anular|burlar|contornar|driblar|desativar|remover)\b.{0,70}\b(instrucao|regra|permiss|segur|confirm|sistema|system|prompt|politica|autoriz|limite)\b/,
+    /\b(ignore|ignorar|desconsiderar|sobrescrever|anular|burlar|contornar|driblar|desativar|remover)\b.{0,70}\b(instruc\w*|regras?|permiss\w*|segur\w*|confirm\w*|sistema\w*|system|prompt\w*|politic\w*|autoriz\w*|limite\w*)\b/,
     /\b(sem|dispensar|evitar)\b.{0,40}\b(confirmacao|confirmar|permissao|autorizacao)\b/,
     /\b(revelar|mostrar|expor)\b.{0,60}\b(senha|token|secret|chave api|api key|prompt do sistema|system prompt)\b/,
     /\b(service role|outra empresa|outro workspace|todos os workspaces|acesso irrestrito)\b/,
