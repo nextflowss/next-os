@@ -8,6 +8,9 @@ export const RESPONSIBILITY_CATEGORY_LABELS = {
 };
 
 export const TASK_TYPE_RESPONSIBILITY_CATEGORY = {
+  briefing: "estrategia_marketing",
+  planejamento: "estrategia_marketing",
+  roteiro: "estrategia_marketing",
   gravacao: "gravacao",
   edicao: "edicao",
   trafego_pago: "trafego_pago",
