@@ -1,5 +1,13 @@
-import { describe, expect, it } from "vitest";
-import { executeAction, isDestructiveAction, isFinancialSettlementAction, isRecurringTaskAction, normalizeCentralAction, normalizeCentralAgentResponse, parseActionBlocks, requiresResponsibleConfirmation } from "./centralIAActions";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({ invokeNextosAI: vi.fn() }));
+vi.mock("@/services/ai/nextosAIClient", () => ({ invokeNextosAI: mocks.invokeNextosAI }));
+
+import { buildActionResultMessage, executeAction, isDestructiveAction, isFinancialSettlementAction, isNexInstructionAction, isRecurringTaskAction, normalizeCentralAction, normalizeCentralAgentResponse, parseActionBlocks, requiresResponsibleConfirmation } from "./centralIAActions";
+
+beforeEach(() => {
+  mocks.invokeNextosAI.mockReset();
+});
 
 describe("Central IA destructive action boundary", () => {
   it("moves a delete disguised as immediate action to human confirmation", () => {
@@ -146,6 +154,30 @@ describe("Central IA destructive action boundary", () => {
     });
     expect(parsed.actions).toEqual([]);
     expect(parsed.confirms).toEqual([]);
+  });
+
+  it("aprendizado do Nex sempre exige confirmação e usa executor dedicado", async () => {
+    const parsed = normalizeCentralAgentResponse({
+      content: "Posso aprender isso para as próximas conversas.",
+      actions: [{
+        operation: "create", entity: "NexInstrucao", id: "",
+        data_json: JSON.stringify({ titulo: "Tom direto", instrucao: "Responda de forma curta e prática.", categoria: "tom" }),
+        requires_confirmation: false, confirm_message: "",
+      }],
+    });
+    expect(parsed.actions).toEqual([]);
+    expect(parsed.confirms).toHaveLength(1);
+    expect(isNexInstructionAction(parsed.confirms[0])).toBe(true);
+    expect(parsed.confirms[0].actionLabel).toBe("Ensinar ao Nex");
+    await expect(executeAction(parsed.confirms[0])).rejects.toMatchObject({ code: "HUMAN_CONFIRMATION_REQUIRED" });
+
+    mocks.invokeNextosAI.mockResolvedValueOnce({ ok: true, record: { id: "memory-1" } });
+    const result = await executeAction(parsed.confirms[0], { humanConfirmed: true });
+    expect(mocks.invokeNextosAI).toHaveBeenCalledWith("nex-memory", expect.objectContaining({
+      action: "create",
+      data: expect.objectContaining({ instrucao: "Responda de forma curta e prática." }),
+    }));
+    expect(buildActionResultMessage([result])).toContain("Nex aprendeu");
   });
 
   it("não confia no modelo para dispensar confirmação sensível", () => {
