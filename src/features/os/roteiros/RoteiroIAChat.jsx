@@ -1321,7 +1321,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         </div>
       )}
 
-      {!showHeader && conversationHasClient ? (
+      {!showHeader && conversationHasClient && !packageMode ? (
         <div className="px-1 text-xs text-muted-foreground">
           <span className="font-semibold text-foreground">{clienteNome || "Cliente vinculado"}</span>
           {cicloNome ? ` · ${cicloNome}` : ""}
@@ -1399,18 +1399,18 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       ) : null}
 
       {packageMode && draftPackage.length > 0 && (
-        <div className={`os-roteiros-package rounded-xl border px-2.5 py-2.5 sm:px-3 sm:py-2.5 ${packageApproved && bothPdfsSaved ? "border-green-500/25 bg-green-500/[0.05]" : "border-next-pink/20 bg-card/90"}`}>
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className={`os-roteiros-package rounded-xl border px-2.5 py-2 sm:px-3 ${packageApproved && bothPdfsSaved ? "border-green-500/25 bg-green-500/[0.05]" : "border-next-pink/20 bg-card/90"}`}>
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 {packageApproved && bothPdfsSaved ? <CheckCircle2 className="h-4 w-4 text-green-400" /> : <span className="h-2 w-2 rounded-full bg-next-pink" />}
                 <p className="text-sm font-bold text-foreground">{packageApproved ? (bothPdfsSaved ? "Pacote aprovado internamente" : "Pacote aprovado · PDF pendente") : "Pacote em revisão"}</p>
               </div>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {draftPackage.length}/{expectedPackageQuantity || draftPackage.length} roteiros no pacote atual.
+              <p className="mt-0.5 text-[10px] text-muted-foreground">
+                {draftPackage.length}/{expectedPackageQuantity || draftPackage.length} roteiros
                 {!packageApproved
-                  ? " Ao aprovar, os PDFs da nova versão serão salvos para aprovação no Portal do Cliente."
-                  : bothPdfsSaved ? " PDFs Cliente e Produção no Drive; aguardando aceite do cliente no Portal." : " Conclua a publicação para disponibilizar o PDF ao cliente e à produção."}
+                  ? " · revise ou aprove"
+                  : bothPdfsSaved ? " · PDFs no Drive · aguardando cliente" : " · PDFs pendentes"}
               </p>
               {preservedPackageNumbers.length > 0 && !packageApproved ? (
                 <p className="mt-1 text-[11px] font-semibold text-next-cyan">
@@ -1420,7 +1420,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             </div>
 
             {!packageApproved ? (
-              <div className="os-roterios-review-actions grid w-full grid-cols-3 gap-1.5 sm:flex sm:w-auto sm:flex-wrap sm:gap-2">
+              <div className="os-roterios-review-actions grid w-full grid-cols-3 gap-1 sm:flex sm:w-auto sm:flex-wrap sm:gap-1.5">
                 <button type="button" onClick={focusRevisionComposer}
                   className="inline-flex min-w-0 items-center justify-center gap-1 rounded-lg border border-next-pink/30 bg-next-pink/10 px-1.5 py-2 text-[10px] font-semibold leading-tight text-next-pink sm:gap-1.5 sm:px-3 sm:text-xs">
                   <Pencil className="h-3.5 w-3.5" /> Ajustar com IA
