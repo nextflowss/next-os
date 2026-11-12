@@ -9,7 +9,7 @@ import { driveService } from "@/services/drive/drive.service";
 export function GerarTarefasCicloDialog({ ciclo, produto, onClose, onSuccess }) {
   const [assignments, setAssignments] = useState(() => ({
     planejamento: ciclo?.responsavel_id || "",
-    gravacao: [],
+    gravacao: "",
     edicao: "",
     publicacao: ciclo?.responsavel_id || "",
   }));
@@ -53,7 +53,7 @@ export function GerarTarefasCicloDialog({ ciclo, produto, onClose, onSuccess }) 
         operation: "start_cycle",
         cycleId: ciclo.id,
         planningId: assignments.planejamento,
-        recordingIds: assignments.gravacao,
+        recordingIds: assignments.gravacao ? [assignments.gravacao] : [],
         editingId: assignments.edicao,
         publishingId: assignments.publicacao,
       });
@@ -112,7 +112,7 @@ export function GerarTarefasCicloDialog({ ciclo, produto, onClose, onSuccess }) 
           <div className="space-y-5">
             <div className="rounded-xl border border-border bg-secondary p-4">
               <p className="text-sm font-semibold text-foreground">{ciclo.nome_ciclo}</p>
-              <p className="mt-1 text-xs text-muted-foreground">O responsável principal coordena o ciclo. A execução pode ser delegada por etapa abaixo.</p>
+              <p className="mt-1 text-xs text-muted-foreground">Defina até 4 responsáveis por ciclo. A mesma pessoa pode assumir mais de uma etapa.</p>
             </div>
 
             <div>
@@ -130,10 +130,10 @@ export function GerarTarefasCicloDialog({ ciclo, produto, onClose, onSuccess }) 
             <div className="space-y-4 rounded-xl border border-border bg-secondary/40 p-4">
               <p className="text-sm font-semibold text-foreground">Delegações especializadas</p>
               <div className="grid gap-3">
-                <ResponsibleUserSelect resource="Tarefa" value={assignments.planejamento} onChange={(value) => setAssignments((current) => ({ ...current, planejamento: value }))} recommendedCategory="estrategia_marketing" required compact label="Planejamento" />
-                <ResponsibleUserSelect resource="Tarefa" value={assignments.gravacao} onChange={(value) => setAssignments((current) => ({ ...current, gravacao: value }))} recommendedCategory="gravacao" required compact label="Gravação" multiple />
-                <ResponsibleUserSelect resource="Tarefa" value={assignments.edicao} onChange={(value) => setAssignments((current) => ({ ...current, edicao: value }))} recommendedCategory="edicao" required compact label="Edição" />
-                <ResponsibleUserSelect resource="Tarefa" value={assignments.publicacao} onChange={(value) => setAssignments((current) => ({ ...current, publicacao: value }))} required compact label="Publicação" />
+                <ResponsibleUserSelect resource="Tarefa" value={assignments.planejamento} onChange={(value) => setAssignments((current) => ({ ...current, planejamento: value }))} recommendedCategory="estrategia_marketing" required compact label="1 - Planejamento" />
+                <ResponsibleUserSelect resource="Tarefa" value={assignments.gravacao} onChange={(value) => setAssignments((current) => ({ ...current, gravacao: value }))} recommendedCategory="gravacao" required compact label="2 - Gravação" />
+                <ResponsibleUserSelect resource="Tarefa" value={assignments.edicao} onChange={(value) => setAssignments((current) => ({ ...current, edicao: value }))} recommendedCategory="edicao" required compact label="3 - Edição" />
+                <ResponsibleUserSelect resource="Tarefa" value={assignments.publicacao} onChange={(value) => setAssignments((current) => ({ ...current, publicacao: value }))} required compact label="4 - Publicação" />
               </div>
               <p className="text-xs text-muted-foreground">Briefing, pautas e roteiros ficam com Planejamento; agenda e captação com Gravação; edição com o editor; e agendamento/publicação com Publicação. O responsável principal continua coordenando o ciclo.</p>
             </div>
@@ -142,7 +142,7 @@ export function GerarTarefasCicloDialog({ ciclo, produto, onClose, onSuccess }) 
             {saving && stage ? <p role="status" className="text-xs text-next-cyan">{stage}</p> : null}
             <div className="flex justify-end gap-3">
               <button type="button" onClick={onClose} disabled={saving} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-muted-foreground disabled:opacity-50">Cancelar</button>
-              <button type="button" onClick={() => void handleGenerate()} disabled={saving || !ciclo.responsavel_id || !assignments.planejamento || assignments.gravacao.length === 0 || !assignments.edicao || !assignments.publicacao} className="inline-flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
+              <button type="button" onClick={() => void handleGenerate()} disabled={saving || !assignments.planejamento || !assignments.gravacao || !assignments.edicao || !assignments.publicacao} className="inline-flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <ListChecks className="h-4 w-4" />}
                 {saving ? "Iniciando..." : "Iniciar ciclo"}
               </button>
