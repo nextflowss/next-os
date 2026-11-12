@@ -34,19 +34,17 @@ describe("fila segura de leituras do Roteiros IA", () => {
     expect(maxActive).toBe(1);
 
     releases.shift()();
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(operation).toHaveBeenCalledTimes(2);
+    await first;
+    await vi.waitFor(() => expect(operation).toHaveBeenCalledTimes(2));
     expect(maxActive).toBe(1);
 
     releases.shift()();
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(operation).toHaveBeenCalledTimes(3);
+    await second;
+    await vi.waitFor(() => expect(operation).toHaveBeenCalledTimes(3));
     expect(maxActive).toBe(1);
 
     releases.shift()();
-    await Promise.all([first, second, third]);
+    await third;
   });
 
   it("compartilha a mesma leitura pendente sem duplicar chamada", async () => {
