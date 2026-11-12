@@ -1124,6 +1124,13 @@ Deno.test("ADMIN grava período completo do ciclo e Produção só recebe leitur
   assertEquals(adminState.stores.CicloMensal[0].periodo_inicio, "2027-02-01");
   assertEquals(adminState.stores.CicloMensal[0].periodo_fim, "2027-03-02");
 
+  adminState.stores.Catalogo.push({
+    id: "product-1",
+    empresa_id: "empresa-a",
+    nome_produto: "Plano teste",
+    status: "ativo",
+    arquivado: false,
+  });
   const created = await result(await handleRequest(request({
     operation: "command",
     resource: "CicloMensal",
