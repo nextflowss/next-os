@@ -1107,6 +1107,8 @@ Deno.test("somente ADMIN altera a competencia de um ciclo existente", async () =
 
 Deno.test("ADMIN grava período completo do ciclo e Produção só recebe leitura desses marcos", async () => {
   const adminState = setup({ role: "admin" });
+  adminState.stores.CicloMensal[0].responsavel_id = "access-1";
+  adminState.stores.CicloMensal[0].responsaveis_ids = ["access-1"];
   const updated = await result(await handleRequest(request({
     operation: "command",
     resource: "CicloMensal",
@@ -1121,6 +1123,27 @@ Deno.test("ADMIN grava período completo do ciclo e Produção só recebe leitur
   assertEquals(updated.status, 200);
   assertEquals(adminState.stores.CicloMensal[0].periodo_inicio, "2027-02-01");
   assertEquals(adminState.stores.CicloMensal[0].periodo_fim, "2027-03-02");
+
+  const created = await result(await handleRequest(request({
+    operation: "command",
+    resource: "CicloMensal",
+    action: "create",
+    data: {
+      nome_ciclo: "Ciclo fev/mar",
+      contrato_id: "contract-1",
+      cliente_id: "client-1",
+      produto_id: "product-1",
+      mes_referencia: "2027-02",
+      periodo_inicio: "2027-02-01",
+      periodo_fim: "2027-03-02",
+      prazo_do_mes: "2027-03-02",
+      responsavel_id: "access-1",
+      responsaveis_ids: ["access-1"],
+    },
+  }), adminState.deps));
+  assertEquals(created.status, 200);
+  assertEquals(created.body.record.periodo_inicio, "2027-02-01");
+  assertEquals(created.body.record.periodo_fim, "2027-03-02");
 
   const productionState = setup({ role: "producao" });
   productionState.stores.CicloMensal[0].responsavel_id = "access-1";
