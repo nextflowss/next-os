@@ -1,0 +1,99 @@
+{
+  "name": "NexInstrucao",
+  "type": "object",
+  "properties": {
+    "empresa_id": {
+      "type": "string",
+      "title": "Empresa / Workspace ID"
+    },
+    "titulo": {
+      "type": "string",
+      "title": "T\u00edtulo da orienta\u00e7\u00e3o",
+      "maxLength": 100
+    },
+    "instrucao": {
+      "type": "string",
+      "title": "Orienta\u00e7\u00e3o aprendida",
+      "maxLength": 800
+    },
+    "categoria": {
+      "type": "string",
+      "title": "Categoria",
+      "enum": [
+        "tom",
+        "terminologia",
+        "processo",
+        "preferencia",
+        "negocio",
+        "outro"
+      ],
+      "default": "preferencia"
+    },
+    "status": {
+      "type": "string",
+      "title": "Status",
+      "enum": [
+        "ativa",
+        "arquivada"
+      ],
+      "default": "ativa"
+    },
+    "origem": {
+      "type": "string",
+      "title": "Origem",
+      "enum": [
+        "chat_admin",
+        "manual"
+      ],
+      "default": "chat_admin"
+    },
+    "criado_por": {
+      "type": "string",
+      "title": "Criado por"
+    },
+    "criado_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Criado em"
+    },
+    "atualizado_por": {
+      "type": "string",
+      "title": "Atualizado por"
+    },
+    "atualizado_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Atualizado em"
+    },
+    "arquivado_por": {
+      "type": "string",
+      "title": "Arquivado por"
+    },
+    "arquivado_em": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Arquivado em"
+    },
+    "motivo_arquivamento": {
+      "type": "string",
+      "title": "Motivo do arquivamento",
+      "maxLength": 300
+    }
+  },
+  "required": [
+    "empresa_id",
+    "titulo",
+    "instrucao",
+    "categoria",
+    "status",
+    "origem",
+    "criado_por",
+    "criado_em"
+  ],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}
