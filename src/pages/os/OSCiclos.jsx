@@ -372,10 +372,12 @@ export default function OSCiclos() {
       .sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
   }, [ciclos, responsibleDirectory]);
 
-  const handleLifecycleSuccess = (result) => {
-    void load();
+  const handleLifecycleSuccess = async (result) => {
     const keys = cycleCascadeInvalidationKeys(result?.operation);
-    void Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+    // Invalidar primeiro. Antes, o load podia reutilizar o snapshot antigo e
+    // a invalidação acontecia só depois, deixando a tela visualmente atrasada.
+    await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey, refetchType: "none" })));
+    await load();
   };
 
   const handleCycleStartSuccess = (outcome) => {
@@ -393,12 +395,14 @@ export default function OSCiclos() {
   const handleEnsureDrive = async (ciclo) => {
     setDriveSyncingId(ciclo.id);
     try {
-      await driveService.ensureClientStructure({
+      const result = await driveService.ensureClientStructure({
         clienteId: ciclo.cliente_id,
         cicloId: ciclo.id,
         mesReferencia: ciclo.mes_referencia,
       });
-      void load();
+      if (result?.ciclo?.id) {
+        setCiclos((current) => upsertConfirmedRecords(current, [result.ciclo], true));
+      }
     } catch (error) {
       window.alert(error.message || "Não foi possível criar a estrutura do Drive.");
     } finally {
