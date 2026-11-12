@@ -46,8 +46,10 @@ export async function initializeCycleTasks(options: {
   cycle: any;
   product: any;
   empresaId: string;
+  planningId?: string;
   recordingIds: string[];
   editingId: string;
+  publishingId?: string;
 }) {
   const { cycle, empresaId, entities, product } = options;
   const id = String(cycle?.id || "");
@@ -57,8 +59,10 @@ export async function initializeCycleTasks(options: {
   const recorders = uniqueIds(options.recordingIds);
   const editor = uniqueIds(options.editingId)[0] || "";
   const cycleOwners = uniqueIds(cycle.responsaveis_ids?.length ? cycle.responsaveis_ids : cycle.responsavel_id);
-  if (!cycleOwners.length || !recorders.length || !editor) {
-    throw new Error("Defina o responsável operacional, gravação e edição.");
+  const planner = uniqueIds(options.planningId || cycleOwners[0])[0] || "";
+  const publisher = uniqueIds(options.publishingId || cycleOwners[0])[0] || "";
+  if (!cycleOwners.length || !planner || !recorders.length || !editor || !publisher) {
+    throw new Error("Defina os responsáveis por planejamento, gravação, edição e publicação.");
   }
   const key = `${empresaId}:${id}`;
   if (activeByCycle.has(key)) return activeByCycle.get(key);
@@ -72,7 +76,7 @@ export async function initializeCycleTasks(options: {
     const eligible = new Map((Array.isArray(profileRows) ? profileRows : [])
       .filter((profile: any) => !profile.arquivado && !!profile.user_id)
       .map((profile: any) => [String(profile.id), profile]));
-    for (const ownerId of [...new Set([...cycleOwners, ...recorders, editor])]) {
+    for (const ownerId of [...new Set([...cycleOwners, planner, ...recorders, editor, publisher])]) {
       if (!eligible.has(ownerId)) throw new Error("Um dos responsáveis selecionados está sem acesso ativo.");
     }
     const existingTasks = [...existing];
@@ -82,7 +86,15 @@ export async function initializeCycleTasks(options: {
     for (let offset = 0; offset < missing.length; offset += 3) {
       const part = missing.slice(offset, offset + 3);
       const results = await Promise.allSettled(part.map((template) => {
-        const ids = template.tipo === "gravacao" ? recorders : template.tipo === "edicao" ? [editor] : cycleOwners;
+        const ids = template.ordem <= 3
+          ? [planner]
+          : [4, 5].includes(template.ordem)
+            ? recorders
+            : template.ordem === 6
+              ? [editor]
+              : template.ordem === 7
+                ? [publisher]
+                : cycleOwners;
         const owner = eligible.get(ids[0]);
         return entities.Tarefa.create({
           empresa_id: empresaId,
