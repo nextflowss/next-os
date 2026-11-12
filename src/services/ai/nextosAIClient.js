@@ -7,7 +7,7 @@ import {
   unwrapBase44FunctionResponse,
 } from "@/services/ai/aiResponse";
 
-const OPERATION_MAP = { "central-ia": "central_operacional", "propostas-ia": "gerar_proposta", "organizar-briefing": "organizar_briefing", "organizar-briefing-mensal": "organizar_briefing_mensal", "revisar-tarefa": "revisar_tarefa", "gerar-conteudo-peca": "gerar_conteudo", "resumo-dia": "resumo_dia", roteiros: "gerar_roteiro", "reescrever-roteiro": "reescrever_roteiro" };
+const OPERATION_MAP = { "central-ia": "central_operacional", "nex-memory": "manage_nex_instruction", "propostas-ia": "gerar_proposta", "organizar-briefing": "organizar_briefing", "organizar-briefing-mensal": "organizar_briefing_mensal", "revisar-tarefa": "revisar_tarefa", "gerar-conteudo-peca": "gerar_conteudo", "resumo-dia": "resumo_dia", roteiros: "gerar_roteiro", "reescrever-roteiro": "reescrever_roteiro" };
 const TEXT_OPERATIONS = new Set(["gerar_proposta", "resumo_dia", "gerar_roteiro", "reescrever_roteiro"]);
 
 function functionErrorStatus(error) {
@@ -71,7 +71,8 @@ async function invokeFunction(functionName, payload) {
       const authLike = status === 401 || status === 403;
       const transient = status === 0 || status === 408 || status === 429 || status === 502 || status === 503 || status === 504;
       const nonRetryableQuota = ["OPENAI_INSUFFICIENT_QUOTA", "AI_CREDIT_QUOTA_EXCEEDED", "AI_CREDIT_USAGE_UNCONFIRMED", "AI_CREDIT_USAGE_UNAVAILABLE"].includes(error.code);
-      const canRetry = functionName === "nextosAI" && !nonRetryableQuota && attempt < maxAttempts - 1 && (authLike || transient);
+      const nonRetryableMemory = String(error.code || "").startsWith("NEX_INSTRUCTION_") && status < 500;
+      const canRetry = functionName === "nextosAI" && !nonRetryableQuota && !nonRetryableMemory && attempt < maxAttempts - 1 && (authLike || transient);
       if (!canRetry) throw error;
 
       await waitUntilForeground();
@@ -93,7 +94,7 @@ export async function invokeNextosAI(operation, payload = {}) {
   const result = await invokeFunction("nextosAI", {
     operation: mapped,
     ...payload,
-    ...(clientLocalDate ? { clientLocalDate } : {}),
+    ...(clientLocalDate ? { clientLocalDate, channel: payload?.channel || "web" } : {}),
   });
 
   if (mapped === "central_operacional") {
