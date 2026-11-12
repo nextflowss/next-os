@@ -18,6 +18,7 @@ import { CompactActionsMenu } from "@/components/os/CompactActionsMenu";
 import { FilterDisclosure } from "@/components/os/FilterDisclosure";
 import { ProjectLifecycleDialog } from "@/features/os/projetos/ProjectLifecycleDialog";
 import { ProjectStructureDialog } from "@/features/os/projetos/ProjectStructureDialog";
+import { upsertConfirmedRecords } from "@/services/access/operational-cache";
 
 const STATUS = ["planejamento", "agendado", "em_andamento", "aprovacao", "concluido", "cancelado"];
 const PROJECT_HEALTH = {
@@ -112,6 +113,12 @@ export default function OSProjetos() {
     } catch (error) {
       toast.error(error?.message || "Não foi possível criar o Drive do projeto.");
     } finally { setDriveSyncingId(""); }
+  };
+
+  const handleProjectStructureSuccess = (result) => {
+    if (Array.isArray(result?.created) && result.created.length) {
+      setTarefas((current) => upsertConfirmedRecords(current, result.created));
+    }
   };
 
   const createReceivable = async (event, projeto) => {
@@ -242,7 +249,7 @@ export default function OSProjetos() {
 
     {modal ? <ProjetoModal projeto={modal.id ? modal : null} initial={modal} clientes={clientes} catalogo={catalogo} canSave={isAdmin || canPerform("update", "Projeto")} isAdmin={isAdmin} onClose={() => setModal(null)} onSave={load} onFailure={() => setModal(modal)} /> : null}
     {lifecycleDialog ? <ProjectLifecycleDialog action={lifecycleDialog.action} projeto={lifecycleDialog.projeto} open onOpenChange={(open) => { if (!open) setLifecycleDialog(null); }} onSuccess={load} /> : null}
-    {structureDialog ? <ProjectStructureDialog projeto={structureDialog.projeto} produto={structureDialog.produto} tarefas={tarefas.filter((item) => item.projeto_id === structureDialog.projeto.id)} onClose={() => setStructureDialog(null)} onSuccess={load} /> : null}
+    {structureDialog ? <ProjectStructureDialog projeto={structureDialog.projeto} produto={structureDialog.produto} tarefas={tarefas.filter((item) => item.projeto_id === structureDialog.projeto.id)} onClose={() => setStructureDialog(null)} onSuccess={handleProjectStructureSuccess} /> : null}
   </div>;
 }
 
