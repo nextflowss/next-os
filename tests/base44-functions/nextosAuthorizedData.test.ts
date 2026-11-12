@@ -15,7 +15,7 @@ function setup(options: { status?: string; role?: "admin" | "producao" | "comerc
     Empresa: [{ id: "empresa-a", nome: "Empresa A", status: "ativa", plano: "business", limite_usuarios: 15, arquivado: false }],
     UsuarioAcesso: [profile, ...(options.extraProfiles || []).map((item) => ({ ...item, empresa_id: item.empresa_id || "empresa-a" }))],
     Contrato: [{ id: "contract-1", empresa_id: "empresa-a", nome_contrato: "Contrato operacional", cliente_id: "client-1", produto_catalogo_id: "product-1", status_contrato: "ativo", valor_mensal: 9000 }],
-    CicloMensal: [{ id: "cycle-1", empresa_id: "empresa-a", nome_ciclo: "Ciclo", contrato_id: "contract-1", cliente_id: "client-1", produto_id: "product-1", mes_referencia: "2027-01", orcamento: 9000 }],
+    CicloMensal: [{ id: "cycle-1", empresa_id: "empresa-a", nome_ciclo: "Ciclo", contrato_id: "contract-1", cliente_id: "client-1", produto_id: "product-1", mes_referencia: "2027-01", periodo_inicio: "2027-01-01", periodo_fim: "2027-01-31", prazo_do_mes: "2027-01-31", orcamento: 9000 }],
     ConversaIA: [
       { id: "own", empresa_id: "empresa-a", titulo: "Minha", nextos_owner_user_id: "user-1", nextos_owner_email: "user@next.test" },
       { id: "other", empresa_id: "empresa-a", titulo: "Outra", nextos_owner_user_id: "user-2", nextos_owner_email: "other@next.test" },
@@ -1103,6 +1103,45 @@ Deno.test("somente ADMIN altera a competencia de um ciclo existente", async () =
   }), adminState.deps));
   assertEquals(allowed.status, 200);
   assertEquals(adminState.stores.CicloMensal[0].mes_referencia, "2027-02");
+});
+
+Deno.test("ADMIN grava período completo do ciclo e Produção só recebe leitura desses marcos", async () => {
+  const adminState = setup({ role: "admin" });
+  const updated = await result(await handleRequest(request({
+    operation: "command",
+    resource: "CicloMensal",
+    action: "update",
+    id: "cycle-1",
+    data: {
+      periodo_inicio: "2027-02-01",
+      periodo_fim: "2027-03-02",
+      prazo_do_mes: "2027-03-02",
+    },
+  }), adminState.deps));
+  assertEquals(updated.status, 200);
+  assertEquals(adminState.stores.CicloMensal[0].periodo_inicio, "2027-02-01");
+  assertEquals(adminState.stores.CicloMensal[0].periodo_fim, "2027-03-02");
+
+  const productionState = setup({ role: "producao" });
+  productionState.stores.CicloMensal[0].responsavel_id = "access-1";
+  productionState.stores.CicloMensal[0].responsaveis_ids = ["access-1"];
+  const listed = await result(await handleRequest(request({
+    operation: "list_resources",
+    resources: ["CicloMensal"],
+  }), productionState.deps));
+  assertEquals(listed.status, 200);
+  assertEquals(listed.body.resources.CicloMensal[0].periodo_inicio, "2027-01-01");
+  assertEquals(listed.body.resources.CicloMensal[0].periodo_fim, "2027-01-31");
+
+  const denied = await result(await handleRequest(request({
+    operation: "command",
+    resource: "CicloMensal",
+    action: "update",
+    id: "cycle-1",
+    data: { periodo_inicio: "2027-02-01" },
+  }), productionState.deps));
+  assertEquals(denied.status, 403);
+  assertEquals(denied.body.code, "SENSITIVE_FIELD_FORBIDDEN");
 });
 
 Deno.test("somente ADMIN altera o vencimento de uma conta existente", async () => {
