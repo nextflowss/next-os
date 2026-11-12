@@ -56,12 +56,13 @@ export async function initializeCycleTasks(options: {
   if (!id || String(cycle.empresa_id || "") !== empresaId || cycle.arquivado === true) {
     throw new Error("Ciclo não disponível para iniciar.");
   }
-  const recorders = uniqueIds(options.recordingIds);
+  const legacyCycleOwners = uniqueIds(cycle.responsaveis_ids?.length ? cycle.responsaveis_ids : cycle.responsavel_id);
+  const planner = uniqueIds(options.planningId || legacyCycleOwners[0])[0] || "";
+  const recorder = uniqueIds(options.recordingIds)[0] || "";
   const editor = uniqueIds(options.editingId)[0] || "";
-  const cycleOwners = uniqueIds(cycle.responsaveis_ids?.length ? cycle.responsaveis_ids : cycle.responsavel_id);
-  const planner = uniqueIds(options.planningId || cycleOwners[0])[0] || "";
-  const publisher = uniqueIds(options.publishingId || cycleOwners[0])[0] || "";
-  if (!cycleOwners.length || !planner || !recorders.length || !editor || !publisher) {
+  const publisher = uniqueIds(options.publishingId || planner)[0] || "";
+  const cycleOwners = uniqueIds([planner, recorder, editor, publisher]);
+  if (!planner || !recorder || !editor || !publisher) {
     throw new Error("Defina os responsáveis por planejamento, gravação, edição e publicação.");
   }
   const key = `${empresaId}:${id}`;
@@ -76,7 +77,7 @@ export async function initializeCycleTasks(options: {
     const eligible = new Map((Array.isArray(profileRows) ? profileRows : [])
       .filter((profile: any) => !profile.arquivado && !!profile.user_id)
       .map((profile: any) => [String(profile.id), profile]));
-    for (const ownerId of [...new Set([...cycleOwners, planner, ...recorders, editor, publisher])]) {
+    for (const ownerId of cycleOwners) {
       if (!eligible.has(ownerId)) throw new Error("Um dos responsáveis selecionados está sem acesso ativo.");
     }
     const existingTasks = [...existing];
@@ -89,7 +90,7 @@ export async function initializeCycleTasks(options: {
         const ids = template.ordem <= 3
           ? [planner]
           : [4, 5].includes(template.ordem)
-            ? recorders
+            ? [recorder]
             : template.ordem === 6
               ? [editor]
               : template.ordem === 7
@@ -126,6 +127,9 @@ export async function initializeCycleTasks(options: {
     const allActive = existingTasks.filter((task) => task.arquivado !== true && task.status !== "cancelada");
     const completed = allActive.filter((task) => task.status === "concluida").length;
     await entities.CicloMensal.update(id, {
+      responsavel_id: planner,
+      responsaveis_ids: cycleOwners,
+      responsavel_nome_snapshot: String(eligible.get(planner)?.nome || ""),
       total_tarefas: allActive.length,
       tarefas_concluidas: completed,
     });
