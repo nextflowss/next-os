@@ -105,7 +105,7 @@ export function CycleRoteiroContextPanel({
           </button>
           {completed ? (
             <button type="button" onClick={onContinueConversation}
-              className="inline-flex min-h-8 min-w-0 items-center justify-center rounded-lg bg-next-pink px-2 text-[10px] font-bold text-white" aria-label="Conversar e ajustar roteiros">
+              className="inline-flex min-h-8 min-w-0 items-center justify-center rounded-lg bg-next-pink px-2 text-[10px] font-bold text-white" aria-label="Conversar e ajustar">
               Ajustar
             </button>
           ) : <button
