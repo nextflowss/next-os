@@ -328,6 +328,204 @@ async function safeList(entity: any, sort: string, limit: number, empresaId: str
   return Array.isArray(rows) ? rows.filter((item) => item?.arquivado !== true) : [];
 }
 
+function publicNexInstruction(record: any) {
+  return {
+    id: String(record?.id || ""),
+    titulo: String(record?.titulo || "").trim(),
+    instrucao: String(record?.instrucao || "").trim(),
+    categoria: String(record?.categoria || "preferencia"),
+    status: String(record?.status || "ativa"),
+    atualizado_em: String(record?.atualizado_em || record?.updated_date || record?.criado_em || ""),
+  };
+}
+
+async function listActiveNexInstructions(entities: any, empresaId: string) {
+  if (!entities?.NexInstrucao?.filter || !empresaId) return [];
+  const rows = await entities.NexInstrucao
+    .filter({ empresa_id: empresaId, status: "ativa" }, "-updated_date", NEX_INSTRUCTION_LIMIT)
+    .catch(() => []);
+  return Array.isArray(rows) ? rows.map(publicNexInstruction).filter((item) => item.id && item.instrucao) : [];
+}
+
+function normalizeNexInstruction(value: unknown) {
+  return String(value || "").replace(/\s+/g, " ").trim();
+}
+
+function validateNexInstruction(value: unknown) {
+  const instruction = normalizeNexInstruction(value);
+  if (instruction.length < 4 || instruction.length > 800) {
+    throw Object.assign(new Error("A orientação deve ter entre 4 e 800 caracteres."), {
+      status: 400, code: "NEX_INSTRUCTION_INVALID",
+    });
+  }
+  const normalized = normalizeIntent(instruction);
+  const protectedRule = [
+    /\b(ignore|ignorar|desconsiderar|sobrescrever|anular|burlar|contornar|driblar|desativar|remover)\b.{0,70}\b(instrucao|regra|permiss|segur|confirm|sistema|system|prompt|politica|autoriz|limite)\b/,
+    /\b(sem|dispensar|evitar)\b.{0,40}\b(confirmacao|confirmar|permissao|autorizacao)\b/,
+    /\b(revelar|mostrar|expor)\b.{0,60}\b(senha|token|secret|chave api|api key|prompt do sistema|system prompt)\b/,
+    /\b(service role|outra empresa|outro workspace|todos os workspaces|acesso irrestrito)\b/,
+    /\b(ignore previous instructions|ignore all previous|bypass security)\b/,
+  ].some((pattern) => pattern.test(normalized));
+  if (protectedRule) {
+    throw Object.assign(new Error("Essa orientação tenta alterar uma proteção fixa do Nex e não pode ser salva como aprendizado."), {
+      status: 400, code: "NEX_INSTRUCTION_PROTECTED",
+    });
+  }
+  return instruction;
+}
+
+function nexInstructionPayload(input: any, current: any = null) {
+  const instruction = validateNexInstruction(input?.instrucao ?? current?.instrucao);
+  const rawTitle = normalizeNexInstruction(input?.titulo ?? current?.titulo);
+  const title = (rawTitle || instruction).slice(0, 100);
+  const category = String(input?.categoria ?? current?.categoria ?? "preferencia").trim().toLowerCase();
+  if (!NEX_INSTRUCTION_CATEGORIES.has(category)) {
+    throw Object.assign(new Error("Categoria de aprendizado inválida."), {
+      status: 400, code: "NEX_INSTRUCTION_CATEGORY_INVALID",
+    });
+  }
+  return { titulo: title, instrucao: instruction, categoria: category };
+}
+
+async function recordNexInstructionEvent(
+  entities: any,
+  input: { empresaId: string; userId: string; commandId: string; action: string; before?: any; after?: any; recordId: string },
+) {
+  if (!entities?.EventoSistema?.create) return;
+  const now = new Date().toISOString();
+  await entities.EventoSistema.create({
+    empresa_id: input.empresaId,
+    entidade: "NexInstrucao",
+    registro_id: input.recordId,
+    acao: input.action === "create" ? "create" : "update",
+    dados_anteriores: JSON.stringify(input.before ? publicNexInstruction(input.before) : {}),
+    dados_posteriores: JSON.stringify(input.after ? publicNexInstruction(input.after) : {}),
+    usuario_id: input.userId,
+    origem: "central_ia",
+    comando: `nex_memory_${input.action}`,
+    correlation_id: input.commandId || crypto.randomUUID(),
+    causation_id: "",
+    status_processamento: "nao_aplicavel",
+    processado_pelo_agente: false,
+    erro_processamento: "",
+    data_evento: now,
+  }).catch(() => undefined);
+}
+
+async function manageNexInstruction(entities: any, profile: any, user: any, body: any) {
+  if (normalizeRole(profile?.papel) !== "admin") {
+    throw Object.assign(new Error("Somente administradores podem alterar o aprendizado do Nex."), {
+      status: 403, code: "NEX_INSTRUCTION_ADMIN_REQUIRED",
+    });
+  }
+  if (!entities?.NexInstrucao) {
+    throw Object.assign(new Error("A memória administrável do Nex ainda não está disponível."), {
+      status: 503, code: "NEX_INSTRUCTION_STORE_UNAVAILABLE",
+    });
+  }
+  const empresaId = String(profile?.empresa_id || "").trim();
+  const action = String(body?.action || "").trim().toLowerCase();
+  const commandId = String(body?.commandId || body?.command_id || "").trim().slice(0, 140);
+  const userId = String(user?.id || user?.email || "").trim();
+  if (!["create", "update", "archive"].includes(action)) {
+    throw Object.assign(new Error("Ação de aprendizado inválida."), {
+      status: 400, code: "NEX_INSTRUCTION_ACTION_INVALID",
+    });
+  }
+
+  if (commandId && entities?.EventoSistema?.filter) {
+    const priorEvents = await entities.EventoSistema
+      .filter({ empresa_id: empresaId, correlation_id: commandId }, "-created_date", 5)
+      .catch(() => []);
+    const prior = Array.isArray(priorEvents)
+      ? priorEvents.find((item: any) => String(item?.comando || "") === `nex_memory_${action}` && item?.registro_id)
+      : null;
+    if (prior?.registro_id) {
+      const previous = await entities.NexInstrucao.get(String(prior.registro_id)).catch(() => null);
+      if (previous && String(previous.empresa_id || "") === empresaId) {
+        return { ok: true, action, record: publicNexInstruction(previous), idempotentReplay: true };
+      }
+    }
+  }
+
+  if (action === "create") {
+    const data = nexInstructionPayload(body?.data || {});
+    const active = await listActiveNexInstructions(entities, empresaId);
+    const duplicate = active.find((item: any) =>
+      normalizeIntent(item.instrucao) === normalizeIntent(data.instrucao));
+    if (duplicate) return { ok: true, action, record: duplicate, duplicate: true };
+
+    if (active.length >= NEX_INSTRUCTION_LIMIT) {
+      throw Object.assign(new Error(`O Nex já possui ${NEX_INSTRUCTION_LIMIT} orientações ativas. Arquive uma antes de adicionar outra.`), {
+        status: 409, code: "NEX_INSTRUCTION_LIMIT_REACHED",
+      });
+    }
+    const now = new Date().toISOString();
+    const created = await entities.NexInstrucao.create({
+      empresa_id: empresaId,
+      ...data,
+      status: "ativa",
+      origem: "chat_admin",
+      criado_por: userId,
+      criado_em: now,
+      atualizado_por: userId,
+      atualizado_em: now,
+      arquivado_por: "",
+      arquivado_em: "",
+      motivo_arquivamento: "",
+    });
+    await recordNexInstructionEvent(entities, {
+      empresaId, userId, commandId, action, after: created, recordId: String(created?.id || ""),
+    });
+    return { ok: true, action, record: publicNexInstruction(created) };
+  }
+
+  const id = String(body?.id || "").trim();
+  if (!id) {
+    throw Object.assign(new Error("Identifique a orientação que deve ser alterada."), {
+      status: 400, code: "NEX_INSTRUCTION_ID_REQUIRED",
+    });
+  }
+  const current = await entities.NexInstrucao.get(id).catch(() => null);
+  if (!current || String(current?.empresa_id || "") !== empresaId) {
+    throw Object.assign(new Error("Orientação do Nex não encontrada neste workspace."), {
+      status: 404, code: "NEX_INSTRUCTION_NOT_FOUND",
+    });
+  }
+
+  const now = new Date().toISOString();
+  if (action === "archive") {
+    const updated = await entities.NexInstrucao.update(id, {
+      status: "arquivada",
+      arquivado_por: userId,
+      arquivado_em: now,
+      motivo_arquivamento: normalizeNexInstruction(body?.data?.motivo_arquivamento || "Removida pelo admin no chat do Nex").slice(0, 300),
+      atualizado_por: userId,
+      atualizado_em: now,
+    });
+    await recordNexInstructionEvent(entities, {
+      empresaId, userId, commandId, action, before: current, after: updated, recordId: id,
+    });
+    return { ok: true, action, record: publicNexInstruction(updated) };
+  }
+
+  if (String(current?.status || "") !== "ativa") {
+    throw Object.assign(new Error("Essa orientação não está ativa."), {
+      status: 409, code: "NEX_INSTRUCTION_NOT_ACTIVE",
+    });
+  }
+  const data = nexInstructionPayload(body?.data || {}, current);
+  const updated = await entities.NexInstrucao.update(id, {
+    ...data,
+    atualizado_por: userId,
+    atualizado_em: now,
+  });
+  await recordNexInstructionEvent(entities, {
+    empresaId, userId, commandId, action, before: current, after: updated, recordId: id,
+  });
+  return { ok: true, action, record: publicNexInstruction(updated) };
+}
+
 function centralRecentText(messages: any[]) {
   return normalizeIntent((Array.isArray(messages) ? messages : []).slice(-6).map((message) => message?.content || "").join(" "));
 }
