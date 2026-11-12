@@ -474,8 +474,6 @@ async function manageNexInstruction(entities: any, profile: any, user: any, body
       criado_em: now,
       atualizado_por: userId,
       atualizado_em: now,
-      arquivado_por: "",
-      arquivado_em: "",
       motivo_arquivamento: "",
     });
     await recordNexInstructionEvent(entities, {
@@ -669,7 +667,7 @@ function centralInstructions(profile: any, context: any, mode: CentralResponseMo
     instrucao: String(item?.instrucao || ""),
   }));
   const memoryControl = canManageLearning
-    ? "ADMINISTRAÇÃO DO APRENDIZADO: quando o admin disser claramente que quer uma orientação permanente (ex.: 'aprenda', 'a partir de agora', 'sempre responda', 'salve essa orientação'), proponha uma ação entity=\\\"NexInstrucao\\\". Em create use data_json com titulo, instrucao e categoria (tom|terminologia|processo|preferencia|negocio|outro). Em update/archive use SOMENTE um id existente em REGRAS APRENDIDAS. Toda alteração de aprendizado exige requires_confirmation=true. Se o pedido valer só para a resposta atual, não salve. Se o admin perguntar o que você aprendeu, liste as regras ativas de forma humana."
+    ? "ADMINISTRAÇÃO DO APRENDIZADO: quando o admin disser claramente que quer uma orientação permanente (ex.: 'aprenda', 'a partir de agora', 'sempre responda', 'salve essa orientação', 'mude seu prompt/configuração/jeito de responder'), interprete isso como personalização persistente e proponha uma ação entity=\\\"NexInstrucao\\\". O prompt-base, permissões, segurança, ferramentas e confirmações obrigatórias permanecem imutáveis. Em create use data_json com titulo, instrucao e categoria (tom|terminologia|processo|preferencia|negocio|outro). Em update/archive use SOMENTE um id existente em REGRAS APRENDIDAS. Toda alteração de aprendizado exige requires_confirmation=true. Se o pedido valer só para a resposta atual, não salve. Se o admin perguntar o que você aprendeu, liste as regras ativas de forma humana."
     : role === "admin"
       ? "ADMINISTRAÇÃO DO APRENDIZADO: as regras aprendidas se aplicam aqui, mas alterações permanentes devem ser feitas pelo chat Nex dentro do Next OS; não gere ação NexInstrucao neste canal."
       : "ADMINISTRAÇÃO DO APRENDIZADO: aplique as regras ativas, mas não gere ação NexInstrucao. Somente um administrador pode ensinar, editar ou remover orientações permanentes.";
