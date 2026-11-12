@@ -487,6 +487,143 @@ Deno.test("agente WhatsApp nunca executa alteração antes de CONFIRMAR", async 
   assert(String(state.sent[0].text).includes("Posso alterar a gravação"));
 });
 
+
+Deno.test("admin pode ensinar aprendizado permanente ao Nex pelo WhatsApp, mas nada grava antes de CONFIRMAR", async () => {
+  const state = setup("Nex, aprenda que nossas respostas devem ser curtas, simples e próximas.");
+  let manageCalls = 0;
+  const response = await handleRequest(request(), {
+    createClient: state.createClient,
+    envGet: state.envGet,
+    decryptToken: async () => "instance-token",
+    now: () => state.now,
+    runMCP: async (req: Request) => {
+      const body = await req.json();
+      if (body.operation === "health") return Response.json({ status: "ready" });
+      throw new Error("aprendizado do Nex não deve passar pelo MCP");
+    },
+    runAI: async (req: Request) => {
+      const body = await req.json();
+      if (body.operation === "manage_nex_instruction") {
+        manageCalls += 1;
+        return Response.json({ ok: true, record: { id: "memory-1" } });
+      }
+      assertEquals(body.operation, "central_operacional");
+      assertEquals(body.channel, "whatsapp");
+      return Response.json({
+        content: "Posso guardar isso como orientação permanente.",
+        actions: [{
+          operation: "create",
+          entity: "NexInstrucao",
+          id: "",
+          data_json: JSON.stringify({
+            titulo: "Tom de atendimento",
+            instrucao: "Nossas respostas devem ser curtas, simples e próximas.",
+            categoria: "tom",
+          }),
+          requires_confirmation: true,
+          confirm_message: "",
+        }],
+      });
+    },
+    fetchImpl: async (input, init) => {
+      if (String(input).endsWith("/send/menu")) {
+        state.sent.push(JSON.parse(String(init?.body || "{}")));
+        return Response.json({ messageid: "reply-learning-menu" });
+      }
+      throw new Error("unexpected fetch");
+    },
+  });
+
+  assertEquals(response.status, 200);
+  const body = await response.json();
+  assertEquals(body.results[0].status, "awaiting_confirmation");
+  assertEquals(manageCalls, 0);
+  assertEquals(state.commands.length, 1);
+  const actions = JSON.parse(state.commands[0].actions_json);
+  assertEquals(actions[0].entity, "NexInstrucao");
+  assertEquals(actions[0].operation, "create");
+  assertEquals(state.commands[0].status, "pending_confirmation");
+  assertEquals(state.sent[0].choices, ["Confirmar|CONFIRMAR", "Cancelar|CANCELAR"]);
+  assert(String(state.sent[0].text).includes("aprendizado permanente do Nex"));
+});
+
+Deno.test("CONFIRMAR no WhatsApp salva aprendizado pelo backend protegido do Nex e não pelo MCP", async () => {
+  const state = setup("CONFIRMAR");
+  state.commands.push({
+    id: "cmd-learning-1",
+    empresa_id: "empresa-1",
+    usuario_acesso_id: "access-1",
+    user_id: "user-1",
+    connection_id: "wa-1",
+    chat_phone: "5598988887777",
+    command_id: "original-learning-command",
+    actions_json: JSON.stringify([{
+      operation: "create",
+      entity: "NexInstrucao",
+      id: "",
+      data: {
+        titulo: "Tom de atendimento",
+        instrucao: "Nossas respostas devem ser curtas, simples e próximas.",
+        categoria: "tom",
+      },
+    }]),
+    prompt: "aprenda que nossas respostas devem ser curtas",
+    status: "pending_confirmation",
+    created_at: new Date(state.now.getTime() - 60_000).toISOString(),
+    expires_at: new Date(state.now.getTime() + 9 * 60_000).toISOString(),
+  });
+
+  const managePayloads: any[] = [];
+  let mcpWrites = 0;
+  const response = await handleRequest(request(), {
+    createClient: state.createClient,
+    envGet: state.envGet,
+    decryptToken: async () => "instance-token",
+    now: () => state.now,
+    runMCP: async (req: Request) => {
+      const body = await req.json();
+      if (body.operation === "health") return Response.json({ status: "ready" });
+      mcpWrites += 1;
+      return Response.json({});
+    },
+    runAI: async (req: Request) => {
+      const body = await req.json();
+      if (body.operation !== "manage_nex_instruction") {
+        throw new Error("CONFIRMAR aprendizado não deve chamar geração de resposta da IA");
+      }
+      managePayloads.push(body);
+      return Response.json({
+        ok: true,
+        action: "create",
+        record: {
+          id: "memory-1",
+          titulo: "Tom de atendimento",
+          instrucao: "Nossas respostas devem ser curtas, simples e próximas.",
+          categoria: "tom",
+          status: "ativa",
+        },
+      });
+    },
+    fetchImpl: async (input, init) => {
+      if (String(input).endsWith("/send/text")) {
+        state.sent.push(JSON.parse(String(init?.body || "{}")));
+        return Response.json({ messageid: "reply-learning-confirm" });
+      }
+      throw new Error("unexpected fetch");
+    },
+  });
+
+  assertEquals(response.status, 200);
+  assertEquals(mcpWrites, 0);
+  assertEquals(managePayloads.length, 1);
+  assertEquals(managePayloads[0].operation, "manage_nex_instruction");
+  assertEquals(managePayloads[0].action, "create");
+  assertEquals(managePayloads[0].data.instrucao, "Nossas respostas devem ser curtas, simples e próximas.");
+  assert(String(managePayloads[0].commandId).startsWith("whatsapp-original-learning-command"));
+  assertEquals(state.commands[0].status, "executed");
+  assert(String(state.sent[0].text).includes("Nex aprendeu esta orientação"));
+});
+
 Deno.test("confirmação interativa faz fallback para texto se botão não estiver disponível", async () => {
   const state = setup("Nex, mude a gravação para 16h");
   let menuCalls = 0;
