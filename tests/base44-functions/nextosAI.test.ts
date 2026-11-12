@@ -279,7 +279,7 @@ Deno.test("aprendizado do Nex é admin-only e não pode sobrescrever proteções
   assertEquals(protectedRule.body.code, "NEX_INSTRUCTION_PROTECTED");
 });
 
-Deno.test("Central IA injeta aprendizado ativo no prompt e só permite administrá-lo pelo chat web", async () => {
+Deno.test("Central IA injeta aprendizado ativo e permite administração por admin no web e WhatsApp", async () => {
   let received: Record<string, any> = {};
   const nexEntity = {
     filter: async () => [{
@@ -318,7 +318,8 @@ Deno.test("Central IA injeta aprendizado ativo no prompt e só permite administr
     messages: [{ role: "user", content: "Aprenda a responder de outro jeito." }],
   }), deps));
   const whatsappPrompt = String(received.messages?.[0]?.content || "");
-  assert(whatsappPrompt.includes("alterações permanentes devem ser feitas pelo chat Nex dentro do Next OS"));
+  assert(whatsappPrompt.includes("WhatsApp, a alteração só entra em vigor depois que o admin confirmar"));
+  assert(whatsappPrompt.includes("NexInstrucao"));
 });
 
 Deno.test("Central IA usa o Gateway OpenAI", async () => {
