@@ -722,6 +722,15 @@ function normalizeAction(input: any) {
   };
 }
 
+function nexInstructionConfirmMessage(action: any) {
+  const operation = String(action?.operation || "").toLowerCase();
+  const instruction = waText(action?.data?.instrucao, 220);
+  const preview = instruction ? ` “${instruction}”` : "";
+  if (operation === "create") return `Salvar esta orientação como aprendizado permanente do Nex?${preview}`;
+  if (operation === "update") return `Atualizar esta orientação permanente do Nex?${preview}`;
+  return "Remover esta orientação do aprendizado ativo do Nex?";
+}
+
 function isConfirmation(value: string) {
   return ["confirmar", "confirmo", "confirmar comando", "sim confirmar", "sim, confirmar"].includes(normalizeIntent(value));
 }
@@ -979,6 +988,36 @@ async function executeConfirmedActions(
       continue;
     }
     const commandId = `whatsapp-${waText(pending.command_id, 80)}-${index}`.slice(0, 120);
+    if (action.entity === "NexInstrucao") {
+      const runner = deps.runAI || handleNextosAI;
+      const response = await runner(internalRequest({
+        operation: "manage_nex_instruction",
+        action: action.operation,
+        id: action.id || undefined,
+        data: action.data || {},
+        commandId,
+      }), {
+        createClient: () => delegatedClient(profile, entities),
+        fetch: deps.fetchImpl || fetch,
+        envGet: deps.envGet || Deno.env.get,
+      });
+      const outcome = await responseData(response);
+      if (outcome.ok) {
+        const replay = outcome.data?.idempotentReplay === true ? " (já estava processada)" : "";
+        const duplicate = outcome.data?.duplicate === true;
+        const message = action.operation === "archive"
+          ? "• ✅ Orientação removida do aprendizado ativo do Nex."
+          : action.operation === "update"
+            ? "• ✅ Aprendizado permanente do Nex atualizado."
+            : duplicate
+              ? "• ✅ Essa orientação já fazia parte do aprendizado do Nex."
+              : "• ✅ Nex aprendeu esta orientação para as próximas conversas.";
+        results.push(`${message}${replay}`);
+      } else {
+        results.push(`• ❌ Aprendizado do Nex: ${waText(outcome.data?.error, 300) || "não foi possível salvar a orientação"}.`);
+      }
+      continue;
+    }
     let mode = action.operation === "archive" || action.operation === "repeat" || action.entity === "Financeiro" || action.entity === "Contrato"
       ? "sensitive"
       : "operational";
@@ -1604,10 +1643,21 @@ async function processOne(
 
   const content = waText(agent.data?.content, 2400);
   const rawActions = Array.isArray(agent.data?.actions) ? agent.data.actions : [];
-  const actions = rawActions.map(normalizeAction).filter((action) => ["create", "update", "archive", "settle", "repeat"].includes(action.operation) && action.entity);
+  const actions = rawActions
+    .map(normalizeAction)
+    .filter((action) =>
+      ["create", "update", "archive", "settle", "repeat"].includes(action.operation)
+      && action.entity
+      && (action.entity !== "NexInstrucao" || String(profile?.papel || "") === "admin"));
   if (actions.length) {
     const commandId = waText(sourceEvent?.correlation_id || sourceEvent?.id || crypto.randomUUID(), 100);
-    const confirmMessage = rawActions.map((action: any) => waText(action?.confirm_message, 500)).filter(Boolean).join("\n")
+    const modelConfirmMessage = rawActions.map((action: any) => waText(action?.confirm_message, 500)).filter(Boolean).join("\n");
+    const learningConfirmMessage = actions
+      .filter((action) => action.entity === "NexInstrucao")
+      .map(nexInstructionConfirmMessage)
+      .join("\n");
+    const confirmMessage = modelConfirmMessage
+      || learningConfirmMessage
       || `Confirma executar ${actions.length} alteração(ões) no Next OS?`;
     const expiresAt = new Date(now.getTime() + 10 * 60 * 1000).toISOString();
     await entities.WhatsAppPendingCommand.create({
