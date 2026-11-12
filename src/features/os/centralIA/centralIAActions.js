@@ -4,6 +4,7 @@
  * A execução real ocorre exclusivamente no Tool Gateway do backend.
  */
 import { executeNextOSToolCommand } from "@/services/ai/nextosToolGateway";
+import { invokeNextosAI } from "@/services/ai/nextosAIClient";
 
 const DESTRUCTIVE_OPERATIONS = new Set(["delete", "archive", "purge"]);
 const DESTRUCTIVE_STATUSES = new Set([
@@ -23,6 +24,7 @@ const ENTITY_ALIASES = Object.freeze({
   peca: "PecaConteudo", pecas: "PecaConteudo", pecaconteudo: "PecaConteudo",
   entregavel: "PecaConteudo", entregaveis: "PecaConteudo",
   financeiro: "Financeiro", lancamento: "Financeiro", lancamentos: "Financeiro",
+  nexinstrucao: "NexInstrucao", nexmemoria: "NexInstrucao", memoria: "NexInstrucao", aprendizado: "NexInstrucao",
 });
 
 const OPERATION_ALIASES = Object.freeze({
@@ -42,6 +44,7 @@ export const ENTITY_LABELS = Object.freeze({
   Tarefa: "Tarefa",
   PecaConteudo: "Entregável",
   Financeiro: "Lançamento financeiro",
+  NexInstrucao: "Aprendizado do Nex",
 });
 
 function normalizeState(value) {
@@ -105,6 +108,27 @@ export function isFinancialSettlementAction(action) {
 export function isRecurringTaskAction(action) {
   return String(action?.operation || "").toLowerCase() === "repeat"
     && String(action?.entity || "") === "Tarefa";
+}
+
+export function isNexInstructionAction(action) {
+  return String(action?.entity || "") === "NexInstrucao"
+    && ["create", "update", "archive"].includes(String(action?.operation || "").toLowerCase());
+}
+
+function nexInstructionConfirmation(action) {
+  const operation = String(action?.operation || "");
+  const instruction = String(action?.data?.instrucao || "").trim();
+  const preview = instruction ? ` “${instruction.slice(0, 140)}${instruction.length > 140 ? "…" : ""}”` : "";
+  const defaults = operation === "create"
+    ? { label: "Ensinar ao Nex", message: `Salvar esta orientação no aprendizado do Nex?${preview}` }
+    : operation === "update"
+      ? { label: "Atualizar aprendizado", message: `Atualizar esta orientação permanente do Nex?${preview}` }
+      : { label: "Remover aprendizado", message: "Remover esta orientação do aprendizado ativo do Nex?" };
+  return {
+    ...action,
+    confirmMessage: action?.confirmMessage || defaults.message,
+    actionLabel: action?.actionLabel || defaults.label,
+  };
 }
 
 function recurringTaskConfirmation(action) {
@@ -173,8 +197,10 @@ function separateActions(inputActions) {
     if (!action?.entity || !["create", "update", "delete", "archive", "settle", "repeat"].includes(action.operation)) continue;
     if (action.operation === "settle" && !isFinancialSettlementAction(action)) continue;
     if (action.operation === "repeat" && !isRecurringTaskAction(action)) continue;
+    if (action.entity === "NexInstrucao" && !isNexInstructionAction(action)) continue;
     const modelRequiresConfirmation = input?.requires_confirmation === true;
-    if (isRecurringTaskAction(action)) confirms.push(recurringTaskConfirmation(action));
+    if (isNexInstructionAction(action)) confirms.push(nexInstructionConfirmation(action));
+    else if (isRecurringTaskAction(action)) confirms.push(recurringTaskConfirmation(action));
     else if (isFinancialSettlementAction(action)) confirms.push(financialSettlementConfirmation(action));
     else if (isDestructiveAction(action)) confirms.push(destructiveConfirmation(action));
     else if (requiresResponsibleConfirmation(action)) confirms.push(responsibleConfirmation(action));
@@ -186,10 +212,28 @@ function separateActions(inputActions) {
 
 export async function executeAction(inputAction, { humanConfirmed = false } = {}) {
   const action = normalizeCentralAction(inputAction);
-  if ((isDestructiveAction(action) || requiresResponsibleConfirmation(action) || isFinancialSettlementAction(action) || isRecurringTaskAction(action)) && !humanConfirmed) {
+  if ((isNexInstructionAction(action) || isDestructiveAction(action) || requiresResponsibleConfirmation(action) || isFinancialSettlementAction(action) || isRecurringTaskAction(action)) && !humanConfirmed) {
     throw Object.assign(new Error("Confirmação humana obrigatória para esta operação."), {
       code: "HUMAN_CONFIRMATION_REQUIRED",
     });
+  }
+  if (isNexInstructionAction(action)) {
+    const response = await invokeNextosAI("nex-memory", {
+      action: action.operation,
+      id: action.id || undefined,
+      data: action.data || {},
+      commandId: action.commandId,
+    });
+    return {
+      success: true,
+      operation: action.operation,
+      entity: "NexInstrucao",
+      id: response?.record?.id || action.id,
+      data: response?.record,
+      idempotentReplay: response?.idempotentReplay === true,
+      duplicate: response?.duplicate === true,
+      commandId: action.commandId,
+    };
   }
   return executeNextOSToolCommand(action);
 }
@@ -248,6 +292,11 @@ export function buildActionResultMessage(results) {
   return results.map((result) => {
     const label = ENTITY_LABELS[result.entity] || result.entity || "Registro";
     if (!result.success) return `❌ ${label}: ${result.error}`;
+    if (result.entity === "NexInstrucao") {
+      if (result.operation === "archive") return "✅ Orientação removida do aprendizado ativo do Nex.";
+      if (result.operation === "update") return "✅ Aprendizado do Nex atualizado.";
+      return result.duplicate ? "✅ Essa orientação já estava no aprendizado do Nex." : "✅ Nex aprendeu esta orientação para as próximas conversas.";
+    }
     if (result.operation === "repeat") {
       const created = Number(result?.recurrence?.created || 0);
       const skipped = Number(result?.recurrence?.skipped || 0);
