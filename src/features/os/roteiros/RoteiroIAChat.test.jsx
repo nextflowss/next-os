@@ -498,7 +498,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
 
     expect(await screen.findByText("Pacote em revisão")).toBeTruthy();
-    expect(screen.getByText(/Ao aprovar, os PDFs da nova versão serão salvos/i)).toBeTruthy();
+    expect(screen.getByText(/1\/1 roteiros · revise ou aprove/i)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Ajustar com IA" }));
     expect(document.activeElement).toBe(input);
     expect(mocks.sincronizarTitulosRoteiroDoCiclo).not.toHaveBeenCalled();
