@@ -2,6 +2,7 @@ import { criarTarefa } from "@/commands/producao/tarefa.commands";
 import { authorizedDataService } from "@/services/access/access.service";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { buildCyclePieceBlueprints } from "@/services/producao/cycle-piece-generation.service";
+import { reconcileConfirmedBatch } from "@/services/access/operational-cache";
 
 const ALLOWED_TASK_TYPES = new Set([
   "onboarding", "planejamento", "roteiro", "gravacao", "edicao", "producao",
@@ -215,6 +216,8 @@ export async function createProjectStructure({ project, product, assignmentsByTy
     }, { deferProductionSync: true });
     created.push(unwrapCommandResult(result));
   }
+
+  await reconcileConfirmedBatch("Tarefa", created);
 
   return {
     created,
