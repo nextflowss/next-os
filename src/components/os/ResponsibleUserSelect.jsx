@@ -23,10 +23,12 @@ export function ResponsibleUserSelect({
   label = "Responsável",
   disabled = false,
   multiple = false,
+  compact = false,
 }) {
   const directoryQuery = useResponsibleDirectory(resource);
   const [search, setSearch] = useState("");
   const [showAll, setShowAll] = useState(!recommendedCategory);
+  const [expanded, setExpanded] = useState(!compact);
   const directory = directoryQuery.data || [];
   const selectedIds = useMemo(() => {
     const values = multiple ? (Array.isArray(value) ? value : [value]) : [value];
@@ -46,10 +48,16 @@ export function ResponsibleUserSelect({
     });
   const selectedInactive = selectedProfiles.find((profile) => !isSelectableResponsible(profile, resource)) || null;
   const selectedUnavailable = selectedIds.find((id) => !directory.some((profile) => profile.id === id)) || "";
+  const selectedSummary = selectedProfiles.length
+    ? selectedProfiles.map((profile) => profile.nome).join(", ")
+    : selectedIds.length
+      ? (directoryQuery.isPending ? "Carregando responsável..." : "Responsável selecionado")
+      : "Nenhum responsável selecionado";
 
   const toggleProfile = (profile) => {
     if (!multiple) {
       onChange?.(profile.id, profile);
+      if (compact) setExpanded(false);
       return;
     }
     const nextIds = selectedIds.includes(profile.id)
@@ -57,6 +65,27 @@ export function ResponsibleUserSelect({
       : [...selectedIds, profile.id];
     onChange?.(nextIds, profile);
   };
+
+  if (compact && !expanded) {
+    return (
+      <div className="rounded-xl border border-border bg-card p-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] uppercase tracking-widest text-muted-foreground">{label}{required ? " *" : ""}</p>
+            <p className={`mt-1 truncate text-sm font-semibold ${selectedIds.length ? "text-foreground" : "text-muted-foreground"}`}>{selectedSummary}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setExpanded(true)}
+            disabled={disabled}
+            className="shrink-0 rounded-lg border border-border bg-secondary px-3 py-2 text-xs font-semibold text-foreground disabled:opacity-50"
+          >
+            {selectedIds.length ? "Alterar" : "Selecionar"}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-2">
@@ -138,7 +167,10 @@ export function ResponsibleUserSelect({
           );
         })}
       </div>
-      {selectedIds.length ? <button type="button" onClick={() => onChange?.(multiple ? [] : "", null)} disabled={disabled} className="text-xs text-muted-foreground hover:text-foreground disabled:opacity-50">Limpar seleção</button> : null}
+      <div className="flex items-center justify-between gap-2">
+        {selectedIds.length ? <button type="button" onClick={() => onChange?.(multiple ? [] : "", null)} disabled={disabled} className="text-xs text-muted-foreground hover:text-foreground disabled:opacity-50">Limpar seleção</button> : <span />}
+        {compact ? <button type="button" onClick={() => setExpanded(false)} disabled={disabled || (required && selectedIds.length === 0)} className="rounded-lg border border-border bg-secondary px-3 py-1.5 text-xs font-semibold text-foreground disabled:opacity-40">Concluir</button> : null}
+      </div>
     </div>
   );
 }
