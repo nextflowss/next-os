@@ -19,9 +19,9 @@ describe("Planejamento mensal acima do chat", () => {
       plan={{ mode: "task", total: 8, generated: 0, pendingCount: 8, canGenerate: true }}
       onGenerate={onGenerate}
     />);
-    expect(screen.getByText("Planejamento do período")).toBeTruthy();
+    expect(screen.getByText("Planejamento")).toBeTruthy();
     expect(screen.getByText("Zéphones · Gilielton Sousa Silva").textContent).toBe("Zéphones · Gilielton Sousa Silva");
-    expect(screen.getByText("01/10 a 31/10")).toBeTruthy();
+    expect(screen.getByText(/01\/10 a 31\/10/)).toBeTruthy();
     expect(screen.getByText("7 pautas; 0 gerados · 8 pendentes")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Gerar 8 roteiros do mês" }).disabled).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Ver contexto do ciclo" }));
@@ -41,7 +41,7 @@ describe("Planejamento mensal acima do chat", () => {
     />);
 
     expect(screen.getByText("Sem briefing · opcional")).toBeTruthy();
-    expect(screen.getByText(/Você pode gerar normalmente/)).toBeTruthy();
+    expect(screen.queryByText(/Você pode gerar normalmente/)).toBeNull();
     const button = screen.getByRole("button", { name: "Gerar 3 roteiros do mês" });
     expect(button.disabled).toBe(false);
     fireEvent.click(button);
