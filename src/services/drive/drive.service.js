@@ -1,6 +1,7 @@
 import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 import { appParams } from "@/lib/app-params";
 import { captureOperationalError } from "@/services/diagnostics/diagnostic-events.service";
+import { reconcileConfirmedBatch } from "@/services/access/operational-cache";
 
 /** @typedef {{ clienteId?: string, cicloId?: string, projetoId?: string, mesReferencia?: string }} DriveStructureVariables */
 /** @typedef {{ blob?: Blob, clienteId?: string, cicloId?: string, conversaId?: string, pecaId?: string, generationId?: string, fileName?: string, fileRole?: "cliente" | "producao", replaceExisting?:boolean, contentHash?:string }} SaveRoteiroPdfVariables */
@@ -537,7 +538,13 @@ export const driveService = {
     }, "Não foi possível sincronizar a estrutura do Drive.");
     inFlightDriveStructures.set(key, operation);
     try {
-      return await operation;
+      const result = await operation;
+      await Promise.all([
+        result?.cliente ? reconcileConfirmedBatch("Cliente", [result.cliente]) : Promise.resolve(),
+        result?.ciclo ? reconcileConfirmedBatch("CicloMensal", [result.ciclo]) : Promise.resolve(),
+        result?.projeto ? reconcileConfirmedBatch("Projeto", [result.projeto]) : Promise.resolve(),
+      ]);
+      return result;
     } finally {
       if (inFlightDriveStructures.get(key) === operation) inFlightDriveStructures.delete(key);
     }
