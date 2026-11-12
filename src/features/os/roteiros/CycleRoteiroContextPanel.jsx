@@ -48,17 +48,17 @@ export function CycleRoteiroContextPanel({
   const completed = countsAvailable && pending === 0 && generated > 0 && !plan?.needsReconciliation;
 
   return (
-    <section className={"os-roteiros-context mb-2 shrink-0 overflow-hidden rounded-xl border border-next-cyan/20 bg-card/90" + (completed ? " os-roteiros-context--complete" : "")} aria-label="Briefing e pautas do ciclo">
-      <div className={completed ? "min-w-0 p-2.5 sm:px-3 sm:py-2.5" : "min-w-0 p-3 sm:p-4"}>
+    <section className={"os-roteiros-context mb-1.5 shrink-0 overflow-hidden rounded-xl border border-next-cyan/20 bg-card/90" + (completed ? " os-roteiros-context--complete" : "")} aria-label="Briefing e pautas do ciclo">
+      <div className="min-w-0 p-2.5 sm:px-3 sm:py-2.5">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className={("flex shrink-0 items-center justify-center rounded-lg border border-next-cyan/20 bg-next-cyan/10 ") + (completed ? "h-8 w-8" : "h-10 w-10")}>
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-next-cyan/20 bg-next-cyan/10">
             <FileText className="h-4 w-4 text-next-cyan" />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="text-xs font-bold text-foreground sm:text-sm">Planejamento do período</h2>
-            <div className={completed ? "mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0" : ""}>
-              {clienteNome ? <p className="break-words text-xs font-medium leading-relaxed text-foreground/90">{clienteNome}</p> : null}
-              {cyclePeriod ? <p className="text-[11px] text-muted-foreground">{cyclePeriod}</p> : null}
+            <h2 className="text-xs font-bold text-foreground sm:text-sm">Planejamento</h2>
+            <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
+              {clienteNome ? <p className="truncate text-xs font-medium text-foreground/90">{clienteNome}</p> : null}
+              {cyclePeriod ? <p className="shrink-0 text-[10px] text-muted-foreground">· {cyclePeriod}</p> : null}
             </div>
           </div>
         </div>
@@ -76,21 +76,19 @@ export function CycleRoteiroContextPanel({
           </p>
         ) : null}
         {completed ? (
-          <p role="status" className="mt-1.5 text-[11px] font-semibold text-green-300">
-            {generated} roteiros gerados · Continue na conversa para revisar o pacote.
-          </p>
-        ) : <div className="mt-3 grid grid-cols-3 divide-x divide-border rounded-lg border border-border bg-secondary/30 py-2.5 text-center"
+          <p role="status" className="mt-1 text-[10px] font-semibold text-green-300">{generated} roteiros prontos</p>
+        ) : <div className="mt-2 grid grid-cols-3 divide-x divide-border rounded-lg border border-border bg-secondary/30 py-1.5 text-center"
           aria-label="Resumo dos roteiros do período">
           <div className="min-w-0 px-1.5">
-            <p className="text-base font-bold tabular-nums text-foreground">{pautasCount ?? "—"}</p>
+            <p className="text-sm font-bold tabular-nums text-foreground">{pautasCount ?? "—"}</p>
             <p className="text-[11px] text-muted-foreground">Pautas</p>
           </div>
           <div className="min-w-0 px-1.5">
-            <p className="text-base font-bold tabular-nums text-foreground">{countsAvailable ? generated : "—"}</p>
+            <p className="text-sm font-bold tabular-nums text-foreground">{countsAvailable ? generated : "—"}</p>
             <p className="text-[11px] text-muted-foreground">Gerados</p>
           </div>
           <div className="min-w-0 px-1.5">
-            <p className="text-base font-bold tabular-nums text-next-cyan">{countsAvailable ? pending : "—"}</p>
+            <p className="text-sm font-bold tabular-nums text-next-cyan">{countsAvailable ? pending : "—"}</p>
             <p className="text-[11px] text-muted-foreground">Pendentes</p>
           </div>
         </div>}
@@ -98,31 +96,31 @@ export function CycleRoteiroContextPanel({
           {pautasCount ?? "quantidade indisponível"} pautas; {loading ? "conferindo roteiros" : error || unavailable ? "contagem indisponível" :
             plan?.mode === "unknown" ? "volume não definido" : generated + " gerados · " + pending + " pendentes"}
         </span>
-        <div className={(completed ? "mt-2" : "mt-3") + " grid min-w-0 grid-cols-2 gap-2"}>
+        <div className="mt-1.5 grid min-w-0 grid-cols-2 gap-1.5">
           <button
             type="button"
             aria-expanded={expanded}
             aria-controls="cycle-roteiro-preview"
             onClick={() => setExpanded(current => !current)}
-            className="inline-flex min-h-9 min-w-0 items-center justify-center gap-1.5 rounded-lg border border-border bg-secondary px-2 text-[11px] font-semibold text-foreground hover:bg-secondary/70"
+            className="inline-flex min-h-8 min-w-0 items-center justify-center gap-1 rounded-lg border border-border bg-secondary px-2 text-[10px] font-semibold text-foreground hover:bg-secondary/70"
           >
-            <span className="min-w-0">{expanded ? "Ocultar contexto" : "Ver contexto do ciclo"}</span>
+            <span className="min-w-0">{expanded ? "Ocultar" : "Contexto"}</span>
             <ChevronDown className={"h-3.5 w-3.5 shrink-0 transition-transform " + (expanded ? "rotate-180" : "")} />
           </button>
           {completed ? (
             <button type="button" onClick={onContinueConversation}
-              className="inline-flex min-h-9 min-w-0 items-center justify-center rounded-lg bg-next-pink px-2 text-[11px] font-bold text-white">
-              Conversar e ajustar
+              className="inline-flex min-h-8 min-w-0 items-center justify-center rounded-lg bg-next-pink px-2 text-[10px] font-bold text-white" aria-label="Conversar e ajustar roteiros">
+              Ajustar
             </button>
           ) : <button
             type="button"
             onClick={onGenerate}
             disabled={!ready || generating}
             aria-label={"Gerar " + pending + " roteiro" + (pending === 1 ? "" : "s") + " do mês"}
-            className="inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-lg bg-next-pink px-2 text-center text-xs font-bold leading-tight text-white hover:bg-next-pink/90 disabled:cursor-not-allowed disabled:opacity-45"
+            className="inline-flex min-h-8 min-w-0 items-center justify-center gap-1 rounded-lg bg-next-pink px-2 text-center text-[10px] font-bold leading-tight text-white hover:bg-next-pink/90 disabled:cursor-not-allowed disabled:opacity-45"
           >
             {generating ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <Sparkles className="h-4 w-4 shrink-0" />}
-            <span>{generating ? "Preparando..." : "Gerar roteiros"}</span>
+            <span>{generating ? "Preparando..." : "Gerar"}</span>
           </button>}
         </div>
       </div>
