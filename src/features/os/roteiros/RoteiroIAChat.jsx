@@ -1461,19 +1461,30 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
           </div>
 
           {(generationHistory.length > 0 || approvingPackage) && (
-            <RoteiroDriveStatus generation={latestPublishedGeneration} expectedHashes={expectedPdfHashes} status={driveUploadStatus} />
+            <details className="os-roteiros-pdf-details mt-1.5 overflow-hidden rounded-lg border border-border bg-secondary/20">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-2.5 py-1.5 text-[10px] font-semibold text-foreground">
+                <span>Arquivos PDF</span>
+                <span className={bothPdfsSaved ? "text-green-400" : "text-muted-foreground"}>
+                  {bothPdfsSaved ? "prontos" : approvingPackage ? "salvando..." : "ver status"}
+                </span>
+              </summary>
+              <div className="border-t border-border px-2 pb-2">
+                <RoteiroDriveStatus generation={latestPublishedGeneration} expectedHashes={expectedPdfHashes} status={driveUploadStatus} />
+                {!packageApproved ? (
+                  <p className="mt-1 text-[10px] leading-relaxed text-muted-foreground">
+                    Prévia não altera o Drive; aprovar publica a nova versão para o Portal.
+                  </p>
+                ) : null}
+              </div>
+            </details>
           )}
           {approvingPackage && approvalStage ? (
-            <p role="status" aria-live="polite" className="mt-3 flex items-center gap-2 rounded-lg border border-next-pink/20 bg-next-pink/5 px-3 py-2 text-xs text-next-pink">
+            <p role="status" aria-live="polite" className="mt-1.5 flex items-center gap-2 rounded-lg border border-next-pink/20 bg-next-pink/5 px-2.5 py-1.5 text-[10px] text-next-pink">
               <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> {approvalStage}
             </p>
           ) : null}
-          {!packageApproved ? (
-            <p className="mt-2 hidden text-[11px] leading-relaxed text-muted-foreground sm:block">
-              A prévia não altera o Drive. Aprovar substitui os PDFs e disponibiliza a versão Cliente no Portal.
-            </p>
-          ) : (
-            <div className="mt-3 border-t border-green-500/15 pt-3" title={approvedPackageMessageId || undefined}>
+          {packageApproved ? (
+            <div className="mt-1.5 border-t border-green-500/15 pt-1.5" title={approvedPackageMessageId || undefined}>
               <MessageActions
                 content={approvedPackageText}
                 clienteNome={clienteNome}
@@ -1484,47 +1495,47 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
                 pdfPreviewOptions={pdfPreviewOptions}
               />
             </div>
-          )}
+          ) : null}
         </div>
       )}
 
       {generationHistory.length > 0 && (
-        <div className="rounded-xl border border-border bg-card/80 px-3 py-3">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold text-foreground">{packageMode ? "Lotes de roteiros deste ciclo" : "Histórico deste chat"}</p>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">
-                {packageMode
-                  ? "Cada nova leva cria um lote separado; revisões atualizam somente o lote revisado."
-                  : "Cada nova geração soma; revisões não alteram o total."}
-              </p>
-            </div>
-            <span className="shrink-0 rounded-full border border-next-pink/25 bg-next-pink/10 px-2.5 py-1 text-xs font-bold text-next-pink">
+        <details className="os-roteiros-history shrink-0 overflow-hidden rounded-xl border border-border bg-card/80">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2">
+            <span className="text-[11px] font-semibold text-foreground">{packageMode ? "Lotes do ciclo" : "Histórico"}</span>
+            <span className="shrink-0 rounded-full border border-next-pink/25 bg-next-pink/10 px-2 py-0.5 text-[10px] font-bold text-next-pink">
               {totalRoteirosFromGenerations(generationHistory)} roteiros
             </span>
-          </div>
-          <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
-            {generationHistory.map((generation) => {
-              const quantity = Number(generation.quantidade_roteiros || 0);
-              const firstTitle = Array.isArray(generation.titulos) ? generation.titulos.find(Boolean) : "";
-              return (
-                <div key={generation.id} className="min-w-[180px] rounded-lg border border-border bg-secondary/60 px-3 py-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-next-cyan">{packageMode ? "Lote" : "Geração"} {generation.numero_geracao}</span>
-                    <span className="text-[11px] text-foreground">{quantity} {quantity === 1 ? "roteiro" : "roteiros"}</span>
+          </summary>
+          <div className="border-t border-border px-3 pb-2 pt-1.5">
+            <p className="text-[10px] text-muted-foreground">
+              {packageMode
+                ? "Cada leva fica separada; revisões atualizam somente o lote revisado."
+                : "Cada geração soma; revisões não alteram o total."}
+            </p>
+            <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+              {generationHistory.map((generation) => {
+                const quantity = Number(generation.quantidade_roteiros || 0);
+                const firstTitle = Array.isArray(generation.titulos) ? generation.titulos.find(Boolean) : "";
+                return (
+                  <div key={generation.id} className="min-w-[180px] rounded-lg border border-border bg-secondary/60 px-3 py-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-next-cyan">{packageMode ? "Lote" : "Geração"} {generation.numero_geracao}</span>
+                      <span className="text-[11px] text-foreground">{quantity} {quantity === 1 ? "roteiro" : "roteiros"}</span>
+                    </div>
+                    {firstTitle ? <p className="mt-1 truncate text-[11px] text-muted-foreground" title={firstTitle}>{firstTitle}</p> : null}
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[10px] text-muted-foreground">
+                      {Number(generation.revisoes || 0) > 0 ? <span>{generation.revisoes} rev.</span> : <span>Original</span>}
+                      {generation.drive_cliente_pdf_url ? <a href={generation.drive_cliente_pdf_url} target="_blank" rel="noreferrer" className="font-semibold text-next-pink hover:underline">PDF Cliente</a> : null}
+                      {generation.drive_producao_pdf_url ? <a href={generation.drive_producao_pdf_url} target="_blank" rel="noreferrer" className="font-semibold text-next-cyan hover:underline">PDF Produção</a> : null}
+                      {!generation.drive_cliente_pdf_url && !generation.drive_producao_pdf_url && generation.drive_pdf_url ? <a href={generation.drive_pdf_url} target="_blank" rel="noreferrer" className="font-semibold text-next-pink hover:underline">PDF no Drive</a> : null}
+                    </div>
                   </div>
-                  {firstTitle ? <p className="mt-1 truncate text-[11px] text-muted-foreground" title={firstTitle}>{firstTitle}</p> : null}
-                  <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[10px] text-muted-foreground">
-                    {Number(generation.revisoes || 0) > 0 ? <span>{generation.revisoes} rev.</span> : <span>Original</span>}
-                    {generation.drive_cliente_pdf_url ? <a href={generation.drive_cliente_pdf_url} target="_blank" rel="noreferrer" className="font-semibold text-next-pink hover:underline">PDF Cliente</a> : null}
-                    {generation.drive_producao_pdf_url ? <a href={generation.drive_producao_pdf_url} target="_blank" rel="noreferrer" className="font-semibold text-next-cyan hover:underline">PDF Produção</a> : null}
-                    {!generation.drive_cliente_pdf_url && !generation.drive_producao_pdf_url && generation.drive_pdf_url ? <a href={generation.drive_pdf_url} target="_blank" rel="noreferrer" className="font-semibold text-next-pink hover:underline">PDF no Drive</a> : null}
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
-        </div>
+        </details>
       )}
 
       {!showHeader && !packageMode && hasTextRoteiros && (
