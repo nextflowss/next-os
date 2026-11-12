@@ -15,7 +15,7 @@ export function ProjectStructureDialog({ projeto, produto, tarefas = [], onClose
     try {
       const result = await createProjectStructure({ project: projeto, product: produto, assignmentsByType: assignments });
       toast.success(`${result.created.length} tarefa(s) criada(s).`);
-      await onSuccess?.();
+      await onSuccess?.(result);
       onClose();
     } catch (error) {
       toast.error(error?.message || "Não foi possível gerar a estrutura do projeto.");
