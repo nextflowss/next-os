@@ -184,6 +184,8 @@ const AGENT_CONFIG: Record<string, {
   resumo_dia: { agent: "operacional", modelEnv: "NEXTOS_AI_OPERACIONAL_MODEL", maxCompletionTokens: 8_000 },
 };
 const CENTRAL_HISTORY_LIMIT = 30;
+const NEX_INSTRUCTION_LIMIT = 24;
+const NEX_INSTRUCTION_CATEGORIES = new Set(["tom", "terminologia", "processo", "preferencia", "negocio", "outro"]);
 const CENTRAL_RESPONSE_SCHEMA = {
   type: "object",
   additionalProperties: false,
@@ -198,7 +200,7 @@ const CENTRAL_RESPONSE_SCHEMA = {
           operation: { type: "string", enum: ["create", "update", "archive", "settle", "repeat"] },
           entity: {
             type: "string",
-            enum: ["PecaConteudo", "Tarefa", "CicloMensal", "Agenda", "Projeto", "Cliente", "Contrato", "Catalogo", "Financeiro", "Trabalho"],
+            enum: ["PecaConteudo", "Tarefa", "CicloMensal", "Agenda", "Projeto", "Cliente", "Contrato", "Catalogo", "Financeiro", "Trabalho", "NexInstrucao"],
           },
           id: { type: "string" },
           data_json: { type: "string" },
