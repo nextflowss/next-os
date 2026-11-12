@@ -408,14 +408,14 @@ Deno.test("notificacoes WhatsApp sao independentes do agente e salvam preferenci
     whatsapp_numero_autorizado: "(98) 98888-7766",
     whatsapp_agente_habilitado: false,
     whatsapp_notificacoes_habilitadas: true,
-    whatsapp_notificacoes_tipos: ["tarefas", "agenda", "aprovacoes"],
+    whatsapp_notificacoes_tipos: ["tarefas", "agenda", "aprovacoes", "projetos"],
   }), state.deps));
   assertEquals(response.status, 200);
   const created = state.profiles.find((item) => item.email_normalizado === "notifica@next.test");
   assertEquals(created.whatsapp_numero_autorizado, "5598988887766");
   assertEquals(created.whatsapp_agente_habilitado, false);
   assertEquals(created.whatsapp_notificacoes_habilitadas, true);
-  assertEquals(created.whatsapp_notificacoes_tipos, ["tarefas", "agenda", "aprovacoes"]);
+  assertEquals(created.whatsapp_notificacoes_tipos, ["tarefas", "agenda", "aprovacoes", "projetos"]);
 });
 
 Deno.test("nao habilita notificacoes WhatsApp sem numero", async () => {
