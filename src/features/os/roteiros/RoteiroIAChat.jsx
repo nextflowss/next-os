@@ -1239,7 +1239,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   };
 
   return (
-    <div className="os-ai-chat-shell flex h-full w-full min-h-0 min-w-0 flex-1 flex-col gap-4">
+    <div className="os-ai-chat-shell flex h-full w-full min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden">
       {/* Header */}
       {showHeader && (
         <div className="os-ai-chat-header flex min-w-0 items-center justify-between gap-3">
