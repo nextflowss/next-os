@@ -1,6 +1,9 @@
 import { canAccessModule, canPerform } from "./nextos-access.ts";
 
 export const TASK_TYPE_RESPONSIBILITY_CATEGORY: Record<string, string> = {
+  briefing: "estrategia_marketing",
+  planejamento: "estrategia_marketing",
+  roteiro: "estrategia_marketing",
   gravacao: "gravacao",
   edicao: "edicao",
   trafego_pago: "trafego_pago",
