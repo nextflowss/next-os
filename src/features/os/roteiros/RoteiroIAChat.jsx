@@ -1434,7 +1434,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
                 disabled={!canGeneratePortalRevision}
                 onClick={() => void handleSend({
                   textOverride: portalScriptRevisionPrompt(effectivePortalPlan),
-                  revisionOverride: { targets: effectivePortalPlan.targets, preserved: effectivePortalPlan.preserved },
+                  revisionOverride: { targets: effectivePortalPlan.targets, preserved: effectivePortalPlan.preserved, replacements: effectivePortalPlan.replacements || [], updates: effectivePortalPlan.updates || [] },
                 })}
                 className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg bg-next-pink px-3 text-xs font-semibold text-white disabled:opacity-40">
                 {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Pencil className="h-3.5 w-3.5" />}
