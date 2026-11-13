@@ -392,50 +392,75 @@ export default function OSRoteiros() {
 
   return (
     <div className="os-ai-page os-roteiros-page flex h-full w-full min-h-0 flex-col gap-0 overflow-hidden">
-      {/* Page header */}
-      <div className="os-ai-page-header os-roteiros-page-header mb-2 flex items-center gap-3">
-        <div className="flex min-w-0 flex-1 items-center gap-3">
+      {/* Barra única: título + planejamento + ações */}
+      <div className="os-ai-page-header os-roteiros-page-header mb-1.5 rounded-xl border border-border bg-card/85 px-2 py-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setMobileSidebarOpen(true)}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-secondary text-foreground/60 hover:text-foreground xl:hidden"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-secondary text-foreground/60 hover:text-foreground xl:hidden"
             title="Abrir histórico"
             aria-label="Abrir histórico"
           >
             <Menu className="h-4 w-4" />
           </button>
-          <button type="button" onClick={() => setSidebarOpen((v) => !v)} className="hidden rounded-xl border border-border bg-secondary p-2 text-foreground/60 hover:text-foreground xl:flex" title={sidebarOpen ? "Ocultar histórico" : "Mostrar histórico"}>
+          <button
+            type="button"
+            onClick={() => setSidebarOpen((v) => !v)}
+            className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-secondary text-foreground/60 hover:text-foreground xl:flex"
+            title={sidebarOpen ? "Ocultar histórico" : "Mostrar histórico"}
+            aria-label={sidebarOpen ? "Ocultar histórico" : "Mostrar histórico"}
+          >
             {sidebarOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
-          <div className="min-w-0">
-            <h1 className="truncate text-xl font-black text-foreground sm:text-2xl">Roteiros IA</h1>
-            <p className="mt-0.5 hidden text-xs text-muted-foreground sm:block">Converse, revise e publique roteiros.</p>
-          </div>
-        </div>
-        <button type="button" aria-label="Novo chat" title="Novo chat" onClick={handleNewChat} disabled={creatingChat || Boolean(monthlyRequest)} className="os-mobile-compact-action inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-next-pink px-3 py-2 text-xs font-semibold text-white disabled:opacity-70 xl:hidden"><Plus className="h-3.5 w-3.5" />Novo</button>
-      </div>
 
-      {activeContext.cicloId && (
-        <CycleRoteiroContextPanel
-          key={activeContext.cicloId}
-          ciclo={selectedCiclo}
-          clienteNome={clientDisplayName(selectedCliente, "")}
-          plan={monthlyPlan}
-          loading={contextLoading}
-          error={contextError}
-          generating={creatingChat || Boolean(monthlyRequest)}
-          onGenerate={() => void handleGenerateMonth()}
-          onContinueConversation={focusCurrentConversation}
-          onRetry={() => {
-            setGenerationRefresh((value) => value + 1);
-            setRouteRetry((value) => value + 1);
-            void Promise.all([
-              clientesQuery.refetch?.(), ciclosQuery.refetch?.(),
-              pecasQuery.refetch?.(), tarefasQuery.refetch?.(),
-            ]);
-          }}
-        />
-      )}
+          <div className="min-w-0 shrink-0">
+            <h1 className="truncate text-base font-black text-foreground sm:text-lg">Roteiros IA</h1>
+          </div>
+
+          {activeContext.cicloId ? (
+            <div className="min-w-[16rem] flex-1 border-l border-border pl-2">
+              <CycleRoteiroContextPanel
+                key={activeContext.cicloId}
+                ciclo={selectedCiclo}
+                clienteNome={clientDisplayName(selectedCliente, "")}
+                plan={monthlyPlan}
+                loading={contextLoading}
+                error={contextError}
+                generating={creatingChat || Boolean(monthlyRequest)}
+                onGenerate={() => void handleGenerateMonth()}
+                onContinueConversation={focusCurrentConversation}
+                showCompletedAction={false}
+                embedded
+                onRetry={() => {
+                  setGenerationRefresh((value) => value + 1);
+                  setRouteRetry((value) => value + 1);
+                  void Promise.all([
+                    clientesQuery.refetch?.(), ciclosQuery.refetch?.(),
+                    pecasQuery.refetch?.(), tarefasQuery.refetch?.(),
+                  ]);
+                }}
+              />
+            </div>
+          ) : (
+            <p className="hidden min-w-0 flex-1 truncate text-[11px] text-muted-foreground sm:block">
+              Converse, revise e publique roteiros.
+            </p>
+          )}
+
+          <button
+            type="button"
+            aria-label="Novo chat"
+            title="Novo chat"
+            onClick={handleNewChat}
+            disabled={creatingChat || Boolean(monthlyRequest)}
+            className="os-mobile-compact-action ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-next-pink px-2.5 py-2 text-[11px] font-semibold text-white disabled:opacity-70 xl:hidden"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Novo
+          </button>
+        </div>
+      </div>
       {newChatError ? (
         <div role="alert" className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-red-400">
           <span>{newChatError}</span>
