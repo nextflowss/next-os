@@ -113,7 +113,7 @@ export function buildMonthlyRoteiroRequest(plan, { clientName = "", monthName = 
     "Instruções mais recentes e explícitas do usuário têm prioridade quando houver mudança de campanha, tema, objetivo ou abordagem. " +
     "Preserve apenas fatos e restrições que não tenham sido explicitamente alterados e não invente informações ausentes. " +
     "Não reescreva, duplique ou substitua roteiros já gerados. " +
-    "Use linguagem natural, ganchos fortes, cenas viáveis e CTA somente quando coerente. " +
+    "Use linguagem natural, gancho forte, conteúdo que entregue valor e CTA curto/coerente com o objetivo. " +
     "Não invente promoções, depoimentos, local de eventos ou fatos que o cliente não informou. " +
     (count === 1 ? "Entregue somente o roteiro que falta" : "Entregue somente os " + count + " roteiros que faltam") +
     ", numerados a partir de Vídeo 1 nesta nova leva.";
