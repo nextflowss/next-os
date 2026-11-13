@@ -653,8 +653,8 @@ describe("RoteiroIAChat com contexto opcional", () => {
 
     await waitFor(() => expect(mocks.sendMessageToAgent).toHaveBeenCalledTimes(1));
     const prepared = mocks.sendMessageToAgent.mock.calls[0][0][0].content;
-    expect(prepared).toContain("REESCREVA SOMENTE: V2");
-    expect(prepared).toContain("PRESERVE SEM ALTERAÇÃO: V1, V3");
+    expect(prepared).toContain("ATUALIZAR: V2");
+    expect(prepared).toContain("MANTER SEM ALTERAÇÃO: V1, V3");
     await waitFor(() => expect(mocks.registerLatestRoteiroRevision).toHaveBeenCalledWith("conversa-ciclo"));
     expect(mocks.registerRoteiroGeneration).not.toHaveBeenCalled();
     expect(mocks.sincronizarTitulosRoteiroDoCiclo).not.toHaveBeenCalled();
