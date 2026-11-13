@@ -577,7 +577,7 @@ Deno.test("respeita preferências e envia nova tarefa somente ao responsável ha
 
   const response = await handleRequest(new Request("https://next.test/api/functions/processWhatsAppNotifications", {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ mode: "scheduled_notification_mirror" }),
+    body: JSON.stringify({ mode: "event_notification_mirror" }),
   }), {
     createClient: () => ({ auth: { me: async () => ({ id: "automation-admin", role: "admin" }) }, asServiceRole: { entities }, cleanup() {} }),
     envGet: (name: string) => name === "NEXTOS_WHATSAPP_TOKEN_KEY" ? tokenSecret : name === "NEXTOS_PUBLIC_ORIGIN" ? "https://nextflowss.com" : undefined,
