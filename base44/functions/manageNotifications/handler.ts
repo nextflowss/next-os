@@ -257,7 +257,7 @@ function eventNotification(row: any, lookups: any) {
     const rescheduled = !created && String(current?.status || "") !== "cancelado"
       && (safeText(before?.data, 20) !== safeText(after?.data, 20) || safeText(before?.hora_inicio, 20) !== safeText(after?.hora_inicio, 20));
     if ((created || rescheduled) && String(current?.tipo || "") === "gravacao") {
-      return { ...common, ownerIds: owners, type: "agenda_gravacao", title: rescheduled ? "Gravação reagendada" : "Gravação agendada", message: `${safeText(current?.titulo || "Gravação", 220)} · ${safeText(current?.data, 20)}${current?.hora_inicio ? ` às ${current.hora_inicio}` : ""}`, priority: rescheduled ? "alta" : "normal", route: `/os/tarefas?view=agenda&agenda=${encode(id)}`, requiredModule: "tarefas" };
+      return { ...common, ownerIds: owners, type: "agenda_gravacao", title: rescheduled ? "Gravação reagendada" : "Nova gravação agendada", message: `Data: ${formatDateShort(current?.data)}${current?.hora_inicio ? ` às ${current.hora_inicio}` : ""}`, priority: rescheduled ? "alta" : "normal", route: `/os/tarefas?view=agenda&agenda=${encode(id)}`, requiredModule: "tarefas" };
     }
   }
 
