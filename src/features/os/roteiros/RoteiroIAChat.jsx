@@ -1467,7 +1467,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             </div>
 
             {!packageApproved ? (
-              <div className="os-ai-compact-actions flex max-w-full flex-wrap items-center justify-start gap-1.5 sm:justify-end">
+              <div className="os-ai-compact-actions inline-flex max-w-full flex-wrap items-center justify-start gap-1.5 sm:justify-end">
                 <button type="button" onClick={focusRevisionComposer}
                   className="inline-flex min-w-0 items-center justify-center gap-1 rounded-lg border border-next-pink/30 bg-next-pink/10 px-1.5 py-2 text-[10px] font-semibold leading-tight text-next-pink sm:gap-1.5 sm:px-3 sm:text-xs">
                   <Pencil className="h-3.5 w-3.5" /> Ajustar com IA
@@ -1526,7 +1526,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             </details>
           )}
           {approvingPackage && approvalStage ? (
-            <p role="status" aria-live="polite" className="mt-1.5 flex items-center gap-2 rounded-lg border border-next-pink/20 bg-next-pink/5 px-2.5 py-1.5 text-[10px] text-next-pink">
+            <p role="status" aria-live="polite" className="mt-1.5 inline-flex max-w-full items-center gap-2 rounded-lg border border-next-pink/20 bg-next-pink/5 px-2.5 py-1.5 text-[10px] text-next-pink">
               <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> {approvalStage}
             </p>
           ) : null}
