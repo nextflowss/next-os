@@ -855,7 +855,9 @@ function portalItemsForClient(data: any, client: any, now: Date, company: any = 
   for (const script of data.scripts) {
     if (safeText(script.cliente_id, 120) !== clientId && !cycleIds.has(safeText(script.ciclo_mensal_id, 120))) continue;
     if (!scriptClientPdfUrl(script) || scriptApprovalStatus(script.aprovacao_cliente_status) !== "aguardando_cliente") continue;
-    const title = safeText((Array.isArray(script.titulos) && script.titulos.length ? script.titulos.join(" · ") : "Roteiros"), 220);
+    const titles = Array.isArray(script.titulos)
+      ? script.titulos.map((value: unknown) => safeText(value, 180)).filter(Boolean).slice(0, 12)
+      : [];
     const knownAt = safeText(script.aprovacao_cliente_atualizado_em || script.drive_cliente_pdf_saved_at || script.gerado_em, 80);
     const reminder = approvalReminderStage(knownAt, now);
     const context = operationalContext(data.lookups, script, false, "\n");
@@ -865,7 +867,8 @@ function portalItemsForClient(data: any, client: any, now: Date, company: any = 
       title: reminder.daysWaiting > 0 ? "Lembrete: roteiro aguardando aprovação" : "Roteiro disponível para aprovação",
       message: [
         context,
-        `Roteiro: ${title}`,
+        "Roteiros:",
+        ...(titles.length ? titles.map((title: string) => `• ${title}`) : ["• Roteiros do período"]),
         reminder.daysWaiting > 0 ? `Aguardando há ${reminder.daysWaiting} ${reminder.daysWaiting === 1 ? "dia" : "dias"}` : "Aguardando aprovação",
       ].filter(Boolean).join("\n"),
       createdAt: now.toISOString(),
@@ -1053,7 +1056,9 @@ function approvalItemsForProfile(data: any, now: Date) {
     const reminder = approvalReminderStage(knownAt, now);
     const cycle = data.lookups.cycles.get(safeText(script.ciclo_mensal_id, 120));
     const owners = script.nextos_owner_user_id ? [script.nextos_owner_user_id] : responsibleIds(cycle);
-    const title = safeText((Array.isArray(script.titulos) && script.titulos.length ? script.titulos.join(" · ") : "Roteiros"), 220);
+    const titles = Array.isArray(script.titulos)
+      ? script.titulos.map((value: unknown) => safeText(value, 180)).filter(Boolean).slice(0, 12)
+      : [];
     const context = operationalContext(data.lookups, script, true, "\n");
     items.push({
       key: `approval:script:${script.id}:${knownAt}:${reminder.key}`,
@@ -1061,7 +1066,8 @@ function approvalItemsForProfile(data: any, now: Date) {
       title: "Cliente ainda não aprovou o roteiro",
       message: [
         context,
-        `Roteiro: ${title}`,
+        "Roteiros:",
+        ...(titles.length ? titles.map((title: string) => `• ${title}`) : ["• Roteiros do período"]),
         reminder.daysWaiting > 0 ? `Enviado para aprovação há ${reminder.daysWaiting} ${reminder.daysWaiting === 1 ? "dia" : "dias"}` : "Enviado para aprovação",
         "Sua ação: acompanhar a aprovação com o cliente.",
       ].filter(Boolean).join("\n"),
