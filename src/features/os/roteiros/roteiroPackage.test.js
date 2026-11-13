@@ -7,6 +7,7 @@ import {
   portalScriptRevisionPrompt,
   latestPortalScriptComment,
   parsePackageApprovalMarker,
+  parseRevisionActions,
   resolveRevisionTargets,
 } from "./roteiroPackage";
 
@@ -42,6 +43,35 @@ describe("roteiroPackage", () => {
 
     expect(plan.preserved).toEqual([8]);
     expect(plan.targets).toEqual([6, 7]);
+  });
+
+  it("não confunde 'não gostei do V3' com aprovação do V3", () => {
+    const current = [video(1, "V1"), video(2, "V2"), video(3, "V3"), video(4, "V4")];
+    const plan = resolveRevisionTargets("Só não gostei do V3. Muda pra mim pra outro.", current);
+
+    expect(plan.preserved).toEqual([]);
+    expect(plan.replacements).toEqual([3]);
+    expect(plan.targets).toEqual([3]);
+  });
+
+  it("distingue trocar de atualizar no mesmo comando", () => {
+    const current = [video(1, "V1"), video(2, "V2"), video(3, "V3"), video(4, "V4")];
+    const parsed = parseRevisionActions("Troca V2 e V3 e atualiza V1 e V4.", current);
+    const plan = resolveRevisionTargets("Troca V2 e V3 e atualiza V1 e V4.", current);
+
+    expect(parsed.actions).toEqual({ 1: "update", 2: "replace", 3: "replace", 4: "update" });
+    expect(plan.replacements).toEqual([2, 3]);
+    expect(plan.updates).toEqual([1, 4]);
+    expect(plan.targets).toEqual([2, 3, 1, 4]);
+  });
+
+  it("preserva aprovados e aplica ação aos outros sem falso positivo de negação", () => {
+    const current = [video(1, "V1"), video(2, "V2"), video(3, "V3"), video(4, "V4")];
+    const plan = resolveRevisionTargets("Gostei do V1 e V4. Troca os outros.", current);
+
+    expect(plan.preserved).toEqual([1, 4]);
+    expect(plan.replacements).toEqual([2, 3]);
+    expect(plan.targets).toEqual([2, 3]);
   });
 
   it("uma rejeição genérica refaz todos os itens do pacote", () => {
