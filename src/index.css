@@ -1411,15 +1411,16 @@ html.os-modal-open body {
   }
 
   .os-ai-current-version {
-    display: grid !important;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.45rem !important;
+    display: flex !important;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem !important;
     overflow: visible;
     padding: 0.55rem !important;
   }
 
   .os-ai-current-version > span {
-    grid-column: 1 / -1;
+    flex: 1 1 100%;
     width: 100%;
     margin: 0 !important;
     padding: 0 0.1rem;
@@ -1429,13 +1430,15 @@ html.os-modal-open body {
   }
 
   .os-ai-current-version > button {
-    width: 100%;
+    width: auto;
+    max-width: 100%;
+    flex: 0 0 auto;
     min-width: 0;
     min-height: 2.25rem;
     justify-content: center;
     gap: 0.35rem !important;
     border-radius: 0.7rem !important;
-    padding: 0 0.45rem !important;
+    padding: 0 0.65rem !important;
     font-size: 0.68rem !important;
     line-height: 1 !important;
     white-space: nowrap;
@@ -1446,28 +1449,21 @@ html.os-modal-open body {
     height: 0.8rem !important;
   }
 
-  .os-ai-current-version--proposal {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .os-ai-message-actions {
-    display: grid !important;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    width: 100%;
+    display: flex !important;
+    flex-wrap: wrap;
+    align-items: center;
+    width: auto;
+    max-width: 100%;
     gap: 0.4rem !important;
   }
 
   .os-ai-message-actions > button {
-    grid-column: span 2;
-    width: 100%;
+    width: auto;
+    max-width: 100%;
+    flex: 0 0 auto;
     min-width: 0;
     justify-content: center;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .os-ai-message-actions > button:nth-child(n + 4) {
-    grid-column: span 3;
   }
 
   .os-ai-bubble-copy {
