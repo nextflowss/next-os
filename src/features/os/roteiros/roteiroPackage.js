@@ -50,14 +50,18 @@ export function parseRevisionActions(text = "", current = []) {
     const start = Number(match.index || 0);
     const end = index + 1 < matches.length ? Number(matches[index + 1].index || source.length) : source.length;
     const segment = source.slice(start, end);
+    const fieldSpecificChange = action === "replace"
+      && /^(?:muda|mude|mudar)$/i.test(match[0])
+      && /\b(?:gancho|cta|take|fala|texto|legenda|pre[cç]o|dura[cç][aã]o|cena|enquadramento)\b/i.test(segment);
+    const effectiveAction = fieldSpecificChange ? "update" : action;
     const numbers = extractRequestedVideoNumbers(segment).filter((number) => allNumbers.includes(number));
     if (numbers.length) {
-      for (const number of numbers) actions[number] = action;
+      for (const number of numbers) actions[number] = effectiveAction;
       continue;
     }
     if (/\b(?:os\s+)?(?:outros|demais|restantes)\b/i.test(segment)) {
       for (const number of allNumbers) {
-        if (actions[number] !== "keep") actions[number] = action;
+        if (actions[number] !== "keep") actions[number] = effectiveAction;
       }
     }
   }
@@ -119,7 +123,14 @@ export function planPortalScriptRevision(storedComment = "", current = []) {
       ? requestedMentioned
       : numbers.filter((number) => !explicitlyPreserved.includes(number));
   const preserved = numbers.filter((number) => !targets.includes(number));
-  return { feedback, targets, preserved, partial: mentioned.length > 0 && targets.length > 0 };
+  return {
+    feedback,
+    targets,
+    preserved,
+    replacements: (detected.replacements || []).filter((number) => targets.includes(number)),
+    updates: (detected.updates || []).filter((number) => targets.includes(number)),
+    partial: mentioned.length > 0 && targets.length > 0,
+  };
 }
 
 export function portalScriptRevisionPrompt(plan) {
