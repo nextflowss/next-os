@@ -839,6 +839,10 @@ Deno.test("Gerar roteiro usa OpenAI mockada", async () => {
   assert(systemPrompt.includes("Se o usuário rejeitar uma versão"));
   assert(systemPrompt.includes("essa instrução nova DESBLOQUEIA esse vídeo"));
   assert(systemPrompt.includes("Cada take precisa acrescentar informação nova"));
+  assert(systemPrompt.includes("ESTILO NEXT PARA LEGENDA"));
+  assert(systemPrompt.includes("0–2 emojis"));
+  assert(systemPrompt.includes("2–4 hashtags relevantes e específicas, sempre em minúsculas"));
+  assert(!systemPrompt.includes("sem hashtags por padrão"));
   assert(systemPrompt.length < 10_000, "Prompt de roteiros deve permanecer condensado");
   assert(!systemPrompt.includes("Roteiro para o cliente estudar"));
   assertEquals(received?.max_completion_tokens, 8_000);
