@@ -485,6 +485,7 @@ export default function OSRoteiros() {
             onSelect={handleSelectConversa}
             onNewChat={() => void handleNewChat()}
             refresh={sidebarRefresh}
+            generations={cycleGenerations.cycleId === activeContext.cicloId ? cycleGenerations.rows : []}
           />
           </div>
         )}
@@ -515,7 +516,13 @@ export default function OSRoteiros() {
         </div>
       </div>
       <MobileChatDrawer open={mobileSidebarOpen} onClose={() => setMobileSidebarOpen(false)}>
-        <ConversasSidebar activeConversaId={activeConversaId} onSelect={handleSelectConversa} onNewChat={() => void handleNewChat()} refresh={sidebarRefresh} />
+        <ConversasSidebar
+          activeConversaId={activeConversaId}
+          onSelect={handleSelectConversa}
+          onNewChat={() => void handleNewChat()}
+          refresh={sidebarRefresh}
+          generations={cycleGenerations.cycleId === activeContext.cicloId ? cycleGenerations.rows : []}
+        />
       </MobileChatDrawer>
     </div>
   );
