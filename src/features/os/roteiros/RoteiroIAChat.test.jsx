@@ -722,7 +722,7 @@ describe("RoteiroIAChat com contexto opcional", () => {
     const prepared = mocks.sendMessageToAgent.mock.calls[0][0];
     const latest = prepared.at(-1)?.content || "";
     expect(latest).toContain("A mensagem acima é a solicitação ATUAL");
-    expect(latest).toContain("não gere, reescreva nem repita roteiros".replace("não", "Não").slice(0, 4));
+    expect(latest).toContain("Não gere, reescreva nem repita roteiros");
     expect(latest).toContain("Se for uma pergunta sobre seu funcionamento");
     expect(await screen.findByText("Sim, posso seguir as orientações desta conversa.")).toBeTruthy();
   });
