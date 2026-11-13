@@ -84,11 +84,11 @@ Deno.test("notificações internas automáticas respeitam a mesma janela comerci
 });
 
 Deno.test("lembrete temporal de agenda pode romper silêncio quando está realmente próximo", () => {
-  const oneHourRecording = { type: "agenda_gravacao", title: "Gravação em 1 hora" };
+  const twoHourRecording = { type: "agenda_gravacao", title: "Gravação em 2 horas" };
   const dayBeforeRecording = { type: "agenda_gravacao", title: "Gravação amanhã" };
   const meetingSoon = { type: "agenda", title: "Reunião em breve" };
 
-  eq(canSendInternalNotificationNow(oneHourRecording, atTime("2026-11-08", "07:00")), true);
+  eq(canSendInternalNotificationNow(twoHourRecording, atTime("2026-11-08", "07:00")), true);
   eq(canSendInternalNotificationNow(meetingSoon, atTime("2026-11-08", "07:00")), true);
   eq(canSendInternalNotificationNow(dayBeforeRecording, atTime("2026-11-08", "07:00")), false);
 });
