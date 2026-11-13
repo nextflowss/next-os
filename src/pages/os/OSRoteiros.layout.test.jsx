@@ -22,6 +22,7 @@ describe("Roteiros IA compacto e com scroll interno", () => {
     expect(chat).toContain("generationHistory.length > 0 && !packageMode");
     expect(sidebar).toContain("Lotes do ciclo");
     expect(sidebar).toContain("totalRoteirosFromGenerations");
-    expect(sidebar).toContain("PDF");
+    expect(sidebar).toContain("Lote {generation.numero_geracao}");
+    expect(sidebar).toContain("Produção");
   });
 });
