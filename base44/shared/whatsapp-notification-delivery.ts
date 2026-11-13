@@ -208,6 +208,8 @@ function formatInternalNotificationMessage(message: string) {
           ...(meta.due ? [`Prazo: ${meta.due}`] : []),
         ]),
     ...(meta.project ? [`Projeto: ${meta.project}`] : []),
+    ...(meta.date ? [`Data: ${meta.date}`] : []),
+    ...(meta.status ? [`Status: ${meta.status}`] : []),
     ...extra,
   ].filter((line, index, all) => line !== "" || (index > 0 && index < all.length - 1));
 }
@@ -265,8 +267,12 @@ export function formatNotificationBatch(
       } else {
         const messageLines = message.split(/\n+/).map((line) => line.trim()).filter(Boolean);
         if (messageLines.length) {
-          lines.push(`• ${messageLines[0]}`);
-          for (const line of messageLines.slice(1)) lines.push(`  ${line}`);
+          for (const [index, line] of messageLines.entries()) {
+            if (/^•\s+/.test(line)) lines.push(line);
+            else if (/^Roteiros?:$/i.test(line)) lines.push(`*${line}*`);
+            else if (/^(Cliente|Período|Data|Horário|Status|Projeto):/i.test(line)) lines.push(line);
+            else lines.push(index === 0 ? `• ${line}` : `  ${line}`);
+          }
         }
       }
     }
