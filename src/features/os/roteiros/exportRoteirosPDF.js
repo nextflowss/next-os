@@ -42,6 +42,36 @@ function stripMd(text) {
     .trim();
 }
 
+const SOCIAL_HASHTAG_RE = /#[\p{L}\p{N}_]+/gu;
+
+function normalizedCaptionHashtags(text = "") {
+  const unique = [];
+  const seen = new Set();
+  for (const match of String(text || "").matchAll(SOCIAL_HASHTAG_RE)) {
+    const tag = String(match[0] || "").toLocaleLowerCase("pt-BR");
+    const key = tag.normalize("NFKC");
+    if (!tag || seen.has(key)) continue;
+    seen.add(key);
+    unique.push(tag);
+    if (unique.length >= 4) break;
+  }
+  return unique;
+}
+
+export function normalizeRoteiroCaption(text = "") {
+  const source = String(text || "").trim();
+  if (!source) return "";
+  const hashtags = normalizedCaptionHashtags(source);
+  const body = source
+    .replace(SOCIAL_HASHTAG_RE, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+  return [body, hashtags.join(" ")].filter(Boolean).join("\n\n");
+}
+
 function extractField(text, fieldName) {
   const escaped = fieldName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const patterns = [
@@ -156,6 +186,10 @@ function parseVideo(block) {
     .map((take, index) => ({ ...take, texto_tela: take.texto_tela || editorTexts[index + 1] || "" }));
   const cta = parseCTA(c);
   if (cta && !cta.texto_tela && editorTexts.cta) cta.texto_tela = editorTexts.cta;
+  const rawLegenda = extractField(c, "Legenda para publicação") || extractField(c, "Legenda");
+  const rawHashtags = extractField(c, "Hashtags");
+  const legenda = normalizeRoteiroCaption([rawLegenda, rawHashtags].filter(Boolean).join("\n\n"));
+  const hashtags = normalizedCaptionHashtags(legenda).join(" ");
   return {
     num: block.num,
     titulo: extractField(c, "Título do vídeo"),
@@ -180,8 +214,8 @@ function parseVideo(block) {
     cronograma: parseCronograma(c),
     edicao: extractField(c, "Orientação de edição") || extractField(c, "Sugestão de edição"),
     musica: extractField(c, "Trilha") || extractField(c, "Sugestão de música/trilha"),
-    legenda: extractField(c, "Legenda para publicação") || extractField(c, "Legenda"),
-    hashtags: extractField(c, "Hashtags"),
+    legenda,
+    hashtags,
     checklist: extractField(c, "Checklist para o videomaker gravar"),
     versao_cliente: extractField(c, "Versão resumida para enviar ao cliente") || extractField(c, "Versão resumida para o cliente"),
     roteiro_cliente_estudar: extractField(c, "Roteiro para o cliente estudar"),
