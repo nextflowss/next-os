@@ -184,7 +184,7 @@ describe("OSRoteiros", () => {
     expect(await screen.findByText(/contagem indisponível/)).toBeTruthy();
     expect(screen.queryByText(/0 gerados · 4 pendentes/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
-    expect(await screen.findByText(/4 gerados · 0 pendentes/)).toBeTruthy();
+    expect(await screen.findByText(/4 roteiros/)).toBeTruthy();
   });
 
   it("abre roteiro individual pela URL somente como exceção do pacote", async () => {
