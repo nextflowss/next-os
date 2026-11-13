@@ -44,8 +44,10 @@ function portalNotificationRecordingStage(item: any, now: Date) {
   const target = new Date(`${date}T${time}:00-03:00`);
   if (Number.isNaN(target.getTime())) return null;
   const diff = target.getTime() - now.getTime();
+  const knownAt = new Date(String(item.updated_date || item.created_date || ""));
+  const lead = Number.isNaN(knownAt.getTime()) ? Number.POSITIVE_INFINITY : target.getTime() - knownAt.getTime();
   if (diff <= 0) return null;
-  if (diff <= 2 * 60 * 60 * 1000) return { key: "two_hours", title: "Gravação em 2 horas", priority: "alta" };
+  if (diff <= 2 * 60 * 60 * 1000 && lead >= 3 * 60 * 60 * 1000) return { key: "two_hours", title: "Gravação em 2 horas", priority: "alta" };
   return null;
 }
 
@@ -1526,12 +1528,18 @@ export async function handleRequest(
 
       for (const script of activeScripts) {
         if (scriptApprovalStatus(script.aprovacao_cliente_status) !== "aguardando_cliente") continue;
-        const title = safeText((Array.isArray(script.titulos) && script.titulos.length ? script.titulos.join(" · ") : "Roteiros"), 220);
+        const titles = Array.isArray(script.titulos)
+          ? script.titulos.map((value: unknown) => safeText(value, 180)).filter(Boolean).slice(0, 12)
+          : [];
         items.push({
           key: `portal:script:${script.id}:${safeText(script.aprovacao_cliente_atualizado_em || script.drive_cliente_pdf_saved_at || script.gerado_em, 80)}`,
           type: "roteiro",
           title: "Roteiro disponível para aprovação",
-          message: title,
+          message: [
+            "Roteiros:",
+            ...(titles.length ? titles.map((title: string) => `• ${title}`) : ["• Roteiros do período"]),
+            "Status: aguardando aprovação",
+          ].join("\n"),
           createdAt: safeText(script.aprovacao_cliente_atualizado_em || script.drive_cliente_pdf_saved_at || script.gerado_em, 80),
           target: "scripts",
           priority: "alta",
