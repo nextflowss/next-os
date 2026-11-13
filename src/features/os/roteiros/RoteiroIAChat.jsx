@@ -567,22 +567,39 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       const isRevisionRequest = !assistantMetaQuestion
         && (Boolean(revisionOverride) || isRejectedRevisionRequest(text) || continuationRequest);
       const detectedPlan = revisionOverride || resolveRevisionTargets(text, draftPackage);
-      const explicitlyMentioned = revisionOverride ? [] : extractRequestedVideoNumbers(text);
-      const explicitRevisionTargets = explicitlyMentioned.filter((number) => detectedPlan.targets?.includes(number));
+      const historicalRevision = revisionOverride ? null : deriveRevisionState(apiBase, draftPackage);
+      const allPackageNumbers = draftPackage.map((video, index) => roteiroVideoNumber(video, index));
       const preserved = revisionOverride
         ? [...(detectedPlan.preserved || [])]
-        : [...new Set([...(preservedPackageNumbers || []), ...(detectedPlan.preserved || [])])]
-            .filter((number) => !explicitRevisionTargets.includes(number));
-      const allPackageNumbers = draftPackage.map((video, index) => roteiroVideoNumber(video, index));
-      const targets = detectedPlan.targets?.length
-        ? detectedPlan.targets.filter((number) => !preserved.includes(number))
-        : revisionOverride
-          ? []
-          : isRevisionRequest && packageMode && draftPackage.length
-            ? allPackageNumbers.filter((number) => !preserved.includes(number))
-            : [];
-      const revisionPlan = { preserved, targets };
-      if (packageMode && (preserved.length > 0 || explicitRevisionTargets.length > 0)) {
+        : [...(historicalRevision?.preserved || [])];
+
+      let replacements = revisionOverride ? [] : [...(historicalRevision?.replacements || [])];
+      let updates = revisionOverride ? [] : [...(historicalRevision?.updates || [])];
+      let targets = revisionOverride
+        ? [...(detectedPlan.targets || [])]
+        : [...(historicalRevision?.targets || [])];
+
+      if (!targets.length && detectedPlan.targets?.length) {
+        targets = detectedPlan.targets.filter((number) => !preserved.includes(number));
+        replacements = [...(detectedPlan.replacements || [])];
+        updates = [...(detectedPlan.updates || [])];
+      }
+      if (!targets.length && isRevisionRequest && packageMode && draftPackage.length) {
+        targets = allPackageNumbers.filter((number) => !preserved.includes(number));
+      }
+      if (targets.length && !replacements.length && !updates.length && !revisionOverride) {
+        const replaceLike = /(?:não gostei|nao gostei|refaz|refaça|refaca|faz outra|faça outra|faca outra|gera outra|gere outra|troca|troque|substitu|muda|mude)/i.test(text);
+        if (replaceLike) replacements = [...targets];
+        else updates = [...targets];
+      }
+
+      const revisionPlan = {
+        preserved,
+        targets: [...new Set(targets)].filter((number) => !preserved.includes(number)),
+        replacements: [...new Set(replacements)].filter((number) => !preserved.includes(number)),
+        updates: [...new Set(updates)].filter((number) => !preserved.includes(number)),
+      };
+      if (packageMode && isRevisionRequest) {
         setPreservedPackageNumbers(preserved);
       }
       if (packageMode && isRevisionRequest && packageApproved) {
