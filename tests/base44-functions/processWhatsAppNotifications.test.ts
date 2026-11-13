@@ -970,12 +970,101 @@ Deno.test("gravação em andamento com próxima data agendada não vira tarefa a
   eq(scheduled, null);
 
   const needsReview = taskNotification(task, now, { lookups, agenda: [] });
-  eq(needsReview?.title, "Gravação em andamento · definir próxima data");
-  assert(String(needsReview?.message || "").includes("agendar a próxima gravação"));
+  eq(needsReview?.title, "Gravação sem nova data agendada");
+  assert(String(needsReview?.message || "").includes("definir uma nova data de gravação"));
   eq(needsReview?.priority, "normal");
 
   const pending = taskNotification({ ...task, status: "pendente" }, now, { lookups, agenda: [] });
   assert(String(pending?.title || "").includes("atrasada"));
+});
+
+Deno.test("régua de gravação usa 1 dia e 2 horas no interno e somente 2 horas no cliente", () => {
+  const knownAt = "2026-11-12T08:00:00-03:00";
+  eq(
+    portalRecordingReminderStage("2026-11-14", "08:00", knownAt, new Date("2026-11-13T08:00:00-03:00"), "internal")?.key,
+    "day_before",
+  );
+  eq(
+    portalRecordingReminderStage("2026-11-14", "08:00", knownAt, new Date("2026-11-13T08:00:00-03:00"), "portal"),
+    null,
+  );
+  eq(
+    portalRecordingReminderStage("2026-11-13", "10:00", "2026-11-12T08:00:00-03:00", new Date("2026-11-13T08:30:00-03:00"), "internal")?.key,
+    "two_hours",
+  );
+  eq(
+    portalRecordingReminderStage("2026-11-13", "10:00", "2026-11-12T08:00:00-03:00", new Date("2026-11-13T08:30:00-03:00"), "portal")?.title,
+    "Gravação em 2 horas",
+  );
+});
+
+Deno.test("temas do roteiro no WhatsApp do cliente ficam em lista legível", () => {
+  const text = formatNotificationBatch([{
+    key: "portal-script-format",
+    type: "roteiro_aprovacao_pendente",
+    title: "Roteiro disponível para aprovação",
+    message: [
+      "Cliente: Top Fit Academia",
+      "Período: 01/11 a 30/11",
+      "Roteiros:",
+      "• O aniversário é da Top Fit. O presente pode ser seu.",
+      "• Quem faz parte do seu treino?",
+      "• Dezembro em dupla",
+      "Status: aguardando aprovação",
+    ].join("\n"),
+  }], {
+    audience: "portal",
+    portalUrl: "https://nextflowss.com/portal?c=top-fit",
+    recipientLabel: "Top Fit Academia",
+  });
+
+  assert(text.includes("*Roteiros:*"));
+  assert(text.includes("\n• O aniversário é da Top Fit. O presente pode ser seu.\n"));
+  assert(text.includes("\n• Quem faz parte do seu treino?\n"));
+  assert(text.includes("\n• Dezembro em dupla\n"));
+  assert(!text.includes("presente pode ser seu. · Quem faz parte"));
+});
+
+Deno.test("gatilho por evento não reenvia lembrete periódico de tarefa atrasada", async () => {
+  const empresaId = "tenant-event-scope";
+  const sentMessages: any[] = [];
+  const empty = () => memoryEntity([]);
+  const entities: Record<string, any> = {
+    Empresa: memoryEntity([{ id: empresaId, nome: "Empresa", status: "ativa", plano: "business", arquivado: false }]),
+    UsuarioAcesso: memoryEntity([{
+      id: "user-event", empresa_id: empresaId, status: "ativo", arquivado: false,
+      papel: "admin", whatsapp_notificacoes_habilitadas: true, whatsapp_numero_autorizado: "5598999999999",
+      modulos_habilitados: ["tarefas"], whatsapp_notificacoes_tipos: ["tarefas", "agenda"],
+    }]),
+    Cliente: empty(), CicloMensal: empty(), PecaConteudo: empty(), RoteiroGeracao: empty(),
+    Agenda: empty(), Financeiro: empty(), EventoSistema: empty(), ContratoDocumento: empty(),
+    ContratoAceiteEletronico: empty(),
+    Tarefa: memoryEntity([{
+      id: "task-overdue", empresa_id: empresaId, tipo: "gravacao", titulo: "Gravar vídeos",
+      status: "em_andamento", prazo: "2026-11-01", responsavel_id: "user-event",
+    }]),
+  };
+
+  const response = await handleRequest(new Request("https://nextos.test/api/functions/processWhatsAppNotifications", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ mode: "event_notification_mirror", empresaId }),
+  }), {
+    createClient: () => ({
+      auth: { me: async () => ({ id: "automation-admin", role: "admin" }) },
+      asServiceRole: { entities },
+      cleanup() {},
+    }),
+    fetchImpl: (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      sentMessages.push(JSON.parse(String(init?.body || "{}")));
+      return Response.json({ messageid: "unexpected" });
+    }) as typeof fetch,
+    now: () => new Date("2026-11-13T08:12:00-03:00"),
+  });
+  const result = await response.json();
+  eq(response.status, 200);
+  eq(result.internalSent, 0);
+  eq(sentMessages.length, 0);
 });
 
 Deno.test("projeto notifica criação, início, aprovação e conclusão com responsável", () => {
