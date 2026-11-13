@@ -625,6 +625,35 @@ Deno.test("notificação interna organiza cliente, período e prazo em bloco leg
   ].join("\n"));
 });
 
+Deno.test("agenda nova e lembretes de gravação usam cabeçalho e bloco de data claros", () => {
+  const scheduled = formatNotificationBatch([{
+    key: "agenda-new",
+    type: "agenda_criada",
+    title: "Nova gravação agendada",
+    message: "Cliente: Top Fit Academia\nPeríodo: 01/11 a 30/11\nData: 13/11 às 16:00",
+  }], {
+    audience: "internal",
+    internalOrigin: "https://nextflowss.com/os",
+  });
+  assert(scheduled.includes("📅 *Agenda*"));
+  assert(scheduled.includes("*Nova gravação agendada*"));
+  assert(scheduled.includes("Cliente: Top Fit Academia"));
+  assert(scheduled.includes("Data: 13/11 às 16:00"));
+  assert(!scheduled.includes("• Cliente: Top Fit Academia"));
+
+  const reminder = formatNotificationBatch([{
+    key: "agenda-two-hours",
+    type: "agenda_gravacao",
+    title: "Gravação em 2 horas",
+    message: "Cliente: Top Fit Academia\nPeríodo: 01/11 a 30/11\nData: 13/11 às 16:00",
+  }], {
+    audience: "internal",
+    internalOrigin: "https://nextflowss.com/os",
+  });
+  assert(reminder.includes("⏰ *Lembrete*"));
+  assert(reminder.includes("*Gravação em 2 horas*"));
+});
+
 Deno.test("Portal identifica a empresa e compacta cobranças e publicações repetidas", () => {
   const text = formatNotificationBatch([
     { key: "fin-1", type: "financeiro", title: "Lembrete de pagamento", message: "mensalidade 01/02 · em aberto R$ 195,00 · vencimento 01/11" },
