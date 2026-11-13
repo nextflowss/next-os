@@ -23,7 +23,7 @@ import { AIAssistantAvatar } from "@/components/os/AIAssistantAvatar";
 import { authorizedDataService } from "@/services/access/access.service";
 import { toast } from "sonner";
 import { associateRoteiroGenerationContext, linkLatestRoteiroGenerationPdf, listRoteiroGenerationsByConversation, registerLatestRoteiroRevision, registerRoteiroGeneration, totalRoteirosFromGenerations } from "./roteiroGenerationHistory";
-import { extractRequestedVideoNumbers, latestPackageApproval, makePackageApprovalMarker, mergeRoteiroPackage, planPortalScriptRevision, portalScriptRevisionPrompt, resolveRevisionTargets, roteiroPackageToText, roteiroVideoNumber } from "./roteiroPackage";
+import { latestPackageApproval, makePackageApprovalMarker, mergeRoteiroPackage, planPortalScriptRevision, portalScriptRevisionPrompt, resolveRevisionTargets, roteiroPackageToText, roteiroVideoNumber } from "./roteiroPackage";
 import { deriveRevisionState } from "./roteiroRevisionState";
 import { cyclePeriodDisplay } from "@/services/contratos/contract-cycle-period";
 
@@ -427,7 +427,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       operationalContext,
       briefing ? `BRIEFING MENSAL DO CICLO (REFERÊNCIA INICIAL):\n${briefing}` : "",
       pautas ? `PAUTAS / PLANO DO MÊS (REFERÊNCIA INICIAL):\n${pautas}` : "",
-      "O briefing e as pautas são contexto inicial, não uma obrigação imutável. Instruções mais recentes e explícitas do usuário têm prioridade quando alterarem campanha, tema, objetivo ou abordagem. Preserve fatos e restrições não alterados e não invente informações ausentes.",
+      "O briefing e as pautas são uma fotografia inicial e podem estar desatualizados. Qualquer correção explícita mais recente do usuário sobre nome, campanha, oferta, preço, CTA, formato, método ou abordagem substitui a informação antiga e não pode ser revertida pelo briefing. Preserve somente fatos e restrições que não tenham sido corrigidos e não invente informações ausentes.",
     ].filter(Boolean).join("\n\n");
   };
 
@@ -440,7 +440,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
   const buildCleanGenerationMessage = (text) => {
     const contextPrefix = getContextMessage();
     const base = contextPrefix ? `${contextPrefix}\n\n${text}` : text;
-    return `${base}\n\nINSTRUÇÃO TÉCNICA DO SISTEMA:\nEsta é uma NOVA GERAÇÃO DO ZERO. Ignore roteiros, numeração e ideias anteriores. Comece em **Vídeo 1**. Priorize ideia forte, gancho em 0–2s, retenção, recompensa e motivo natural para compartilhar. Para Reels/vídeo curto até 40s, use 2–3 takes e no máximo cerca de 85 palavras faladas; para Stories/Storytelling curto, use 1–2 takes. CTA/follow é opcional e só entra quando houver uma próxima ação coerente. Use cenas simples e graváveis e não invente atributos, provas ou diferenciais.`;
+    return `${base}\n\nINSTRUÇÃO TÉCNICA DO SISTEMA:\nEsta é uma NOVA GERAÇÃO DO ZERO. Ignore roteiros, numeração e ideias anteriores. Comece em **Vídeo 1**. Priorize ideia forte, gancho em 0–2s, retenção, recompensa e motivo natural para compartilhar. Para Reels/vídeo curto até 40s, use 2–3 takes e no máximo cerca de 85 palavras faladas; para Stories/Storytelling curto, use 1–2 takes. Em roteiros de cliente/negócio, inclua um CTA curto e coerente com o objetivo, salvo se o usuário pedir explicitamente sem CTA. Use cenas simples e graváveis e não invente atributos, provas ou diferenciais.`;
   };
 
   const isAssistantMetaQuestion = (text = "") => {
