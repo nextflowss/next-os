@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ previewPdfHtml: vi.fn(), buildPdfBlobFromHtml: vi.fn() }));
 vi.mock("@/services/pdf/pdfDownload", () => ({ previewPdfHtml: mocks.previewPdfHtml, buildPdfBlobFromHtml: mocks.buildPdfBlobFromHtml }));
 
-import { buildRoteiroPackagePdf, exportPDFCliente, parseRoteirosFromText } from "./exportRoteirosPDF";
+import { buildRoteiroPackagePdf, exportPDFCliente, normalizeRoteiroCaption, parseRoteirosFromText } from "./exportRoteirosPDF";
 
 describe("exportRoteirosPDF", () => {
   beforeEach(() => {
@@ -64,6 +64,41 @@ describe("exportRoteirosPDF", () => {
     expect(video.necessidade_cta).toContain("Não");
     expect(video.takes).toHaveLength(2);
     expect(video.cta).toBeNull();
+  });
+
+  it("normaliza hashtags da legenda para minúsculas e no máximo quatro", () => {
+    const caption = normalizeRoteiroCaption(
+      "Vai treinar com quem em dezembro? 💪\n\nChama sua dupla e vem falar com a equipe.\n\n#TopFit #ACADEMIA #SãoLuís #TREINO #PROMOCAO #TopFit",
+    );
+
+    expect(caption).toBe(
+      "Vai treinar com quem em dezembro? 💪\n\nChama sua dupla e vem falar com a equipe.\n\n#topfit #academia #sãoluís #treino",
+    );
+  });
+
+  it("leva hashtags separadas para dentro da legenda pronta do roteiro", () => {
+    const text = `
+**Vídeo 1**
+**Título do vídeo:** Dezembro em dupla
+**Formato:** Reels
+**Gancho:** Vai treinar com quem?
+**Ideia central:** Convite em dupla.
+**Take 1:**
+- Fala/narração: Vai treinar com quem?
+**CTA final:** Fale com a equipe.
+**Legenda para publicação:**
+Vai treinar com quem em dezembro? 💪
+
+O primeiro passo pode começar em dupla. Fale com a equipe.
+**Hashtags:** #TopFit #ACADEMIA #TREINO #DEZEMBRO #EXTRA
+**Versão resumida para o cliente:** Vídeo de conversão.
+`;
+
+    const [video] = parseRoteirosFromText(text);
+    expect(video.legenda).toContain("Vai treinar com quem em dezembro? 💪");
+    expect(video.legenda).toContain("#topfit #academia #treino #dezembro");
+    expect(video.legenda).not.toContain("#extra");
+    expect(video.hashtags).toBe("#topfit #academia #treino #dezembro");
   });
 
   it("PDF do cliente usa exatamente as falas dos takes e ignora uma segunda versão inventada", () => {
