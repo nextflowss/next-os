@@ -580,10 +580,14 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         : isRevisionRequest
           ? buildRejectedRevisionHistory(apiBase, revisionPlan)
           : apiBase.map((m, i) => {
+              let content = m.content;
               if (m.role === "user" && i === 0 && contextPrefix) {
-                return { role: "user", content: `${contextPrefix}\n\n${m.content}` };
+                content = `${contextPrefix}\n\n${content}`;
               }
-              return { role: m.role, content: m.content };
+              if (m.role === "user" && i === apiBase.length - 1) {
+                content += "\n\nINSTRUÇÃO TÉCNICA DO SISTEMA:\nA mensagem acima é a solicitação ATUAL e tem prioridade sobre o rumo da resposta anterior. Responda diretamente a ela. Não gere, reescreva nem repita roteiros a menos que esta mensagem atual peça isso explicitamente. Se for uma pergunta sobre seu funcionamento, memória, método ou configuração, responda em texto conversacional e não gere roteiros.";
+              }
+              return { role: m.role, content };
             }));
       attempt.historyForAPI = historyForAPI;
       const responseText = attempt.responseText || normalizeAIContent(await sendMessageToAgent(historyForAPI, { jobId: attempt.jobId }));
