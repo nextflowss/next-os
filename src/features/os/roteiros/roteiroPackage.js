@@ -26,48 +26,68 @@ export function extractRequestedVideoNumbers(text = "") {
   return numbers;
 }
 
-export function resolveRevisionTargets(text = "", current = []) {
+function revisionActionForVerb(raw = "") {
+  const verb = String(raw || "").toLowerCase();
+  if (/^(?:não\s+gostei|nao\s+gostei|troca(?:r)?|troque|substitua|substituir|refaz|refaça|refaca|refazer|faz\s+outra|faça\s+outra|faca\s+outra|gera\s+outra|gere\s+outra|muda|mude)$/.test(verb)) return "replace";
+  if (/^(?:atualiza|atualize|ajusta|ajuste|melhora|melhore|corrige|corrija|reescreve|reescreva|altera|alterar)$/.test(verb)) return "update";
+  if (/^(?:gostei|aprovei|aprovado|aprovada|mantém|mantem|mantenha|preserva|preserve|deixa|deixe)$/.test(verb)) return "keep";
+  return "";
+}
+
+export function parseRevisionActions(text = "", current = []) {
   const source = String(text || "");
   const allNumbers = (Array.isArray(current) ? current : [])
     .map((video, index) => roteiroVideoNumber(video, index))
     .filter((number) => Number.isFinite(number) && number > 0);
-  const mentioned = extractRequestedVideoNumbers(source);
+  const actions = {};
+  const actionPattern = /\b(não\s+gostei|nao\s+gostei|troca(?:r)?|troque|substitua|substituir|refaz|refaça|refaca|refazer|faz\s+outra|faça\s+outra|faca\s+outra|gera\s+outra|gere\s+outra|muda|mude|atualiza|atualize|ajusta|ajuste|melhora|melhore|corrige|corrija|reescreve|reescreva|altera|alterar|gostei|aprovei|aprovado|aprovada|mantém|mantem|mantenha|preserva|preserve|deixa|deixe)\b/gi;
+  const matches = [...source.matchAll(actionPattern)];
 
-  const preserved = [];
-  const preservePatterns = [
-    /(?:gostei|aprovei|aprovado|aprovada|mant[eé]m|preserv[ae]|fica|deixa)\s+(?:do|o|a)?\s*V\s*(\d+)/gi,
-    /V\s*(\d+)\s+(?:ficou|est[aá])\s+(?:bom|boa|ótimo|otimo|aprovado|aprovada)/gi,
-  ];
-  for (const pattern of preservePatterns) {
-    for (const match of source.matchAll(pattern)) {
-      const number = Number(match[1]);
-      if (Number.isFinite(number) && number > 0 && !preserved.includes(number)) preserved.push(number);
+  for (let index = 0; index < matches.length; index += 1) {
+    const match = matches[index];
+    const action = revisionActionForVerb(match[0]);
+    if (!action) continue;
+    const start = Number(match.index || 0);
+    const end = index + 1 < matches.length ? Number(matches[index + 1].index || source.length) : source.length;
+    const segment = source.slice(start, end);
+    const numbers = extractRequestedVideoNumbers(segment).filter((number) => allNumbers.includes(number));
+    if (numbers.length) {
+      for (const number of numbers) actions[number] = action;
+      continue;
+    }
+    if (/\b(?:os\s+)?(?:outros|demais|restantes)\b/i.test(segment)) {
+      for (const number of allNumbers) {
+        if (actions[number] !== "keep") actions[number] = action;
+      }
     }
   }
 
-  const asksOthers = /\b(os\s+)?(outros|demais|restantes)\b/i.test(source);
-  if (asksOthers && preserved.length) {
-    return {
-      preserved,
-      targets: allNumbers.filter((number) => !preserved.includes(number)),
-    };
+  // Aprovação também pode aparecer depois do número: "V1 tá bom".
+  const approvedPhrases = /(?:\bV\s*|\bv[ií]deo\s*)(\d+)\s*(?:ficou|est[aá]|t[aá])\s*(?:bom|boa|legal|ok|ótimo|otimo|perfeito|perfeita|aprovado|aprovada)/gi;
+  for (const match of source.matchAll(approvedPhrases)) {
+    const number = Number(match[1]);
+    if (allNumbers.includes(number)) actions[number] = "keep";
   }
 
-  const revisionVerb = /(não gostei|nao gostei|refaz|refaça|refaca|atualiza|atualize|altera|alterar|troca|troque|muda|mude|melhora|melhore|reescreve|reescreva|faz outra|faça outra|faca outra|gera outra|gere outra)/i.test(source);
-  if (revisionVerb && mentioned.length) {
-    return {
-      preserved,
-      targets: mentioned.filter((number) => !preserved.includes(number)),
-    };
-  }
-  if (revisionVerb && allNumbers.length) {
-    return {
-      preserved,
-      targets: allNumbers.filter((number) => !preserved.includes(number)),
-    };
+  const hasRevisionVerb = /(não gostei|nao gostei|refaz|refaça|refaca|atualiza|atualize|ajusta|ajuste|altera|alterar|troca|troque|muda|mude|melhora|melhore|corrige|corrija|reescreve|reescreva|faz outra|faça outra|faca outra|gera outra|gere outra)/i.test(source);
+  return { actions, hasRevisionVerb };
+}
+
+export function resolveRevisionTargets(text = "", current = []) {
+  const allNumbers = (Array.isArray(current) ? current : [])
+    .map((video, index) => roteiroVideoNumber(video, index))
+    .filter((number) => Number.isFinite(number) && number > 0);
+  const { actions, hasRevisionVerb } = parseRevisionActions(text, current);
+  const preserved = allNumbers.filter((number) => actions[number] === "keep");
+  const replacements = allNumbers.filter((number) => actions[number] === "replace");
+  const updates = allNumbers.filter((number) => actions[number] === "update");
+  let targets = [...new Set([...replacements, ...updates])];
+
+  if (!targets.length && hasRevisionVerb && allNumbers.length) {
+    targets = allNumbers.filter((number) => !preserved.includes(number));
   }
 
-  return { preserved, targets: [] };
+  return { preserved, targets, replacements, updates, actions };
 }
 
 // O Portal guarda comentários com prefixo temporal; usamos somente o pedido mais recente.
