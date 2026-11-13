@@ -668,6 +668,63 @@ describe("RoteiroIAChat com contexto opcional", () => {
     expect(updatedPackage).toContain("**Título do vídeo:** Vídeo 3 original");
     expect(updatedPackage).not.toContain("ALTERADO PELA IA");
     expect(await screen.findByText("Pacote em revisão")).toBeTruthy();
+
+    mocks.sendMessageToAgent.mockResolvedValueOnce("PACOTE_V3_REVISADO");
+    mocks.parseAgentResponse.mockReturnValueOnce({
+      type: "roteiros",
+      data: { ideias: [
+        { ...videos[0], titulo: "V1 que a IA tentou alterar" },
+        { ...videos[1], titulo: "V2 que a IA tentou alterar de novo" },
+        { ...videos[2], titulo: "Vídeo 3 NOVO DE VERDADE", gancho: "Gancho completamente novo" },
+      ] },
+    });
+
+    const input = screen.getByPlaceholderText("Mensagem...");
+    fireEvent.change(input, { target: { value: "muda o roteiro do V3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+
+    await waitFor(() => expect(mocks.sendMessageToAgent).toHaveBeenCalledTimes(2));
+    const directRevisionPrompt = mocks.sendMessageToAgent.mock.calls[1][0][0].content;
+    expect(directRevisionPrompt).toContain("REESCREVA SOMENTE: V3");
+    expect(directRevisionPrompt).not.toContain("PRESERVE SEM ALTERAÇÃO: V1, V3");
+
+    const assistantRevisions = mocks.saveMessage.mock.calls
+      .filter((args) => args[1] === "assistant").map((args) => args[2]);
+    const directUpdatedPackage = assistantRevisions.at(-1);
+    expect(directUpdatedPackage).toContain("**Título do vídeo:** Vídeo 1 original");
+    expect(directUpdatedPackage).toContain("**Título do vídeo:** Vídeo 2 corrigido");
+    expect(directUpdatedPackage).toContain("**Título do vídeo:** Vídeo 3 NOVO DE VERDADE");
+  });
+
+  it("prioriza pergunta atual sobre continuar gerando roteiros anteriores", async () => {
+    mocks.getConversaById.mockResolvedValueOnce({
+      id: "conversa-ciclo", tipo: "roteiro", cliente_id: "cliente-1", ciclo_mensal_id: "ciclo-1", peca_conteudo_id: "",
+    });
+    mocks.loadMessages.mockResolvedValueOnce([
+      { role: "user", conteudo: "gere 4 roteiros", ordem: 1 },
+      { role: "assistant", conteudo: "**Vídeo 1**\n**Take 1:** roteiro anterior", ordem: 2 },
+    ]);
+    mocks.sendMessageToAgent.mockResolvedValueOnce("Sim, posso seguir as orientações desta conversa.");
+    mocks.parseAgentResponse.mockReturnValueOnce({ type: "text", data: "Sim, posso seguir as orientações desta conversa." });
+
+    render(
+      <RoteiroIAChat
+        activeConversaId="conversa-ciclo" clienteId="cliente-1" cicloId="ciclo-1"
+        clienteNome="Cliente" cicloNome="Março" showHeader={false}
+      />,
+    );
+
+    const input = await screen.findByPlaceholderText("Mensagem...");
+    fireEvent.change(input, { target: { value: "Vc consegue aprender quando eu mudar a forma como cria conteúdo?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+
+    await waitFor(() => expect(mocks.sendMessageToAgent).toHaveBeenCalledTimes(1));
+    const prepared = mocks.sendMessageToAgent.mock.calls[0][0];
+    const latest = prepared.at(-1)?.content || "";
+    expect(latest).toContain("A mensagem acima é a solicitação ATUAL");
+    expect(latest).toContain("não gere, reescreva nem repita roteiros".replace("não", "Não").slice(0, 4));
+    expect(latest).toContain("Se for uma pergunta sobre seu funcionamento");
+    expect(await screen.findByText("Sim, posso seguir as orientações desta conversa.")).toBeTruthy();
   });
 
   it("ao receber pedido mensal usa briefing, pautas e gera somente a quantidade pedida uma vez", async () => {
