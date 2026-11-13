@@ -1045,9 +1045,11 @@ function portalItemsForClient(data: any, client: any, now: Date, company: any = 
     });
   }
 
+  const instantPortalItem = (item: MirrorNotificationItem) => item.key.includes(":schedule:") || item.key.startsWith("portal:agenda:cancelled:");
+  const eventHandoffCutoff = new Date(now.getTime() - 2 * 60 * 1000).toISOString();
   const scopedItems = mode === "event_notification_mirror"
-    ? items.filter((item) => item.key.includes(":schedule:") || item.key.startsWith("portal:agenda:cancelled:"))
-    : items;
+    ? items.filter(instantPortalItem)
+    : items.filter((item) => !instantPortalItem(item) || safeText(item.createdAt, 100) <= eventHandoffCutoff);
 
   return scopedItems
     .filter((item, index, all) => all.findIndex((candidate) => candidate.key === item.key) === index)
@@ -1156,9 +1158,11 @@ function internalItemsForProfile(data: any, profile: any, now: Date, extraHolida
   const financeItems = canAccessModule(profile, "financeiro") ? data.finance.map((item: any) => financeNotification(item, now, data)).filter(Boolean) : [];
   const approvalItems = approvalItemsForProfile(data, now);
 
+  const eventHandoffCutoff = new Date(now.getTime() - 2 * 60 * 1000).toISOString();
+  const scheduledEventItems = eventItems.filter((item: any) => safeText(item?.createdAt, 100) <= eventHandoffCutoff);
   const sourceItems = mode === "event_notification_mirror"
     ? eventItems
-    : [...agendaItems, ...taskItems, ...financeItems, ...approvalItems, ...eventItems];
+    : [...agendaItems, ...taskItems, ...financeItems, ...approvalItems, ...scheduledEventItems];
 
   return sourceItems
     .filter((item: any) => !item.requiredModule || canAccessModule(profile, item.requiredModule))
