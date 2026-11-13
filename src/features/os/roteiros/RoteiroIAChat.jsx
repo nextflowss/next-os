@@ -1467,7 +1467,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             </div>
 
             {!packageApproved ? (
-              <div className="os-roterios-review-actions grid w-full grid-cols-3 gap-1 sm:flex sm:w-auto sm:flex-wrap sm:gap-1.5">
+              <div className="os-ai-compact-actions flex max-w-full flex-wrap items-center justify-start gap-1.5 sm:justify-end">
                 <button type="button" onClick={focusRevisionComposer}
                   className="inline-flex min-w-0 items-center justify-center gap-1 rounded-lg border border-next-pink/30 bg-next-pink/10 px-1.5 py-2 text-[10px] font-semibold leading-tight text-next-pink sm:gap-1.5 sm:px-3 sm:text-xs">
                   <Pencil className="h-3.5 w-3.5" /> Ajustar com IA
