@@ -442,6 +442,16 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     return `${base}\n\nINSTRUÇÃO TÉCNICA DO SISTEMA:\nEsta é uma NOVA GERAÇÃO DO ZERO. Ignore roteiros, numeração e ideias anteriores. Comece em **Vídeo 1**. Priorize ideia forte, gancho em 0–2s, retenção, recompensa e motivo natural para compartilhar. Para Reels/vídeo curto até 40s, use 2–3 takes e no máximo cerca de 85 palavras faladas; para Stories/Storytelling curto, use 1–2 takes. CTA/follow é opcional e só entra quando houver uma próxima ação coerente. Use cenas simples e graváveis e não invente atributos, provas ou diferenciais.`;
   };
 
+  const isAssistantMetaQuestion = (text = "") => {
+    const source = String(text || "").trim();
+    if (!source) return false;
+    const questionLike = source.includes("?")
+      || /^(?:vc|você|voce|o agente|esse agente)\b/i.test(source)
+      || /\b(?:como|consegue|pode|sabe|tem como)\b/i.test(source);
+    const aboutAgentBehavior = /\b(?:aprend\w*|mem[oó]ria|auto[ -]?atualiz\w*|configura[cç][aã]o|prompt|seu m[eé]todo|sua forma|seu jeito|como (?:voc[eê]|vc) funciona|guardar?\s+orienta[cç][aã]o)\b/i.test(source);
+    return questionLike && aboutAgentBehavior;
+  };
+
   const isRejectedRevisionRequest = (text = "") => /(?:não gostei|nao gostei|péssim|pessim|tá ruim|ta ruim|ficou ruim|refaz|refaça|refaca|faz outra|faça outra|faca outra|gera outra|gere outra|atualiza|atualize|altera|alterar|troca|troque|muda|mude|melhora|melhore|reescreve|reescreva|mais humano|mais curta|mais curto|fora de posicionamento|sem noção|sem nocao)/i.test(String(text));
 
   const buildRejectedRevisionHistory = (apiBase = [], revisionPlan = { preserved: [], targets: [] }) => {
@@ -544,7 +554,9 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       const apiBase = newMessages.filter((m, i) => !(i === 0 && m === WELCOME_MESSAGE));
       const contextPrefix = getContextMessage();
       const continuationRequest = packageMode && draftPackage.length > 0 && /\b(outros|outras|demais|restantes)\b/i.test(text);
-      const isRevisionRequest = Boolean(revisionOverride) || isRejectedRevisionRequest(text) || continuationRequest;
+      const assistantMetaQuestion = !revisionOverride && isAssistantMetaQuestion(text);
+      const isRevisionRequest = !assistantMetaQuestion
+        && (Boolean(revisionOverride) || isRejectedRevisionRequest(text) || continuationRequest);
       const detectedPlan = revisionOverride || resolveRevisionTargets(text, draftPackage);
       const explicitlyMentioned = revisionOverride ? [] : extractRequestedVideoNumbers(text);
       const explicitRevisionTargets = explicitlyMentioned.filter((number) => detectedPlan.targets?.includes(number));
