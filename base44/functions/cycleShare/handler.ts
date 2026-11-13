@@ -11,6 +11,12 @@ function safeText(value: unknown, max = 500) {
   return String(value ?? "").trim().slice(0, max);
 }
 
+function formatDateShort(value: unknown) {
+  const date = safeText(value, 20).slice(0, 10);
+  const match = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return match ? `${match[3]}/${match[2]}` : date;
+}
+
 function portalNotificationFinanceStage(due: string, now: Date) {
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(now);
   const dueAt = new Date(`${due}T12:00:00-03:00`);
@@ -39,8 +45,7 @@ function portalNotificationRecordingStage(item: any, now: Date) {
   if (Number.isNaN(target.getTime())) return null;
   const diff = target.getTime() - now.getTime();
   if (diff <= 0) return null;
-  if (diff <= 60 * 60 * 1000) return { key: "one_hour", title: "Gravação em 1 hora", priority: "alta" };
-  if (diff <= 24 * 60 * 60 * 1000) return { key: "day_before", title: "Gravação amanhã", priority: "alta" };
+  if (diff <= 2 * 60 * 60 * 1000) return { key: "two_hours", title: "Gravação em 2 horas", priority: "alta" };
   return null;
 }
 
@@ -1574,8 +1579,8 @@ export async function handleRequest(
         items.push({
           key: `portal:agenda:${item.id}:schedule:${safeText(item.updated_date || item.created_date, 80)}`,
           type: item.tipo === "gravacao" ? "agenda_gravacao" : "agenda",
-          title: `${label} agendada`,
-          message: `${safeText(item.titulo || label, 220)} · ${date}${time ? ` às ${time}` : ""}`,
+          title: item.tipo === "gravacao" ? "Nova gravação agendada" : `${label} agendada`,
+          message: `Data: ${formatDateShort(date)}${time ? ` às ${time}` : ""}`,
           createdAt: safeText(item.updated_date || item.created_date, 80) || now.toISOString(),
           target: "agenda",
           priority: item.tipo === "gravacao" && diffDays <= 1 ? "alta" : "normal",
@@ -1587,7 +1592,7 @@ export async function handleRequest(
             key: `portal:recording:${item.id}:${date}:${time}:${recordingReminder.key}`,
             type: "agenda_gravacao",
             title: recordingReminder.title,
-            message: `${safeText(item.titulo || "Gravação", 220)} · ${date} às ${time}`,
+            message: `Data: ${formatDateShort(date)} às ${time}`,
             createdAt: now.toISOString(),
             target: "agenda",
             priority: recordingReminder.priority,
