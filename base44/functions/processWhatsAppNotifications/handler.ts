@@ -139,6 +139,16 @@ function operationalContext(lookups: any, record: any, includeClient = true, sep
   ].filter(Boolean).join(separator);
 }
 
+function recordingClientLine(lookups: any, record: any, label = "Cliente") {
+  if (!record) return "";
+  const cycleId = safeText(record?.ciclo_mensal_id, 160);
+  const cycle = cycleId ? lookups?.cycles?.get?.(cycleId) : null;
+  const clientId = safeText(record?.cliente_id || cycle?.cliente_id, 160);
+  const client = clientId ? lookups?.clients?.get?.(clientId) : null;
+  const clientName = safeText(client?.nome_fantasia || client?.nome || client?.razao_social, 180);
+  return clientName ? `${label}: ${clientName}` : "";
+}
+
 export function approvalReminderStage(knownAt: string, now: Date) {
   const known = Date.parse(safeText(knownAt, 100));
   const daysWaiting = Number.isFinite(known) ? Math.max(0, Math.floor((now.getTime() - known) / 86400000)) : 0;
