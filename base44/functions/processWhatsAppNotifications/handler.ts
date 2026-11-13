@@ -202,13 +202,17 @@ function agendaNotification(item: any, now: Date, data: any): any {
   if (!date) return null;
 
   if (safeText(item.tipo, 80) === "gravacao" && time) {
-    const reminder = portalRecordingReminderStage(date, time, safeText(item.updated_date || item.created_date, 100), now);
+    const reminder = portalRecordingReminderStage(date, time, safeText(item.updated_date || item.created_date, 100), now, "internal");
     if (!reminder) return null;
     return {
       key: `agenda:${safeText(item.id, 160)}:${date}:${time}:${reminder.key}`,
       type: "agenda_gravacao",
       title: reminder.title,
-      message: `${safeText(item.titulo || "Gravação", 240)}${context ? ` · ${context}` : ""} · ${date} às ${time}`,
+      message: [
+        "Gravação agendada",
+        context,
+        `Data: ${formatDateShort(date)} às ${time}`,
+      ].filter(Boolean).join("\n"),
       createdAt: now.toISOString(),
       route: `/os/tarefas?view=agenda&agenda=${encode(item.id)}`,
       priority: reminder.priority,
@@ -237,7 +241,13 @@ function agendaNotification(item: any, now: Date, data: any): any {
   };
 }
 
-export function portalRecordingReminderStage(date: string, time: string, knownAt: string, now: Date) {
+export function portalRecordingReminderStage(
+  date: string,
+  time: string,
+  knownAt: string,
+  now: Date,
+  audience: "internal" | "portal" = "internal",
+) {
   const target = localDateTime(date, time);
   const known = new Date(knownAt);
   if (!target || Number.isNaN(known.getTime())) return null;
@@ -246,10 +256,10 @@ export function portalRecordingReminderStage(date: string, time: string, knownAt
 
   // Não duplica lembrete quando a gravação acabou de ser criada/reagendada.
   const lead = target.getTime() - known.getTime();
-  if (diff <= 60 * 60 * 1000 && lead >= 2 * 60 * 60 * 1000) {
-    return { key: "one_hour", title: "Gravação em 1 hora", priority: "alta" as const };
+  if (diff <= 2 * 60 * 60 * 1000 && lead >= 3 * 60 * 60 * 1000) {
+    return { key: "two_hours", title: "Gravação em 2 horas", priority: "alta" as const };
   }
-  if (diff <= 24 * 60 * 60 * 1000 && diff > 60 * 60 * 1000 && lead >= 30 * 60 * 60 * 1000) {
+  if (audience === "internal" && diff <= 24 * 60 * 60 * 1000 && diff > 2 * 60 * 60 * 1000 && lead >= 30 * 60 * 60 * 1000) {
     return { key: "day_before", title: "Gravação amanhã", priority: "alta" as const };
   }
   return null;
@@ -381,7 +391,7 @@ export function internalNotificationEventSince(now: Date, extraHolidays: string[
 export function isTimeSensitiveInternalNotification(item: any) {
   const type = safeText(item?.type, 100).toLowerCase();
   const title = safeText(item?.title, 240).toLowerCase();
-  if (type === "agenda_gravacao" && title.includes("em 1 hora")) return true;
+  if (type === "agenda_gravacao" && title.includes("em 2 horas")) return true;
   if (type === "agenda" && title.includes("em breve")) return true;
   return false;
 }
@@ -525,13 +535,13 @@ export function taskNotification(item: any, now: Date, data: any): any {
     return {
       key: `task-progress:${safeText(item.id, 160)}:${due}:${reminder.key}`,
       type: "tarefa",
-      title: isRecording ? "Gravação em andamento · definir próxima data" : "Tarefa em andamento · revisar prazo",
+      title: isRecording ? "Gravação sem nova data agendada" : "Tarefa em andamento · revisar prazo",
       message: [
         safeText(item.titulo || "Tarefa", 260),
         context,
         `Prazo anterior vencido há ${reminder.daysLate} ${reminder.daysLate === 1 ? "dia" : "dias"}`,
         isRecording
-          ? "Sua ação: agendar a próxima gravação ou atualizar o prazo da tarefa."
+          ? "Sua ação: definir uma nova data de gravação."
           : "Sua ação: atualizar o prazo se a atividade continuar em execução.",
       ].filter(Boolean).join("\n"),
       createdAt: now.toISOString(),
@@ -950,13 +960,16 @@ function portalItemsForClient(data: any, client: any, now: Date, company: any = 
     }
 
     if (time && knownAt) {
-      const reminder = portalRecordingReminderStage(date, time, knownAt, now);
+      const reminder = portalRecordingReminderStage(date, time, knownAt, now, "portal");
       if (reminder) {
         items.push({
           key: `portal:recording:${agenda.id}:${date}:${time}:${reminder.key}`,
           type: "agenda_gravacao",
           title: reminder.title,
-          message: `${label}${operationalContext(data.lookups, agenda, false) ? ` · ${operationalContext(data.lookups, agenda, false)}` : ""} · ${formatDateShort(date)} às ${time}`,
+          message: [
+            operationalContext(data.lookups, agenda, false, "\n"),
+            `Data: ${formatDateShort(date)} às ${time}`,
+          ].filter(Boolean).join("\n"),
           createdAt: now.toISOString(),
           priority: reminder.priority,
         });
