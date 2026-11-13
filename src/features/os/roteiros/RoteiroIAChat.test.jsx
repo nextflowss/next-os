@@ -499,7 +499,10 @@ describe("RoteiroIAChat com contexto opcional", () => {
 
     expect(await screen.findByText("Pacote em revisão")).toBeTruthy();
     expect(screen.getByText(/1\/1 roteiros · revise ou aprove/i)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Ajustar com IA" }));
+    const adjustButton = screen.getByRole("button", { name: "Ajustar com IA" });
+    expect(adjustButton.parentElement?.className).toContain("os-ai-compact-actions");
+    expect(adjustButton.parentElement?.className).not.toContain("grid-cols-3");
+    fireEvent.click(adjustButton);
     expect(document.activeElement).toBe(input);
     expect(mocks.sincronizarTitulosRoteiroDoCiclo).not.toHaveBeenCalled();
 
