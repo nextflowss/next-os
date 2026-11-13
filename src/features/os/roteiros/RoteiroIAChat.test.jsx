@@ -767,8 +767,8 @@ describe("RoteiroIAChat com contexto opcional", () => {
     await waitFor(() => expect(mocks.sendMessageToAgent).toHaveBeenCalledTimes(1));
     const content = mocks.sendMessageToAgent.mock.calls[0][0][0].content;
     expect(content).toContain("BRIEFING MENSAL DO CICLO (REFERÊNCIA INICIAL):");
-    expect(content).toContain("não uma obrigação imutável");
-    expect(content).toContain("Instruções mais recentes e explícitas do usuário têm prioridade");
+    expect(content).toContain("uma fotografia inicial e podem estar desatualizados");
+    expect(content).toContain("correção explícita mais recente do usuário");
     expect(content).toContain("O cliente quer divulgar uma pedalada");
     expect(content).toContain("PAUTAS / PLANO DO MÊS (REFERÊNCIA INICIAL):");
     expect(content).toContain("Outubro Rosa");
