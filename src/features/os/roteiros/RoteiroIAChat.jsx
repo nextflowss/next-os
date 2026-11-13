@@ -1469,12 +1469,13 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             <div className="os-ai-compact-actions ml-auto inline-flex max-w-full flex-wrap items-center justify-end gap-1">
               {!packageApproved ? (
                 <>
-                  <button type="button" onClick={focusRevisionComposer}
+                  <button type="button" onClick={focusRevisionComposer} aria-label="Ajustar com IA"
                     className="inline-flex h-7 items-center justify-center gap-1 rounded-md border border-next-pink/30 bg-next-pink/10 px-2 text-[9px] font-semibold text-next-pink sm:text-[10px]">
                     <Pencil className="h-3 w-3" /> Ajustar
                   </button>
                   <button
                     type="button"
+                    aria-label="Prévia PDF"
                     onClick={() => exportPDFVideomaker(currentPackageText, clienteNome, canal, draftPdfPreviewOptions)}
                     className="inline-flex h-7 items-center justify-center gap-1 rounded-md border border-border bg-secondary px-2 text-[9px] font-semibold text-foreground sm:text-[10px]"
                   >
@@ -1482,6 +1483,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
                   </button>
                   <button
                     type="button"
+                    aria-label={`Aprovar ${draftPackage.length} ${draftPackage.length === 1 ? "roteiro" : "roteiros"}`}
                     onClick={() => void handleApprovePackage()}
                     disabled={!packageComplete || approvingPackage}
                     className="inline-flex h-7 items-center justify-center gap-1 rounded-md bg-next-pink px-2 text-[9px] font-semibold text-white disabled:opacity-40 sm:text-[10px]"
@@ -1492,12 +1494,12 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
                 </>
               ) : (
                 <>
-                  <button type="button" onClick={focusRevisionComposer}
+                  <button type="button" onClick={focusRevisionComposer} aria-label="Ajustar com IA"
                     className="inline-flex h-7 items-center gap-1 rounded-md border border-next-pink/30 bg-next-pink/10 px-2 text-[9px] font-semibold text-next-pink sm:text-[10px]">
                     <Pencil className="h-3 w-3" /> Ajustar
                   </button>
                   {!bothPdfsSaved ? (
-                    <button type="button" onClick={() => void handleApprovePackage()}
+                    <button type="button" onClick={() => void handleApprovePackage()} aria-label="Concluir publicação no Drive"
                       disabled={approvingPackage}
                       className="inline-flex h-7 items-center gap-1 rounded-md bg-next-pink px-2 text-[9px] font-semibold text-white disabled:opacity-40 sm:text-[10px]">
                       {approvingPackage ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
