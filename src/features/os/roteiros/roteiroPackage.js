@@ -28,8 +28,8 @@ export function extractRequestedVideoNumbers(text = "") {
 
 function revisionActionForVerb(raw = "") {
   const verb = String(raw || "").toLowerCase();
-  if (/^(?:não\s+gostei|nao\s+gostei|troca(?:r)?|troque|substitua|substituir|refaz|refaça|refaca|refazer|faz\s+outra|faça\s+outra|faca\s+outra|gera\s+outra|gere\s+outra|muda|mude)$/.test(verb)) return "replace";
-  if (/^(?:atualiza|atualize|ajusta|ajuste|melhora|melhore|corrige|corrija|reescreve|reescreva|altera|alterar)$/.test(verb)) return "update";
+  if (/^(?:não\s+gostei|nao\s+gostei|troca(?:r)?|troque|substitua|substituir|refaz|refaça|refaca|refazer|faz\s+outra|faça\s+outra|faca\s+outra|gera\s+outra|gere\s+outra|muda|mude|mudar)$/.test(verb)) return "replace";
+  if (/^(?:atualiza|atualize|atualizar|ajusta|ajuste|ajustar|melhora|melhore|melhorar|corrige|corrija|corrigir|reescreve|reescreva|reescrever|altera|altere|alterar)$/.test(verb)) return "update";
   if (/^(?:gostei|aprovei|aprovado|aprovada|mantém|mantem|mantenha|preserva|preserve|deixa|deixe)$/.test(verb)) return "keep";
   return "";
 }
@@ -40,7 +40,7 @@ export function parseRevisionActions(text = "", current = []) {
     .map((video, index) => roteiroVideoNumber(video, index))
     .filter((number) => Number.isFinite(number) && number > 0);
   const actions = {};
-  const actionPattern = /\b(não\s+gostei|nao\s+gostei|troca(?:r)?|troque|substitua|substituir|refaz|refaça|refaca|refazer|faz\s+outra|faça\s+outra|faca\s+outra|gera\s+outra|gere\s+outra|muda|mude|atualiza|atualize|ajusta|ajuste|melhora|melhore|corrige|corrija|reescreve|reescreva|altera|alterar|gostei|aprovei|aprovado|aprovada|mantém|mantem|mantenha|preserva|preserve|deixa|deixe)\b/gi;
+  const actionPattern = /\b(não\s+gostei|nao\s+gostei|troca(?:r)?|troque|substitua|substituir|refaz|refaça|refaca|refazer|faz\s+outra|faça\s+outra|faca\s+outra|gera\s+outra|gere\s+outra|muda|mude|mudar|atualiza|atualize|atualizar|ajusta|ajuste|ajustar|melhora|melhore|melhorar|corrige|corrija|corrigir|reescreve|reescreva|reescrever|altera|altere|alterar|gostei|aprovei|aprovado|aprovada|mantém|mantem|mantenha|preserva|preserve|deixa|deixe)\b/gi;
   const matches = [...source.matchAll(actionPattern)];
 
   for (let index = 0; index < matches.length; index += 1) {
@@ -69,7 +69,7 @@ export function parseRevisionActions(text = "", current = []) {
     if (allNumbers.includes(number)) actions[number] = "keep";
   }
 
-  const hasRevisionVerb = /(não gostei|nao gostei|refaz|refaça|refaca|atualiza|atualize|ajusta|ajuste|altera|alterar|troca|troque|muda|mude|melhora|melhore|corrige|corrija|reescreve|reescreva|faz outra|faça outra|faca outra|gera outra|gere outra)/i.test(source);
+  const hasRevisionVerb = /(não gostei|nao gostei|refaz|refaça|refaca|refazer|atualiza|atualize|atualizar|ajusta|ajuste|ajustar|altera|altere|alterar|troca|troque|trocar|muda|mude|mudar|melhora|melhore|melhorar|corrige|corrija|corrigir|reescreve|reescreva|reescrever|faz outra|faça outra|faca outra|gera outra|gere outra)/i.test(source);
   return { actions, hasRevisionVerb };
 }
 
