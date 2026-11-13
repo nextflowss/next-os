@@ -36,7 +36,7 @@ function stripMd(text) {
   return String(text || "")
     .trim()
     .replace(/^\s*[-•]\s*/, "")
-    .replace(/^\s*#{1,6}\s*/, "")
+    .replace(/^\s*#{1,6}\s+/, "")
     .replace(/\*\*/g, "")
     .replace(/`/g, "")
     .trim();
