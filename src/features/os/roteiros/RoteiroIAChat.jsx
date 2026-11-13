@@ -475,7 +475,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
     const packageInstruction = packageMode && currentPackageText
       ? `\n\nPACOTE ATUAL EM REVISÃO:\n${currentPackageText}\n\nESTADO DE REVISÃO POR VÍDEO:\n- MANTER SEM ALTERAÇÃO: ${preserved}.\n- TROCAR DO ZERO: ${replacements}. Crie outra ideia/ângulo; não recicle título, gancho, estrutura ou frases da versão rejeitada.\n- ATUALIZAR: ${updates}. Preserve a ideia central que ainda serve, mas melhore gancho, desenvolvimento, clareza e CTA conforme as correções mais recentes.\n- REVISÃO GENÉRICA: ${genericTargets}.\n- A instrução MAIS RECENTE para cada vídeo sempre vence qualquer estado anterior.\n- Mesmo que apenas alguns vídeos mudem, devolva O PACOTE COMPLETO, com todos os vídeos na numeração original.\n- Nunca altere um vídeo marcado como MANTER.`
       : "";
-    const content = `${contextPrefix ? `${contextPrefix}\n\n` : ""}HISTÓRICO RECENTE DE INSTRUÇÕES DO USUÁRIO (ORDEM CRONOLÓGICA):\n${userBrief}\n\nREGRA DE CONFLITO: se duas instruções se contradisserem, a instrução mais recente substitui a anterior. Não trate orientação revogada como válida.${packageInstruction}\n\nINSTRUÇÃO TÉCNICA DO SISTEMA:\nNão recicle versões rejeitadas. Diferencie TROCAR de ATUALIZAR. TROCAR exige ideia realmente nova; ATUALIZAR mantém o que funciona e melhora o que foi pedido. Preserve fatos e restrições ainda válidos, mas nunca deixe briefing antigo vencer uma correção explícita do usuário. Estruture cada vídeo em GANCHO → CONTEÚDO → CTA: o gancho interrompe o scroll e deixa o assunto claro; o conteúdo entrega valor/prova/benefício sem repetição; o CTA deve ser curto e coerente com o objetivo, e se o usuário já pediu CTA nesta conversa, mantenha CTA nos roteiros seguintes até ele retirar essa preferência.`;
+    const content = `${contextPrefix ? `${contextPrefix}\n\n` : ""}HISTÓRICO RECENTE DE INSTRUÇÕES DO USUÁRIO (ORDEM CRONOLÓGICA):\n${userBrief}\n\nREGRA DE CONFLITO: se duas instruções se contradisserem, a instrução mais recente substitui a anterior. Não trate orientação revogada como válida.${packageInstruction}\n\nINSTRUÇÃO TÉCNICA DO SISTEMA:\nAs versões rejeitadas não devem ser recicladas. Diferencie TROCAR de ATUALIZAR. TROCAR exige ideia realmente nova; ATUALIZAR mantém o que funciona e melhora o que foi pedido. Preserve fatos e restrições ainda válidos, mas nunca deixe briefing antigo vencer uma correção explícita do usuário. Estruture cada vídeo em GANCHO → CONTEÚDO → CTA: o gancho interrompe o scroll e deixa o assunto claro; o conteúdo entrega valor/prova/benefício sem repetição; o CTA deve ser curto e coerente com o objetivo, e se o usuário já pediu CTA nesta conversa, mantenha CTA nos roteiros seguintes até ele retirar essa preferência.`;
     return [{ role: "user", content }];
   };
 
@@ -573,8 +573,8 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         ? [...(detectedPlan.preserved || [])]
         : [...(historicalRevision?.preserved || [])];
 
-      let replacements = revisionOverride ? [] : [...(historicalRevision?.replacements || [])];
-      let updates = revisionOverride ? [] : [...(historicalRevision?.updates || [])];
+      let replacements = revisionOverride ? [...(revisionOverride.replacements || [])] : [...(historicalRevision?.replacements || [])];
+      let updates = revisionOverride ? [...(revisionOverride.updates || [])] : [...(historicalRevision?.updates || [])];
       let targets = revisionOverride
         ? [...(detectedPlan.targets || [])]
         : [...(historicalRevision?.targets || [])];
