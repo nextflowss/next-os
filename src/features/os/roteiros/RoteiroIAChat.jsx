@@ -1446,102 +1446,105 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       ) : null}
 
       {packageMode && draftPackage.length > 0 && (
-        <div className={`os-roteiros-package rounded-xl border px-2.5 py-2 sm:px-3 ${packageApproved && bothPdfsSaved ? "border-green-500/25 bg-green-500/[0.05]" : "border-next-pink/20 bg-card/90"}`}>
-          <div className="flex flex-wrap items-center justify-between gap-1.5">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                {packageApproved && bothPdfsSaved ? <CheckCircle2 className="h-4 w-4 text-green-400" /> : <span className="h-2 w-2 rounded-full bg-next-pink" />}
-                <p className="text-sm font-bold text-foreground">{packageApproved ? (bothPdfsSaved ? "Pacote aprovado internamente" : "Pacote aprovado · PDF pendente") : "Pacote em revisão"}</p>
-              </div>
-              <p className="mt-0.5 text-[10px] text-muted-foreground">
-                {draftPackage.length}/{expectedPackageQuantity || draftPackage.length} roteiros
-                {!packageApproved
-                  ? " · revise ou aprove"
-                  : bothPdfsSaved ? " · PDFs no Drive · aguardando cliente" : " · PDFs pendentes"}
-              </p>
-              {preservedPackageNumbers.length > 0 && !packageApproved ? (
-                <p className="mt-1 text-[11px] font-semibold text-next-cyan">
-                  Preservados: {preservedPackageNumbers.map((number) => `V${number}`).join(", ")}
-                </p>
+        <div className={`os-roteiros-package relative rounded-lg border px-2.5 py-1.5 ${packageApproved && bothPdfsSaved ? "border-green-500/25 bg-green-500/[0.05]" : "border-next-pink/20 bg-card/90"}`}>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {packageApproved && bothPdfsSaved
+              ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-green-400" />
+              : <span className="h-2 w-2 shrink-0 rounded-full bg-next-pink" />}
+
+            <p className="shrink-0 text-[11px] font-bold text-foreground sm:text-xs">
+              {packageApproved ? (bothPdfsSaved ? "Pacote aprovado" : "Pacote aprovado · PDF pendente") : "Pacote em revisão"}
+            </p>
+
+            <span className="min-w-0 flex-1 truncate text-[9px] text-muted-foreground sm:text-[10px]">
+              {draftPackage.length}/{expectedPackageQuantity || draftPackage.length}
+              {!packageApproved
+                ? " · revise ou aprove"
+                : bothPdfsSaved ? " · PDFs prontos · aguardando cliente" : " · PDFs pendentes"}
+              {preservedPackageNumbers.length > 0 && !packageApproved
+                ? ` · preservados ${preservedPackageNumbers.map((number) => `V${number}`).join(", ")}`
+                : ""}
+            </span>
+
+            <div className="os-ai-compact-actions ml-auto inline-flex max-w-full flex-wrap items-center justify-end gap-1">
+              {!packageApproved ? (
+                <>
+                  <button type="button" onClick={focusRevisionComposer}
+                    className="inline-flex h-7 items-center justify-center gap-1 rounded-md border border-next-pink/30 bg-next-pink/10 px-2 text-[9px] font-semibold text-next-pink sm:text-[10px]">
+                    <Pencil className="h-3 w-3" /> Ajustar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportPDFVideomaker(currentPackageText, clienteNome, canal, draftPdfPreviewOptions)}
+                    className="inline-flex h-7 items-center justify-center gap-1 rounded-md border border-border bg-secondary px-2 text-[9px] font-semibold text-foreground sm:text-[10px]"
+                  >
+                    <Eye className="h-3 w-3" /> Prévia
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleApprovePackage()}
+                    disabled={!packageComplete || approvingPackage}
+                    className="inline-flex h-7 items-center justify-center gap-1 rounded-md bg-next-pink px-2 text-[9px] font-semibold text-white disabled:opacity-40 sm:text-[10px]"
+                  >
+                    {approvingPackage ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckCircle2 className="h-3 w-3" />}
+                    {approvingPackage ? "Salvando..." : "Aprovar"}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button type="button" onClick={focusRevisionComposer}
+                    className="inline-flex h-7 items-center gap-1 rounded-md border border-next-pink/30 bg-next-pink/10 px-2 text-[9px] font-semibold text-next-pink sm:text-[10px]">
+                    <Pencil className="h-3 w-3" /> Ajustar
+                  </button>
+                  {!bothPdfsSaved ? (
+                    <button type="button" onClick={() => void handleApprovePackage()}
+                      disabled={approvingPackage}
+                      className="inline-flex h-7 items-center gap-1 rounded-md bg-next-pink px-2 text-[9px] font-semibold text-white disabled:opacity-40 sm:text-[10px]">
+                      {approvingPackage ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
+                      {approvingPackage ? "Publicando..." : "Publicar"}
+                    </button>
+                  ) : null}
+                </>
+              )}
+
+              {(generationHistory.length > 0 || approvingPackage) ? (
+                <details className="os-roteiros-pdf-details relative">
+                  <summary className="inline-flex h-7 cursor-pointer list-none items-center gap-1 rounded-md border border-border bg-secondary px-2 text-[9px] font-semibold text-foreground sm:text-[10px]">
+                    PDFs
+                    <span className={bothPdfsSaved ? "text-green-400" : "text-muted-foreground"}>
+                      {bothPdfsSaved ? "✓" : "▾"}
+                    </span>
+                  </summary>
+                  <div className="absolute right-0 top-[calc(100%+0.35rem)] z-30 w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-border bg-card p-2 shadow-2xl">
+                    <RoteiroDriveStatus generation={latestPublishedGeneration} expectedHashes={expectedPdfHashes} status={driveUploadStatus} />
+                    {!packageApproved ? (
+                      <p className="mt-1 text-[9px] leading-relaxed text-muted-foreground">
+                        Prévia não altera o Drive; aprovar publica a nova versão para o Portal.
+                      </p>
+                    ) : null}
+                    {packageApproved ? (
+                      <div className="mt-1 border-t border-border pt-1" title={approvedPackageMessageId || undefined}>
+                        <MessageActions
+                          content={approvedPackageText}
+                          clienteNome={clienteNome}
+                          canal={canal}
+                          copiedId={copiedId}
+                          msgId="approved-package"
+                          onCopy={handleCopy}
+                          pdfPreviewOptions={pdfPreviewOptions}
+                        />
+                      </div>
+                    ) : null}
+                  </div>
+                </details>
               ) : null}
             </div>
-
-            {!packageApproved ? (
-              <div className="os-ai-compact-actions inline-flex max-w-full flex-wrap items-center justify-start gap-1.5 sm:justify-end">
-                <button type="button" onClick={focusRevisionComposer}
-                  className="inline-flex min-w-0 items-center justify-center gap-1 rounded-lg border border-next-pink/30 bg-next-pink/10 px-1.5 py-2 text-[10px] font-semibold leading-tight text-next-pink sm:gap-1.5 sm:px-3 sm:text-xs">
-                  <Pencil className="h-3.5 w-3.5" /> Ajustar com IA
-                </button>
-                <button
-                  type="button"
-                  onClick={() => exportPDFVideomaker(currentPackageText, clienteNome, canal, draftPdfPreviewOptions)}
-                  className="inline-flex min-w-0 items-center justify-center gap-1 rounded-lg border border-border bg-secondary px-1.5 py-2 text-[10px] font-semibold leading-tight text-foreground sm:gap-1.5 sm:px-3 sm:text-xs"
-                >
-                  <Eye className="h-3.5 w-3.5 shrink-0" /> Prévia PDF
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleApprovePackage()}
-                  disabled={!packageComplete || approvingPackage}
-                  className="inline-flex min-w-0 items-center justify-center gap-1 rounded-lg bg-next-pink px-1.5 py-2 text-[10px] font-semibold leading-tight text-white disabled:opacity-40 sm:gap-1.5 sm:px-3 sm:text-xs"
-                >
-                  {approvingPackage ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />}
-                  {approvingPackage ? "Salvando..." : `Aprovar ${draftPackage.length} ${draftPackage.length === 1 ? "roteiro" : "roteiros"}`}
-                </button>
-              </div>
-            ) : (
-              <div className="flex flex-wrap items-center gap-2">
-                <button type="button" onClick={focusRevisionComposer}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-next-pink/30 bg-next-pink/10 px-3 py-2 text-xs font-semibold text-next-pink">
-                  <Pencil className="h-3.5 w-3.5" /> Ajustar com IA
-                </button>
-                {!bothPdfsSaved ? (
-                  <button type="button" onClick={() => void handleApprovePackage()}
-                    disabled={approvingPackage}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-next-pink px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">
-                    {approvingPackage ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
-                    {approvingPackage ? "Publicando..." : "Concluir publicação no Drive"}
-                  </button>
-                ) : null}
-              </div>
-            )}
           </div>
 
-          {(generationHistory.length > 0 || approvingPackage) && (
-            <details className="os-roteiros-pdf-details mt-1.5 overflow-hidden rounded-lg border border-border bg-secondary/20">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-2.5 py-1.5 text-[10px] font-semibold text-foreground">
-                <span>Arquivos PDF</span>
-                <span className={bothPdfsSaved ? "text-green-400" : "text-muted-foreground"}>
-                  {bothPdfsSaved ? "prontos" : approvingPackage ? "salvando..." : "ver status"}
-                </span>
-              </summary>
-              <div className="border-t border-border px-2 pb-2">
-                <RoteiroDriveStatus generation={latestPublishedGeneration} expectedHashes={expectedPdfHashes} status={driveUploadStatus} />
-                {!packageApproved ? (
-                  <p className="mt-1 text-[10px] leading-relaxed text-muted-foreground">
-                    Prévia não altera o Drive; aprovar publica a nova versão para o Portal.
-                  </p>
-                ) : null}
-              </div>
-            </details>
-          )}
           {approvingPackage && approvalStage ? (
-            <p role="status" aria-live="polite" className="mt-1.5 inline-flex max-w-full items-center gap-2 rounded-lg border border-next-pink/20 bg-next-pink/5 px-2.5 py-1.5 text-[10px] text-next-pink">
-              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> {approvalStage}
+            <p role="status" aria-live="polite" className="mt-1 inline-flex max-w-full items-center gap-1.5 rounded-md border border-next-pink/20 bg-next-pink/5 px-2 py-1 text-[9px] text-next-pink">
+              <Loader2 className="h-3 w-3 shrink-0 animate-spin" /> {approvalStage}
             </p>
-          ) : null}
-          {packageApproved ? (
-            <div className="mt-1.5 border-t border-green-500/15 pt-1.5" title={approvedPackageMessageId || undefined}>
-              <MessageActions
-                content={approvedPackageText}
-                clienteNome={clienteNome}
-                canal={canal}
-                copiedId={copiedId}
-                msgId="approved-package"
-                onCopy={handleCopy}
-                pdfPreviewOptions={pdfPreviewOptions}
-              />
-            </div>
           ) : null}
         </div>
       )}
