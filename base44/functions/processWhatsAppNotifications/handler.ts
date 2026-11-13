@@ -209,7 +209,6 @@ function agendaNotification(item: any, now: Date, data: any): any {
       type: "agenda_gravacao",
       title: reminder.title,
       message: [
-        "Gravação agendada",
         context,
         `Data: ${formatDateShort(date)} às ${time}`,
       ].filter(Boolean).join("\n"),
@@ -724,7 +723,6 @@ export function eventNotification(row: any, lookups: any): any {
     const route = `/os/tarefas?view=agenda&agenda=${encode(id)}`;
     const context = operationalContext(lookups, current);
     const message = [
-      `${agendaLabel} agendada`,
       context,
       current?.data ? `Data: ${formatDateShort(current.data)}${current?.hora_inicio ? ` às ${current.hora_inicio}` : ""}` : "",
     ].filter(Boolean).join("\n");
