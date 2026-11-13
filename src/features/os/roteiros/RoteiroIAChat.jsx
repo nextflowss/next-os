@@ -1453,11 +1453,11 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
               : <span className="h-2 w-2 shrink-0 rounded-full bg-next-pink" />}
 
             <p className="shrink-0 text-[11px] font-bold text-foreground sm:text-xs">
-              {packageApproved ? (bothPdfsSaved ? "Pacote aprovado" : "Pacote aprovado · PDF pendente") : "Pacote em revisão"}
+              {packageApproved ? (bothPdfsSaved ? "Pacote aprovado internamente" : "Pacote aprovado · PDF pendente") : "Pacote em revisão"}
             </p>
 
             <span className="min-w-0 flex-1 truncate text-[9px] text-muted-foreground sm:text-[10px]">
-              {draftPackage.length}/{expectedPackageQuantity || draftPackage.length}
+              {draftPackage.length}/{expectedPackageQuantity || draftPackage.length} roteiros
               {!packageApproved
                 ? " · revise ou aprove"
                 : bothPdfsSaved ? " · PDFs prontos · aguardando cliente" : " · PDFs pendentes"}
