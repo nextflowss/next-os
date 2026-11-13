@@ -208,7 +208,10 @@ function agendaNotification(item: any, now: Date, data: any): any {
   if (!item || item.arquivado === true || item.status === "cancelado" || item.status === "realizado") return null;
   const date = safeText(item.data, 20);
   const time = safeText(item.hora_inicio, 10);
-  const context = operationalContext(data?.lookups, item);
+  const isRecording = safeText(item.tipo, 80) === "gravacao";
+  const context = isRecording
+    ? recordingClientLine(data?.lookups, item, "Cliente")
+    : operationalContext(data?.lookups, item);
   if (!date) return null;
 
   if (safeText(item.tipo, 80) === "gravacao" && time) {
