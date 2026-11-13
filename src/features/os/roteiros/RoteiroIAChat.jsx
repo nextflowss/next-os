@@ -546,9 +546,12 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
       const continuationRequest = packageMode && draftPackage.length > 0 && /\b(outros|outras|demais|restantes)\b/i.test(text);
       const isRevisionRequest = Boolean(revisionOverride) || isRejectedRevisionRequest(text) || continuationRequest;
       const detectedPlan = revisionOverride || resolveRevisionTargets(text, draftPackage);
+      const explicitlyMentioned = revisionOverride ? [] : extractRequestedVideoNumbers(text);
+      const explicitRevisionTargets = explicitlyMentioned.filter((number) => detectedPlan.targets?.includes(number));
       const preserved = revisionOverride
         ? [...(detectedPlan.preserved || [])]
-        : [...new Set([...(preservedPackageNumbers || []), ...(detectedPlan.preserved || [])])];
+        : [...new Set([...(preservedPackageNumbers || []), ...(detectedPlan.preserved || [])])]
+            .filter((number) => !explicitRevisionTargets.includes(number));
       const allPackageNumbers = draftPackage.map((video, index) => roteiroVideoNumber(video, index));
       const targets = detectedPlan.targets?.length
         ? detectedPlan.targets.filter((number) => !preserved.includes(number))
@@ -558,7 +561,9 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
             ? allPackageNumbers.filter((number) => !preserved.includes(number))
             : [];
       const revisionPlan = { preserved, targets };
-      if (packageMode && preserved.length > 0) setPreservedPackageNumbers(preserved);
+      if (packageMode && (preserved.length > 0 || explicitRevisionTargets.length > 0)) {
+        setPreservedPackageNumbers(preserved);
+      }
       if (packageMode && isRevisionRequest && packageApproved) {
         setApprovedPackage([]);
         setApprovedPackageMessageId("");
