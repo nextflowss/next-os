@@ -736,7 +736,9 @@ export function eventNotification(row: any, lookups: any): any {
     const owners = responsibleIds(current);
     const agendaLabel = current?.tipo === "gravacao" ? "Gravação" : current?.tipo === "reuniao" ? "Reunião" : current?.tipo === "publicacao" ? "Publicação" : "Compromisso";
     const route = `/os/tarefas?view=agenda&agenda=${encode(id)}`;
-    const context = operationalContext(lookups, current);
+    const context = current?.tipo === "gravacao"
+      ? recordingClientLine(lookups, current, "Cliente")
+      : operationalContext(lookups, current);
     const message = [
       context,
       current?.data ? `Data: ${formatDateShort(current.data)}${current?.hora_inicio ? ` às ${current.hora_inicio}` : ""}` : "",
