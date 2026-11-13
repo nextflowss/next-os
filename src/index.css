@@ -1264,6 +1264,19 @@ html.os-modal-open body {
   display: none;
 }
 
+/* Ações de chat devem ocupar apenas o espaço necessário.
+   Um único botão nunca vira uma barra larga; vários quebram linha quando preciso. */
+.os-ai-compact-actions {
+  width: fit-content;
+  max-width: 100%;
+}
+.os-ai-compact-actions > button,
+.os-ai-compact-actions > a {
+  flex: 0 0 auto;
+  width: auto;
+  max-width: 100%;
+}
+
 @media (max-width: 639px) {
   .os-main-content--chat {
     padding: 0.6rem !important;
