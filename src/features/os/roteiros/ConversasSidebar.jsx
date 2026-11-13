@@ -107,7 +107,7 @@ export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refres
   });
 
   return (
-    <div className="os-ai-sidebar flex h-full w-[min(20rem,calc(100vw-2rem))] flex-shrink-0 flex-col overflow-hidden rounded-2xl border border-border bg-card xl:w-64">
+    <div className="os-ai-sidebar flex h-full w-[min(20rem,calc(100vw-2rem))] flex-shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-card xl:w-56">
       {/* Header */}
       <div className="border-b border-border p-3">
         <button
@@ -134,14 +134,6 @@ export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refres
           />
         </div>
       </div>
-
-      {tipo === "roteiro" && (
-        <div className="border-b border-border px-3 py-2">
-          <p className="text-[10px] leading-4 text-muted-foreground">
-            Roteiros vinculados a clientes são compartilhados com a equipe autorizada. Chats avulsos continuam pessoais.
-          </p>
-        </div>
-      )}
 
       {/* List */}
       <div className="flex-1 overflow-y-auto py-1">
