@@ -69,15 +69,23 @@ Deno.test("Cobrança interna avisa no vencimento e depois em 1, 3, 7, 15 e 30 di
   eq(internalFinanceReminderStage("2026-11-01", at("2026-12-01T12:00:00-03:00"))?.key, "late30");
 });
 
-Deno.test("Gravação do cliente recebe lembrete um dia antes e uma hora antes", () => {
+Deno.test("Gravação usa um dia antes no interno e duas horas antes no interno e cliente", () => {
   const knownAt = "2026-11-01T09:00:00-03:00";
   eq(
-    portalRecordingReminderStage("2026-11-10", "14:00", knownAt, at("2026-11-09T14:00:00-03:00"))?.key,
+    portalRecordingReminderStage("2026-11-10", "14:00", knownAt, at("2026-11-09T14:00:00-03:00"), "internal")?.key,
     "day_before",
   );
   eq(
-    portalRecordingReminderStage("2026-11-10", "14:00", knownAt, at("2026-11-10T13:00:00-03:00"))?.key,
-    "one_hour",
+    portalRecordingReminderStage("2026-11-10", "14:00", knownAt, at("2026-11-09T14:00:00-03:00"), "portal"),
+    null,
+  );
+  eq(
+    portalRecordingReminderStage("2026-11-10", "14:00", knownAt, at("2026-11-10T12:30:00-03:00"), "internal")?.key,
+    "two_hours",
+  );
+  eq(
+    portalRecordingReminderStage("2026-11-10", "14:00", knownAt, at("2026-11-10T12:30:00-03:00"), "portal")?.key,
+    "two_hours",
   );
 });
 
