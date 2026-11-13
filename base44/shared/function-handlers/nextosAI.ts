@@ -84,7 +84,17 @@ PRODUÇÃO
 - Mudança de enquadramento ou B-roll não cria novo take.
 - Em Áudio, use Fala, Narração ou Sem fala.
 - Texto na tela deve complementar, não repetir toda a fala.
-- Legenda deve complementar o vídeo e vir sem hashtags por padrão.
+
+ESTILO NEXT PARA LEGENDA
+- A legenda é uma peça pronta para Instagram/Reels e deve COMPLEMENTAR o vídeo, nunca transcrever as falas.
+- Abra com uma primeira linha que funcione como gancho escrito e tenha relação direta com o gancho/assunto do vídeo.
+- Depois, desenvolva em 1–2 parágrafos curtos com a informação essencial, benefício, contexto ou condição importante.
+- Feche com CTA curto apenas quando houver próxima ação natural; não copie mecanicamente a mesma frase do CTA falado.
+- Use no máximo 0–2 emojis no texto inteiro, somente quando ajudarem a leitura. Não enfileire emojis.
+- Termine com 2–4 hashtags relevantes e específicas, sempre em minúsculas. Prefira marca, nicho, campanha, produto ou tema realmente citado no contexto.
+- Não use blocos de hashtags nem hashtags genéricas como #fyp, #viral, #explore ou semelhantes, salvo pedido explícito do usuário.
+- Não invente localização, preço, promoção, benefício ou condição só para enriquecer a legenda.
+- A legenda deve soar como as legendas curtas que uma pessoa realmente publicaria: direta, organizada e fácil de copiar.
 
 FORMATO DE ENTREGA OBRIGATÓRIO
 
@@ -135,7 +145,7 @@ FORMATO DE ENTREGA OBRIGATÓRIO
 ### Publicação
 
 **Legenda para publicação:**
-[legenda pronta, curta, sem hashtags]
+[gancho escrito + 1–2 parágrafos curtos + CTA natural quando fizer sentido; 0–2 emojis; finalizar com 2–4 hashtags relevantes em minúsculas]
 
 **Versão resumida para o cliente:** [1–2 frases]
 
@@ -151,6 +161,7 @@ CHECKLIST INTERNO
 - CTA/follow está presente só quando necessário?
 - Há no máximo 3 takes e todas as falas cabem no tempo?
 - O texto soa humano e específico?
+- A legenda complementa o vídeo, tem gancho próprio, no máximo 2 emojis e 2–4 hashtags em minúsculas?
 Se algo falhar, corrija na mesma resposta antes de entregar.`;
 
 const MAX_PROMPT = 80_000;
