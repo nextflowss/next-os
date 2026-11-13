@@ -967,7 +967,7 @@ function portalItemsForClient(data: any, client: any, now: Date, company: any = 
         type: "agenda_gravacao",
         title: scheduleEvent.kind === "rescheduled" ? "Gravação reagendada" : "Nova gravação agendada",
         message: [
-          operationalContext(data.lookups, agenda, false, "\n"),
+          portalCompanyName ? `Empresa: ${portalCompanyName}` : "",
           `Data: ${formatDateShort(date)}${time ? ` às ${time}` : ""}`,
         ].filter(Boolean).join("\n"),
         createdAt: scheduleEvent.at,
@@ -979,7 +979,7 @@ function portalItemsForClient(data: any, client: any, now: Date, company: any = 
         type: "agenda_gravacao",
         title: "Nova gravação agendada",
         message: [
-          operationalContext(data.lookups, agenda, false, "\n"),
+          portalCompanyName ? `Empresa: ${portalCompanyName}` : "",
           `Data: ${formatDateShort(date)}${time ? ` às ${time}` : ""}`,
         ].filter(Boolean).join("\n"),
         createdAt: safeText(agenda.created_date, 100),
@@ -995,7 +995,7 @@ function portalItemsForClient(data: any, client: any, now: Date, company: any = 
           type: "agenda_gravacao",
           title: reminder.title,
           message: [
-            operationalContext(data.lookups, agenda, false, "\n"),
+            portalCompanyName ? `Empresa: ${portalCompanyName}` : "",
             `Data: ${formatDateShort(date)} às ${time}`,
           ].filter(Boolean).join("\n"),
           createdAt: now.toISOString(),
