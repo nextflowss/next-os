@@ -1522,6 +1522,8 @@ export async function handleRequest(
       ]);
 
       const now = new Date();
+      const portalClient = await entities.Cliente.get(clientId).catch(() => null);
+      const portalCompanyName = safeText(portalClient?.nome_fantasia || portalClient?.nome || portalClient?.razao_social, 180);
       const items: any[] = [];
       const activePieces = (Array.isArray(pieces) ? pieces : []).filter((item: any) => item.arquivado !== true && item.status_da_peca !== "cancelado");
       const activeScripts = (Array.isArray(scripts) ? scripts : []).filter((item: any) => Boolean(scriptClientPdfUrl(item)));
@@ -1588,7 +1590,10 @@ export async function handleRequest(
           key: `portal:agenda:${item.id}:schedule:${date}:${time || "sem-hora"}`,
           type: item.tipo === "gravacao" ? "agenda_gravacao" : "agenda",
           title: item.tipo === "gravacao" ? "Nova gravação agendada" : `${label} agendada`,
-          message: `Data: ${formatDateShort(date)}${time ? ` às ${time}` : ""}`,
+          message: [
+            portalCompanyName ? `Empresa: ${portalCompanyName}` : "",
+            `Data: ${formatDateShort(date)}${time ? ` às ${time}` : ""}`,
+          ].filter(Boolean).join("\n"),
           createdAt: safeText(item.updated_date || item.created_date, 80) || now.toISOString(),
           target: "agenda",
           priority: item.tipo === "gravacao" && diffDays <= 1 ? "alta" : "normal",
@@ -1600,7 +1605,10 @@ export async function handleRequest(
             key: `portal:recording:${item.id}:${date}:${time}:${recordingReminder.key}`,
             type: "agenda_gravacao",
             title: recordingReminder.title,
-            message: `Data: ${formatDateShort(date)} às ${time}`,
+            message: [
+              portalCompanyName ? `Empresa: ${portalCompanyName}` : "",
+              `Data: ${formatDateShort(date)} às ${time}`,
+            ].filter(Boolean).join("\n"),
             createdAt: now.toISOString(),
             target: "agenda",
             priority: recordingReminder.priority,
