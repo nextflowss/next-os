@@ -536,14 +536,16 @@ export function taskNotification(item: any, now: Date, data: any): any {
   if (!item || item.arquivado === true || item.concluida === true || ["concluida", "cancelada"].includes(String(item.status || ""))) return null;
   const due = safeText(item.prazo, 20);
   if (!due) return null;
-  const context = operationalContext(data?.lookups, item);
+  const isRecording = safeText(item.tipo, 80) === "gravacao";
+  const context = isRecording
+    ? recordingClientLine(data?.lookups, item, "Cliente")
+    : operationalContext(data?.lookups, item);
   const status = safeText(item.status, 80);
 
   if (status === "em_andamento") {
     if (hasFutureRecordingAgenda(item, now, data)) return null;
     const reminder = internalInProgressTaskReminderStage(due, now);
     if (!reminder) return null;
-    const isRecording = safeText(item.tipo, 80) === "gravacao";
     return {
       key: `task-progress:${safeText(item.id, 160)}:${due}:${reminder.key}`,
       type: "tarefa",
