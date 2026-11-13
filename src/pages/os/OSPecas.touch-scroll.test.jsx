@@ -63,6 +63,7 @@ describe("Board de entregaveis: toque e rolagem", () => {
     fireEvent.pointerDown(card, { pointerType: "touch", pointerId: 1, clientX: 24, clientY: 100 });
     fireEvent.pointerMove(card, { pointerType: "touch", pointerId: 1, clientX: 26, clientY: 180 });
     fireEvent.pointerUp(card, { pointerType: "touch", pointerId: 1, clientX: 26, clientY: 180 });
+    expect(screen.queryByRole("button", { name: "Fechar grupo de entregáveis" })).toBeNull();
     fireEvent.click(card, { detail: 1 });
     expect(screen.queryByRole("button", { name: "Fechar grupo de entregáveis" })).toBeNull();
   });
@@ -76,6 +77,28 @@ describe("Board de entregaveis: toque e rolagem", () => {
     expect(close).toBeTruthy();
     fireEvent.click(close);
     expect(screen.queryByRole("button", { name: "Fechar grupo de entregáveis" })).toBeNull();
+  });
+
+  it("ignora toque cancelado pelo navegador durante a rolagem", () => {
+    const card = renderBoard();
+    fireEvent.pointerDown(card, { pointerType: "touch", pointerId: 3, clientX: 30, clientY: 100 });
+    fireEvent.pointerCancel(card, { pointerType: "touch", pointerId: 3 });
+    fireEvent.click(card, { detail: 1 });
+    expect(screen.queryByRole("button", { name: "Fechar grupo de entregáveis" })).toBeNull();
+  });
+
+  it("permite tocar normalmente depois de uma rolagem anterior", () => {
+    const card = renderBoard();
+    fireEvent.pointerDown(card, { pointerType: "touch", pointerId: 4, clientX: 30, clientY: 100 });
+    fireEvent.pointerMove(card, { pointerType: "touch", pointerId: 4, clientX: 30, clientY: 160 });
+    fireEvent.pointerUp(card, { pointerType: "touch", pointerId: 4, clientX: 30, clientY: 160 });
+    fireEvent.click(card, { detail: 1 });
+    expect(screen.queryByRole("button", { name: "Fechar grupo de entregáveis" })).toBeNull();
+
+    fireEvent.pointerDown(card, { pointerType: "touch", pointerId: 5, clientX: 30, clientY: 100 });
+    fireEvent.pointerUp(card, { pointerType: "touch", pointerId: 5, clientX: 30, clientY: 101 });
+    fireEvent.click(card, { detail: 1 });
+    expect(screen.getByRole("button", { name: "Fechar grupo de entregáveis" })).toBeTruthy();
   });
 
   it("continua acessivel por clique de mouse e teclado", () => {
