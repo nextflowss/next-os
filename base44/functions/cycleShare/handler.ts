@@ -1577,7 +1577,7 @@ export async function handleRequest(
         if (diffDays < 0 || diffDays > 30) continue;
 
         items.push({
-          key: `portal:agenda:${item.id}:schedule:${safeText(item.updated_date || item.created_date, 80)}`,
+          key: `portal:agenda:${item.id}:schedule:${date}:${time || "sem-hora"}`,
           type: item.tipo === "gravacao" ? "agenda_gravacao" : "agenda",
           title: item.tipo === "gravacao" ? "Nova gravação agendada" : `${label} agendada`,
           message: `Data: ${formatDateShort(date)}${time ? ` às ${time}` : ""}`,
