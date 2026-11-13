@@ -147,6 +147,8 @@ function formatInternalNotificationMessage(message: string) {
       ["Período:", "period"],
       ["Prazo:", "due"],
       ["Projeto:", "project"],
+      ["Data:", "date"],
+      ["Status:", "status"],
     ];
     for (const [label, key] of labels) {
       if (value.startsWith(label)) {
@@ -188,6 +190,8 @@ function formatInternalNotificationMessage(message: string) {
               ...(meta.due ? [`Prazo: ${meta.due}`] : []),
             ]),
         ...(meta.project ? [`Projeto: ${meta.project}`] : []),
+        ...(meta.date ? [`Data: ${meta.date}`] : []),
+        ...(meta.status ? [`Status: ${meta.status}`] : []),
         ...extra,
       ].filter((line, index, all) => line !== "" || (index > 0 && index < all.length - 1));
     }
