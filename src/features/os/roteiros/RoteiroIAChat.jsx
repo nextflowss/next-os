@@ -455,19 +455,27 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
 
   const isRejectedRevisionRequest = (text = "") => /(?:não gostei|nao gostei|péssim|pessim|tá ruim|ta ruim|ficou ruim|refaz|refaça|refaca|faz outra|faça outra|faca outra|gera outra|gere outra|atualiza|atualize|altera|alterar|troca|troque|muda|mude|melhora|melhore|reescreve|reescreva|mais humano|mais curta|mais curto|fora de posicionamento|sem noção|sem nocao)/i.test(String(text));
 
-  const buildRejectedRevisionHistory = (apiBase = [], revisionPlan = { preserved: [], targets: [] }) => {
+  const buildRejectedRevisionHistory = (apiBase = [], revisionPlan = { preserved: [], targets: [], replacements: [], updates: [] }) => {
     const contextPrefix = getContextMessage();
-    const userBrief = apiBase
+    const recentUserMessages = apiBase
       .filter((message) => message.role === "user")
-      .map((message, index) => `Pedido/correção ${index + 1}: ${message.content}`)
+      .slice(-12);
+    const userBrief = recentUserMessages
+      .map((message, index) => `Instrução do usuário ${index + 1}: ${message.content}`)
       .join("\n\n");
     const currentPackageText = draftPackage.length ? roteiroPackageToText(draftPackage) : "";
-    const preserved = revisionPlan.preserved?.length ? revisionPlan.preserved.map((number) => `V${number}`).join(", ") : "nenhum";
-    const targets = revisionPlan.targets?.length ? revisionPlan.targets.map((number) => `V${number}`).join(", ") : "todos os roteiros não preservados";
+    const formatNumbers = (numbers = [], fallback = "nenhum") =>
+      numbers.length ? numbers.map((number) => `V${number}`).join(", ") : fallback;
+    const preserved = formatNumbers(revisionPlan.preserved || []);
+    const replacements = formatNumbers(revisionPlan.replacements || []);
+    const updates = formatNumbers(revisionPlan.updates || []);
+    const uncategorizedTargets = (revisionPlan.targets || [])
+      .filter((number) => !(revisionPlan.replacements || []).includes(number) && !(revisionPlan.updates || []).includes(number));
+    const genericTargets = formatNumbers(uncategorizedTargets);
     const packageInstruction = packageMode && currentPackageText
-      ? `\n\nPACOTE ATUAL EM REVISÃO:\n${currentPackageText}\n\nREGRAS DE REVISÃO DO PACOTE:\n- PRESERVE SEM ALTERAÇÃO: ${preserved}.\n- REESCREVA SOMENTE: ${targets}.\n- Mesmo que apenas alguns vídeos mudem, devolva O PACOTE COMPLETO, com todos os vídeos, na numeração original.\n- Nunca obrigue o usuário a pedir para juntar um roteiro aprovado com os revisados.`
+      ? `\n\nPACOTE ATUAL EM REVISÃO:\n${currentPackageText}\n\nESTADO DE REVISÃO POR VÍDEO:\n- MANTER SEM ALTERAÇÃO: ${preserved}.\n- TROCAR DO ZERO: ${replacements}. Crie outra ideia/ângulo; não recicle título, gancho, estrutura ou frases da versão rejeitada.\n- ATUALIZAR: ${updates}. Preserve a ideia central que ainda serve, mas melhore gancho, desenvolvimento, clareza e CTA conforme as correções mais recentes.\n- REVISÃO GENÉRICA: ${genericTargets}.\n- A instrução MAIS RECENTE para cada vídeo sempre vence qualquer estado anterior.\n- Mesmo que apenas alguns vídeos mudem, devolva O PACOTE COMPLETO, com todos os vídeos na numeração original.\n- Nunca altere um vídeo marcado como MANTER.`
       : "";
-    const content = `${contextPrefix ? `${contextPrefix}\n\n` : ""}CONTEXTO E CORREÇÕES VÁLIDAS DO USUÁRIO:\n${userBrief}${packageInstruction}\n\nINSTRUÇÃO TÉCNICA DO SISTEMA:\nAs versões rejeitadas não devem ser recicladas. A instrução mais recente do usuário prevalece sobre orientação estratégica anterior quando houver conflito explícito. Preserve apenas fatos, restrições não alteradas, correções explícitas e os vídeos marcados como preservados. Para os alvos de revisão, crie uma solução nova, mais curta, natural e direta. Respeite rigorosamente orçamento de palavras, quantidade de takes e CTA opcional.`;
+    const content = `${contextPrefix ? `${contextPrefix}\n\n` : ""}HISTÓRICO RECENTE DE INSTRUÇÕES DO USUÁRIO (ORDEM CRONOLÓGICA):\n${userBrief}\n\nREGRA DE CONFLITO: se duas instruções se contradisserem, a instrução mais recente substitui a anterior. Não trate orientação revogada como válida.${packageInstruction}\n\nINSTRUÇÃO TÉCNICA DO SISTEMA:\nNão recicle versões rejeitadas. Diferencie TROCAR de ATUALIZAR. TROCAR exige ideia realmente nova; ATUALIZAR mantém o que funciona e melhora o que foi pedido. Preserve fatos e restrições ainda válidos, mas nunca deixe briefing antigo vencer uma correção explícita do usuário. Estruture cada vídeo em GANCHO → CONTEÚDO → CTA: o gancho interrompe o scroll e deixa o assunto claro; o conteúdo entrega valor/prova/benefício sem repetição; o CTA deve ser curto e coerente com o objetivo, e se o usuário já pediu CTA nesta conversa, mantenha CTA nos roteiros seguintes até ele retirar essa preferência.`;
     return [{ role: "user", content }];
   };
 
