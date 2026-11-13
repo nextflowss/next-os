@@ -23,7 +23,7 @@ import { AIAssistantAvatar } from "@/components/os/AIAssistantAvatar";
 import { authorizedDataService } from "@/services/access/access.service";
 import { toast } from "sonner";
 import { associateRoteiroGenerationContext, linkLatestRoteiroGenerationPdf, listRoteiroGenerationsByConversation, registerLatestRoteiroRevision, registerRoteiroGeneration, totalRoteirosFromGenerations } from "./roteiroGenerationHistory";
-import { latestPackageApproval, makePackageApprovalMarker, mergeRoteiroPackage, planPortalScriptRevision, portalScriptRevisionPrompt, resolveRevisionTargets, roteiroPackageToText, roteiroVideoNumber } from "./roteiroPackage";
+import { extractRequestedVideoNumbers, latestPackageApproval, makePackageApprovalMarker, mergeRoteiroPackage, planPortalScriptRevision, portalScriptRevisionPrompt, resolveRevisionTargets, roteiroPackageToText, roteiroVideoNumber } from "./roteiroPackage";
 import { cyclePeriodDisplay } from "@/services/contratos/contract-cycle-period";
 
 const WELCOME_MESSAGE = {
