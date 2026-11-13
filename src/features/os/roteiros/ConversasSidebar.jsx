@@ -1,11 +1,12 @@
 // @ts-nocheck
 import { useEffect, useState } from "react";
-import { Download, MessageSquare, Plus, Search, Trash2, Sparkles, RefreshCw } from "lucide-react";
+import { Download, MessageSquare, Plus, Search, Trash2, Sparkles, RefreshCw, Layers3 } from "lucide-react";
 import { exportConversaById, listConversasCached, deleteConversa, refreshConversas } from "./conversaIAService";
 import { aiHistoryKey, getCachedAIConversations, getAISessionScope } from "./aiHistoryCache";
 import { queryClientInstance } from "@/lib/query-client";
 import { useClientes } from "@/hooks/next-os/useNextOS";
 import { clientDisplayName } from "@/lib/client-display";
+import { totalRoteirosFromGenerations } from "./roteiroGenerationHistory";
 
 function formatDate(iso) {
   if (!iso) return "";
@@ -18,7 +19,7 @@ function formatDate(iso) {
   return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
 }
 
-export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refresh, tipo = "roteiro" }) {
+export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refresh, tipo = "roteiro", generations = [] }) {
   const [conversations, setConversations] = useState(() => getCachedAIConversations(tipo) || []);
   const [loading, setLoading] = useState(() => !getCachedAIConversations(tipo));
   const scope = getAISessionScope();
@@ -228,6 +229,40 @@ export function ConversasSidebar({ activeConversaId, onSelect, onNewChat, refres
           })
         )}
       </div>
+
+      {tipo === "roteiro" && Array.isArray(generations) && generations.length > 0 ? (
+        <details className="shrink-0 border-t border-border bg-card/95">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-[10px] font-semibold text-foreground">
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              <Layers3 className="h-3.5 w-3.5 shrink-0 text-next-cyan" />
+              <span>Lotes do ciclo</span>
+            </span>
+            <span className="shrink-0 rounded-full border border-next-pink/20 bg-next-pink/10 px-1.5 py-0.5 text-[9px] font-bold text-next-pink">
+              {totalRoteirosFromGenerations(generations)} roteiros
+            </span>
+          </summary>
+          <div className="max-h-44 space-y-1 overflow-y-auto border-t border-border px-2 py-2">
+            {generations.map((generation) => {
+              const quantity = Number(generation.quantidade_roteiros || 0);
+              const firstTitle = Array.isArray(generation.titulos) ? generation.titulos.find(Boolean) : "";
+              return (
+                <div key={generation.id} className="rounded-lg border border-border bg-secondary/45 px-2.5 py-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-bold text-next-cyan">Lote {generation.numero_geracao}</span>
+                    <span className="text-[9px] text-muted-foreground">{quantity} {quantity === 1 ? "roteiro" : "roteiros"}</span>
+                  </div>
+                  {firstTitle ? <p className="mt-0.5 truncate text-[9px] text-muted-foreground" title={firstTitle}>{firstTitle}</p> : null}
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[9px] text-muted-foreground">
+                    {Number(generation.revisoes || 0) > 0 ? <span>{generation.revisoes} rev.</span> : <span>Original</span>}
+                    {generation.drive_cliente_pdf_url ? <a href={generation.drive_cliente_pdf_url} target="_blank" rel="noreferrer" className="font-semibold text-next-pink hover:underline">Cliente</a> : null}
+                    {generation.drive_producao_pdf_url ? <a href={generation.drive_producao_pdf_url} target="_blank" rel="noreferrer" className="font-semibold text-next-cyan hover:underline">Produção</a> : null}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </details>
+      ) : null}
     </div>
   );
 }
