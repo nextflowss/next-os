@@ -24,6 +24,7 @@ import { authorizedDataService } from "@/services/access/access.service";
 import { toast } from "sonner";
 import { associateRoteiroGenerationContext, linkLatestRoteiroGenerationPdf, listRoteiroGenerationsByConversation, registerLatestRoteiroRevision, registerRoteiroGeneration, totalRoteirosFromGenerations } from "./roteiroGenerationHistory";
 import { extractRequestedVideoNumbers, latestPackageApproval, makePackageApprovalMarker, mergeRoteiroPackage, planPortalScriptRevision, portalScriptRevisionPrompt, resolveRevisionTargets, roteiroPackageToText, roteiroVideoNumber } from "./roteiroPackage";
+import { deriveRevisionState } from "./roteiroRevisionState";
 import { cyclePeriodDisplay } from "@/services/contratos/contract-cycle-period";
 
 const WELCOME_MESSAGE = {
