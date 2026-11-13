@@ -50,8 +50,8 @@ export function CycleRoteiroContextPanel({
   const contextState = loading
     ? "Carregando"
     : unavailable || error && !briefing && !pautas
-      ? "Indisponível"
-      : briefing || pautas ? "Contexto pronto" : "Sem briefing";
+      ? "Dados indisponíveis"
+      : briefing || pautas ? "Contexto pronto" : "Sem briefing · opcional";
   const summary = countsAvailable
     ? completed
       ? `${generated} roteiros`
@@ -136,7 +136,7 @@ export function CycleRoteiroContextPanel({
 
         <span className="sr-only">
           {pautasCount ?? "quantidade indisponível"} pautas; {loading ? "conferindo roteiros" : error || unavailable ? "contagem indisponível" :
-            plan?.mode === "unknown" ? "volume não definido" : generated + " gerados · " + pending + " pendentes"}
+            plan?.mode === "unknown" ? "volume não definido" : "gerados: " + generated + "; pendentes: " + pending}
         </span>
       </div>
 
