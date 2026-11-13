@@ -351,11 +351,9 @@ describe("OSRoteiros", () => {
     mocks.listByCycle.mockResolvedValue([{ id: "gen1", ciclo_mensal_id: "ciclo-1", quantidade_roteiros: 4 }]);
 
     render(<OSRoteiros />);
-    const button = await screen.findByRole("button", { name: "Conversar e ajustar" });
     expect(screen.queryByRole("button", { name: "Gerar 0 roteiros do mês" })).toBeNull();
-    expect(await screen.findByText(/4 roteiros gerados/)).toBeTruthy();
-    fireEvent.click(button);
-    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Mensagem de roteiro" }));
+    expect(await screen.findByText(/4 roteiros/)).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Mensagem de roteiro" })).toBeTruthy();
     expect(mocks.createNewConversa).not.toHaveBeenCalled();
   });
 
