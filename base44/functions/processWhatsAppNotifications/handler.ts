@@ -869,6 +869,7 @@ function portalItemsForClient(data: any, client: any, now: Date, company: any = 
   const cycleIds = new Set(cycles.map((item: any) => safeText(item.id, 120)));
   const contractIds = new Set(cycles.map((item: any) => safeText(item.contrato_id, 120)).filter(Boolean));
   const items: MirrorNotificationItem[] = [];
+  const portalCompanyName = safeText(client?.nome_fantasia || client?.nome || client?.razao_social, 180);
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(now);
 
   for (const script of data.scripts) {
