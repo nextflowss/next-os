@@ -630,7 +630,7 @@ Deno.test("agenda nova e lembretes de gravação usam cabeçalho e bloco de data
     key: "agenda-new",
     type: "agenda_criada",
     title: "Nova gravação agendada",
-    message: "Cliente: Top Fit Academia\nPeríodo: 01/11 a 30/11\nData: 13/11 às 16:00",
+    message: "Cliente: Top Fit Academia\nData: 13/11 às 16:00",
   }], {
     audience: "internal",
     internalOrigin: "https://nextflowss.com/os",
@@ -640,18 +640,48 @@ Deno.test("agenda nova e lembretes de gravação usam cabeçalho e bloco de data
   assert(scheduled.includes("Cliente: Top Fit Academia"));
   assert(scheduled.includes("Data: 13/11 às 16:00"));
   assert(!scheduled.includes("• Cliente: Top Fit Academia"));
+  assert(!scheduled.includes("Período:"));
+  assert(scheduled.includes("Cliente: Top Fit Academia\nData: 13/11 às 16:00"));
 
   const reminder = formatNotificationBatch([{
     key: "agenda-two-hours",
     type: "agenda_gravacao",
     title: "Gravação em 2 horas",
-    message: "Cliente: Top Fit Academia\nPeríodo: 01/11 a 30/11\nData: 13/11 às 16:00",
+    message: "Cliente: Top Fit Academia\nData: 13/11 às 16:00",
   }], {
     audience: "internal",
     internalOrigin: "https://nextflowss.com/os",
   });
   assert(reminder.includes("⏰ *Lembrete*"));
   assert(reminder.includes("*Gravação em 2 horas*"));
+  assert(!reminder.includes("Período:"));
+
+  const clientAgenda = formatNotificationBatch([{
+    key: "portal-agenda-new",
+    type: "agenda_gravacao",
+    title: "Nova gravação agendada",
+    message: "Empresa: Top Fit Academia\nData: 13/11 às 16:00",
+  }], {
+    audience: "portal",
+    portalUrl: "https://nextflowss.com/portal?c=top-fit",
+    recipientLabel: "Top Fit Academia",
+  });
+  assert(clientAgenda.includes("*Nova gravação agendada*\nEmpresa: Top Fit Academia\nData: 13/11 às 16:00"));
+  eq((clientAgenda.match(/Empresa: Top Fit Academia/g) || []).length, 1);
+  assert(!clientAgenda.includes("Período:"));
+
+  const clientReminder = formatNotificationBatch([{
+    key: "portal-agenda-two-hours",
+    type: "agenda_gravacao",
+    title: "Gravação em 2 horas",
+    message: "Empresa: Top Fit Academia\nData: 13/11 às 16:00",
+  }], {
+    audience: "portal",
+    portalUrl: "https://nextflowss.com/portal?c=top-fit",
+    recipientLabel: "Top Fit Academia",
+  });
+  assert(clientReminder.includes("*Gravação em 2 horas*\nEmpresa: Top Fit Academia\nData: 13/11 às 16:00"));
+  assert(!clientReminder.includes("Período:"));
 });
 
 Deno.test("Portal identifica a empresa e compacta cobranças e publicações repetidas", () => {
@@ -1001,6 +1031,8 @@ Deno.test("gravação em andamento com próxima data agendada não vira tarefa a
   const needsReview = taskNotification(task, now, { lookups, agenda: [] });
   eq(needsReview?.title, "Gravação sem nova data agendada");
   assert(String(needsReview?.message || "").includes("definir uma nova data de gravação"));
+  assert(String(needsReview?.message || "").includes("Cliente: Cliente Gravação"));
+  assert(!String(needsReview?.message || "").includes("Período:"));
   eq(needsReview?.priority, "normal");
 
   const pending = taskNotification({ ...task, status: "pendente" }, now, { lookups, agenda: [] });
