@@ -685,8 +685,8 @@ describe("RoteiroIAChat com contexto opcional", () => {
 
     await waitFor(() => expect(mocks.sendMessageToAgent).toHaveBeenCalledTimes(2));
     const directRevisionPrompt = mocks.sendMessageToAgent.mock.calls[1][0][0].content;
-    expect(directRevisionPrompt).toContain("REESCREVA SOMENTE: V3");
-    expect(directRevisionPrompt).not.toContain("PRESERVE SEM ALTERAÇÃO: V1, V3");
+    expect(directRevisionPrompt).toContain("TROCAR DO ZERO: V3");
+    expect(directRevisionPrompt).not.toContain("MANTER SEM ALTERAÇÃO: V1, V3");
 
     const assistantRevisions = mocks.saveMessage.mock.calls
       .filter((args) => args[1] === "assistant").map((args) => args[2]);
