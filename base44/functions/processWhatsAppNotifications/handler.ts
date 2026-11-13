@@ -723,9 +723,13 @@ export function eventNotification(row: any, lookups: any): any {
     const agendaLabel = current?.tipo === "gravacao" ? "Gravação" : current?.tipo === "reuniao" ? "Reunião" : current?.tipo === "publicacao" ? "Publicação" : "Compromisso";
     const route = `/os/tarefas?view=agenda&agenda=${encode(id)}`;
     const context = operationalContext(lookups, current);
-    const message = `${safeText(current?.titulo || agendaLabel, 220)}${context ? ` · ${context}` : ""}${current?.data ? ` · ${current.data}` : ""}${current?.hora_inicio ? ` às ${current.hora_inicio}` : ""}`;
+    const message = [
+      `${agendaLabel} agendada`,
+      context,
+      current?.data ? `Data: ${formatDateShort(current.data)}${current?.hora_inicio ? ` às ${current.hora_inicio}` : ""}` : "",
+    ].filter(Boolean).join("\n");
     if (String(row?.acao || "") === "create" || command === "nextos_create_Agenda") {
-      return { ...common, ownerIds: owners, type: "agenda_criada", title: `${agendaLabel} agendada`, message, priority: "normal", route };
+      return { ...common, ownerIds: owners, type: "agenda_criada", title: agendaLabel === "Gravação" ? "Nova gravação agendada" : `${agendaLabel} agendada`, message, priority: "normal", route };
     }
     if (String(current?.status || "") === "cancelado" && String(before?.status || "") !== "cancelado") {
       return { ...common, ownerIds: owners, type: "agenda_cancelada", title: `${agendaLabel} cancelada`, message, priority: "alta", route };
@@ -937,7 +941,6 @@ function portalItemsForClient(data: any, client: any, now: Date, company: any = 
 
     const date = safeText(agenda.data, 20);
     const time = safeText(agenda.hora_inicio, 20);
-    const label = safeText(agenda.titulo || "Gravação", 220);
     const scheduleEvent = latestRecordingScheduleEvent(data.events, agenda);
     const knownAt = safeText(scheduleEvent?.at || agenda.updated_date || agenda.created_date, 100);
     const recentThreshold = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
@@ -946,8 +949,11 @@ function portalItemsForClient(data: any, client: any, now: Date, company: any = 
       items.push({
         key: `portal:recording:${agenda.id}:schedule:${scheduleEvent.id || scheduleEvent.at}`,
         type: "agenda_gravacao",
-        title: scheduleEvent.kind === "rescheduled" ? "Gravação reagendada" : "Gravação agendada",
-        message: `${label}${operationalContext(data.lookups, agenda, false) ? ` · ${operationalContext(data.lookups, agenda, false)}` : ""} · ${formatDateShort(date)}${time ? ` às ${time}` : ""}`,
+        title: scheduleEvent.kind === "rescheduled" ? "Gravação reagendada" : "Nova gravação agendada",
+        message: [
+          operationalContext(data.lookups, agenda, false, "\n"),
+          `Data: ${formatDateShort(date)}${time ? ` às ${time}` : ""}`,
+        ].filter(Boolean).join("\n"),
         createdAt: scheduleEvent.at,
         priority: scheduleEvent.kind === "rescheduled" ? "alta" : "normal",
       });
@@ -955,8 +961,11 @@ function portalItemsForClient(data: any, client: any, now: Date, company: any = 
       items.push({
         key: `portal:recording:${agenda.id}:schedule:${safeText(agenda.created_date, 100)}`,
         type: "agenda_gravacao",
-        title: "Gravação agendada",
-        message: `${label}${operationalContext(data.lookups, agenda, false) ? ` · ${operationalContext(data.lookups, agenda, false)}` : ""} · ${formatDateShort(date)}${time ? ` às ${time}` : ""}`,
+        title: "Nova gravação agendada",
+        message: [
+          operationalContext(data.lookups, agenda, false, "\n"),
+          `Data: ${formatDateShort(date)}${time ? ` às ${time}` : ""}`,
+        ].filter(Boolean).join("\n"),
         createdAt: safeText(agenda.created_date, 100),
         priority: "normal",
       });
