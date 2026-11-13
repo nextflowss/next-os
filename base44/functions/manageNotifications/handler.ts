@@ -14,6 +14,12 @@ function localDateTime(date: string, time = "23:59") {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
+function formatDateShort(value: unknown) {
+  const date = safeText(value, 20).slice(0, 10);
+  const match = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return match ? `${match[3]}/${match[2]}` : date;
+}
+
 function encode(value: unknown) {
   return encodeURIComponent(safeText(value, 300));
 }
@@ -72,14 +78,14 @@ function agendaNotification(item: any, now: Date) {
   if (safeText(item.tipo, 80) === "gravacao" && time) {
     let stage = "";
     let title = "";
-    if (diff > 0 && diff <= 60 * 60 * 1000) { stage = "one_hour"; title = "Gravação em 1 hora"; }
-    else if (diff > 60 * 60 * 1000 && diff <= 24 * 60 * 60 * 1000) { stage = "day_before"; title = "Gravação amanhã"; }
+    if (diff > 0 && diff <= 2 * 60 * 60 * 1000) { stage = "two_hours"; title = "Gravação em 2 horas"; }
+    else if (diff > 2 * 60 * 60 * 1000 && diff <= 24 * 60 * 60 * 1000) { stage = "day_before"; title = "Gravação amanhã"; }
     else return null;
     return {
       key: `agenda:${safeText(item.id, 160)}:${date}:${time}:${stage}`,
       type: "agenda_gravacao",
       title,
-      message: `${safeText(item.titulo || "Gravação", 240)} · ${date} às ${time}`,
+      message: `Data: ${formatDateShort(date)} às ${time}`,
       createdAt: now.toISOString(),
       route: `/os/tarefas?view=agenda&agenda=${encode(item.id)}`,
       entity: "Agenda",
@@ -162,10 +168,26 @@ function taskStage(due: string, now: Date) {
   return { key: `late${stageDay}`, title: stageDay === 1 ? "Tarefa atrasada" : "Tarefa continua atrasada", daysLate };
 }
 
-function taskNotification(item: any, now: Date) {
+function hasFutureRecordingAgenda(item: any, now: Date, agendaRows: any[]) {
+  if (safeText(item?.tipo, 80) !== "gravacao") return false;
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(now);
+  const taskId = safeText(item?.id, 120);
+  const cycleId = safeText(item?.ciclo_mensal_id, 120);
+  return (Array.isArray(agendaRows) ? agendaRows : []).some((agenda: any) => {
+    if (!agenda || agenda.arquivado === true || agenda.status === "cancelado" || agenda.status === "realizado" || agenda.tipo !== "gravacao") return false;
+    const date = safeText(agenda.data, 20);
+    if (!date || date < today) return false;
+    const agendaTaskId = safeText(agenda.tarefa_id, 120);
+    if (agendaTaskId) return agendaTaskId === taskId;
+    return Boolean(cycleId && safeText(agenda.ciclo_mensal_id, 120) === cycleId);
+  });
+}
+
+function taskNotification(item: any, now: Date, agendaRows: any[] = []) {
   if (!item || item.arquivado === true || item.concluida === true || ["concluida", "cancelada"].includes(String(item.status || ""))) return null;
   const due = safeText(item.prazo, 20);
   if (!due) return null;
+  if (safeText(item.tipo, 80) === "gravacao" && hasFutureRecordingAgenda(item, now, agendaRows)) return null;
   const reminder = taskStage(due, now);
   if (!reminder) return null;
   const late = reminder.daysLate > 0 ? ` · ${reminder.daysLate} ${reminder.daysLate === 1 ? "dia" : "dias"} em atraso` : "";
@@ -350,7 +372,7 @@ export async function handleRequest(request: Request) {
       ? (Array.isArray(agendaRows) ? agendaRows : []).map((item: any) => agendaNotification(item, now)).filter(Boolean)
       : [];
     const taskItems = canAccessModule(profile, "tarefas")
-      ? (Array.isArray(tasks) ? tasks : []).map((item: any) => taskNotification(item, now)).filter(Boolean)
+      ? (Array.isArray(tasks) ? tasks : []).map((item: any) => taskNotification(item, now, Array.isArray(agendaRows) ? agendaRows : [])).filter(Boolean)
       : [];
     const financeItems = canAccessModule(profile, "financeiro")
       ? (Array.isArray(finance) ? finance : []).map((item: any) => financeNotification(item, now)).filter(Boolean)
