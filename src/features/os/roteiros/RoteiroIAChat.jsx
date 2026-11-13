@@ -1549,7 +1549,7 @@ export function RoteiroIAChat({ clienteId = "", cicloId = "", pecaId, pecaNome, 
         </div>
       )}
 
-      {generationHistory.length > 0 && (
+      {generationHistory.length > 0 && !packageMode && (
         <details className="os-roteiros-history shrink-0 overflow-hidden rounded-xl border border-border bg-card/80">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2">
             <span className="text-[11px] font-semibold text-foreground">{packageMode ? "Lotes do ciclo" : "Histórico"}</span>
