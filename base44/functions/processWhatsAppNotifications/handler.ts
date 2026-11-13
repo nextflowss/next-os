@@ -848,7 +848,7 @@ function isVideoDeliverable(item: any) {
   return ["video_curto", "reels", "storytelling", "video_institucional"].includes(safeText(item?.tipo_de_peca, 80));
 }
 
-function portalItemsForClient(data: any, client: any, now: Date, company: any = null): MirrorNotificationItem[] {
+function portalItemsForClient(data: any, client: any, now: Date, company: any = null, mode = "scheduled_notification_mirror"): MirrorNotificationItem[] {
   const clientId = safeText(client?.id, 120);
   const cycles = data.cycles.filter((item: any) => safeText(item.cliente_id, 120) === clientId && item.arquivado !== true && item.status_do_ciclo !== "cancelado");
   const cycleIds = new Set(cycles.map((item: any) => safeText(item.id, 120)));
@@ -1047,7 +1047,11 @@ function portalItemsForClient(data: any, client: any, now: Date, company: any = 
     });
   }
 
-  return items
+  const scopedItems = mode === "event_notification_mirror"
+    ? items.filter((item) => item.key.includes(":schedule:") || item.key.startsWith("portal:agenda:cancelled:"))
+    : items;
+
+  return scopedItems
     .filter((item, index, all) => all.findIndex((candidate) => candidate.key === item.key) === index)
     .sort((a, b) => {
       const priority = { alta: 2, normal: 1 };
@@ -1140,7 +1144,7 @@ function approvalItemsForProfile(data: any, now: Date) {
 
   return items;
 }
-function internalItemsForProfile(data: any, profile: any, now: Date, extraHolidays: string[] = []): MirrorNotificationItem[] {
+function internalItemsForProfile(data: any, profile: any, now: Date, extraHolidays: string[] = [], mode = "scheduled_notification_mirror"): MirrorNotificationItem[] {
   // Eventos ocorridos durante a janela de silêncio precisam sobreviver até o próximo
   // horário comercial. A deduplicação impede reenvio do que já foi entregue.
   const since = internalNotificationEventSince(now, extraHolidays);
@@ -1154,7 +1158,11 @@ function internalItemsForProfile(data: any, profile: any, now: Date, extraHolida
   const financeItems = canAccessModule(profile, "financeiro") ? data.finance.map((item: any) => financeNotification(item, now, data)).filter(Boolean) : [];
   const approvalItems = approvalItemsForProfile(data, now);
 
-  return [...agendaItems, ...taskItems, ...financeItems, ...approvalItems, ...eventItems]
+  const sourceItems = mode === "event_notification_mirror"
+    ? eventItems
+    : [...agendaItems, ...taskItems, ...financeItems, ...approvalItems, ...eventItems];
+
+  return sourceItems
     .filter((item: any) => !item.requiredModule || canAccessModule(profile, item.requiredModule))
     .filter((item: any) => profileWantsWhatsAppItem(profile, item))
     .filter((item: any) => canReceiveInternalItem(profile, role, item))
@@ -1230,6 +1238,7 @@ async function processTenant(
   empresaId: string,
   deps: ProcessWhatsAppNotificationsDependencies,
   now: Date,
+  mode = "scheduled_notification_mirror",
 ) {
   const company = await entities.Empresa.get(empresaId).catch(() => null);
   if (!company || company.arquivado === true || company.status !== "ativa" || !planHasCapability(company.plano, "whatsapp")) {
@@ -1247,7 +1256,7 @@ async function processTenant(
     if (profile?.whatsapp_notificacoes_habilitadas !== true) continue;
     const phone = safeText(profile.whatsapp_numero_autorizado, 120);
     if (!phone) continue;
-    const items = internalItemsForProfile(data, profile, now, notificationHolidays)
+    const items = internalItemsForProfile(data, profile, now, notificationHolidays, mode)
       .filter((item: any) => canSendInternalNotificationNow(item, now, notificationHolidays));
     if (!items.length) continue;
     const firstRoute = safeText(items[0]?.route, 500);
@@ -1268,7 +1277,7 @@ async function processTenant(
 
   for (const client of data.clients) {
     if (client?.arquivado === true || client?.status !== "ativo" || !safeText(client.telefone_whatsapp, 120)) continue;
-    const items = portalItemsForClient(data, client, now, company);
+    const items = portalItemsForClient(data, client, now, company, mode);
     if (!items.length) continue;
     const anchorCycle = data.cycles.find((cycle: any) => safeText(cycle.cliente_id, 120) === safeText(client.id, 120) && cycle.arquivado !== true && cycle.status_do_ciclo !== "cancelado");
     const access = anchorCycle
@@ -1352,7 +1361,7 @@ export async function handleRequest(request: Request, dependencies: ProcessWhats
     const results = [];
     for (const empresaId of empresaIds) {
       try {
-        results.push(await processTenant(entities, empresaId, deps, now));
+        results.push(await processTenant(entities, empresaId, deps, now, mode));
       } catch (error) {
         results.push({ empresaId, error: safeText((error as Error)?.message, 500) || "notification_mirror_failed" });
       }
