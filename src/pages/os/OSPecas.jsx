@@ -138,6 +138,7 @@ export default function OSPecas() {
   const [selectedBundleKey, setSelectedBundleKey] = useState("");
   const [viewMode, setViewMode] = useState("board");
   const statusSyncingRef = useRef(new Set());
+  const boardGestureRef = useRef(null);
   const queryClient = queryClientInstance;
   const resumeAutomaticStatus = useResumePieceAutomaticStatusMutation();
 
@@ -228,12 +229,39 @@ export default function OSPecas() {
     setModalOpen(true);
   }, [pieceDeepLink, pecas]);
 
-  const openSelectedBundle = (key, event) => {
-    if (!key) return;
-    if (event?.pointerType && event.pointerType !== "mouse") {
-      event.preventDefault();
+  const handleBoardPointerDown = (event) => {
+    boardGestureRef.current = {
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      scrolled: false,
+    };
+  };
+
+  const handleBoardPointerMove = (event) => {
+    const gesture = boardGestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    if (Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > 10) {
+      gesture.scrolled = true;
     }
-    setSelectedBundleKey(key);
+  };
+
+  const handleBoardPointerCancel = (event) => {
+    if (boardGestureRef.current?.pointerId === event.pointerId) {
+      boardGestureRef.current.scrolled = true;
+    }
+  };
+
+  const openSelectedBundle = (key, event) => {
+    // Um gesto de rolagem pode gerar pointerup e ate click sintetico no Safari/iOS.
+    // Somente um toque sem arraste (ou click de teclado) deve abrir o grupo.
+    const scrolled = boardGestureRef.current?.scrolled;
+    boardGestureRef.current = null;
+    if (scrolled && event?.detail !== 0) {
+      event.preventDefault();
+      return;
+    }
+    if (key) setSelectedBundleKey(key);
   };
 
   const closeSelectedBundle = () => {
@@ -457,7 +485,11 @@ export default function OSPecas() {
           canCreate={canPerform("create", "PecaConteudo")}
         />
       ) : filteredPecas.length === 0 ? <EmptyBlock message="Nenhum entregável neste filtro." /> : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4"
+          onPointerDownCapture={handleBoardPointerDown}
+          onPointerMoveCapture={handleBoardPointerMove}
+          onPointerCancelCapture={handleBoardPointerCancel}
+        >
           {visibleColumns.map((column) => (
             <div key={column.key} className="os-delivery-column rounded-2xl border border-border bg-card p-4">
               <div className="mb-5 flex items-center justify-between">
@@ -481,12 +513,7 @@ export default function OSPecas() {
                     <button
                       type="button"
                       key={bundle.key}
-                      onPointerUp={(event) => {
-                        if (event.pointerType === "touch" || event.pointerType === "pen") {
-                          openSelectedBundle(bundle.key, event);
-                        }
-                      }}
-                      onClick={() => openSelectedBundle(bundle.key)}
+                      onClick={(event) => openSelectedBundle(bundle.key, event)}
                       className={`os-delivery-bundle w-full rounded-xl border bg-secondary p-3 text-left transition hover:border-next-pink/30 hover:bg-foreground/[0.03] ${overdue ? "os-delivery-bundle--late border-red-500/30" : "border-border"}`}
                     >
                       <div className="flex items-start justify-between gap-3">
