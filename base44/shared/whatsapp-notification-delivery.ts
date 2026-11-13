@@ -137,7 +137,7 @@ function formatInternalNotificationMessage(message: string) {
     .filter(Boolean);
   if (!sourceLines.length) return [] as string[];
 
-  const first = sourceLines[0];
+  let first = sourceLines[0];
   const meta: Record<string, string> = {};
   const extra: string[] = [];
 
@@ -160,6 +160,8 @@ function formatInternalNotificationMessage(message: string) {
     return false;
   };
 
+  if (captureMeta(first)) first = "";
+
   for (const line of sourceLines.slice(1)) {
     const parts = line.split(/\s+·\s+/).map((part) => part.trim()).filter(Boolean);
     let captured = false;
@@ -168,7 +170,10 @@ function formatInternalNotificationMessage(message: string) {
     } else {
       captured = captureMeta(line);
     }
-    if (!captured) extra.push(line.replace(/^Sua ação:\s*/i, "Ação: "));
+    if (!captured) {
+      const normalized = line.replace(/^Sua ação:\s*/i, "Ação: ");
+      extra.push(/^Roteiros?:$/i.test(normalized) ? `*${normalized}*` : normalized);
+    }
   }
 
   // Também entende mensagens antigas em linha única:
@@ -199,8 +204,7 @@ function formatInternalNotificationMessage(message: string) {
   }
 
   return [
-    `• ${first}`,
-    "",
+    ...(first ? [`• ${first}`, ""] : []),
     ...(meta.client ? [`Cliente: ${meta.client}`] : []),
     ...(meta.period && meta.due
       ? [`Período: ${meta.period}  Prazo: ${meta.due}`]
