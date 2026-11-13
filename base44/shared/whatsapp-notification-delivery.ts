@@ -233,6 +233,9 @@ export function formatNotificationBatch(
   const rows = options.audience === "portal" ? compactPortalNotificationRows(rawRows) : rawRows;
   const lines: string[] = [];
   const recipientLabel = waText(options.recipientLabel, 160);
+  const singlePortalAgenda = options.audience === "portal"
+    && rows.length === 1
+    && String(rows[0]?.type || "").startsWith("agenda");
 
   if (options.audience === "portal" && options.initialPin) {
     lines.push("🔐 *Acesso ao portal*");
@@ -251,7 +254,7 @@ export function formatNotificationBatch(
   } else if (options.audience === "portal") {
     if (!options.initialPin && rows.length === 1) {
       lines.push(notificationHeader(rows[0], "portal"));
-      if (recipientLabel) lines.push(`Empresa: ${recipientLabel}`);
+      if (recipientLabel && !singlePortalAgenda) lines.push(`Empresa: ${recipientLabel}`);
     } else if (!options.initialPin) {
       lines.push("📌 *Avisos*");
       if (recipientLabel) lines.push(`Empresa: ${recipientLabel}`);
@@ -275,7 +278,7 @@ export function formatNotificationBatch(
           for (const [index, line] of messageLines.entries()) {
             if (/^•\s+/.test(line)) lines.push(line);
             else if (/^Roteiros?:$/i.test(line)) lines.push(`*${line}*`);
-            else if (/^(Cliente|Período|Data|Horário|Status|Projeto):/i.test(line)) lines.push(line);
+            else if (/^(Empresa|Cliente|Período|Data|Horário|Status|Projeto):/i.test(line)) lines.push(line);
             else lines.push(index === 0 ? `• ${line}` : `  ${line}`);
           }
         }
