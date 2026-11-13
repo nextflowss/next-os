@@ -78,7 +78,7 @@ FUNIL E CTA
 PRODUÇÃO E PUBLICAÇÃO
 - Videomaker: informe cena, enquadramento, áudio, fala e tempo de cada take.
 - Editor: textos curtos na tela, sem repetir toda a fala; orientação de edição em no máximo 2–3 frases; trilha em uma frase.
-- Roteirista/social media: legenda pronta, sem hashtags, com 0–2 emojis como padrão; complemente o vídeo em vez de transcrevê-lo.
+- Roteirista/social media: legenda pronta que complemente o vídeo; gancho escrito na primeira linha; 0–2 emojis; 2–4 hashtags relevantes em minúsculas ao final.
 - No campo Áudio, use somente Fala, Narração ou Sem fala. Em Fala/narração, inicie por "Fala:", "Narração:" ou use N/A.
 
 FORMATO DE ENTREGA OBRIGATÓRIO
@@ -141,7 +141,7 @@ FORMATO DE ENTREGA OBRIGATÓRIO
 ### Roteirista — publicação
 
 **Legenda para publicação:**
-[legenda pronta, sem hashtags, com 0–2 emojis]
+[legenda pronta, curta, com gancho próprio, 0–2 emojis e 2–4 hashtags relevantes em minúsculas]
 
 **Versão resumida para o cliente:** [1–2 frases sem técnica de gravação]
 
