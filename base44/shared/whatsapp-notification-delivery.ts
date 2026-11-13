@@ -67,6 +67,7 @@ export function notificationHeader(item: MirrorNotificationItem, audience: Notif
   const title = waText(item?.title, 220).toLowerCase();
   const combined = `${type} ${title}`;
 
+  if (/gravação amanhã|gravação em 2 horas/.test(title)) return "⏰ *Lembrete*";
   if (combined.includes("agenda") || combined.includes("gravação agendada") || combined.includes("gravação reagendada") || combined.includes("gravação cancelada")) {
     return "📅 *Agenda*";
   }
