@@ -66,7 +66,15 @@ function canReceiveItem(profile: any, role: string, item: any) {
   return false;
 }
 
-function agendaNotification(item: any, now: Date) {
+function agendaClientLine(item: any, lookups: any) {
+  const cycle = item?.ciclo_mensal_id ? lookups?.cycles?.get?.(String(item.ciclo_mensal_id)) : null;
+  const clientId = safeText(item?.cliente_id || cycle?.cliente_id, 160);
+  const client = clientId ? lookups?.clients?.get?.(clientId) : null;
+  const clientName = safeText(client?.nome_fantasia || client?.nome || client?.razao_social, 180);
+  return clientName ? `Cliente: ${clientName}` : "";
+}
+
+function agendaNotification(item: any, now: Date, lookups: any = null) {
   if (!item || item.arquivado === true || item.status === "cancelado" || item.status === "realizado") return null;
   const date = safeText(item.data, 20);
   const time = safeText(item.hora_inicio, 10);
@@ -85,7 +93,7 @@ function agendaNotification(item: any, now: Date) {
       key: `agenda:${safeText(item.id, 160)}:${date}:${time}:${stage}`,
       type: "agenda_gravacao",
       title,
-      message: `Data: ${formatDateShort(date)} às ${time}`,
+      message: [agendaClientLine(item, lookups), `Data: ${formatDateShort(date)} às ${time}`].filter(Boolean).join("\n"),
       createdAt: now.toISOString(),
       route: `/os/tarefas?view=agenda&agenda=${encode(item.id)}`,
       entity: "Agenda",
@@ -257,7 +265,11 @@ function eventNotification(row: any, lookups: any) {
     const rescheduled = !created && String(current?.status || "") !== "cancelado"
       && (safeText(before?.data, 20) !== safeText(after?.data, 20) || safeText(before?.hora_inicio, 20) !== safeText(after?.hora_inicio, 20));
     if ((created || rescheduled) && String(current?.tipo || "") === "gravacao") {
-      return { ...common, ownerIds: owners, type: "agenda_gravacao", title: rescheduled ? "Gravação reagendada" : "Nova gravação agendada", message: `Data: ${formatDateShort(current?.data)}${current?.hora_inicio ? ` às ${current.hora_inicio}` : ""}`, priority: rescheduled ? "alta" : "normal", route: `/os/tarefas?view=agenda&agenda=${encode(id)}`, requiredModule: "tarefas" };
+      const agendaMessage = [
+        clientName ? `Cliente: ${clientName}` : "",
+        `Data: ${formatDateShort(current?.data)}${current?.hora_inicio ? ` às ${current.hora_inicio}` : ""}`,
+      ].filter(Boolean).join("\n");
+      return { ...common, ownerIds: owners, type: "agenda_gravacao", title: rescheduled ? "Gravação reagendada" : "Nova gravação agendada", message: agendaMessage, priority: rescheduled ? "alta" : "normal", route: `/os/tarefas?view=agenda&agenda=${encode(id)}`, requiredModule: "tarefas" };
     }
   }
 
@@ -369,7 +381,7 @@ export async function handleRequest(request: Request) {
       .filter(Boolean);
 
     const agendaItems = canAccessModule(profile, "tarefas")
-      ? (Array.isArray(agendaRows) ? agendaRows : []).map((item: any) => agendaNotification(item, now)).filter(Boolean)
+      ? (Array.isArray(agendaRows) ? agendaRows : []).map((item: any) => agendaNotification(item, now, lookups)).filter(Boolean)
       : [];
     const taskItems = canAccessModule(profile, "tarefas")
       ? (Array.isArray(tasks) ? tasks : []).map((item: any) => taskNotification(item, now, Array.isArray(agendaRows) ? agendaRows : [])).filter(Boolean)
