@@ -269,6 +269,8 @@ export async function scanRecordingMaterials(options: {
           });
           for (const folder of folders) {
             if (folder.released || foldersChecked >= 150) continue;
+            const linkedPiece = context.videoPieces?.[Math.max(0, Number(folder.index || 1) - 1)];
+            if (linkedPiece && ["publicado", "aprovado", "cancelado", "aguardando_aprovacao"].includes(text(linkedPiece.status_da_peca, 80))) continue;
             foldersChecked += 1;
             // Somente video real, upload finalizado e com data valida; arquivo de
             // imagem/roteiro ou pasta antiga nunca inicia automaticamente a edicao.
