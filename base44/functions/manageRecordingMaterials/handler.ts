@@ -221,6 +221,84 @@ async function persistRecordingRelease(options: {
   return editingTask;
 }
 
+// Reconcilia uploads recentes: sem depender de um clique de "Liberar".
+// Usa o registro de liberacao do proprio sistema como chave idempotente.
+export async function scanRecordingMaterials(options: {
+  entities: any; fetchImpl: typeof fetch; now: Date;
+  getGoogleAccess: typeof getCompanyGoogleAccess; empresaId?: string;
+}) {
+  const { entities, fetchImpl, now, getGoogleAccess } = options;
+  const recentCutoff = now.getTime() - 96 * 60 * 60 * 1000;
+  const settledCutoff = now.getTime() - 2 * 60 * 1000;
+  const connections = options.empresaId
+    ? [{ empresa_id: options.empresaId }]
+    : await entities.GoogleConnection.filter({ status: "active" }, "-updated_date", 500);
+  const companyIds = [...new Set((Array.isArray(connections) ? connections : [])
+    .filter((row: any) => row?.drive_enabled !== false)
+    .map((row: any) => text(row.empresa_id, 160)).filter(Boolean))];
+  let foldersChecked = 0;
+  let released = 0;
+  let skipped = 0;
+  let failed = 0;
+  for (const empresaId of companyIds) {
+    try {
+      const company = await entities.Empresa.get(empresaId).catch(() => null);
+      if (!company || company.arquivado === true || company.status !== "ativa") continue;
+      const google = await getGoogleAccess({ entities, empresaId, fetchImpl, requireService: "drive" });
+      const token = text(google?.accessToken, 5000);
+      if (!token) { failed += 1; continue; }
+      const cycles = await entities.CicloMensal.filter({ empresa_id: empresaId }, "-mes_referencia", 100);
+      for (const cycle of Array.isArray(cycles) ? cycles : []) {
+        if (cycle?.arquivado === true || ["concluido", "cancelado"].includes(text(cycle?.status_do_ciclo, 80))) continue;
+        if (!text(cycle?.driveProjetosFolderId, 300)) continue;
+        const end = text(cycle?.periodo_fim || cycle?.prazo_do_mes, 20);
+        if (end && Date.parse(end + "T23:59:00-03:00") < recentCutoff) continue;
+        // Limite defensivo por rodada: o proximo agendamento continua a reconciliacao.
+        if (foldersChecked >= 150) break;
+        try {
+          const tasks = await entities.Tarefa.filter({ empresa_id: empresaId, ciclo_mensal_id: cycle.id }, "ordem", 100);
+          const recordingTask = (Array.isArray(tasks) ? tasks : []).find((task: any) =>
+            task?.arquivado !== true && isRecordingHandoffTask(task) &&
+            !["cancelada", "concluida"].includes(text(task.status, 80)));
+          if (!recordingTask) continue;
+          const context = await loadContext(entities, empresaId, recordingTask.id);
+          if (!context.editingTask) continue;
+          const folders = await loadFolders({
+            entities, empresaId, cycleId: context.cycleId, clientId: context.clientId,
+            selectionFolderId: context.selectionFolderId, accessToken: token, fetchImpl,
+          });
+          for (const folder of folders) {
+            if (folder.released || foldersChecked >= 150) continue;
+            foldersChecked += 1;
+            // Somente video real, upload finalizado e com data valida; arquivo de
+            // imagem/roteiro ou pasta antiga nunca inicia automaticamente a edicao.
+            const children = await driveChildren(fetchImpl, token, folder.id, 100);
+            const recentVideo = children.some((file: any) => {
+              const mime = text(file.mimeType, 100);
+              const name = text(file.name, 200);
+              const createdAt = Date.parse(text(file.createdTime, 100));
+              return (mime.startsWith("video/") || /\.(mp4|mov|m4v|avi|mkv)$/i.test(name))
+                && Number.isFinite(createdAt) && createdAt >= recentCutoff && createdAt <= settledCutoff
+                && Number(file.size || 1) > 0;
+            });
+            if (!recentVideo) { skipped += 1; continue; }
+            await persistRecordingRelease({
+              entities, empresaId, context, folder, userId: "automacao:drive_material_scan", now,
+            });
+            released += 1;
+          }
+        } catch {
+          // Uma pasta indisponivel nao pode impedir o processamento de outros clientes.
+          failed += 1;
+        }
+      }
+    } catch {
+      failed += 1;
+    }
+  }
+  return { companies: companyIds.length, foldersChecked, released, skipped, failed };
+}
+
 export async function handleRequest(request: Request, dependencies: RecordingMaterialsDependencies = {}) {
   const deps = {
     createClient: dependencies.createClient || createClientFromRequest,
@@ -234,6 +312,17 @@ export async function handleRequest(request: Request, dependencies: RecordingMat
     if (!user) throw new RecordingMaterialsError(401, "Entre novamente no Next OS.", "UNAUTHORIZED");
     const body = await request.json().catch(() => ({})) as Record<string, any>;
     const entities = base44.asServiceRole.entities;
+    const operation = text(body?.operation || body?.mode, 80);
+    if (operation === "scan") {
+      if (String(user.role || "").toLowerCase() !== "admin") {
+        throw new RecordingMaterialsError(403, "Verificacao automatica restrita a administradores.", "SCAN_FORBIDDEN");
+      }
+      const summary = await scanRecordingMaterials({
+        entities, fetchImpl: deps.fetchImpl, now: deps.now(), getGoogleAccess: deps.getGoogleAccess,
+        empresaId: text(body?.empresaId, 160),
+      });
+      return Response.json({ ok: true, mode: "scan", ...summary });
+    }
     const access = await resolveAccessProfile(user, entities, {
       allowBootstrap: false,
       touchLastAccess: false,
@@ -259,7 +348,6 @@ export async function handleRequest(request: Request, dependencies: RecordingMat
     const accessToken = text(google?.accessToken, 5000);
     if (!accessToken) throw new RecordingMaterialsError(409, "Conecte o Google Drive desta empresa.", "GOOGLE_NOT_CONNECTED");
 
-    const operation = text(body?.operation, 80);
     const folders = await loadFolders({
       entities,
       empresaId,
