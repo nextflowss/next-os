@@ -41,7 +41,7 @@ function canOperateRecording(profile: any, user: any, task: any) {
 function driveListUrl(parentId: string, pageSize = 200) {
   const params = new URLSearchParams({
     q: `'${parentId}' in parents and trashed = false`,
-    fields: "files(id,name,mimeType,webViewLink,appProperties)",
+    fields: "nextPageToken,files(id,name,mimeType,webViewLink,appProperties,createdTime,modifiedTime,size)",
     orderBy: "name",
     pageSize: String(pageSize),
     supportsAllDrives: "true",
@@ -163,6 +163,63 @@ async function folderHasMaterial(fetchImpl: typeof fetch, accessToken: string, f
   return children.length > 0;
 }
 
+async function persistRecordingRelease(options: {
+  entities: any; empresaId: string; context: any; folder: any; userId: string; now: Date;
+}) {
+  const { entities, empresaId, context, folder, userId, now } = options;
+  const linkedPiece = context.videoPieces?.[Math.max(0, Number(folder.index || 1) - 1)] || null;
+  if (linkedPiece?.id && text(linkedPiece.link_brutos, 2000) !== folder.url) {
+    await entities.PecaConteudo.update(linkedPiece.id, {
+      link_brutos: folder.url,
+      ...(["briefing", "roteiro"].includes(text(linkedPiece.status_da_peca, 80))
+        ? { status_da_peca: "producao" }
+        : {}),
+    });
+  }
+
+  let editingTask = context.editingTask;
+  const editingStarted = text(editingTask.status, 80) !== "em_andamento";
+  if (editingStarted) {
+    editingTask = await entities.Tarefa.update(editingTask.id, {
+      status: "em_andamento",
+      concluida: false,
+      ...(text(editingTask.data_inicio, 100) ? {} : { data_inicio: now.toISOString() }),
+    });
+  }
+
+  const after = {
+    ciclo_mensal_id: context.cycleId,
+    cliente_id: context.clientId,
+    recording_task_id: context.task.id,
+    editing_task_id: editingTask.id,
+    material_folder_id: folder.id,
+    material_index: folder.index,
+    material_label: folder.label,
+    material_url: folder.url,
+    editing_started: editingStarted,
+    peca_conteudo_id: linkedPiece?.id || "",
+  };
+  await entities.EventoSistema.create({
+    empresa_id: empresaId,
+    entidade: "Tarefa",
+    registro_id: context.task.id,
+    acao: "material_released",
+    dados_anteriores: "{}",
+    dados_posteriores: JSON.stringify(after),
+    usuario_id: text(userId, 160),
+    origem: "funcao_backend",
+    comando: "recording_material_released",
+    correlation_id: key,
+    causation_id: editingTask.id,
+    status_processamento: "nao_aplicavel",
+    processado_pelo_agente: false,
+    erro_processamento: "",
+    data_evento: now.toISOString(),
+  });
+
+  return editingTask;
+}
+
 export async function handleRequest(request: Request, dependencies: RecordingMaterialsDependencies = {}) {
   const deps = {
     createClient: dependencies.createClient || createClientFromRequest,
@@ -238,56 +295,7 @@ export async function handleRequest(request: Request, dependencies: RecordingMat
     }
 
     const now = deps.now();
-    const linkedPiece = context.videoPieces?.[Math.max(0, Number(folder.index || 1) - 1)] || null;
-    if (linkedPiece?.id && text(linkedPiece.link_brutos, 2000) !== folder.url) {
-      await entities.PecaConteudo.update(linkedPiece.id, {
-        link_brutos: folder.url,
-        ...(["briefing", "roteiro"].includes(text(linkedPiece.status_da_peca, 80))
-          ? { status_da_peca: "producao" }
-          : {}),
-      });
-    }
-
-    let editingTask = context.editingTask;
-    const editingStarted = text(editingTask.status, 80) !== "em_andamento";
-    if (editingStarted) {
-      editingTask = await entities.Tarefa.update(editingTask.id, {
-        status: "em_andamento",
-        concluida: false,
-        ...(text(editingTask.data_inicio, 100) ? {} : { data_inicio: now.toISOString() }),
-      });
-    }
-
-    const after = {
-      ciclo_mensal_id: context.cycleId,
-      cliente_id: context.clientId,
-      recording_task_id: context.task.id,
-      editing_task_id: editingTask.id,
-      material_folder_id: folder.id,
-      material_index: folder.index,
-      material_label: folder.label,
-      material_url: folder.url,
-      editing_started: editingStarted,
-      peca_conteudo_id: linkedPiece?.id || "",
-    };
-    await entities.EventoSistema.create({
-      empresa_id: empresaId,
-      entidade: "Tarefa",
-      registro_id: context.task.id,
-      acao: "material_released",
-      dados_anteriores: "{}",
-      dados_posteriores: JSON.stringify(after),
-      usuario_id: text(user.id, 160),
-      origem: "funcao_backend",
-      comando: "recording_material_released",
-      correlation_id: key,
-      causation_id: editingTask.id,
-      status_processamento: "nao_aplicavel",
-      processado_pelo_agente: false,
-      erro_processamento: "",
-      data_evento: now.toISOString(),
-    });
-
+    const editingTask = await persistRecordingRelease({ entities, empresaId, context, folder, userId: text(user.id, 160), now });
     const refreshedFolders = folders.map((item: any) => item.id === folder.id
       ? { ...item, released: true, releasedAt: now.toISOString() }
       : item);
