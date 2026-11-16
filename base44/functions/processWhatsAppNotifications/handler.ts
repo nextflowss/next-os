@@ -149,6 +149,27 @@ function recordingClientLine(lookups: any, record: any, label = "Cliente") {
   return clientName ? `${label}: ${clientName}` : "";
 }
 
+// Lembretes de trabalho nunca usam o periodo comercial do ciclo como prazo.
+function internalTaskContext(lookups: any, record: any) {
+  const client = recordingClientLine(lookups, record);
+  if (client) return client;
+  const project = lookups?.projects?.get?.(safeText(record?.projeto_id, 160));
+  const projectName = safeText(project?.nome_projeto || record?.nome_projeto, 180);
+  return projectName ? `Projeto: ${projectName}` : "";
+}
+
+function taskDigestSummary(lookups: any, record: any, due: string, state: "late" | "today" | "upcoming" | "review", daysLate = 0) {
+  const context = internalTaskContext(lookups, record);
+  return {
+    category: "task",
+    client: context.replace(/^(Cliente|Projeto):\s*/i, ""),
+    task: safeText(record?.titulo || "Tarefa", 230),
+    due,
+    state,
+    daysLate,
+  };
+}
+
 export function approvalReminderStage(knownAt: string, now: Date) {
   const known = Date.parse(safeText(knownAt, 100));
   const daysWaiting = Number.isFinite(known) ? Math.max(0, Math.floor((now.getTime() - known) / 86400000)) : 0;
@@ -537,9 +558,7 @@ export function taskNotification(item: any, now: Date, data: any): any {
   const due = safeText(item.prazo, 20);
   if (!due) return null;
   const isRecording = safeText(item.tipo, 80) === "gravacao";
-  const context = isRecording
-    ? recordingClientLine(data?.lookups, item, "Cliente")
-    : operationalContext(data?.lookups, item);
+  const context = internalTaskContext(data?.lookups, item);
   const status = safeText(item.status, 80);
 
   if (status === "em_andamento") {
@@ -553,16 +572,17 @@ export function taskNotification(item: any, now: Date, data: any): any {
       message: [
         safeText(item.titulo || "Tarefa", 260),
         context,
-        `Prazo anterior vencido há ${reminder.daysLate} ${reminder.daysLate === 1 ? "dia" : "dias"}`,
+        `Prazo da tarefa: ${formatDateShort(due)} · ${reminder.daysLate} ${reminder.daysLate === 1 ? "dia" : "dias"} em atraso`,
         isRecording
           ? "Sua ação: definir uma nova data de gravação."
-          : "Sua ação: atualizar o prazo se a atividade continuar em execução.",
+          : "Sua ação: revisar o prazo desta tarefa, se necessário.",
       ].filter(Boolean).join("\n"),
       createdAt: now.toISOString(),
       route: `/os/tarefas?tarefa=${encode(item.id)}`,
       priority: "normal",
       requiredModule: "tarefas",
       ownerIds: [...(Array.isArray(item.responsaveis_ids) ? item.responsaveis_ids : []), item.responsavel_id],
+      summary: taskDigestSummary(data?.lookups, item, due, "review", reminder.daysLate),
     };
   }
 
@@ -573,7 +593,8 @@ export function taskNotification(item: any, now: Date, data: any): any {
     key: `task:${safeText(item.id, 160)}:${due}:${reminder.key}`,
     type: "tarefa",
     title: reminder.title,
-    message: `${safeText(item.titulo || "Tarefa", 260)}${context ? ` · ${context}` : ""}${lateDetail}`,
+    message: `${safeText(item.titulo || "Tarefa", 260)}${context ? ` · ${context}` : ""} · Prazo: ${formatDateShort(due)}${lateDetail}`,
+    summary: taskDigestSummary(data?.lookups, item, due, reminder.daysLate > 0 ? "late" : "today", reminder.daysLate),
     createdAt: now.toISOString(),
     route: `/os/tarefas?tarefa=${encode(item.id)}`,
     priority: reminder.daysLate > 0 || ["alta", "urgente"].includes(String(item.prioridade || "")) ? "alta" : "normal",
@@ -655,16 +676,21 @@ export function eventNotification(row: any, lookups: any): any {
     const owners = responsibleIds(current);
 
     if (command === "recording_material_released") {
+      // Registros de migracao foram liberados silenciosamente, nao sao novos uploads.
+      if (after?.historical_silent_release === true) return null;
       const editingTaskId = safeText(after?.editing_task_id, 160);
       const editingTask = editingTaskId ? lookups.tasks.get(editingTaskId) : null;
       const editingOwners = responsibleIds(editingTask);
       if (!editingTask || !editingOwners.length) return null;
       const materialLabel = safeText(after?.material_label || "Material da gravação", 180);
       const materialUrl = safeText(after?.material_url, 2000);
-      const context = operationalContext(lookups, {
+      const context = internalTaskContext(lookups, {
         ciclo_mensal_id: after?.ciclo_mensal_id || cycleId,
         cliente_id: after?.cliente_id || clientId,
       });
+      const linkedPiece = lookups.pieces.get(safeText(after?.peca_conteudo_id, 160));
+      const pieceName = safeText(linkedPiece?.nome_peca || linkedPiece?.tema_titulo, 150);
+      const editDue = safeText(linkedPiece?.prazo_edicao || after?.prazo_edicao, 20);
       return {
         ...common,
         key: `recording-material:${safeText(after?.ciclo_mensal_id || cycleId, 160)}:${safeText(after?.material_folder_id || after?.material_index, 240)}`,
@@ -674,8 +700,18 @@ export function eventNotification(row: any, lookups: any): any {
         message: [
           materialLabel,
           context,
+          pieceName ? `Peça: ${pieceName}` : "",
+          editDue ? `Prazo da edição: ${formatDateShort(editDue)}` : "",
           materialUrl ? `Pasta: ${materialUrl}` : "",
         ].filter(Boolean).join("\n"),
+        summary: {
+          category: "material",
+          client: context.replace(/^Cliente:\s*/i, ""),
+          task: materialLabel,
+          piece: pieceName,
+          due: editDue,
+          url: materialUrl,
+        },
         priority: "alta",
         route: `/os/tarefas?tarefa=${encode(editingTaskId)}`,
         requiredModule: "tarefas",
@@ -684,7 +720,7 @@ export function eventNotification(row: any, lookups: any): any {
 
     const route = `/os/tarefas?tarefa=${encode(id)}`;
     const due = safeText(current?.prazo, 20);
-    const context = operationalContext(lookups, current);
+    const context = internalTaskContext(lookups, current);
     const taskMessage = [
       safeText(current?.titulo || "Tarefa", 220),
       context,
