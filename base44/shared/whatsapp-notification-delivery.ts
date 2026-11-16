@@ -259,7 +259,11 @@ function formatInternalDigest(items: MirrorNotificationItem[], origin: string) {
       const selected = entries.filter((entry) => entry.state === group.state);
       if (!selected.length) continue;
       lines.push("");
-      lines.push(`*${selected.length} ${selected.length === 1 ? "tarefa" : "tarefas"} ${group.title}*`);
+      const singular = group.state === "today" ? "vence hoje"
+        : group.state === "upcoming" ? "vence no próximo dia útil"
+        : group.state === "late" ? "em atraso"
+        : "com prazo para revisar";
+      lines.push(`*${selected.length} ${selected.length === 1 ? "tarefa" : "tarefas"} ${selected.length === 1 ? singular : group.title}*`);
       for (const entry of selected) {
         const client = waText(entry.client, 110);
         const task = waText(entry.task || "Tarefa", 150);
