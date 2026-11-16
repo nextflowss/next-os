@@ -246,7 +246,7 @@ export function OperationalCycleTaskModal({
       });
       toast.success(result?.idempotent
         ? `${folder.label} já estava liberada para edição.`
-        : `${folder.label} liberada. O editor foi avisado.`);
+        : `${folder.label} liberada. O aviso ao editor seguirá o horário comercial.`);
     } catch (error) {
       toast.error(error?.message || "Não foi possível liberar esta pasta para edição.");
     } finally {
