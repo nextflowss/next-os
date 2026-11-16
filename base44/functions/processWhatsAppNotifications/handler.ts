@@ -553,6 +553,68 @@ function hasFutureRecordingAgenda(item: any, now: Date, data: any) {
   });
 }
 
+// Digest diario: uma unica rodada por dia util, consolidada por destinatario.
+// As datas aqui sao da tarefa ou da peca, nunca do ciclo mensal.
+export function dailyTaskNotification(item: any, now: Date, data: any): any {
+  if (!item || item.arquivado === true || item.concluida === true || ["concluida", "cancelada", "bloqueada"].includes(String(item.status || ""))) return null;
+  const due = safeText(item.prazo, 20);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) return null;
+  const today = fortalezaDate(now);
+  const nextBusiness = nextBusinessDate(today);
+  if (due > nextBusiness) return null;
+  if (safeText(item.tipo, 80) === "gravacao" && hasFutureRecordingAgenda(item, now, data)) return null;
+  const daysLate = Math.max(0, Math.round((Date.parse(today + "T12:00:00-03:00") - Date.parse(due + "T12:00:00-03:00")) / 86400000));
+  const state = due < today ? (item.status === "em_andamento" ? "review" : "late") : due === today ? "today" : "upcoming";
+  const summary = taskDigestSummary(data?.lookups, item, due, state, daysLate);
+  return {
+    key: `task-daily:${safeText(item.id, 160)}:${today}:${due}`,
+    type: "tarefa_resumo",
+    title: "Resumo de tarefas",
+    message: [summary.client ? `Cliente: ${summary.client}` : "", summary.task, `Prazo: ${formatDateShort(due)}`].filter(Boolean).join("\n"),
+    summary,
+    createdAt: now.toISOString(),
+    route: `/os/tarefas?tarefa=${encode(item.id)}`,
+    priority: state === "late" ? "alta" : "normal",
+    requiredModule: "tarefas",
+    ownerIds: responsibleIds(item),
+  };
+}
+
+export function pieceEditingDigestNotification(piece: any, now: Date, data: any): any {
+  if (!piece || piece.arquivado === true || ["publicado", "cancelado", "aprovado", "aguardando_aprovacao"].includes(String(piece.status_da_peca || ""))) return null;
+  const due = safeText(piece.prazo_edicao, 20);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(due) || !safeText(piece.link_brutos, 2000)) return null;
+  const today = fortalezaDate(now);
+  const nextBusiness = nextBusinessDate(today);
+  if (due > nextBusiness) return null;
+  const daysLate = Math.max(0, Math.round((Date.parse(today + "T12:00:00-03:00") - Date.parse(due + "T12:00:00-03:00")) / 86400000));
+  const summary = taskDigestSummary(data?.lookups, { ...piece, titulo: `Editar ${safeText(piece.nome_peca || piece.tema_titulo, 200)}` }, due, due < today ? "late" : due === today ? "today" : "upcoming", daysLate);
+  const cycleEditingTask = data?.tasks?.find((task: any) =>
+    safeText(task.ciclo_mensal_id, 160) === safeText(piece.ciclo_mensal_id, 160)
+    && task.tipo === "edicao" && task.arquivado !== true);
+  return {
+    key: `piece-edit-daily:${safeText(piece.id, 160)}:${today}:${due}`,
+    type: "tarefa_resumo",
+    title: "Resumo de tarefas",
+    message: `${summary.client} · ${summary.task} · Prazo: ${formatDateShort(due)}`,
+    summary,
+    createdAt: now.toISOString(),
+    route: pieceRoute(piece),
+    priority: summary.state === "late" ? "alta" : "normal",
+    requiredModule: "tarefas",
+    ownerIds: responsibleIds(cycleEditingTask).length ? responsibleIds(cycleEditingTask) : responsibleIds(piece),
+  };
+}
+
+function nextBusinessDate(today: string) {
+  let next = new Date(today + "T12:00:00-03:00");
+  for (let i = 0; i < 7; i += 1) {
+    next = new Date(next.getTime() + 86400000);
+    if (![0, 6].includes(next.getUTCDay())) return next.toISOString().slice(0, 10);
+  }
+  return today;
+}
+
 export function taskNotification(item: any, now: Date, data: any): any {
   if (!item || item.arquivado === true || item.concluida === true || ["concluida", "cancelada"].includes(String(item.status || ""))) return null;
   const due = safeText(item.prazo, 20);
@@ -1208,7 +1270,15 @@ function internalItemsForProfile(data: any, profile: any, now: Date, extraHolida
     .map((row: any) => eventNotification(row, data.lookups))
     .filter(Boolean);
   const agendaItems = canAccessModule(profile, "tarefas") ? data.agenda.map((item: any) => agendaNotification(item, now, data)).filter(Boolean) : [];
-  const taskItems = canAccessModule(profile, "tarefas") ? data.tasks.map((item: any) => taskNotification(item, now, data)).filter(Boolean) : [];
+  const hasPiecesByCycle = new Set(data.pieces.filter((piece: any) => piece.arquivado !== true && isVideoDeliverable(piece))
+    .map((piece: any) => safeText(piece.ciclo_mensal_id, 160)).filter(Boolean));
+  const taskItems = canAccessModule(profile, "tarefas") && mode !== "event_notification_mirror"
+    ? data.tasks.filter((item: any) => !(item.tipo === "edicao" && !item.peca_conteudo_id && hasPiecesByCycle.has(safeText(item.ciclo_mensal_id, 160))))
+      .map((item: any) => dailyTaskNotification(item, now, data)).filter(Boolean)
+    : [];
+  const pieceItems = canAccessModule(profile, "tarefas") && mode !== "event_notification_mirror"
+    ? data.pieces.map((piece: any) => pieceEditingDigestNotification(piece, now, data)).filter(Boolean)
+    : [];
   const financeItems = canAccessModule(profile, "financeiro") ? data.finance.map((item: any) => financeNotification(item, now, data)).filter(Boolean) : [];
   const approvalItems = approvalItemsForProfile(data, now);
 
@@ -1216,7 +1286,7 @@ function internalItemsForProfile(data: any, profile: any, now: Date, extraHolida
   const scheduledEventItems = eventItems.filter((item: any) => safeText(item?.createdAt, 100) <= eventHandoffCutoff);
   const sourceItems = mode === "event_notification_mirror"
     ? eventItems
-    : [...agendaItems, ...taskItems, ...financeItems, ...approvalItems, ...scheduledEventItems];
+    : [...agendaItems, ...taskItems, ...pieceItems, ...financeItems, ...approvalItems, ...scheduledEventItems];
 
   return sourceItems
     .filter((item: any) => !item.requiredModule || canAccessModule(profile, item.requiredModule))
@@ -1231,6 +1301,7 @@ function internalItemsForProfile(data: any, profile: any, now: Date, extraHolida
       createdAt: item.createdAt,
       route: item.route,
       priority: item.priority,
+      ...(item.summary ? { summary: item.summary } : {}),
     }))
     .sort((a: any, b: any) => {
       const priority = { alta: 2, normal: 1 };
@@ -1251,7 +1322,19 @@ async function loadTenantData(entities: any, empresaId: string) {
     entities.Agenda.filter({ empresa_id: empresaId }, "data", 800).catch(() => []),
     entities.Tarefa.filter({ empresa_id: empresaId }, "prazo", 800).catch(() => []),
     entities.Financeiro.filter({ empresa_id: empresaId }, "data_vencimento", 800).catch(() => []),
-    entities.EventoSistema.filter({ empresa_id: empresaId }, "-data_evento", 500).catch(() => []),
+    // Separar eventos operacionais dos milhares de webhooks tecnicos evita
+    // perder liberacoes do fim de semana antes da primeira segunda-feira util.
+    Promise.all([
+      entities.EventoSistema.filter({ empresa_id: empresaId }, "-data_evento", 500).catch(() => []),
+      entities.EventoSistema.filter({ empresa_id: empresaId, comando: "recording_material_released" }, "-data_evento", 500).catch(() => []),
+      entities.EventoSistema.filter({ empresa_id: empresaId, entidade: "Tarefa" }, "-data_evento", 250).catch(() => []),
+      entities.EventoSistema.filter({ empresa_id: empresaId, entidade: "PecaConteudo" }, "-data_evento", 250).catch(() => []),
+      entities.EventoSistema.filter({ empresa_id: empresaId, entidade: "RoteiroGeracao" }, "-data_evento", 250).catch(() => []),
+    ]).then((groups: any[][]) => {
+      const unique = new Map<string, any>();
+      for (const row of groups.flat()) if (row?.id) unique.set(String(row.id), row);
+      return [...unique.values()];
+    }),
     entities.ContratoDocumento.filter({ empresa_id: empresaId, status_documento: "emitido" }, "-generated_at", 500).catch(() => []),
     entities.ContratoAceiteEletronico.filter({ empresa_id: empresaId, status: "aceito" }, "-aceito_em", 500).catch(() => []),
   ]);
@@ -1323,6 +1406,7 @@ async function processTenant(
       recipientId: safeText(profile.id, 120),
       phone,
       items,
+      groupInternal: true,
       internalOrigin: items.length === 1 && firstRoute ? `${origin}${firstRoute}` : `${origin}/os`,
       envGet,
       fetchImpl,
