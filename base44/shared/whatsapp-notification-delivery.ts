@@ -30,6 +30,16 @@ export type MirrorNotificationItem = {
   target?: string;
   url?: string;
   priority?: "alta" | "normal";
+  summary?: {
+    category: "task" | "material";
+    client?: string;
+    task?: string;
+    piece?: string;
+    due?: string;
+    state?: "late" | "today" | "upcoming" | "review";
+    daysLate?: number;
+    url?: string;
+  };
 };
 
 function providerMessageId(payload: Record<string, any>) {
@@ -219,6 +229,50 @@ function formatInternalNotificationMessage(message: string) {
   ].filter((line, index, all) => line !== "" || (index > 0 && index < all.length - 1));
 }
 
+function notificationDue(value: unknown) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(waText(value, 20));
+  return match ? `${match[3]}/${match[2]}` : "";
+}
+
+function formatInternalDigest(items: MirrorNotificationItem[], origin: string) {
+  const entries = items.map((item) => item.summary).filter(Boolean) as NonNullable<MirrorNotificationItem["summary"]>[];
+  const category = entries[0]?.category;
+  const lines: string[] = [];
+  if (category === "material") {
+    lines.push("🎬 *Materiais disponíveis para edição*");
+    for (const entry of entries) {
+      lines.push("");
+      lines.push(`• ${waText(entry.client || "Cliente", 120)} — ${waText(entry.task || "Gravação", 120)}`);
+      if (entry.piece) lines.push(`  Peça: ${waText(entry.piece, 120)}`);
+      if (entry.due) lines.push(`  Prazo da edição: ${notificationDue(entry.due)}`);
+      if (entry.url) lines.push(`  Pasta: ${waText(entry.url, 700)}`);
+    }
+  } else {
+    lines.push("📋 *Resumo de tarefas*");
+    const groups = [
+      { state: "late", title: "em atraso" },
+      { state: "review", title: "com prazo para revisar" },
+      { state: "today", title: "vencem hoje" },
+      { state: "upcoming", title: "vencem no próximo dia útil" },
+    ];
+    for (const group of groups) {
+      const selected = entries.filter((entry) => entry.state === group.state);
+      if (!selected.length) continue;
+      lines.push("");
+      lines.push(`*${selected.length} ${selected.length === 1 ? "tarefa" : "tarefas"} ${group.title}*`);
+      for (const entry of selected) {
+        const client = waText(entry.client, 110);
+        const task = waText(entry.task || "Tarefa", 150);
+        const due = notificationDue(entry.due);
+        const late = Number(entry.daysLate || 0);
+        lines.push(`• ${client ? client + " — " : ""}${task}${due ? ` · ${due}` : ""}${late > 0 ? ` (${late}d)` : ""}`);
+      }
+    }
+  }
+  if (origin) lines.push("", "🔗 *Abrir Next OS*", origin);
+  return lines.join("\n");
+}
+
 export function formatNotificationBatch(
   items: MirrorNotificationItem[],
   options: {
@@ -230,6 +284,10 @@ export function formatNotificationBatch(
   },
 ) {
   const rawRows = (Array.isArray(items) ? items : []).slice(0, 8);
+  if (options.audience === "internal" && rawRows.length && rawRows.every((item) =>
+    item.summary?.category && item.summary.category === rawRows[0]?.summary?.category)) {
+    return formatInternalDigest(rawRows, waText(options.internalOrigin, 1000));
+  }
   const rows = options.audience === "portal" ? compactPortalNotificationRows(rawRows) : rawRows;
   const lines: string[] = [];
   const recipientLabel = waText(options.recipientLabel, 160);
@@ -602,6 +660,7 @@ export async function sendNotificationBatch(
     internalOrigin?: string;
     initialPin?: string;
     recipientLabel?: string;
+    groupInternal?: boolean;
     envGet?: (name: string) => string | undefined;
     fetchImpl?: typeof fetch;
     now?: Date;
@@ -656,10 +715,26 @@ export async function sendNotificationBatch(
   if (!reserved.length) return { sent: 0, skipped: items.length, unavailable: false };
 
   let sent = 0;
-  // Uma atualização por mensagem: evita blocos longos como "7 novas atualizações"
-  // e deixa cada alerta legível, acionável e fácil de responder no WhatsApp.
-  for (let index = 0; index < reserved.length; index += 1) {
-    const batch = reserved.slice(index, index + 1);
+  // Consolidar somente resumos internos e liberacoes de materiais. Outros avisos
+  // (financeiro, aprovacoes, portal) preservam o contrato de envio individual.
+  const batches: typeof reserved[] = [];
+  const pending = [...reserved];
+  while (pending.length) {
+    const first = pending.shift()!;
+    const category = audience === "internal" && options.groupInternal ? first.item.summary?.category : "";
+    if (!category) {
+      batches.push([first]);
+      continue;
+    }
+    const batch = [first];
+    for (let i = 0; i < pending.length && batch.length < 8;) {
+      if (pending[i].item.summary?.category === category) batch.push(pending.splice(i, 1)[0]);
+      else i += 1;
+    }
+    batches.push(batch);
+  }
+  for (let index = 0; index < batches.length; index += 1) {
+    const batch = batches[index];
     const batchItems = batch.map((entry) => entry.item);
     const message = formatNotificationBatch(batchItems, {
       audience,
