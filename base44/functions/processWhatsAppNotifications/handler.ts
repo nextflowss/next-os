@@ -429,8 +429,10 @@ export function isTimeSensitiveInternalNotification(item: any) {
   return false;
 }
 
-export function canSendInternalNotificationNow(item: any, now: Date, extraHolidays: string[] = []) {
-  return isBillingBusinessWindow(now, extraHolidays) || isTimeSensitiveInternalNotification(item);
+export function canSendInternalNotificationNow(_item: any, now: Date, extraHolidays: string[] = []) {
+  // Nenhuma excecao automatica deve incomodar a equipe no silencio comercial.
+  // O aviso agenda continua registrado no Next OS, mas nao sai pelo WhatsApp.
+  return isBillingBusinessWindow(now, extraHolidays);
 }
 
 export function portalFinanceReminderStage(due: string, now: Date, extraHolidays: string[] = []) {
@@ -555,12 +557,12 @@ function hasFutureRecordingAgenda(item: any, now: Date, data: any) {
 
 // Digest diario: uma unica rodada por dia util, consolidada por destinatario.
 // As datas aqui sao da tarefa ou da peca, nunca do ciclo mensal.
-export function dailyTaskNotification(item: any, now: Date, data: any): any {
+export function dailyTaskNotification(item: any, now: Date, data: any, extraHolidays: string[] = []): any {
   if (!item || item.arquivado === true || item.concluida === true || ["concluida", "cancelada", "bloqueada"].includes(String(item.status || ""))) return null;
   const due = safeText(item.prazo, 20);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) return null;
   const today = fortalezaDate(now);
-  const nextBusiness = nextBusinessDate(today);
+  const nextBusiness = nextBusinessDate(today, extraHolidays);
   if (due > nextBusiness) return null;
   if (safeText(item.tipo, 80) === "gravacao" && hasFutureRecordingAgenda(item, now, data)) return null;
   const daysLate = Math.max(0, Math.round((Date.parse(today + "T12:00:00-03:00") - Date.parse(due + "T12:00:00-03:00")) / 86400000));
@@ -580,12 +582,12 @@ export function dailyTaskNotification(item: any, now: Date, data: any): any {
   };
 }
 
-export function pieceEditingDigestNotification(piece: any, now: Date, data: any): any {
+export function pieceEditingDigestNotification(piece: any, now: Date, data: any, extraHolidays: string[] = []): any {
   if (!piece || piece.arquivado === true || ["publicado", "cancelado", "aprovado", "aguardando_aprovacao"].includes(String(piece.status_da_peca || ""))) return null;
   const due = safeText(piece.prazo_edicao, 20);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(due) || !safeText(piece.link_brutos, 2000)) return null;
   const today = fortalezaDate(now);
-  const nextBusiness = nextBusinessDate(today);
+  const nextBusiness = nextBusinessDate(today, extraHolidays);
   if (due > nextBusiness) return null;
   const daysLate = Math.max(0, Math.round((Date.parse(today + "T12:00:00-03:00") - Date.parse(due + "T12:00:00-03:00")) / 86400000));
   const summary = taskDigestSummary(data?.lookups, { ...piece, titulo: `Editar ${safeText(piece.nome_peca || piece.tema_titulo, 200)}` }, due, due < today ? "late" : due === today ? "today" : "upcoming", daysLate);
@@ -606,13 +608,23 @@ export function pieceEditingDigestNotification(piece: any, now: Date, data: any)
   };
 }
 
-function nextBusinessDate(today: string) {
+function nextBusinessDate(today: string, extraHolidays: string[] = []) {
   let next = new Date(today + "T12:00:00-03:00");
-  for (let i = 0; i < 7; i += 1) {
+  for (let i = 0; i < 14; i += 1) {
     next = new Date(next.getTime() + 86400000);
-    if (![0, 6].includes(next.getUTCDay())) return next.toISOString().slice(0, 10);
+    if (isBillingBusinessWindow(next, extraHolidays)) return fortalezaDate(next);
   }
   return today;
+}
+
+function isDailyDigestTime(now: Date, extraHolidays: string[]) {
+  if (!isBillingBusinessWindow(now, extraHolidays)) return false;
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Fortaleza", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(now);
+  const hour = Number(parts.find((part) => part.type === "hour")?.value || 0);
+  const minute = Number(parts.find((part) => part.type === "minute")?.value || 0);
+  return hour > 8 || (hour === 8 && minute >= 5);
 }
 
 export function taskNotification(item: any, now: Date, data: any): any {
@@ -1272,12 +1284,13 @@ function internalItemsForProfile(data: any, profile: any, now: Date, extraHolida
   const agendaItems = canAccessModule(profile, "tarefas") ? data.agenda.map((item: any) => agendaNotification(item, now, data)).filter(Boolean) : [];
   const hasPiecesByCycle = new Set(data.pieces.filter((piece: any) => piece.arquivado !== true && isVideoDeliverable(piece))
     .map((piece: any) => safeText(piece.ciclo_mensal_id, 160)).filter(Boolean));
-  const taskItems = canAccessModule(profile, "tarefas") && mode !== "event_notification_mirror"
+  const sendDigest = mode !== "event_notification_mirror" && isDailyDigestTime(now, extraHolidays);
+  const taskItems = canAccessModule(profile, "tarefas") && sendDigest
     ? data.tasks.filter((item: any) => !(item.tipo === "edicao" && !item.peca_conteudo_id && hasPiecesByCycle.has(safeText(item.ciclo_mensal_id, 160))))
-      .map((item: any) => dailyTaskNotification(item, now, data)).filter(Boolean)
+      .map((item: any) => dailyTaskNotification(item, now, data, extraHolidays)).filter(Boolean)
     : [];
-  const pieceItems = canAccessModule(profile, "tarefas") && mode !== "event_notification_mirror"
-    ? data.pieces.map((piece: any) => pieceEditingDigestNotification(piece, now, data)).filter(Boolean)
+  const pieceItems = canAccessModule(profile, "tarefas") && sendDigest
+    ? data.pieces.map((piece: any) => pieceEditingDigestNotification(piece, now, data, extraHolidays)).filter(Boolean)
     : [];
   const financeItems = canAccessModule(profile, "financeiro") ? data.finance.map((item: any) => financeNotification(item, now, data)).filter(Boolean) : [];
   const approvalItems = approvalItemsForProfile(data, now);
