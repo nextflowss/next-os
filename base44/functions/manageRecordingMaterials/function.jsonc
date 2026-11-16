@@ -1,1 +1,18 @@
-{ "name": "manageRecordingMaterials", "entry": "entry.ts" }
+{
+  "name": "manageRecordingMaterials",
+  "entry": "entry.ts",
+  "automations": [
+    {
+      "type": "scheduled",
+      "name": "reconcile_new_recording_materials",
+      "description": "Detecta videos recentes nas pastas Selecionados e libera para edicao com aviso no proximo horario util, sem duplicar eventos.",
+      "function_args": { "mode": "scan" },
+      "is_active": true,
+      "schedule_mode": "recurring",
+      "schedule_type": "simple",
+      "repeat_unit": "minutes",
+      "repeat_interval": 15,
+      "ends_type": "never"
+    }
+  ]
+}
