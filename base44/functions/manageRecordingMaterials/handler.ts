@@ -167,6 +167,7 @@ async function persistRecordingRelease(options: {
   entities: any; empresaId: string; context: any; folder: any; userId: string; now: Date;
 }) {
   const { entities, empresaId, context, folder, userId, now } = options;
+  const key = releaseKey(context.cycleId, folder.id);
   const linkedPiece = context.videoPieces?.[Math.max(0, Number(folder.index || 1) - 1)] || null;
   if (linkedPiece?.id && text(linkedPiece.link_brutos, 2000) !== folder.url) {
     await entities.PecaConteudo.update(linkedPiece.id, {
