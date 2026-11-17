@@ -1,6 +1,7 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { contractPeriodForDate } from "../../shared/contract-period.ts";
 import { buildWeeklyDeliverySchedule, initialTaskDeadline, nextTaskDeadline } from "../../shared/cycle-delivery-deadlines.ts";
+import { buildWeeklyScriptPlan } from "../../shared/weekly-script-milestones.ts";
 
 export type MaintainOperationalDeadlinesDependencies = {
   createClient: (request: Request) => any;
@@ -183,7 +184,7 @@ function activeCyclePieces(pieces: any[]) {
     .sort((a, b) => Number(a?.ordem_da_peca || 0) - Number(b?.ordem_da_peca || 0));
 }
 
-async function maintainCycleOperationalDeadlines(entities: any, cycle: any, tasks: any[], pieces: any[], now: Date) {
+async function maintainCycleOperationalDeadlines(entities: any, cycle: any, tasks: any[], pieces: any[], now: Date, scriptPlan: any = null) {
   const activePieces = activeCyclePieces(pieces);
   const schedule = buildWeeklyDeliverySchedule(cycle, activePieces.length);
   let pieceUpdates = 0;
@@ -241,6 +242,7 @@ async function maintainCycleOperationalDeadlines(entities: any, cycle: any, task
     piece?.publicado === true || String(piece?.status_da_peca || "") === "publicado");
 
   const inferredCompletions = [
+    { task: taskByOrder(3), ready: Boolean(scriptPlan?.ready) },
     { task: schedulingTask, ready: Boolean(recordingStarted || allVideosRecorded) },
     { task: recordingTask, ready: allVideosRecorded },
     { task: editingTask, ready: allVideosEdited },
@@ -270,11 +272,19 @@ async function maintainCycleOperationalDeadlines(entities: any, cycle: any, task
       deadline = nextTaskDeadline(task, cycle, normalizedPieces);
     } else if (order >= 1 && order <= 4) {
       const cycleDeadline = String(cycle?.prazo_do_mes || "").slice(0, 10);
-      if (!currentDeadline || currentDeadline === cycleDeadline) {
-        deadline = initialTaskDeadline(cycle, order, videoCount);
-      } else {
-        deadline = currentDeadline;
-      }
+      const legacy = initialTaskDeadline(cycle, order, videoCount);
+      const controlledRoteiroDue = scriptPlan?.items
+        ?.find((item: any) => !item.released)?.due || "";
+      const systemDates = new Set([
+        cycleDeadline, legacy, scriptPlan?.briefingDue,
+        ...(scriptPlan?.items || []).map((item: any) => item.due),
+      ].filter(Boolean));
+      const target = order <= 2 ? scriptPlan?.briefingDue
+        : order === 3 ? controlledRoteiroDue
+          : legacy;
+      // Respeitar prazos personalizados pelo usuario; migrar somente os
+      // defaults do ciclo ou os prazos que o sistema calculou anteriormente.
+      deadline = target && (!currentDeadline || systemDates.has(currentDeadline)) ? target : currentDeadline;
     } else {
       deadline = currentDeadline;
     }
@@ -510,14 +520,27 @@ export async function handleRequest(
 
     for (const cycle of cycles) {
       if (CLOSED_CYCLES.has(String(cycle.status_do_ciclo || "")) && cycle.status_do_ciclo !== "concluido") continue;
-      const [tasks, pieces, agenda] = await Promise.all([
+      const [tasks, pieces, agenda, product, company, generations, manual] = await Promise.all([
         filterAll(entities.Tarefa, { ciclo_mensal_id: cycle.id }, "ordem"),
         filterAll(entities.PecaConteudo, { ciclo_mensal_id: cycle.id }, "ordem_da_peca"),
         entities.Agenda?.filter
           ? filterAll(entities.Agenda, { ciclo_mensal_id: cycle.id }, "data")
           : Promise.resolve([]),
+        cycle.produto_id ? entities.Catalogo.get(cycle.produto_id).catch(() => null) : Promise.resolve(null),
+        cycle.empresa_id ? entities.Empresa.get(cycle.empresa_id).catch(() => null) : Promise.resolve(null),
+        entities.RoteiroGeracao?.filter
+          ? filterAll(entities.RoteiroGeracao, { ciclo_mensal_id: cycle.id, empresa_id: cycle.empresa_id }, "gerado_em") : Promise.resolve([]),
+        entities.RoteiroControle?.filter
+          ? filterAll(entities.RoteiroControle, { ciclo_mensal_id: cycle.id, empresa_id: cycle.empresa_id }, "indice_video") : Promise.resolve([]),
       ]);
-      const deadlineMaintenance = await maintainCycleOperationalDeadlines(entities, cycle, tasks, pieces, now);
+      const scriptPlan = buildWeeklyScriptPlan({
+        cycle, product: product?.empresa_id === cycle.empresa_id ? product : null,
+        tasks: Array.isArray(tasks) ? tasks : [], pieces: Array.isArray(pieces) ? pieces : [],
+        generations: Array.isArray(generations) ? generations : [], manual: Array.isArray(manual) ? manual : [],
+        holidays: Array.isArray(company?.feriados_cobranca) ? company.feriados_cobranca : [],
+        agencyHours: company?.horarios_funcionamento,
+      });
+      const deadlineMaintenance = await maintainCycleOperationalDeadlines(entities, cycle, tasks, pieces, now, scriptPlan);
       taskDeadlineUpdates += deadlineMaintenance.taskUpdates;
       pieceDeadlineUpdates += deadlineMaintenance.pieceUpdates;
       taskStateUpdates += deadlineMaintenance.taskStateUpdates;
