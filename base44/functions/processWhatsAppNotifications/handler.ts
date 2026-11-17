@@ -1472,7 +1472,9 @@ async function loadTenantData(entities: any, empresaId: string, company: any = n
     }),
     entities.ContratoDocumento.filter({ empresa_id: empresaId, status_documento: "emitido" }, "-generated_at", 500).catch(() => []),
     entities.ContratoAceiteEletronico.filter({ empresa_id: empresaId, status: "aceito" }, "-aceito_em", 500).catch(() => []),
-    entities.Catalogo.filter({ empresa_id: empresaId }, "-updated_date", 500).catch(() => []),
+    entities.Catalogo?.filter
+      ? entities.Catalogo.filter({ empresa_id: empresaId }, "-updated_date", 500).catch(() => [])
+      : Promise.resolve([]),
     entities.RoteiroControle?.filter
       ? entities.RoteiroControle.filter({ empresa_id: empresaId }, "-created_date", 500).catch(() => [])
       : Promise.resolve([]),
