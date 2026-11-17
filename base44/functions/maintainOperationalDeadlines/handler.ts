@@ -241,6 +241,20 @@ async function maintainCycleOperationalDeadlines(entities: any, cycle: any, task
   const allPublished = normalizedPieces.length > 0 && normalizedPieces.every((piece: any) =>
     piece?.publicado === true || String(piece?.status_da_peca || "") === "publicado");
 
+  const roteiroTask = taskByOrder(3);
+  // A primeira leva aprovada não encerra o mês. Reabrir apenas ciclos em
+  // andamento que possuam evidência individual de geração parcial.
+  if (cycle.status_do_ciclo === "em_andamento"
+    && roteiroTask?.tipo === "roteiro"
+    && taskStatus(roteiroTask) === "concluida"
+    && scriptPlan?.total > 0 && scriptPlan?.generatedCount > 0 && !scriptPlan.ready
+    && entities.Tarefa?.update) {
+    const patch = { status: "em_andamento", concluida: false, data_conclusao: "" };
+    const updated = await entities.Tarefa.update(roteiroTask.id, patch);
+    const at = normalizedTasks.findIndex((task: any) => task.id === roteiroTask.id);
+    if (at >= 0) normalizedTasks[at] = { ...roteiroTask, ...patch, ...(updated || {}) };
+    taskStateUpdates += 1;
+  }
   const inferredCompletions = [
     { task: taskByOrder(3), ready: Boolean(scriptPlan?.ready) },
     { task: schedulingTask, ready: Boolean(recordingStarted || allVideosRecorded) },
