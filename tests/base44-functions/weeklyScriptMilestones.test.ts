@@ -140,11 +140,15 @@ Deno.test("falha parcial no evento pode ser retomada sem duplicar liberacao ou a
   eq((await initial.json()).notificationQueued, false);
   eq(b.manual.length, 1);
   eq(b.events.length, 0);
+  const beforeRetry = await b.call("list");
+  eq((await beforeRetry.json()).items[0].handoffEventPending, true);
   const retry = await b.call("release", 1);
   eq(retry.status, 200);
   eq((await retry.json()).notificationQueued, true);
   eq(b.manual.length, 1);
   eq(b.events.length, 1);
+  const afterRetry = await b.call("list");
+  eq((await afterRetry.json()).items[0].handoffEventPending, false);
   const again = await b.call("release", 1);
   eq((await again.json()).idempotent, true);
   eq(b.events.length, 1);
