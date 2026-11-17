@@ -112,7 +112,7 @@ function backend(role = "producao", actorId = "planner-1") {
     resolveProfile: async () => ({
       allowed: true,
       rawProfile: { id: actorId, user_id: actorId, papel: role, empresa_id: "company-1",
-        modulos_habilitados: ["tarefas", "roteiros_ia"] },
+        status: "ativo", empresa_plano: "business", modulos_habilitados: ["tarefas", "roteiros_ia"] },
     }),
     now: () => new Date("2026-11-06T10:00:00-03:00"),
   } as any;
