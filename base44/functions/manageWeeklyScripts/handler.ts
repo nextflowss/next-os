@@ -89,9 +89,29 @@ export async function handleRequest(request: Request, dependencies: Dependencies
     if (!plan.briefingDue || !target.due) {
       return response("O período de início deste ciclo precisa estar definido.", "MISSING_CYCLE_DATES", 409);
     }
-    if (target.released) return Response.json({ ok: true, idempotent: true, ...plan });
     const existing = manual.filter((record: any) => Number(record.indice_video) === index)
       .sort((a: any, b: any) => text(b.created_date || b.confirmado_em).localeCompare(text(a.created_date || a.confirmado_em)))[0] || null;
+    // Uma falha entre a gravacao da liberacao e o evento auditado nao pode
+    // perder para sempre a notificacao. Release repetido reconcilia o evento
+    // idempotentemente; o roteiro aprovado pelo Portal nao sofre alteracoes.
+    if (target.released) {
+      if (operation !== "release" || existing?.status !== "liberado") {
+        return Response.json({ ok: true, idempotent: true, ...plan });
+      }
+      const correlation = `script-ready:${empresaId}:${cycleId}:${index}`;
+      const eventRows = await entities.EventoSistema.filter({
+        empresa_id: empresaId, correlation_id: correlation,
+      }, "-data_evento", 5);
+      if (Array.isArray(eventRows) && eventRows.length) {
+        return Response.json({ ok: true, idempotent: true, notificationQueued: true, ...plan });
+      }
+    }
+    const recording = tasks.find((item: any) => active(item) && item.tipo === "gravacao" && Number(item.ordem) === 4)
+      || tasks.find((item: any) => active(item) && item.tipo === "gravacao" && Number(item.ordem) === 5);
+    const recordingOwners = ownerIds(recording);
+    if (operation === "release" && !recordingOwners.length) {
+      return response("Defina o videomaker responsável antes de liberar este roteiro.", "RECORDING_OWNER_REQUIRED", 409);
+    }
     const now = dependencies.now?.() || new Date();
     const timestamp = now.toISOString();
     const note = text(body.note, 500);
@@ -115,9 +135,6 @@ export async function handleRequest(request: Request, dependencies: Dependencies
 
     let handoffRecorded = true;
     if (operation === "release") {
-      const recording = tasks.find((item: any) => active(item) && item.tipo === "gravacao" && Number(item.ordem) === 4)
-        || tasks.find((item: any) => active(item) && item.tipo === "gravacao" && Number(item.ordem) === 5);
-      const recordingOwners = ownerIds(recording);
       const correlation = `script-ready:${empresaId}:${cycleId}:${index}`;
       try {
         const previous = await entities.EventoSistema.filter({ empresa_id: empresaId, correlation_id: correlation }, "-data_evento", 5);
