@@ -1,6 +1,5 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { canAccessModule, normalizeRole, planHasCapability } from "../../shared/nextos-access.ts";
-import { contractPeriodForCycle, formatPeriodRangeNumeric } from "../../shared/contract-period.ts";
 import { normalizeAgencyHours } from "../../shared/agency-hours.ts";
 import { buildWeeklyScriptPlan } from "../../shared/weekly-script-milestones.ts";
 import {
@@ -116,14 +115,6 @@ function responsibleIds(item: any) {
   ].map((value) => safeText(value, 160)).filter(Boolean))];
 }
 
-function cyclePeriodReference(lookups: any, cycle: any) {
-  if (!cycle) return "";
-  const contractId = safeText(cycle?.contrato_id, 160);
-  const contract = contractId ? lookups?.contracts?.get?.(contractId) : null;
-  const period = contract ? contractPeriodForCycle(contract, cycle) : null;
-  return formatPeriodRangeNumeric(period);
-}
-
 function operationalContext(lookups: any, record: any, includeClient = true, separator = " · ") {
   if (!record) return "";
   const cycleId = safeText(record?.ciclo_mensal_id || (record?.nome_ciclo ? record?.id : ""), 160);
@@ -133,12 +124,10 @@ function operationalContext(lookups: any, record: any, includeClient = true, sep
   const clientId = safeText(record?.cliente_id || cycle?.cliente_id || project?.cliente_id, 160);
   const client = clientId ? lookups?.clients?.get?.(clientId) : null;
   const clientName = safeText(client?.nome_fantasia || client?.nome || client?.razao_social, 180);
-  const periodLabel = cyclePeriodReference(lookups, cycle);
   const projectName = safeText(project?.nome_projeto || record?.nome_projeto, 180);
   return [
     includeClient && clientName ? `Cliente: ${clientName}` : "",
-    periodLabel ? `Período: ${periodLabel}` : "",
-    !periodLabel && projectName ? `Projeto: ${projectName}` : "",
+    projectName ? `Projeto: ${projectName}` : "",
   ].filter(Boolean).join(separator);
 }
 
@@ -1016,16 +1005,25 @@ export function eventNotification(row: any, lookups: any): any {
         task?.ciclo_mensal_id === cycleId && task?.tipo === "gravacao" && Number(task?.ordem) === 5
         && task?.arquivado !== true);
     const videomaker = responsibleIds(recordingTask);
-    if (!newlyReady.length || !videomaker.length) return null;
+    if (!newlyReady.length || !videomaker.length) {
+      // Preservar o aviso de aprovacao para o supervisor e o historico
+      // mesmo quando o pacote legado ainda nao tem vinculo por video.
+      return {
+        ...common, type: "roteiro_aprovado", title: "Cliente aprovou o roteiro",
+        message: [operationalContext(lookups, generation || cycle || after, true, "\n"),
+          label ? `Roteiro: ${label}` : "", "O cliente aprovou o roteiro."].filter(Boolean).join("\n"),
+        priority: "normal", route: `/os/roteiros?ciclo=${encode(cycleId)}`,
+      };
+    }
     return {
       ...common,
       key: `script-approved:${id}`,
-      ownerIds: videomaker, requiredModule: "tarefas",
-      type: "roteiro_pronto_gravacao", title: "Roteiros aprovados para gravação",
+      ownerIds: [...new Set([...videomaker, ...responsibleIds(cycle)])],
+      type: "roteiro_aprovado", title: "Cliente aprovou o roteiro",
       message: [
         clientName ? `Cliente: ${clientName}` : "",
         ...newlyReady.map((item: any) => `${item.title} · Prazo da gravação: ${formatDateShort(item.recordingDue)}`),
-        "Próxima ação: entrar em contato com o cliente e agendar a gravação.",
+        "Próxima ação do videomaker: entrar em contato com o cliente e agendar a gravação.",
         generation?.drive_producao_pdf_url ? `Roteiros: ${safeText(generation.drive_producao_pdf_url, 1000)}` : "",
       ].filter(Boolean).join("\n"), priority: "alta",
       route: `/os/tarefas?tarefa=${encode(recordingTask?.id)}`,
