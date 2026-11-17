@@ -1061,7 +1061,7 @@ function portalItemsForClient(data: any, client: any, now: Date, company: any = 
         createdAt: now.toISOString(),
         priority: "alta",
       });
-    } else if (status === "publicado" && piece.data_publicacao_real && String(piece.data_publicacao_real) >= internalNotificationEventSince(now, Array.isArray(company?.feriados_cobranca) ? company.feriados_cobranca : [], hours).slice(0, 10)) {
+    } else if (status === "publicado" && piece.data_publicacao_real && String(piece.data_publicacao_real) >= fortalezaDate(new Date(internalNotificationEventSince(now, Array.isArray(company?.feriados_cobranca) ? company.feriados_cobranca : [], hours)))) {
       items.push({
         key: `portal:piece:published:${piece.id}:${piece.data_publicacao_real}`,
         type: "publicacao",
