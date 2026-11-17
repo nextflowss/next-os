@@ -112,6 +112,10 @@
       "title": "Arquivado",
       "default": false
     },
+    "horarios_funcionamento": {
+      "type": "string",
+      "title": "Horario semanal de funcionamento da agencia (JSON)"
+    },
     "feriados_cobranca": {
       "type": "array",
       "title": "Feriados locais para bloqueio de cobran\u00e7a",
