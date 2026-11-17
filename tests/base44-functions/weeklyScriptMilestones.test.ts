@@ -123,8 +123,42 @@ function backend(role = "producao", actorId = "planner-1") {
       body: JSON.stringify({ operation, index, cycleId }),
     }), dependencies);
   }
-  return { call, manual, events, taskRows };
+  return { call, manual, events, taskRows, entities };
 }
+
+Deno.test("falha parcial no evento pode ser retomada sem duplicar liberacao ou aviso", async () => {
+  const b = backend();
+  await b.call("confirm_generated", 1);
+  const originalCreate = b.entities.EventoSistema.create;
+  let failOnce = true;
+  b.entities.EventoSistema.create = async (payload: any) => {
+    if (failOnce) { failOnce = false; throw new Error("falha temporaria no evento"); }
+    return originalCreate(payload);
+  };
+  const initial = await b.call("release", 1);
+  eq(initial.status, 200);
+  eq((await initial.json()).notificationQueued, false);
+  eq(b.manual.length, 1);
+  eq(b.events.length, 0);
+  const retry = await b.call("release", 1);
+  eq(retry.status, 200);
+  eq((await retry.json()).notificationQueued, true);
+  eq(b.manual.length, 1);
+  eq(b.events.length, 1);
+  const again = await b.call("release", 1);
+  eq((await again.json()).idempotent, true);
+  eq(b.events.length, 1);
+});
+
+Deno.test("nao libera para gravacao sem um videomaker responsavel", async () => {
+  const b = backend();
+  for (const task of b.taskRows) if (task.tipo === "gravacao") {
+    task.responsavel_id = "";
+  }
+  await b.call("confirm_generated", 1);
+  eq((await b.call("release", 1)).status, 409);
+  eq(b.events.length, 0);
+});
 
 Deno.test("confirmar fora do sistema sem PDF nao dispara aviso e liberar envia uma unica vez", async () => {
   const b = backend();
