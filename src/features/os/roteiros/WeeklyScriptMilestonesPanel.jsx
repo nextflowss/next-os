@@ -94,6 +94,11 @@ export function WeeklyScriptMilestonesPanel({ cycleId, task, onSaved }) {
                     <p className="text-sm font-semibold text-foreground">{item.title} · Semana {item.week}</p>
                     <p className="flex items-center gap-1 text-xs text-muted-foreground"><Clock3 className="h-3 w-3" /> Prazo do roteiro: {dateBR(item.due)}</p>
                     <p className="text-xs text-muted-foreground">Gravação até {dateBR(item.recordingDue)} · Edição até {dateBR(item.editingDue)}</p>
+                    {item.needsReplan && !item.released && (
+                      <p className="mt-1 text-xs font-semibold text-amber-400">
+                        Atenção: o prazo do roteiro ultrapassa a gravação prevista. Reagende a captação antes de cobrar atraso do videomaker.
+                      </p>
+                    )}
                   </div>
                 </div>
                 <span className="text-xs font-semibold text-foreground">
