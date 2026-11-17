@@ -36,7 +36,9 @@ export function WeeklyScriptMilestonesPanel({ cycleId, task, onSaved }) {
   const perform = async (item, operation) => {
     if (!canRelease || busyIndex) return;
     const answer = operation === "release"
-      ? window.confirm(`Liberar ${item.title} para o videomaker agendar a gravação? Essa ação notificará o responsável.`)
+      ? window.confirm(item.released
+        ? `Verificar e registrar o aviso pendente de ${item.title} sem duplicar liberações?`
+        : `Liberar ${item.title} para o videomaker agendar a gravação? Essa ação notificará o responsável.`)
       : window.confirm(`Confirma que o roteiro do ${item.title} já foi criado, mesmo fora do Next OS?`);
     if (!answer) return;
     setBusyIndex(item.index);
@@ -44,11 +46,13 @@ export function WeeklyScriptMilestonesPanel({ cycleId, task, onSaved }) {
       const updated = operation === "release"
         ? await weeklyScriptsService.release(cycleId, item.index)
         : await weeklyScriptsService.confirmGenerated(cycleId, item.index);
-      setPlan(updated);
+      setPlan(operation === "release" && updated.notificationQueued === false
+        ? { ...updated, items: (updated.items || []).map((row) =>
+            row.index === item.index ? { ...row, handoffEventPending: true } : row) }
+        : updated);
       if (operation === "release") {
-        toast.success(updated.notificationQueued
-          ? `${item.title} liberado. Aviso ao videomaker registrado para o próximo horário comercial.`
-          : `${item.title} liberado. Verifique o histórico de notificações.`);
+        if (updated.notificationQueued) toast.success(`${item.title}: aviso ao videomaker registrado para o próximo horário comercial.`);
+        else toast.warning(`${item.title} liberado, mas o registro da notificação falhou. Use "Repetir aviso".`);
       } else {
         toast.success(`${item.title} marcado como gerado. A liberação para gravação continua pendente.`);
       }
@@ -109,6 +113,12 @@ export function WeeklyScriptMilestonesPanel({ cycleId, task, onSaved }) {
                 <a href={item.link} target="_blank" rel="noreferrer" className="mt-2 inline-block break-all text-xs text-next-cyan underline">
                   Ver roteiro existente
                 </a>
+              )}
+              {canRelease && item.released && item.handoffEventPending && (
+                <button type="button" disabled={!!busyIndex} onClick={() => void perform(item, "release")}
+                  className="mt-3 rounded-lg border border-amber-500/40 px-3 py-2 text-xs font-semibold text-amber-400 disabled:opacity-50">
+                  {busyIndex === item.index ? "Verificando..." : "Repetir aviso ao videomaker"}
+                </button>
               )}
               {canRelease && !item.released && (
                 <div className="mt-3 flex flex-wrap gap-2">
