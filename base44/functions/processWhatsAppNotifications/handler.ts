@@ -1,6 +1,7 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { canAccessModule, normalizeRole, planHasCapability } from "../../shared/nextos-access.ts";
 import { contractPeriodForCycle, formatPeriodRangeNumeric } from "../../shared/contract-period.ts";
+import { normalizeAgencyHours } from "../../shared/agency-hours.ts";
 import {
   ensureClientPortalAccess,
   nextOSPublicOrigin,
@@ -404,7 +405,40 @@ function fortalezaDate(now: Date) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(now);
 }
 
-export function internalNotificationEventSince(now: Date, extraHolidays: string[] = []) {
+// Horarios operacionais podem ser alterados por empresa; as regras fixas da
+// cobranca permanecem exclusivamente em isBillingBusinessWindow.
+function agencyCalendar(now: Date, extraHolidays: string[] = [], hours: unknown = null) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Fortaleza", year: "numeric", month: "2-digit",
+    day: "2-digit", weekday: "short", hour: "2-digit", minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(now);
+  const value = (type: string) => parts.find((part) => part.type === type)?.value || "";
+  const weekdays: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  const date = `${value("year")}-${value("month")}-${value("day")}`;
+  const weekDay = weekdays[value("weekday")];
+  const day = normalizeAgencyHours(hours).days[weekDay];
+  const holiday = brazilBillingNonBusinessDates(Number(value("year"))).has(date)
+    || extraHolidays.some((item) => safeText(item, 20).slice(0, 10) === date);
+  const currentMinutes = Number(value("hour")) * 60 + Number(value("minute"));
+  const [openingHour, openingMinute] = day.start.split(":").map(Number);
+  const [closingHour, closingMinute] = day.end.split(":").map(Number);
+  return {
+    date, day, holiday,
+    currentMinutes,
+    openingMinutes: openingHour * 60 + openingMinute,
+    closingMinutes: closingHour * 60 + closingMinute,
+  };
+}
+
+export function isAgencyBusinessWindow(now: Date, extraHolidays: string[] = [], hours: unknown = null) {
+  const calendar = agencyCalendar(now, extraHolidays, hours);
+  return calendar.day.enabled && !calendar.holiday
+    && calendar.currentMinutes >= calendar.openingMinutes
+    && calendar.currentMinutes < calendar.closingMinutes;
+}
+
+export function internalNotificationEventSince(now: Date, extraHolidays: string[] = [], hours: unknown = null) {
   const today = fortalezaDate(now);
   let cursor = new Date(`${today}T12:00:00-03:00`);
 
@@ -413,9 +447,9 @@ export function internalNotificationEventSince(now: Date, extraHolidays: string[
   // no próximo dia útil sem ampliar a janela para uma semana inteira de histórico.
   for (let day = 0; day < 10; day += 1) {
     cursor = new Date(cursor.getTime() - 86400000);
-    if (!isBillingBusinessWindow(cursor, extraHolidays)) continue;
-    const previousBusinessDate = fortalezaDate(cursor);
-    return new Date(`${previousBusinessDate}T18:00:00-03:00`).toISOString();
+    const day = agencyCalendar(cursor, extraHolidays, hours);
+    if (!day.day.enabled || day.holiday) continue;
+    return new Date(`${day.date}T${day.day.end}:00-03:00`).toISOString();
   }
 
   return new Date(now.getTime() - 7 * 86400000).toISOString();
@@ -429,10 +463,9 @@ export function isTimeSensitiveInternalNotification(item: any) {
   return false;
 }
 
-export function canSendInternalNotificationNow(_item: any, now: Date, extraHolidays: string[] = []) {
-  // Nenhuma excecao automatica deve incomodar a equipe no silencio comercial.
-  // O aviso agenda continua registrado no Next OS, mas nao sai pelo WhatsApp.
-  return isBillingBusinessWindow(now, extraHolidays);
+export function canSendInternalNotificationNow(_item: any, now: Date, extraHolidays: string[] = [], hours: unknown = null) {
+  // Os avisos operacionais respeitam o horario configurado por empresa.
+  return isAgencyBusinessWindow(now, extraHolidays, hours);
 }
 
 export function portalFinanceReminderStage(due: string, now: Date, extraHolidays: string[] = []) {
@@ -557,12 +590,12 @@ function hasFutureRecordingAgenda(item: any, now: Date, data: any) {
 
 // Digest diario: uma unica rodada por dia util, consolidada por destinatario.
 // As datas aqui sao da tarefa ou da peca, nunca do ciclo mensal.
-export function dailyTaskNotification(item: any, now: Date, data: any, extraHolidays: string[] = []): any {
+export function dailyTaskNotification(item: any, now: Date, data: any, extraHolidays: string[] = [], hours: unknown = null): any {
   if (!item || item.arquivado === true || item.concluida === true || ["concluida", "cancelada", "bloqueada"].includes(String(item.status || ""))) return null;
   const due = safeText(item.prazo, 20);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) return null;
   const today = fortalezaDate(now);
-  const nextBusiness = nextBusinessDate(today, extraHolidays);
+  const nextBusiness = nextBusinessDate(today, extraHolidays, hours);
   if (due > nextBusiness) return null;
   if (safeText(item.tipo, 80) === "gravacao" && hasFutureRecordingAgenda(item, now, data)) return null;
   const daysLate = Math.max(0, Math.round((Date.parse(today + "T12:00:00-03:00") - Date.parse(due + "T12:00:00-03:00")) / 86400000));
@@ -582,12 +615,12 @@ export function dailyTaskNotification(item: any, now: Date, data: any, extraHoli
   };
 }
 
-export function pieceEditingDigestNotification(piece: any, now: Date, data: any, extraHolidays: string[] = []): any {
+export function pieceEditingDigestNotification(piece: any, now: Date, data: any, extraHolidays: string[] = [], hours: unknown = null): any {
   if (!piece || piece.arquivado === true || ["publicado", "cancelado", "aprovado", "aguardando_aprovacao"].includes(String(piece.status_da_peca || ""))) return null;
   const due = safeText(piece.prazo_edicao, 20);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(due) || !safeText(piece.link_brutos, 2000)) return null;
   const today = fortalezaDate(now);
-  const nextBusiness = nextBusinessDate(today, extraHolidays);
+  const nextBusiness = nextBusinessDate(today, extraHolidays, hours);
   if (due > nextBusiness) return null;
   const daysLate = Math.max(0, Math.round((Date.parse(today + "T12:00:00-03:00") - Date.parse(due + "T12:00:00-03:00")) / 86400000));
   const summary = taskDigestSummary(data?.lookups, { ...piece, titulo: `Editar ${safeText(piece.nome_peca || piece.tema_titulo, 200)}` }, due, due < today ? "late" : due === today ? "today" : "upcoming", daysLate);
@@ -608,23 +641,21 @@ export function pieceEditingDigestNotification(piece: any, now: Date, data: any,
   };
 }
 
-function nextBusinessDate(today: string, extraHolidays: string[] = []) {
+function nextBusinessDate(today: string, extraHolidays: string[] = [], hours: unknown = null) {
   let next = new Date(today + "T12:00:00-03:00");
   for (let i = 0; i < 14; i += 1) {
     next = new Date(next.getTime() + 86400000);
-    if (isBillingBusinessWindow(next, extraHolidays)) return fortalezaDate(next);
+    const day = agencyCalendar(next, extraHolidays, hours);
+    if (day.day.enabled && !day.holiday) return day.date;
   }
   return today;
 }
 
-function isDailyDigestTime(now: Date, extraHolidays: string[]) {
-  if (!isBillingBusinessWindow(now, extraHolidays)) return false;
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Fortaleza", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-  }).formatToParts(now);
-  const hour = Number(parts.find((part) => part.type === "hour")?.value || 0);
-  const minute = Number(parts.find((part) => part.type === "minute")?.value || 0);
-  return hour > 8 || (hour === 8 && minute >= 5);
+function isDailyDigestTime(now: Date, extraHolidays: string[], hours: unknown = null) {
+  const calendar = agencyCalendar(now, extraHolidays, hours);
+  return calendar.day.enabled && !calendar.holiday
+    && calendar.currentMinutes >= calendar.openingMinutes + 5
+    && calendar.currentMinutes < calendar.closingMinutes;
 }
 
 export function taskNotification(item: any, now: Date, data: any): any {
@@ -973,7 +1004,7 @@ function isVideoDeliverable(item: any) {
   return ["video_curto", "reels", "storytelling", "video_institucional"].includes(safeText(item?.tipo_de_peca, 80));
 }
 
-function portalItemsForClient(data: any, client: any, now: Date, company: any = null, mode = "scheduled_notification_mirror"): MirrorNotificationItem[] {
+function portalItemsForClient(data: any, client: any, now: Date, company: any = null, mode = "scheduled_notification_mirror", hours: unknown = null): MirrorNotificationItem[] {
   const clientId = safeText(client?.id, 120);
   const cycles = data.cycles.filter((item: any) => safeText(item.cliente_id, 120) === clientId && item.arquivado !== true && item.status_do_ciclo !== "cancelado");
   const cycleIds = new Set(cycles.map((item: any) => safeText(item.id, 120)));
@@ -1030,7 +1061,7 @@ function portalItemsForClient(data: any, client: any, now: Date, company: any = 
         createdAt: now.toISOString(),
         priority: "alta",
       });
-    } else if (status === "publicado" && piece.data_publicacao_real && String(piece.data_publicacao_real) >= new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10)) {
+    } else if (status === "publicado" && piece.data_publicacao_real && String(piece.data_publicacao_real) >= internalNotificationEventSince(now, Array.isArray(company?.feriados_cobranca) ? company.feriados_cobranca : [], hours).slice(0, 10)) {
       items.push({
         key: `portal:piece:published:${piece.id}:${piece.data_publicacao_real}`,
         type: "publicacao",
@@ -1115,7 +1146,7 @@ function portalItemsForClient(data: any, client: any, now: Date, company: any = 
     }
   }
 
-  const recentPortalEventSince = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
+  const recentPortalEventSince = internalNotificationEventSince(now, Array.isArray(company?.feriados_cobranca) ? company.feriados_cobranca : [], hours);
   for (const event of data.events) {
     if (safeText(event?.entidade, 120) !== "Agenda" || safeText(event?.data_evento || event?.created_date, 100) < recentPortalEventSince) continue;
     const before = parseJson(event?.dados_anteriores);
@@ -1272,10 +1303,10 @@ function approvalItemsForProfile(data: any, now: Date) {
 
   return items;
 }
-function internalItemsForProfile(data: any, profile: any, now: Date, extraHolidays: string[] = [], mode = "scheduled_notification_mirror"): MirrorNotificationItem[] {
+function internalItemsForProfile(data: any, profile: any, now: Date, extraHolidays: string[] = [], mode = "scheduled_notification_mirror", hours: unknown = null): MirrorNotificationItem[] {
   // Eventos ocorridos durante a janela de silêncio precisam sobreviver até o próximo
   // horário comercial. A deduplicação impede reenvio do que já foi entregue.
-  const since = internalNotificationEventSince(now, extraHolidays);
+  const since = internalNotificationEventSince(now, extraHolidays, hours);
   const role = normalizeRole(profile.papel) || "producao";
   const eventItems = data.events
     .filter((row: any) => safeText(row.data_evento || row.created_date, 100) >= since)
@@ -1284,13 +1315,13 @@ function internalItemsForProfile(data: any, profile: any, now: Date, extraHolida
   const agendaItems = canAccessModule(profile, "tarefas") ? data.agenda.map((item: any) => agendaNotification(item, now, data)).filter(Boolean) : [];
   const hasPiecesByCycle = new Set(data.pieces.filter((piece: any) => piece.arquivado !== true && isVideoDeliverable(piece))
     .map((piece: any) => safeText(piece.ciclo_mensal_id, 160)).filter(Boolean));
-  const sendDigest = mode !== "event_notification_mirror" && isDailyDigestTime(now, extraHolidays);
+  const sendDigest = mode !== "event_notification_mirror" && isDailyDigestTime(now, extraHolidays, hours);
   const taskItems = canAccessModule(profile, "tarefas") && sendDigest
     ? data.tasks.filter((item: any) => !(item.tipo === "edicao" && !item.peca_conteudo_id && hasPiecesByCycle.has(safeText(item.ciclo_mensal_id, 160))))
-      .map((item: any) => dailyTaskNotification(item, now, data, extraHolidays)).filter(Boolean)
+      .map((item: any) => dailyTaskNotification(item, now, data, extraHolidays, hours)).filter(Boolean)
     : [];
   const pieceItems = canAccessModule(profile, "tarefas") && sendDigest
-    ? data.pieces.map((piece: any) => pieceEditingDigestNotification(piece, now, data, extraHolidays)).filter(Boolean)
+    ? data.pieces.map((piece: any) => pieceEditingDigestNotification(piece, now, data, extraHolidays, hours)).filter(Boolean)
     : [];
   const financeItems = canAccessModule(profile, "financeiro") ? data.finance.map((item: any) => financeNotification(item, now, data)).filter(Boolean) : [];
   const approvalItems = approvalItemsForProfile(data, now);
@@ -1403,13 +1434,14 @@ async function processTenant(
   let internalSent = 0;
   let portalSent = 0;
   const notificationHolidays = Array.isArray(company?.feriados_cobranca) ? company.feriados_cobranca : [];
+  const agencyHours = company?.horarios_funcionamento || null;
 
   for (const profile of data.users) {
     if (profile?.whatsapp_notificacoes_habilitadas !== true) continue;
     const phone = safeText(profile.whatsapp_numero_autorizado, 120);
     if (!phone) continue;
-    const items = internalItemsForProfile(data, profile, now, notificationHolidays, mode)
-      .filter((item: any) => canSendInternalNotificationNow(item, now, notificationHolidays));
+    const items = internalItemsForProfile(data, profile, now, notificationHolidays, mode, agencyHours)
+      .filter((item: any) => canSendInternalNotificationNow(item, now, notificationHolidays, agencyHours));
     if (!items.length) continue;
     const firstRoute = safeText(items[0]?.route, 500);
     const result = await sendNotificationBatch({
@@ -1430,7 +1462,10 @@ async function processTenant(
 
   for (const client of data.clients) {
     if (client?.arquivado === true || client?.status !== "ativo" || !safeText(client.telefone_whatsapp, 120)) continue;
-    const items = portalItemsForClient(data, client, now, company, mode);
+    const items = portalItemsForClient(data, client, now, company, mode, agencyHours)
+      .filter((item: any) => item.type === "financeiro"
+        ? isBillingBusinessWindow(now, notificationHolidays)
+        : isAgencyBusinessWindow(now, notificationHolidays, agencyHours));
     if (!items.length) continue;
     const anchorCycle = data.cycles.find((cycle: any) => safeText(cycle.cliente_id, 120) === safeText(client.id, 120) && cycle.arquivado !== true && cycle.status_do_ciclo !== "cancelado");
     const access = anchorCycle
