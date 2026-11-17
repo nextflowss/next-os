@@ -12,6 +12,7 @@ import { SocialIntegrationsPanel } from "@/features/os/config/SocialIntegrations
 import { GoogleWorkspacePanel } from "@/features/os/config/GoogleWorkspacePanel";
 import { DiagnosticEventsPanel } from "@/features/os/config/DiagnosticEventsPanel";
 import { WhatsAppIntegrationPanel } from "@/features/os/config/WhatsAppIntegrationPanel";
+import { AgencyHoursPanel } from "@/features/os/config/AgencyHoursPanel";
 import { SubscriptionPanel } from "@/features/os/config/SubscriptionPanel";
 import { WorkspaceDataSupportPanel } from "@/features/os/config/WorkspaceDataSupportPanel";
 import { ChevronRight } from "lucide-react";
@@ -177,6 +178,8 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
       {isAdmin ? <WorkspaceDataSupportPanel /> : null}
 
       {isAdmin ? <CompanyLegalSettingsPanel /> : null}
+
+      {isAdmin ? <AgencyHoursPanel /> : null}
 
       <GoogleWorkspacePanel />
 
