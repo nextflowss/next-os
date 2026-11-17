@@ -227,7 +227,7 @@ Deno.test("espelha Central e Portal no WhatsApp sem duplicar notificações", as
   assert(adminMessage.includes("*Cliente aprovou o roteiro*"));
   assert(adminMessage.includes("*Cliente solicitou ajuste no roteiro*"));
   assert(adminMessage.includes("Cliente: Cliente Teste"));
-  assert(adminMessage.includes("Período: 19/10 a 18/11"));
+  assert(!adminMessage.includes("Período:"), "notificacoes internas nao devem repetir prazo do ciclo");
   assert(!adminMessage.includes("Ciclo: Ciclo outubro"));
   assert(adminMessage.includes("*Cobrança em atraso*"));
   assert(adminMessages.every((message) => message.includes("🔗 *Abrir Next OS*")));
@@ -241,7 +241,7 @@ Deno.test("espelha Central e Portal no WhatsApp sem duplicar notificações", as
   assert(clientMessages.some((message) => message.includes("💰 *Cobrança*")));
   assert(clientMessages.every((message) => !message.includes("1 nova atualização")));
   assert(clientMessage.includes("*Novo vídeo disponível para aprovação*"));
-  assert(clientMessage.includes("Período: 19/10 a 18/11"));
+  assert(!clientMessage.includes("Período:"), "notificacoes do cliente nao devem repetir prazo do ciclo");
   assert(clientMessage.includes("Vídeo: Vídeo campanha"));
   assert(clientMessage.includes("Aguardando aprovação"));
   assert(!clientMessage.includes("Ciclo:"));
