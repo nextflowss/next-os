@@ -2,6 +2,7 @@ import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { canAccessModule, normalizeRole, planHasCapability } from "../../shared/nextos-access.ts";
 import { contractPeriodForCycle, formatPeriodRangeNumeric } from "../../shared/contract-period.ts";
 import { normalizeAgencyHours } from "../../shared/agency-hours.ts";
+import { buildWeeklyScriptPlan } from "../../shared/weekly-script-milestones.ts";
 import {
   ensureClientPortalAccess,
   nextOSPublicOrigin,
@@ -82,6 +83,7 @@ function pieceRoute(piece: any, cycleId = "") {
 }
 
 function eventModule(entity: string, command: string) {
+  if (entity === "RoteiroControle") return "tarefas";
   if (entity === "RoteiroGeracao" || command.includes("script")) return "roteiros_ia";
   if (entity === "PecaConteudo" || command.includes("deliverable") || command === "UploadArquivoNoDrive" || command.startsWith("social_publication")) return "pecas";
   if (entity === "Cliente") return "clientes";
@@ -744,6 +746,29 @@ export function eventNotification(row: any, lookups: any): any {
   else if (cycle) common.ownerIds = responsibleIds(cycle);
   else if (project) common.ownerIds = responsibleIds(project);
 
+  if (command === "roteiro_individual_liberado") {
+    const videomaker = (Array.isArray(after?.responsaveis_gravacao_ids) ? after.responsaveis_gravacao_ids : [])
+      .map((owner: unknown) => safeText(owner, 160)).filter(Boolean);
+    if (!videomaker.length) return null;
+    const videoName = safeText(after?.titulo || `Vídeo ${after?.indice_video || "?"}`, 150);
+    const recordingDue = safeText(after?.prazo_gravacao, 20);
+    const link = safeText(after?.link_roteiro, 1200);
+    return {
+      ...common,
+      key: safeText(row?.correlation_id, 280) || common.key,
+      type: "roteiro_pronto_gravacao",
+      title: "Roteiro disponível para gravação",
+      message: [
+        clientName ? `Cliente: ${clientName}` : "",
+        `Roteiro: ${videoName}`,
+        recordingDue ? `Prazo da gravação: ${formatDateShort(recordingDue)}` : "",
+        "Próxima ação: entrar em contato com o cliente e agendar a gravação.",
+        link ? `Roteiro: ${link}` : "",
+      ].filter(Boolean).join("\n"),
+      priority: "alta", requiredModule: "tarefas", ownerIds: videomaker,
+      route: `/os/tarefas?tarefa=${encode(after?.tarefa_gravacao_id)}`,
+    };
+  }
   if (entity === "Cliente") {
     const current = { ...before, ...client, ...after };
     const ownerIds = [current?.responsavel_interno_id].filter(Boolean);
@@ -898,9 +923,12 @@ export function eventNotification(row: any, lookups: any): any {
   if (entity === "CicloMensal") {
     const current = { ...before, ...cycle, ...after };
     const owners = responsibleIds(current);
-    const periodLabel = cyclePeriodReference(lookups, current) || "Período não definido";
     const route = `/os/ciclos?ciclo=${encode(id)}`;
-    const message = [clientName ? `Cliente: ${clientName}` : "", `Período: ${periodLabel}`].filter(Boolean).join("\n");
+    const briefingDue = safeText(lookups.weeklyPlans?.get(id)?.briefingDue, 20);
+    const message = [
+      clientName ? `Cliente: ${clientName}` : "",
+      briefingDue ? `Prazo para briefing e pautas: ${formatDateShort(briefingDue)}` : "",
+    ].filter(Boolean).join("\n");
     const previousCycleStatus = safeText(before?.status_do_ciclo || before?.status_anterior || before?.status, 80);
     const nextCycleStatus = safeText(after?.status_do_ciclo || after?.status_novo || after?.status || current?.status_do_ciclo, 80);
     const statusTransition = Boolean(previousCycleStatus && nextCycleStatus && previousCycleStatus !== nextCycleStatus);
@@ -952,7 +980,32 @@ export function eventNotification(row: any, lookups: any): any {
     }
   }
 
-  if (command === "client_portal_approve_script") return { ...common, type: "roteiro_aprovado", title: "Cliente aprovou o roteiro", message: [operationalContext(lookups, generation || cycle || after, true, "\n"), label ? `Roteiro: ${label}` : "", "O cliente aprovou o roteiro."].filter(Boolean).join("\n"), priority: "normal", route: `/os/roteiros?ciclo=${encode(cycleId)}` };
+  if (command === "client_portal_approve_script") {
+    const plan = lookups.weeklyPlans?.get(cycleId);
+    const newlyReady = plan?.items?.filter((item: any) => item.released
+      && item.generationId === id && item.source === "ia") || [];
+    const recordingTask = (lookups.taskList || []).find((task: any) =>
+      task?.ciclo_mensal_id === cycleId && task?.tipo === "gravacao" && Number(task?.ordem) === 4
+      && task?.arquivado !== true)
+      || (lookups.taskList || []).find((task: any) =>
+        task?.ciclo_mensal_id === cycleId && task?.tipo === "gravacao" && Number(task?.ordem) === 5
+        && task?.arquivado !== true);
+    const videomaker = responsibleIds(recordingTask);
+    if (!newlyReady.length || !videomaker.length) return null;
+    return {
+      ...common,
+      key: `script-approved:${id}`,
+      ownerIds: videomaker, requiredModule: "tarefas",
+      type: "roteiro_pronto_gravacao", title: "Roteiros aprovados para gravação",
+      message: [
+        clientName ? `Cliente: ${clientName}` : "",
+        ...newlyReady.map((item: any) => `${item.title} · Prazo da gravação: ${formatDateShort(item.recordingDue)}`),
+        "Próxima ação: entrar em contato com o cliente e agendar a gravação.",
+        generation?.drive_producao_pdf_url ? `Roteiros: ${safeText(generation.drive_producao_pdf_url, 1000)}` : "",
+      ].filter(Boolean).join("\n"), priority: "alta",
+      route: `/os/tarefas?tarefa=${encode(recordingTask?.id)}`,
+    };
+  }
   if (command === "client_portal_request_script_changes") return { ...common, type: "roteiro_ajuste", title: "Cliente solicitou ajuste no roteiro", message: [operationalContext(lookups, generation || cycle || after, true, "\n"), safeText(after?.comentario || "O cliente solicitou alterações no roteiro.", 500), "Sua ação: revisar o ajuste solicitado."].filter(Boolean).join("\n"), priority: "alta", route: `/os/roteiros?ciclo=${encode(cycleId)}` };
   if (command === "client_portal_approve_deliverable") {
     const kind = isVideoDeliverable(piece || after) ? "vídeo" : "entregável";
