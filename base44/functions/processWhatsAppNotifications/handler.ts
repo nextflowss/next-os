@@ -1100,7 +1100,7 @@ function portalItemsForClient(data: any, client: any, now: Date, company: any = 
     const time = safeText(agenda.hora_inicio, 20);
     const scheduleEvent = latestRecordingScheduleEvent(data.events, agenda);
     const knownAt = safeText(scheduleEvent?.at || agenda.updated_date || agenda.created_date, 100);
-    const recentThreshold = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
+    const recentThreshold = internalNotificationEventSince(now, Array.isArray(company?.feriados_cobranca) ? company.feriados_cobranca : [], hours);
 
     if (scheduleEvent?.at && scheduleEvent.at >= recentThreshold) {
       items.push({
