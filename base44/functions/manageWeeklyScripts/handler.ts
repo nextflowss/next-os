@@ -69,7 +69,23 @@ export async function handleRequest(request: Request, dependencies: Dependencies
       return response("Ciclo indisponível para esta empresa.", "CYCLE_NOT_FOUND", 404);
     }
     const { tasks, manual, plan } = await contextFor(entities, cycle, empresaId);
-    if (operation === "list") return Response.json({ ok: true, ...plan });
+    if (operation === "list") {
+      const manualReleases = plan.items.filter((item) => item.released && item.source === "manual");
+      if (!manualReleases.length) return Response.json({ ok: true, ...plan });
+      const releaseEvents = await entities.EventoSistema.filter({
+        empresa_id: empresaId, comando: "roteiro_individual_liberado",
+      }, "-data_evento", 500).catch(() => []);
+      const recorded = new Set((Array.isArray(releaseEvents) ? releaseEvents : [])
+        .map((event: any) => text(event.correlation_id, 260)));
+      return Response.json({
+        ok: true, ...plan,
+        items: plan.items.map((item) => ({
+          ...item,
+          handoffEventPending: item.released && item.source === "manual"
+            && !recorded.has(`script-ready:${empresaId}:${cycleId}:${item.index}`),
+        })),
+      });
+    }
 
     if (cycle.status_do_ciclo === "concluido") {
       return response("Ciclo concluído. Não é possível liberar novos roteiros.", "CYCLE_CLOSED", 409);
