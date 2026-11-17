@@ -382,7 +382,7 @@ Deno.test("primeira notificação do Portal cria acesso e envia link + PIN autom
   assert(/\n\d{4}\n/.test(text), "mensagem deve conter PIN de quatro dígitos no primeiro envio");
   assert(text.includes("https://nextflowss.com/portal?c=cycle-pin"));
   assert(text.includes("*Novo vídeo disponível para aprovação*"));
-  assert(text.includes("Período: 19/10 a 18/11"));
+  assert(!text.includes("Período:"), "o primeiro aviso do portal deve mostrar o video, sem prazo do ciclo");
   assert(text.includes("Vídeo: Vídeo de estreia"));
   assert(!text.includes("Ciclo:"));
 });
