@@ -31,6 +31,7 @@ Deno.test("briefing e pautas vencem 3 dias uteis depois da abertura", () => {
   const plan = buildWeeklyScriptPlan(baseInput());
   eq(plan.briefingDue, "2026-11-06");
   eq(plan.items[0].due, "2026-11-10");
+  eq(plan.items[0].needsReplan, true);
   eq(plan.items.map((item) => item.week), [1, 2, 3, 4]);
   eq(plan.items[1].due, "2026-11-12");
   eq(addOperationalBusinessDays("2026-11-13", 3), "2026-11-18");
