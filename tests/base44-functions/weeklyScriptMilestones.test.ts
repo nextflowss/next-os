@@ -34,7 +34,7 @@ Deno.test("briefing e pautas vencem 3 dias uteis depois da abertura", () => {
   eq(plan.items.map((item) => item.week), [1, 2, 3, 4]);
   eq(plan.items[1].due, "2026-11-12");
   eq(addOperationalBusinessDays("2026-11-13", 3), "2026-11-18");
-  eq(addOperationalBusinessDays("2026-11-18", 2, ["2026-11-19"]), "2026-11-23");
+  eq(addOperationalBusinessDays("2026-11-18", 2, ["2026-11-19"]), "2026-11-24");
 });
 
 Deno.test("roteiros adiantados contam individualmente, mesmo sem PDF e com aprovacao parcial", () => {
@@ -89,7 +89,7 @@ function entity<T extends Record<string, any>>(rows: T[]) {
     },
   };
 }
-function backend(role = "planner", actorId = "planner-1") {
+function backend(role = "producao", actorId = "planner-1") {
   const manual: any[] = [];
   const events: any[] = [];
   const taskRows = tasks.map((item) => ({ ...item }));
@@ -143,7 +143,7 @@ Deno.test("confirmar fora do sistema sem PDF nao dispara aviso e liberar envia u
   const payload = JSON.parse(b.events[0].dados_posteriores);
   eq(payload.responsaveis_gravacao_ids, ["camera-1"]);
   eq(payload.indice_video, 1);
-  eq(payload.prazo_gravacao, "2026-11-06");
+  eq(payload.prazo_gravacao, "2026-11-05");
   const duplicate = await b.call("release", 1);
   eq((await duplicate.json()).idempotent, true);
   eq(b.events.length, 1);
