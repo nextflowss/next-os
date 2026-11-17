@@ -111,6 +111,7 @@ export type WeeklyScriptMilestone = {
   recordingDue: string;
   editingDue: string;
   publicationDue: string;
+  needsReplan: boolean;
   state: "pendente" | "gerado" | "liberado";
   generated: boolean;
   released: boolean;
@@ -139,11 +140,14 @@ export function buildWeeklyScriptPlan(input: {
   const items: WeeklyScriptMilestone[] = schedule.map((step) => {
     const openingWeek = addCalendarDays(start, Math.max(0, step.week - 1) * 7);
     const begin = step.week === 1 ? firstScriptStart : openingWeek;
+    const scriptDue = addOperationalBusinessDays(begin, 2, holidays, hours);
     return {
       index: step.index, week: step.week, title: `Vídeo ${step.index}`,
-      due: addOperationalBusinessDays(begin, 2, holidays, hours),
+      due: scriptDue,
       recordingDue: step.recordingDue, editingDue: step.editingDue,
-      publicationDue: step.deliveryDue, state: "pendente",
+      publicationDue: step.deliveryDue,
+      needsReplan: Boolean(scriptDue && step.recordingDue && scriptDue > step.recordingDue),
+      state: "pendente",
       generated: false, released: false, source: "", generationId: "", manualId: "", link: "",
     };
   });
