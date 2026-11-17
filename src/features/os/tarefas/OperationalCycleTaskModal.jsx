@@ -18,6 +18,7 @@ import { unwrapCommandResult } from "@/services/core/command-result";
 import { getLatestProductionScriptLink, getTaskDriveShortcuts, resolveDriveFolderForTask } from "@/services/drive/driveFolders";
 import { TaskTimeTrackingPanel } from "@/features/os/tarefas/TaskTimeTrackingPanel";
 import CycleScriptStatus from "@/components/os/CycleScriptStatus";
+import { WeeklyScriptMilestonesPanel } from "@/features/os/roteiros/WeeklyScriptMilestonesPanel";
 import { cyclePeriodDisplay } from "@/services/contratos/contract-cycle-period";
 import {
   activeCyclePieces,
@@ -429,12 +430,11 @@ export function OperationalCycleTaskModal({
               </div>
             ) : null}
             <CycleScriptStatus generations={roteiroGeracoes} cycle={ciclo} />
+            <WeeklyScriptMilestonesPanel cycleId={ciclo?.id} task={task} onSaved={onSaved} />
             <Link to={roteiroTaskHref} className="inline-flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white">
               <Sparkles className="h-4 w-4" /> Abrir pacote de roteiros
             </Link>
-            {task.status !== "concluida" && <button type="button" onClick={() => void completeManualTask()} disabled={saving || !completion.ready || !completionAllowed} className="inline-flex items-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm font-semibold text-foreground disabled:opacity-50">
-              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Concluir roteiro
-            </button>}
+            <p className="text-xs text-muted-foreground">A etapa mensal de roteiro só será concluída quando todos os vídeos estiverem aprovados ou liberados individualmente.</p>
             {completion.missing.length > 0 && <p className="text-xs text-muted-foreground">{completion.missing.join(" · ")}</p>}
           </div>
         ) : null}

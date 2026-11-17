@@ -1,0 +1,56 @@
+name: Weekly Scripts - Regression Checks
+
+on:
+  push:
+    branches:
+      - feat/roteiros-semanais-handoff-20261117
+  pull_request:
+    paths:
+      - "base44/shared/weekly-script-milestones.ts"
+      - "base44/functions/manageWeeklyScripts/**"
+      - "base44/functions/maintainOperationalDeadlines/**"
+      - "base44/functions/processWhatsAppNotifications/**"
+      - "base44/shared/recording-deliverables.ts"
+      - "base44/shared/cycle-task-initialization.ts"
+      - "base44/entities/RoteiroControle.jsonc"
+      - "src/features/os/roteiros/WeeklyScriptMilestonesPanel.jsx"
+      - "src/features/os/tarefas/OperationalCycleTaskModal.jsx"
+      - "tests/base44-functions/weeklyScriptMilestones.test.ts"
+
+jobs:
+  regressions:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: "2.9.4"
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Frontend typecheck
+        run: npm run typecheck
+      - name: Frontend build
+        run: npm run build
+      - name: Backend and workflow regression
+        run: |
+          deno test --no-check --allow-env --allow-read --no-lock --node-modules-dir=none \
+            tests/base44-functions/weeklyScriptMilestones.test.ts \
+            tests/base44-functions/initializeCycleTasks.test.ts \
+            tests/base44-functions/maintainOperationalDeadlines.test.ts \
+            tests/base44-functions/cycleDeliveryDeadlines.test.ts \
+            tests/base44-functions/manageRecordingMaterials.test.ts \
+            tests/base44-functions/recordingMaterialHandoff.test.ts \
+            tests/base44-functions/processWhatsAppNotifications.test.ts \
+            tests/base44-functions/processWhatsAppNotifications.billingCadence.test.ts \
+            tests/base44-functions/notificationsOperationalDigest.test.ts
+      - name: Frontend regression
+        run: npm run test:frontend

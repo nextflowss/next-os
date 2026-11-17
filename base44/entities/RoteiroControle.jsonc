@@ -1,0 +1,69 @@
+{
+  "name": "RoteiroControle",
+  "type": "object",
+  "properties": {
+    "empresa_id": {
+      "type": "string",
+      "title": "Empresa / Workspace ID"
+    },
+    "ciclo_mensal_id": {
+      "type": "string",
+      "title": "Ciclo mensal ID"
+    },
+    "cliente_id": {
+      "type": "string",
+      "title": "Cliente ID"
+    },
+    "indice_video": {
+      "type": "number",
+      "title": "Numero do video"
+    },
+    "status": {
+      "type": "string",
+      "title": "Situacao individual do roteiro",
+      "enum": [
+        "gerado",
+        "liberado"
+      ]
+    },
+    "link_roteiro": {
+      "type": "string",
+      "title": "Referencia externa opcional"
+    },
+    "observacao": {
+      "type": "string",
+      "title": "Confirmacao manual"
+    },
+    "confirmado_em": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "confirmado_por": {
+      "type": "string"
+    },
+    "liberado_em": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "liberado_por": {
+      "type": "string"
+    },
+    "arquivado": {
+      "type": "boolean",
+      "default": false
+    }
+  },
+  "required": [
+    "empresa_id",
+    "ciclo_mensal_id",
+    "cliente_id",
+    "indice_video",
+    "status"
+  ],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}

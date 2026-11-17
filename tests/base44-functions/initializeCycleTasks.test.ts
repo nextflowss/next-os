@@ -89,8 +89,10 @@ Deno.test("iniciar ciclo salva sete tarefas e vincula nomes e perfis canonicos",
   equal(s.tasks.find((task) => task.ordem === 6)?.responsavel_nome_snapshot, "Douglas Angel");
   equal(s.tasks.find((task) => task.ordem === 7)?.responsavel_id, "publisher");
   equal(s.tasks.find((task) => task.ordem === 7)?.responsavel_nome_snapshot, "Publicador Teste");
+  // 3 dias uteis para briefing/pautas e mais 2 uteis para roteiro (outubro/2026).
+  // Os marcos existentes de gravacao, edicao e publicacao permanecem independentes.
   equal(s.tasks.map((task) => task.prazo), [
-    "2026-10-01", "2026-10-02", "2026-10-02", "2026-10-02",
+    "2026-10-06", "2026-10-06", "2026-10-08", "2026-10-02",
     "2026-10-03", "2026-10-05", "2026-10-07",
   ]);
   equal(s.cycle.responsavel_id, "planner");

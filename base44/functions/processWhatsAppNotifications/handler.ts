@@ -1,7 +1,7 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { canAccessModule, normalizeRole, planHasCapability } from "../../shared/nextos-access.ts";
-import { contractPeriodForCycle, formatPeriodRangeNumeric } from "../../shared/contract-period.ts";
 import { normalizeAgencyHours } from "../../shared/agency-hours.ts";
+import { buildWeeklyScriptPlan } from "../../shared/weekly-script-milestones.ts";
 import {
   ensureClientPortalAccess,
   nextOSPublicOrigin,
@@ -82,6 +82,7 @@ function pieceRoute(piece: any, cycleId = "") {
 }
 
 function eventModule(entity: string, command: string) {
+  if (entity === "RoteiroControle") return "tarefas";
   if (entity === "RoteiroGeracao" || command.includes("script")) return "roteiros_ia";
   if (entity === "PecaConteudo" || command.includes("deliverable") || command === "UploadArquivoNoDrive" || command.startsWith("social_publication")) return "pecas";
   if (entity === "Cliente") return "clientes";
@@ -114,14 +115,6 @@ function responsibleIds(item: any) {
   ].map((value) => safeText(value, 160)).filter(Boolean))];
 }
 
-function cyclePeriodReference(lookups: any, cycle: any) {
-  if (!cycle) return "";
-  const contractId = safeText(cycle?.contrato_id, 160);
-  const contract = contractId ? lookups?.contracts?.get?.(contractId) : null;
-  const period = contract ? contractPeriodForCycle(contract, cycle) : null;
-  return formatPeriodRangeNumeric(period);
-}
-
 function operationalContext(lookups: any, record: any, includeClient = true, separator = " · ") {
   if (!record) return "";
   const cycleId = safeText(record?.ciclo_mensal_id || (record?.nome_ciclo ? record?.id : ""), 160);
@@ -131,12 +124,10 @@ function operationalContext(lookups: any, record: any, includeClient = true, sep
   const clientId = safeText(record?.cliente_id || cycle?.cliente_id || project?.cliente_id, 160);
   const client = clientId ? lookups?.clients?.get?.(clientId) : null;
   const clientName = safeText(client?.nome_fantasia || client?.nome || client?.razao_social, 180);
-  const periodLabel = cyclePeriodReference(lookups, cycle);
   const projectName = safeText(project?.nome_projeto || record?.nome_projeto, 180);
   return [
     includeClient && clientName ? `Cliente: ${clientName}` : "",
-    periodLabel ? `Período: ${periodLabel}` : "",
-    !periodLabel && projectName ? `Projeto: ${projectName}` : "",
+    projectName ? `Projeto: ${projectName}` : "",
   ].filter(Boolean).join(separator);
 }
 
@@ -658,6 +649,31 @@ function isDailyDigestTime(now: Date, extraHolidays: string[], hours: unknown = 
     && calendar.currentMinutes < calendar.closingMinutes;
 }
 
+export function weeklyRoteiroReminder(item: any, cycleId: string, ownerIds: string[], now: Date, lookups: any, extraHolidays: string[] = [], hours: unknown = null) {
+  if (!item || item.released || !ownerIds.length || !item.due) return null;
+  const today = fortalezaDate(now);
+  if (item.due > nextBusinessDate(today, extraHolidays, hours)) return null;
+  const daysLate = Math.max(0, Math.round((Date.parse(today + "T12:00:00-03:00") - Date.parse(item.due + "T12:00:00-03:00")) / 86400000));
+  const state = item.due < today ? "late" : item.due === today ? "today" : "upcoming";
+  const cycle = lookups.cycles.get(cycleId);
+  const label = item.generated
+    ? `Aprovar/liberar roteiro do ${item.title}`
+    : `Criar roteiro do ${item.title}`;
+  const summary = taskDigestSummary(lookups, {
+    titulo: label, ciclo_mensal_id: cycleId, cliente_id: cycle?.cliente_id,
+  }, item.due, state, daysLate);
+  return {
+    key: `script-daily:${cycleId}:${item.index}:${today}:${item.due}`,
+    type: "tarefa_resumo", title: "Resumo de roteiros",
+    message: [summary.client ? `Cliente: ${summary.client}` : "", label,
+      `Prazo: ${formatDateShort(item.due)}`].filter(Boolean).join("\n"),
+    summary, createdAt: now.toISOString(),
+    priority: state === "late" ? "alta" : "normal",
+    requiredModule: "tarefas", ownerIds,
+    route: `/os/tarefas?ciclo=${encode(cycleId)}`,
+  };
+}
+
 export function taskNotification(item: any, now: Date, data: any): any {
   if (!item || item.arquivado === true || item.concluida === true || ["concluida", "cancelada"].includes(String(item.status || ""))) return null;
   const due = safeText(item.prazo, 20);
@@ -744,6 +760,29 @@ export function eventNotification(row: any, lookups: any): any {
   else if (cycle) common.ownerIds = responsibleIds(cycle);
   else if (project) common.ownerIds = responsibleIds(project);
 
+  if (command === "roteiro_individual_liberado") {
+    const videomaker = (Array.isArray(after?.responsaveis_gravacao_ids) ? after.responsaveis_gravacao_ids : [])
+      .map((owner: unknown) => safeText(owner, 160)).filter(Boolean);
+    if (!videomaker.length) return null;
+    const videoName = safeText(after?.titulo || `Vídeo ${after?.indice_video || "?"}`, 150);
+    const recordingDue = safeText(after?.prazo_gravacao, 20);
+    const link = safeText(after?.link_roteiro, 1200);
+    return {
+      ...common,
+      key: safeText(row?.correlation_id, 280) || common.key,
+      type: "roteiro_pronto_gravacao",
+      title: "Roteiro disponível para gravação",
+      message: [
+        clientName ? `Cliente: ${clientName}` : "",
+        `Roteiro: ${videoName}`,
+        recordingDue ? `Prazo da gravação: ${formatDateShort(recordingDue)}` : "",
+        "Próxima ação: entrar em contato com o cliente e agendar a gravação.",
+        link ? `Roteiro: ${link}` : "",
+      ].filter(Boolean).join("\n"),
+      priority: "alta", requiredModule: "tarefas", ownerIds: videomaker,
+      route: `/os/tarefas?tarefa=${encode(after?.tarefa_gravacao_id)}`,
+    };
+  }
   if (entity === "Cliente") {
     const current = { ...before, ...client, ...after };
     const ownerIds = [current?.responsavel_interno_id].filter(Boolean);
@@ -898,9 +937,12 @@ export function eventNotification(row: any, lookups: any): any {
   if (entity === "CicloMensal") {
     const current = { ...before, ...cycle, ...after };
     const owners = responsibleIds(current);
-    const periodLabel = cyclePeriodReference(lookups, current) || "Período não definido";
     const route = `/os/ciclos?ciclo=${encode(id)}`;
-    const message = [clientName ? `Cliente: ${clientName}` : "", `Período: ${periodLabel}`].filter(Boolean).join("\n");
+    const briefingDue = safeText(lookups.weeklyPlans?.get(id)?.briefingDue, 20);
+    const message = [
+      clientName ? `Cliente: ${clientName}` : "",
+      briefingDue ? `Prazo para briefing e pautas: ${formatDateShort(briefingDue)}` : "",
+    ].filter(Boolean).join("\n");
     const previousCycleStatus = safeText(before?.status_do_ciclo || before?.status_anterior || before?.status, 80);
     const nextCycleStatus = safeText(after?.status_do_ciclo || after?.status_novo || after?.status || current?.status_do_ciclo, 80);
     const statusTransition = Boolean(previousCycleStatus && nextCycleStatus && previousCycleStatus !== nextCycleStatus);
@@ -952,7 +994,41 @@ export function eventNotification(row: any, lookups: any): any {
     }
   }
 
-  if (command === "client_portal_approve_script") return { ...common, type: "roteiro_aprovado", title: "Cliente aprovou o roteiro", message: [operationalContext(lookups, generation || cycle || after, true, "\n"), label ? `Roteiro: ${label}` : "", "O cliente aprovou o roteiro."].filter(Boolean).join("\n"), priority: "normal", route: `/os/roteiros?ciclo=${encode(cycleId)}` };
+  if (command === "client_portal_approve_script") {
+    const plan = lookups.weeklyPlans?.get(cycleId);
+    const newlyReady = plan?.items?.filter((item: any) => item.released
+      && item.generationId === id && item.source === "ia") || [];
+    const recordingTask = (lookups.taskList || []).find((task: any) =>
+      task?.ciclo_mensal_id === cycleId && task?.tipo === "gravacao" && Number(task?.ordem) === 4
+      && task?.arquivado !== true)
+      || (lookups.taskList || []).find((task: any) =>
+        task?.ciclo_mensal_id === cycleId && task?.tipo === "gravacao" && Number(task?.ordem) === 5
+        && task?.arquivado !== true);
+    const videomaker = responsibleIds(recordingTask);
+    if (!newlyReady.length || !videomaker.length) {
+      // Preservar o aviso de aprovacao para o supervisor e o historico
+      // mesmo quando o pacote legado ainda nao tem vinculo por video.
+      return {
+        ...common, type: "roteiro_aprovado", title: "Cliente aprovou o roteiro",
+        message: [operationalContext(lookups, generation || cycle || after, true, "\n"),
+          label ? `Roteiro: ${label}` : "", "O cliente aprovou o roteiro."].filter(Boolean).join("\n"),
+        priority: "normal", route: `/os/roteiros?ciclo=${encode(cycleId)}`,
+      };
+    }
+    return {
+      ...common,
+      key: `script-approved:${id}`,
+      ownerIds: [...new Set([...videomaker, ...responsibleIds(cycle)])],
+      type: "roteiro_aprovado", title: "Cliente aprovou o roteiro",
+      message: [
+        clientName ? `Cliente: ${clientName}` : "",
+        ...newlyReady.map((item: any) => `${item.title} · Prazo da gravação: ${formatDateShort(item.recordingDue)}`),
+        "Próxima ação do videomaker: entrar em contato com o cliente e agendar a gravação.",
+        generation?.drive_producao_pdf_url ? `Roteiros: ${safeText(generation.drive_producao_pdf_url, 1000)}` : "",
+      ].filter(Boolean).join("\n"), priority: "alta",
+      route: `/os/tarefas?tarefa=${encode(recordingTask?.id)}`,
+    };
+  }
   if (command === "client_portal_request_script_changes") return { ...common, type: "roteiro_ajuste", title: "Cliente solicitou ajuste no roteiro", message: [operationalContext(lookups, generation || cycle || after, true, "\n"), safeText(after?.comentario || "O cliente solicitou alterações no roteiro.", 500), "Sua ação: revisar o ajuste solicitado."].filter(Boolean).join("\n"), priority: "alta", route: `/os/roteiros?ciclo=${encode(cycleId)}` };
   if (command === "client_portal_approve_deliverable") {
     const kind = isVideoDeliverable(piece || after) ? "vídeo" : "entregável";
@@ -1316,9 +1392,22 @@ function internalItemsForProfile(data: any, profile: any, now: Date, extraHolida
   const hasPiecesByCycle = new Set(data.pieces.filter((piece: any) => piece.arquivado !== true && isVideoDeliverable(piece))
     .map((piece: any) => safeText(piece.ciclo_mensal_id, 160)).filter(Boolean));
   const sendDigest = mode !== "event_notification_mirror" && isDailyDigestTime(now, extraHolidays, hours);
+  const weeklyScriptCycles = new Set([...data.weeklyPlans.entries()]
+    .filter(([, plan]: any) => plan?.total > 0).map(([cycleId]: any) => cycleId));
   const taskItems = canAccessModule(profile, "tarefas") && sendDigest
-    ? data.tasks.filter((item: any) => !(item.tipo === "edicao" && !item.peca_conteudo_id && hasPiecesByCycle.has(safeText(item.ciclo_mensal_id, 160))))
+    ? data.tasks.filter((item: any) =>
+        !(item.tipo === "edicao" && !item.peca_conteudo_id && hasPiecesByCycle.has(safeText(item.ciclo_mensal_id, 160)))
+        && !(item.tipo === "roteiro" && !item.peca_conteudo_id && weeklyScriptCycles.has(safeText(item.ciclo_mensal_id, 160))))
       .map((item: any) => dailyTaskNotification(item, now, data, extraHolidays, hours)).filter(Boolean)
+    : [];
+  const weeklyItems = canAccessModule(profile, "tarefas") && sendDigest
+    ? [...data.weeklyPlans.entries()].flatMap(([cycleId, plan]: any) => {
+      const owner = data.tasks.find((task: any) => safeText(task.ciclo_mensal_id, 160) === cycleId
+        && task.tipo === "roteiro" && task.arquivado !== true && !task.peca_conteudo_id);
+      if (!owner) return [];
+      return plan.items.map((item: any) =>
+        weeklyRoteiroReminder(item, cycleId, responsibleIds(owner), now, data.lookups, extraHolidays, hours)).filter(Boolean);
+    })
     : [];
   const pieceItems = canAccessModule(profile, "tarefas") && sendDigest
     ? data.pieces.map((piece: any) => pieceEditingDigestNotification(piece, now, data, extraHolidays, hours)).filter(Boolean)
@@ -1330,7 +1419,7 @@ function internalItemsForProfile(data: any, profile: any, now: Date, extraHolida
   const scheduledEventItems = eventItems.filter((item: any) => safeText(item?.createdAt, 100) <= eventHandoffCutoff);
   const sourceItems = mode === "event_notification_mirror"
     ? eventItems
-    : [...agendaItems, ...taskItems, ...pieceItems, ...financeItems, ...approvalItems, ...scheduledEventItems];
+    : [...agendaItems, ...taskItems, ...weeklyItems, ...pieceItems, ...financeItems, ...approvalItems, ...scheduledEventItems];
 
   return sourceItems
     .filter((item: any) => !item.requiredModule || canAccessModule(profile, item.requiredModule))
@@ -1354,8 +1443,8 @@ function internalItemsForProfile(data: any, profile: any, now: Date, extraHolida
     });
 }
 
-async function loadTenantData(entities: any, empresaId: string) {
-  const [users, clients, contracts, cycles, projects, pieces, scripts, agenda, tasks, finance, events, contractDocuments, acceptances] = await Promise.all([
+async function loadTenantData(entities: any, empresaId: string, company: any = null) {
+  const [users, clients, contracts, cycles, projects, pieces, scripts, agenda, tasks, finance, events, contractDocuments, acceptances, catalogs, manualScripts] = await Promise.all([
     entities.UsuarioAcesso.filter({ empresa_id: empresaId, status: "ativo", arquivado: false }, "nome", 500).catch(() => []),
     entities.Cliente.filter({ empresa_id: empresaId }, "nome", 500).catch(() => []),
     entities.Contrato?.filter ? entities.Contrato.filter({ empresa_id: empresaId }, "-updated_date", 500).catch(() => []) : Promise.resolve([]),
@@ -1371,6 +1460,9 @@ async function loadTenantData(entities: any, empresaId: string) {
     Promise.all([
       entities.EventoSistema.filter({ empresa_id: empresaId }, "-data_evento", 500).catch(() => []),
       entities.EventoSistema.filter({ empresa_id: empresaId, comando: "recording_material_released" }, "-data_evento", 500).catch(() => []),
+      // Liberação manual de roteiro feita no fim de semana também precisa
+      // sobreviver à avalanche de eventos técnicos de WhatsApp.
+      entities.EventoSistema.filter({ empresa_id: empresaId, comando: "roteiro_individual_liberado" }, "-data_evento", 500).catch(() => []),
       entities.EventoSistema.filter({ empresa_id: empresaId, entidade: "Tarefa" }, "-data_evento", 250).catch(() => []),
       entities.EventoSistema.filter({ empresa_id: empresaId, entidade: "PecaConteudo" }, "-data_evento", 250).catch(() => []),
       entities.EventoSistema.filter({ empresa_id: empresaId, entidade: "RoteiroGeracao" }, "-data_evento", 250).catch(() => []),
@@ -1381,6 +1473,12 @@ async function loadTenantData(entities: any, empresaId: string) {
     }),
     entities.ContratoDocumento.filter({ empresa_id: empresaId, status_documento: "emitido" }, "-generated_at", 500).catch(() => []),
     entities.ContratoAceiteEletronico.filter({ empresa_id: empresaId, status: "aceito" }, "-aceito_em", 500).catch(() => []),
+    entities.Catalogo?.filter
+      ? entities.Catalogo.filter({ empresa_id: empresaId }, "-updated_date", 500).catch(() => [])
+      : Promise.resolve([]),
+    entities.RoteiroControle?.filter
+      ? entities.RoteiroControle.filter({ empresa_id: empresaId }, "-created_date", 500).catch(() => [])
+      : Promise.resolve([]),
   ]);
 
   const normalized = {
@@ -1397,11 +1495,23 @@ async function loadTenantData(entities: any, empresaId: string) {
     events: Array.isArray(events) ? events : [],
     contractDocuments: Array.isArray(contractDocuments) ? contractDocuments : [],
     acceptances: Array.isArray(acceptances) ? acceptances : [],
+    catalogs: Array.isArray(catalogs) ? catalogs : [],
+    manualScripts: Array.isArray(manualScripts) ? manualScripts : [],
   };
   const cycleById = new Map(normalized.cycles.map((item: any) => [safeText(item.id, 120), item]));
+  const catalogById = new Map(normalized.catalogs.map((item: any) => [safeText(item.id, 120), item]));
+  const weeklyPlans = new Map(normalized.cycles.filter((cycle: any) =>
+    cycle.arquivado !== true && !["cancelado", "concluido"].includes(String(cycle.status_do_ciclo || "")))
+    .map((cycle: any) => [safeText(cycle.id, 160), buildWeeklyScriptPlan({
+      cycle, product: catalogById.get(safeText(cycle.produto_id, 120)),
+      tasks: normalized.tasks, pieces: normalized.pieces,
+      generations: normalized.scripts, manual: normalized.manualScripts,
+      holidays: Array.isArray(company?.feriados_cobranca) ? company.feriados_cobranca : [],
+      agencyHours: company?.horarios_funcionamento,
+    })]));
   return {
     ...normalized,
-    cycleById,
+    cycleById, weeklyPlans,
     acceptedDocumentIds: new Set(normalized.acceptances.map((item: any) => safeText(item.contrato_documento_id, 120)).filter(Boolean)),
     lookups: {
       clients: new Map(normalized.clients.map((item: any) => [safeText(item.id, 120), item])),
@@ -1411,7 +1521,7 @@ async function loadTenantData(entities: any, empresaId: string) {
       pieces: new Map(normalized.pieces.map((item: any) => [safeText(item.id, 120), item])),
       scripts: new Map(normalized.scripts.map((item: any) => [safeText(item.id, 120), item])),
       tasks: new Map(normalized.tasks.map((item: any) => [safeText(item.id, 120), item])),
-      taskList: normalized.tasks,
+      taskList: normalized.tasks, weeklyPlans,
     },
   };
 }
@@ -1427,7 +1537,7 @@ async function processTenant(
   if (!company || company.arquivado === true || company.status !== "ativa" || !planHasCapability(company.plano, "whatsapp")) {
     return { empresaId, internalSent: 0, portalSent: 0, skipped: "plan_not_available" };
   }
-  const data = await loadTenantData(entities, empresaId);
+  const data = await loadTenantData(entities, empresaId, company);
   const envGet = deps.envGet || Deno.env.get;
   const fetchImpl = deps.fetchImpl || fetch;
   const origin = nextOSPublicOrigin(envGet);
