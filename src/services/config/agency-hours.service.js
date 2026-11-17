@@ -4,7 +4,7 @@ import { getSelectedNextOSEmpresaId } from "@/security/access-session";
 
 async function invoke(payload) {
   try {
-    const empresaId = getSelectedNextOSEmpresaId();
+    const empresaId = payload.empresaId || getSelectedNextOSEmpresaId();
     return unwrapBase44FunctionResponse(await invokeNextOSBackendFunction("manageAgencyHours", {
       ...payload,
       ...(empresaId ? { empresaId } : {}),
@@ -15,6 +15,6 @@ async function invoke(payload) {
 }
 
 export const agencyHoursService = {
-  get() { return invoke({ operation: "get" }).then((result) => result.hours); },
-  save(hours) { return invoke({ operation: "save", hours }).then((result) => result.hours); },
+  get(empresaId) { return invoke({ operation: "get", empresaId }).then((result) => result.hours); },
+  save(hours, empresaId) { return invoke({ operation: "save", hours, empresaId }).then((result) => result.hours); },
 };
