@@ -1,0 +1,43 @@
+name: Agency Hours - Regression Checks
+
+on:
+  push:
+    branches:
+      - feat/horarios-agencia-notificacoes-20261117
+  pull_request:
+    paths:
+      - "base44/shared/agency-hours.ts"
+      - "base44/functions/manageAgencyHours/**"
+      - "base44/functions/processWhatsAppNotifications/handler.ts"
+      - "base44/entities/Empresa.jsonc"
+      - "src/features/os/config/AgencyHoursPanel.jsx"
+      - "src/pages/os/OSConfig.jsx"
+      - "tests/base44-functions/agencyHours.test.ts"
+
+jobs:
+  agency-hours:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: "2.9.4"
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck frontend
+        run: npm run typecheck
+      - name: Build
+        run: npm run build
+      - name: Agency hours regression
+        # Legacy imports from shared client-portal-security.ts contain preexisting
+        # implicit-any errors. Frontend TypeScript is checked separately above.
+        run: deno test --no-check --allow-env --allow-read --no-lock --node-modules-dir=none tests/base44-functions/agencyHours.test.ts tests/base44-functions/processWhatsAppNotifications.billingCadence.test.ts
