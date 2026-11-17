@@ -1460,6 +1460,9 @@ async function loadTenantData(entities: any, empresaId: string, company: any = n
     Promise.all([
       entities.EventoSistema.filter({ empresa_id: empresaId }, "-data_evento", 500).catch(() => []),
       entities.EventoSistema.filter({ empresa_id: empresaId, comando: "recording_material_released" }, "-data_evento", 500).catch(() => []),
+      // Liberação manual de roteiro feita no fim de semana também precisa
+      // sobreviver à avalanche de eventos técnicos de WhatsApp.
+      entities.EventoSistema.filter({ empresa_id: empresaId, comando: "roteiro_individual_liberado" }, "-data_evento", 500).catch(() => []),
       entities.EventoSistema.filter({ empresa_id: empresaId, entidade: "Tarefa" }, "-data_evento", 250).catch(() => []),
       entities.EventoSistema.filter({ empresa_id: empresaId, entidade: "PecaConteudo" }, "-data_evento", 250).catch(() => []),
       entities.EventoSistema.filter({ empresa_id: empresaId, entidade: "RoteiroGeracao" }, "-data_evento", 250).catch(() => []),
