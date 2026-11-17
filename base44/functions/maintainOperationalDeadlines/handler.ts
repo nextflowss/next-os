@@ -526,8 +526,8 @@ export async function handleRequest(
         entities.Agenda?.filter
           ? filterAll(entities.Agenda, { ciclo_mensal_id: cycle.id }, "data")
           : Promise.resolve([]),
-        cycle.produto_id ? entities.Catalogo.get(cycle.produto_id).catch(() => null) : Promise.resolve(null),
-        cycle.empresa_id ? entities.Empresa.get(cycle.empresa_id).catch(() => null) : Promise.resolve(null),
+        cycle.produto_id && entities.Catalogo?.get ? entities.Catalogo.get(cycle.produto_id).catch(() => null) : Promise.resolve(null),
+        cycle.empresa_id && entities.Empresa?.get ? entities.Empresa.get(cycle.empresa_id).catch(() => null) : Promise.resolve(null),
         entities.RoteiroGeracao?.filter
           ? filterAll(entities.RoteiroGeracao, { ciclo_mensal_id: cycle.id, empresa_id: cycle.empresa_id }, "gerado_em") : Promise.resolve([]),
         entities.RoteiroControle?.filter
