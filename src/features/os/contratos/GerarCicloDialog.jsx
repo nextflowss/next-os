@@ -222,6 +222,7 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
               <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Data limite do ciclo</span>
               <input
                 type="date"
+                aria-label="Data limite do ciclo"
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
                 className="w-full rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground focus:border-next-pink/50 focus:outline-none"
