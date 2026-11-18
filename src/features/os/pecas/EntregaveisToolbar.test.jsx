@@ -71,8 +71,8 @@ describe("cabecalho piloto de Entregaveis", () => {
     const onDateFromChange = vi.fn();
     const onDateToChange = vi.fn();
     mount({ month: "custom", dateFrom: "2026-11-01", dateTo: "2026-11-18", onDateFromChange, onDateToChange });
-    fireEvent.change(screen.getByRole("textbox", { name: "Início do período personalizado" }), { target: { value: "2026-11-04" } });
-    fireEvent.change(screen.getByRole("textbox", { name: "Fim do período personalizado" }), { target: { value: "2026-11-20" } });
+    fireEvent.change(screen.getByLabelText("Início do período personalizado"), { target: { value: "2026-11-04" } });
+    fireEvent.change(screen.getByLabelText("Fim do período personalizado"), { target: { value: "2026-11-20" } });
     expect(onDateFromChange).toHaveBeenCalledWith("2026-11-04");
     expect(onDateToChange).toHaveBeenCalledWith("2026-11-20");
   });
