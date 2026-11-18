@@ -1,16 +1,18 @@
 import { useState } from "react";
 import { CheckCircle, ExternalLink, Loader2, X } from "lucide-react";
 import { useEnsureDriveStructureMutation, useOpenContractCycleMutation } from "@/hooks/next-os/useNextOS";
-import { getCurrentMonthRef, humanMonthRef } from "@/lib/nextos";
-import { contractCyclePeriodForDate, contractCyclePeriodForMonth, cyclePeriodDisplay } from "@/services/contratos/contract-cycle-period";
+import { getCurrentMonthRef, getLastDayOfMonth } from "@/lib/nextos";
+import { contractCyclePeriodForDate, cyclePeriodDisplay, validateOperationalCycleDates } from "@/services/contratos/contract-cycle-period";
 import { CycleResponsibilityFields } from "@/components/os/CycleResponsibilityFields";
 import { formatDeliverablesSummary } from "@/features/os/catalogo/catalogo.options";
 import { formatDateBR } from "@/lib/date-format";
 
 export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, onClose }) {
   const initialPeriod = contractCyclePeriodForDate(contrato);
-  const [monthRef, setMonthRef] = useState(initialPeriod?.monthRef || getCurrentMonthRef());
-  const [dueDate, setDueDate] = useState(initialPeriod?.endDate || "");
+  const [startDate, setStartDate] = useState(cicloExistente?.periodo_inicio || initialPeriod?.startDate || `${getCurrentMonthRef()}-01`);
+  const [endDate, setEndDate] = useState(cicloExistente?.periodo_fim || initialPeriod?.endDate || getLastDayOfMonth());
+  const [dueDate, setDueDate] = useState(cicloExistente?.prazo_do_mes || initialPeriod?.endDate || getLastDayOfMonth());
+  const [formError, setFormError] = useState("");
   const [resultado, setResultado] = useState(null);
   const [responsaveisIds, setResponsaveisIds] = useState(() => {
     if (Array.isArray(cicloExistente?.responsaveis_ids) && cicloExistente.responsaveis_ids.length) return cicloExistente.responsaveis_ids.filter(Boolean);
@@ -21,16 +23,16 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
   const openCycleMutation = useOpenContractCycleMutation();
   const ensureDriveStructure = useEnsureDriveStructureMutation();
 
-  const handleMonthChange = (value) => {
-    const period = contractCyclePeriodForMonth(contrato, value);
-    setMonthRef(value);
-    setDueDate(period?.endDate || dueDate);
-  };
-
   const handleGerar = async () => {
-    const result = await openCycleMutation.mutateAsync({
+    if (openCycleMutation.isPending) return;
+    setFormError("");
+    try {
+      validateOperationalCycleDates(startDate, endDate, dueDate);
+      const result = await openCycleMutation.mutateAsync({
       contractId: contrato.id,
-      monthRef,
+      monthRef: startDate.slice(0, 7), // identificador interno para Drive/contratos
+      startDate,
+      endDate,
       dueDate,
       responsavelId,
       responsaveisIds,
@@ -63,6 +65,9 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
         },
       }) : current);
     });
+    } catch (error) {
+      setFormError(error?.message || "Não foi possível criar o ciclo.");
+    }
   };
   const handleRetryDrive = async () => {
     if (!resultado?.cycle?.id) return;
@@ -92,7 +97,8 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
     }
   };
 
-  const jaExisteCicloParaMes = cicloExistente?.mes_referencia === monthRef;
+  const jaExisteCicloParaMes = cicloExistente?.mes_referencia === startDate.slice(0, 7);
+  const validDates = Boolean(startDate && endDate && dueDate && startDate <= endDate && dueDate >= startDate);
   const precisaReconectarGoogle = resultado?.driveWarning?.code === "GOOGLE_NOT_CONNECTED";
 
   return (
@@ -121,7 +127,7 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
             </p>
             <div className="rounded-xl border border-border bg-secondary p-4 text-left text-sm text-muted-foreground space-y-1">
               <p><span className="font-medium text-foreground">Ciclo:</span> {resultado.cycle?.nome_ciclo}</p>
-              <p><span className="font-medium text-foreground">Período:</span> {cyclePeriodDisplay(resultado.cycle, contrato, "numeric") || humanMonthRef(resultado.cycle?.mes_referencia)}</p>
+              <p><span className="font-medium text-foreground">Período:</span> {cyclePeriodDisplay(resultado.cycle, contrato, "numeric") || `${formatDateBR(resultado.cycle?.periodo_inicio)} a ${formatDateBR(resultado.cycle?.periodo_fim)}`}</p>
               <p><span className="font-medium text-foreground">Data limite do ciclo:</span> {formatDateBR(resultado.cycle?.prazo_do_mes)}</p>
             </div>
             {resultado.drivePreparing ? (
@@ -186,16 +192,21 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
               )}
             </div>
 
-            {/* Seleção de mês */}
-            <label className="block">
-              <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Período de referência *</span>
-              <input
-                type="month"
-                value={monthRef}
-                onChange={(e) => handleMonthChange(e.target.value)}
-                className="w-full rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground focus:border-next-pink/50 focus:outline-none"
-              />
-            </label>
+            {/* Datas reais do periodo operacional: nao confundir com competencia interna. */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="block">
+                <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Início do ciclo *</span>
+                <input aria-label="Início do ciclo" type="date" required value={startDate}
+                  onChange={(e) => { setStartDate(e.target.value); setFormError(""); }}
+                  className="w-full rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground focus:border-next-pink/50 focus:outline-none" />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">Fim do período *</span>
+                <input aria-label="Fim do período" type="date" required min={startDate} value={endDate}
+                  onChange={(e) => { setEndDate(e.target.value); setFormError(""); }}
+                  className="w-full rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground focus:border-next-pink/50 focus:outline-none" />
+              </label>
+            </div>
 
             <CycleResponsibilityFields
               responsibleId={responsavelId}
@@ -214,13 +225,13 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
                 onChange={(e) => setDueDate(e.target.value)}
                 className="w-full rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground focus:border-next-pink/50 focus:outline-none"
               />
-              <span className="mt-1 block text-xs text-muted-foreground">Data de fechamento do período contratual. Para contratos que atravessam meses, ela acompanha a vigência do ciclo.</span>
+              <span className="mt-1 block text-xs text-muted-foreground">Prazo operacional independente do fim do período. Não altera o vencimento financeiro do contrato.</span>
             </label>
 
             {/* Aviso de ciclo já existente */}
             {jaExisteCicloParaMes && (
               <div className="rounded-xl border border-yellow-500/20 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-400">
-                ⚠️ Já existe um ciclo para <strong>{contractCyclePeriodForMonth(contrato, monthRef)?.label || humanMonthRef(monthRef)}</strong>. Ao confirmar, somente os dados do ciclo serão atualizados; tarefas e entregáveis permanecem preservados.
+                ⚠️ Já existe um ciclo iniciado neste mês. Ao confirmar, as datas e os responsáveis do ciclo serão atualizados; tarefas e entregáveis já gerados serão preservados.
               </div>
             )}
 
@@ -234,12 +245,14 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
             {/* Prévia do que será gerado */}
             <div className="rounded-xl border border-border bg-secondary/50 p-4 text-xs text-muted-foreground space-y-1">
               <p className="font-semibold text-foreground text-sm mb-2">Nesta etapa o sistema irá:</p>
-              <p>✦ Criar ou atualizar o período <strong>{contractCyclePeriodForMonth(contrato, monthRef)?.label || humanMonthRef(monthRef)}</strong></p>
+              <p>✦ Criar ou atualizar o período <strong>{formatDateBR(startDate)} a {formatDateBR(endDate)}</strong></p>
               <p>✦ Definir os responsáveis operacionais do ciclo</p>
               <p>✦ Preparar/sincronizar a estrutura do período no Drive</p>
               <p className="pt-2">Tarefas são geradas manualmente no ciclo. Entregáveis nascem quando a tarefa de edição começa. Cobranças são geradas separadamente no contrato.</p>
             </div>
 
+            {!validDates ? <p className="text-xs text-amber-300">Confira as datas: fim e data limite devem ser iguais ou posteriores ao início.</p> : null}
+            {formError ? <p role="alert" className="text-xs text-red-400">{formError}</p> : null}
             {/* Ações */}
             <div className="flex justify-end gap-3 pt-1">
               <button
@@ -250,7 +263,7 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
               </button>
               <button
                 onClick={() => void handleGerar()}
-                disabled={openCycleMutation.isPending || contrato.status_contrato === "encerrado" || responsaveisIds.length === 0}
+                disabled={openCycleMutation.isPending || !validDates || contrato.status_contrato === "encerrado" || responsaveisIds.length === 0}
                 className="inline-flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
               >
                 {openCycleMutation.isPending ? (
