@@ -6,6 +6,7 @@ import {
   publicationTaskForPiece,
 } from "../../base44/functions/processWhatsAppNotifications/handler.ts";
 import { formatNotificationBatch } from "../../base44/shared/whatsapp-notification-delivery.ts";
+import { notificationMirrorHealthItem } from "../../base44/functions/manageNotifications/handler.ts";
 
 function assert(value: unknown, message = "assertion failed"): asserts value {
   if (!value) throw new Error(message);
@@ -162,4 +163,21 @@ Deno.test("aprovado antecipadamente espera proximidade do vencimento e nao invad
   const nextWorkday = { ...piece, prazo: "2026-11-19" };
   assert(publicationPendingNotification(nextWorkday, new Date("2026-11-18T11:10:00Z"), data()));
   eq(canSendInternalNotificationNow({ type: "publicacao_pendente" }, new Date("2026-11-15T11:10:00Z")), false);
+});
+
+Deno.test("sinal de espelho parado aparece so ao supervisor quando ha atraso e nenhum envio recente", () => {
+  const now = new Date("2026-11-18T14:00:00.000Z");
+  const profile = { id: "supervisor-jacob", whatsapp_supervisor_geral: true, whatsapp_notificacoes_habilitadas: true };
+  const approved = { ...piece, updated_date: "2026-11-17T00:28:06.230Z" };
+  const oldDelivery = [{ status: "sent", sent_at: "2026-11-16T19:06:30.017Z" }];
+  const warning = notificationMirrorHealthItem(profile, [approved], oldDelivery, now);
+  assert(warning);
+  eq(warning.type, "integracao_alerta");
+  eq(warning.priority, "alta");
+  assert(warning.message.includes("créditos de execução do Base44"));
+  eq(notificationMirrorHealthItem({ ...profile, whatsapp_supervisor_geral: false }, [approved], oldDelivery, now), null);
+  eq(notificationMirrorHealthItem(profile, [approved], null, now), null); // Falha na leitura nao vira "parado"
+  eq(notificationMirrorHealthItem(profile, [{ ...approved, publicado: true }], oldDelivery, now), null);
+  eq(notificationMirrorHealthItem(profile, [{ ...approved, updated_date: "2026-11-18T12:00:00Z" }], oldDelivery, now), null);
+  eq(notificationMirrorHealthItem(profile, [approved], [{ status: "sent", sent_at: "2026-11-18T12:00:00Z" }], now), null);
 });
