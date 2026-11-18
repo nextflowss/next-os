@@ -49,10 +49,24 @@ describe("Entregáveis - isolamento mensal", () => {
     expect(monthOptionsForPieces(pieces, getCycle, "2026-10")).toEqual(["2026-10", "2026-09"]);
   });
 
+  it("filtra os ultimos 7/15 dias pelo prazo do entregavel, sem herdar o mes inteiro do ciclo", () => {
+    const customPieces = [
+      { id: "early", ciclo_mensal_id: "out", prazo: "2026-11-01", status_da_peca: "aprovado" },
+      { id: "today", ciclo_mensal_id: "out", prazo: "2026-11-18", status_da_peca: "producao" },
+      { id: "published", ciclo_mensal_id: "out", data_publicacao_real: "2026-11-16", data_publicacao_prevista: "2026-10-10", status_da_peca: "publicado" },
+      { id: "future", ciclo_mensal_id: "out", prazo: "2026-11-29", status_da_peca: "producao" },
+    ];
+    const props = { ...base, today: "2026-11-18", month: "7d", status: "ativos" };
+    expect(selectVisiblePieces(customPieces, props).map((p) => p.id)).toEqual(["today", "published"]);
+    expect(selectVisiblePieces(customPieces, { ...props, month: "15d" }).map((p) => p.id)).toEqual(["today", "published"]);
+    expect(selectVisiblePieces(customPieces, { ...props, month: "custom", dateFrom: "2026-11-25", dateTo: "2026-11-30" }).map((p) => p.id)).toEqual(["future"]);
+    expect(selectVisiblePieces(customPieces, { ...props, month: "custom", dateFrom: "2026-12-01", dateTo: "2026-11-30" })).toEqual([]);
+  });
+
   it("ultimos 30 dias preserva trabalho aberto do ciclo anterior e exclui historico antigo", () => {
     cycles.out.status_do_ciclo = "em_andamento";
     cycles.set.status_do_ciclo = "concluido";
     const visible = filter({ month: "30d", today: "2026-11-03" }).map((p) => p.id);
-    expect(visible).toEqual(["a", "b", "c", "f", "h"]);
+    expect(visible).toEqual(["a", "b", "c", "f"]);
   });
 });
