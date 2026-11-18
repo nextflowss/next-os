@@ -202,7 +202,12 @@ export function publicationTaskForPiece(piece: any, tasks: any[]) {
   const matches = tasks.filter((task: any) => {
     if (task?.arquivado === true || task?.status === "cancelada" || task?.tipo !== "publicacao") return false;
     const taskPieceId = safeText(task?.peca_conteudo_id, 160);
-    return taskPieceId === id || (!taskPieceId && safeText(task?.ciclo_mensal_id, 160) === cycleId);
+    const taskCycleId = safeText(task?.ciclo_mensal_id, 160);
+    const taskCompanyId = safeText(task?.empresa_id, 160);
+    const pieceCompanyId = safeText(piece?.empresa_id, 160);
+    if (taskCompanyId && pieceCompanyId && taskCompanyId !== pieceCompanyId) return false;
+    if (taskCycleId && taskCycleId !== cycleId) return false;
+    return taskPieceId === id || (!taskPieceId && taskCycleId === cycleId);
   });
   return matches.sort((a: any, b: any) => {
     const rank = (task: any) => (
