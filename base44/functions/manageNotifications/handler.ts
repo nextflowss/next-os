@@ -53,6 +53,43 @@ function responsibleIds(item: any) {
   ].map((value) => safeText(value, 160)).filter(Boolean))];
 }
 
+// Alerta apenas o supervisor: se ha videos aprovados e vencidos, mas o
+// espelho nao registra envios ha mais de 24h, pode haver bloqueio de execucao.
+// E um diagnostico de risco, nao uma afirmacao de saldo insuficiente.
+export function notificationMirrorHealthItem(profile: any, pieces: any[], deliveries: any[] | null, now: Date) {
+  if (profile?.whatsapp_supervisor_geral !== true
+      || profile?.whatsapp_notificacoes_habilitadas !== true
+      || !Array.isArray(deliveries)) return null;
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(now);
+  const recentEnough = now.getTime() - 6 * 60 * 60 * 1000;
+  const overdue = (Array.isArray(pieces) ? pieces : []).filter((piece: any) => {
+    const due = safeText(piece?.data_publicacao_prevista || piece?.prazo, 20);
+    const updatedAt = Date.parse(safeText(piece?.updated_date || piece?.created_date, 100));
+    return piece?.arquivado !== true
+      && piece?.status_da_peca === "aprovado"
+      && piece?.publicado !== true && !piece?.data_publicacao_real
+      && ["reels", "video_curto", "storytelling", "video_institucional", "criativo_campanha"].includes(String(piece?.tipo_de_peca || ""))
+      && /^\d{4}-\d{2}-\d{2}$/.test(due) && due < today
+      && Number.isFinite(updatedAt) && updatedAt <= recentEnough;
+  });
+  if (!overdue.length) return null;
+  const lastSent = deliveries.filter((entry: any) => entry?.status === "sent")
+    .map((entry: any) => Date.parse(safeText(entry?.sent_at || entry?.created_date, 100)))
+    .filter(Number.isFinite).sort((a: number, b: number) => b - a)[0] || 0;
+  if (lastSent && now.getTime() - lastSent < 24 * 60 * 60 * 1000) return null;
+  return {
+    key: `health:whatsapp-mirror-stalled:${today}`,
+    type: "integracao_alerta",
+    title: "Verificar notificações do WhatsApp",
+    message: `Há ${overdue.length} vídeo(s) aprovados e vencidos, mas nenhum envio interno recente foi confirmado. Confira os créditos de execução do Base44 e a saúde das automações de notificações.`,
+    priority: "alta",
+    createdAt: now.toISOString(),
+    route: "/os/configuracoes",
+    requiredModule: "configuracoes",
+    ownerIds: [safeText(profile?.id, 160)],
+  };
+}
+
 function canReceiveItem(profile: any, role: string, item: any) {
   if (role === "admin") return true;
   const profileId = safeText(profile?.id, 160);
@@ -353,7 +390,7 @@ export async function handleRequest(request: Request) {
 
     const now = new Date();
     const since = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
-    const [events, agendaRows, reads, clients, contracts, cycles, pieces, scripts, tasks, finance] = await Promise.all([
+    const [events, agendaRows, reads, clients, contracts, cycles, pieces, scripts, tasks, finance, deliveryRows] = await Promise.all([
       entities.EventoSistema.filter({ empresa_id: empresaId }, "-data_evento", 350).catch(() => []),
       entities.Agenda.filter({ empresa_id: empresaId }, "data", 500).catch(() => []),
       entities.NotificacaoLeitura.filter({ empresa_id: empresaId, usuario_id: usuarioId }, "-lida_em", 500).catch(() => []),
@@ -364,6 +401,11 @@ export async function handleRequest(request: Request) {
       entities.RoteiroGeracao.filter({ empresa_id: empresaId }, "-gerado_em", 500).catch(() => []),
       entities.Tarefa.filter({ empresa_id: empresaId }, "prazo", 800).catch(() => []),
       entities.Financeiro.filter({ empresa_id: empresaId }, "data_vencimento", 800).catch(() => []),
+      profile.whatsapp_supervisor_geral === true
+        ? entities.WhatsAppNotificationDelivery.filter(
+          { empresa_id: empresaId, audience: "internal", status: "sent" }, "-sent_at", 1,
+        ).catch(() => null)
+        : Promise.resolve([]),
     ]);
 
     const lookups = {
@@ -390,8 +432,9 @@ export async function handleRequest(request: Request) {
       ? (Array.isArray(finance) ? finance : []).map((item: any) => financeNotification(item, now)).filter(Boolean)
       : [];
 
+    const healthWarning = notificationMirrorHealthItem(profile, pieces, deliveryRows, now);
     const readKeys = new Set((Array.isArray(reads) ? reads : []).map((item: any) => safeText(item.chave, 500)));
-    const items = [...agendaItems, ...taskItems, ...financeItems, ...eventItems]
+    const items = [...(healthWarning ? [healthWarning] : []), ...agendaItems, ...taskItems, ...financeItems, ...eventItems]
       .filter((item: any) => !item.requiredModule || canAccessModule(profile, item.requiredModule))
       .filter((item: any) => canReceiveItem(profile, role, item))
       .filter((item: any, index: number, all: any[]) => all.findIndex((candidate: any) => candidate.key === item.key) === index)
