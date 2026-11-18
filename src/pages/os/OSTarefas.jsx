@@ -32,6 +32,7 @@ import { AgendaTaskModal, agendaSummary, WeeklyTaskAgenda } from "@/features/os/
 import { OperationalCycleTaskModal, isOperationalCycleTask } from "@/features/os/tarefas/OperationalCycleTaskModal";
 import { formControlClassName } from "@/components/shared/FormField";
 import { FilterDisclosure } from "@/components/os/FilterDisclosure";
+import { daysBefore, localDateKey, recordMatchesDateRange } from "@/features/os/shared/operational-date-range";
 import { areTaskCompletionReferencesReady, getTaskCompletionRequirements, isAutoCompletableOperationalTask } from "@/services/producao/task-completion-rules";
 import { clientDisplayName } from "@/lib/client-display";
 import { changedTaskFields, taskEditablePayload, rowsAfterRead } from "@/features/os/tarefas/task-state-consistency";
@@ -210,6 +211,9 @@ export default function OSTarefas() {
   const [projectFilter, setProjectFilter] = useState(() => searchParams.get("projeto") || "todos");
   const [statusFilter, setStatusFilter] = useState(() => searchParams.get("ciclo") || searchParams.get("projeto") ? "todos" : "abertas");
   const [responsavelFilter, setResponsavelFilter] = useState("todos");
+  const [datePreset, setDatePreset] = useState("todos");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [groupOpenState, setGroupOpenState] = useState({});
   const [stageOpenState, setStageOpenState] = useState({});
   const [loading, setLoading] = useState(() => !Array.isArray(cached("Tarefa")));
@@ -564,6 +568,10 @@ export default function OSTarefas() {
     ])
   ))).values()].sort((a, b) => a.label.localeCompare(b.label, "pt-BR")), [tarefas, responsibleDirectory]);
 
+  const cycleById = useMemo(() => new Map(ciclos.map((cycle) => [cycle.id, cycle])), [ciclos]);
+  const projectById = useMemo(() => new Map(projetos.map((project) => [project.id, project])), [projetos]);
+  const activeDatePreset = cycleFilter !== "todos" || projectFilter !== "todos" ? "todos" : datePreset;
+  const filterToday = localDateKey();
   const filtered = useMemo(() => tarefas.filter((tarefa) => {
     const responsibleNames = taskResponsibleNames(tarefa, responsibleDirectory);
     const matchSearch = !search || [tarefa.titulo, tarefa.produto, ...responsibleNames].filter(Boolean).some((value) => value.toLowerCase().includes(search.toLowerCase()));
@@ -576,8 +584,14 @@ export default function OSTarefas() {
           : effectiveStatus === statusFilter);
     const matchResponsavel = responsavelFilter === "todos" || taskResponsibleKeys(tarefa).includes(responsavelFilter);
     const matchPiece = !pieceFilter || tarefa.peca_conteudo_id === pieceFilter;
-    return matchSearch && matchCycle && matchProject && matchStatus && matchResponsavel && matchPiece;
-  }), [tarefas, search, cycleFilter, projectFilter, statusFilter, responsavelFilter, pieceFilter, responsibleDirectory]);
+    const matchDates = recordMatchesDateRange(tarefa, activeDatePreset, {
+      kind: "task", from: dateFrom, to: dateTo, today: filterToday,
+      cycle: cycleById.get(tarefa.ciclo_mensal_id),
+      project: projectById.get(tarefa.projeto_id),
+    });
+    return matchSearch && matchCycle && matchProject && matchStatus && matchResponsavel && matchPiece && matchDates;
+  }), [tarefas, search, cycleFilter, projectFilter, statusFilter, responsavelFilter, pieceFilter,
+    responsibleDirectory, activeDatePreset, dateFrom, dateTo, filterToday, cycleById, projectById]);
 
   const pieceById = useMemo(() => new Map(pecas.map((piece) => [String(piece.id), piece])), [pecas]);
 
@@ -769,30 +783,39 @@ export default function OSTarefas() {
           <Plus className="w-4 h-4" /> Nova
         </button> : null}</>}
         controls={viewMode === "tarefas" ? (<FilterDisclosure
-          activeCount={(cycleFilter !== "todos" ? 1 : 0) + (projectFilter !== "todos" ? 1 : 0) + (statusFilter !== "abertas" ? 1 : 0) + (responsavelFilter !== "todos" ? 1 : 0) + (pieceFilter ? 1 : 0)}
+          activeCount={(cycleFilter !== "todos" ? 1 : 0) + (projectFilter !== "todos" ? 1 : 0) + (statusFilter !== "abertas" ? 1 : 0) + (responsavelFilter !== "todos" ? 1 : 0) + (pieceFilter ? 1 : 0) + (datePreset !== "todos" ? 1 : 0)}
           onClear={() => {
             setCycleFilter("todos");
             setProjectFilter("todos");
             setStatusFilter("abertas");
             setResponsavelFilter("todos");
-            if (pieceFilter) {
-              const next = new URLSearchParams(searchParams);
-              next.delete("peca");
-              setSearchParams(next, { replace: true });
-            }
+            setDatePreset("todos");
+            setDateFrom("");
+            setDateTo("");
+            const next = new URLSearchParams(searchParams);
+            next.delete("ciclo");
+            next.delete("projeto");
+            next.delete("peca");
+            setSearchParams(next, { replace: true });
           }}
         >
           <div className="grid grid-cols-2 gap-2">
-            <select value={cycleFilter} onChange={(event) => {
-              const value = event.target.value;
-              setCycleFilter(value);
-              if (value !== "todos") {
-                setProjectFilter("todos");
-                setStatusFilter("todos");
-              }
-            }} className="bg-card border border-border rounded-xl px-4 py-2.5 text-foreground text-sm w-full">
-              <option value="todos">Ciclos</option>
-              {ciclos.map((ciclo) => <option key={ciclo.id} value={ciclo.id}>{compactCycleLabel(ciclo, getContrato(ciclo.contrato_id))}</option>)}
+            <select aria-label="Período das tarefas" value={activeDatePreset}
+              disabled={cycleFilter !== "todos" || projectFilter !== "todos"}
+              onChange={(event) => {
+                const value = event.target.value;
+                setDatePreset(value);
+                if (value === "custom" && (!dateFrom || !dateTo)) {
+                  setDateFrom(daysBefore(filterToday, 29));
+                  setDateTo(filterToday);
+                }
+              }}
+              className="bg-card border border-border rounded-xl px-4 py-2.5 text-foreground text-sm w-full disabled:opacity-50">
+              <option value="todos">Todo o histórico</option>
+              <option value="7d">Últimos 7 dias</option>
+              <option value="15d">Últimos 15 dias</option>
+              <option value="30d">Últimos 30 dias</option>
+              <option value="custom">Período personalizado</option>
             </select>
             <select value={projectFilter} onChange={(event) => {
               const value = event.target.value;
@@ -820,6 +843,25 @@ export default function OSTarefas() {
               {responsaveis.map((owner) => <option key={owner.value} value={owner.value}>{owner.label}</option>)}
             </select>
           </div>
+          {activeDatePreset === "custom" ? (
+            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <label className="space-y-1 text-xs text-muted-foreground">De
+                <input aria-label="Início do período das tarefas" type="date" value={dateFrom} max={dateTo || undefined}
+                  onChange={(event) => setDateFrom(event.target.value)}
+                  className="w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground" />
+              </label>
+              <label className="space-y-1 text-xs text-muted-foreground">Até
+                <input aria-label="Fim do período das tarefas" type="date" min={dateFrom || undefined} value={dateTo}
+                  onChange={(event) => setDateTo(event.target.value)}
+                  className="w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground" />
+              </label>
+            </div>
+          ) : null}
+          {cycleFilter !== "todos" || projectFilter !== "todos" ? (
+            <p className="mt-2 text-xs font-semibold text-next-cyan">
+              Contexto específico aberto pelo link. Limpe os filtros para consultar as tarefas por datas.
+            </p>
+          ) : null}
           {pieceFilter ? <p className="mt-2 text-xs font-semibold text-next-cyan">Filtro de entregável ativo.</p> : null}
         </FilterDisclosure>) : null}
       />
