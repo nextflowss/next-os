@@ -1,0 +1,51 @@
+name: Next OS - Cycle Dates and Date Filters
+
+on:
+  push:
+    branches:
+      - fix/ciclo-periodo-filtros-data-20261118
+  pull_request:
+    paths:
+      - "src/features/os/contratos/GerarCicloDialog*"
+      - "src/pages/os/OSCiclos.jsx"
+      - "src/pages/os/OSTarefas*"
+      - "src/pages/os/OSPecas.jsx"
+      - "src/features/os/pecas/EntregaveisToolbar*"
+      - "src/features/os/pecas/deliverablesFilters*"
+      - "src/features/os/shared/operational-date-range*"
+      - "src/services/contratos/contract-cycle-period*"
+      - "src/lib/nextos*"
+      - "src/hooks/next-os/useNextOS.js"
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Build
+        run: npm run build
+      - name: Targeted regressions
+        run: |
+          npx vitest run \
+            src/features/os/shared/operational-date-range.test.js \
+            src/features/os/contratos/GerarCicloDialog.test.jsx \
+            src/features/os/pecas/EntregaveisToolbar.test.jsx \
+            src/features/os/pecas/deliverablesFilters.test.js \
+            src/lib/nextos.operational-flow.test.js \
+            src/services/contratos/contract-cycle-period.test.js \
+            src/pages/os/OSTarefas.cache.test.jsx \
+            src/pages/os/OSCiclos.test.jsx
+      - name: Frontend regression suite
+        run: npm run test:frontend
