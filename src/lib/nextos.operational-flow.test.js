@@ -130,6 +130,26 @@ describe("abertura operacional de ciclo", () => {
     expect(mocks.atualizarContrato).toHaveBeenCalledWith("contract-1", { status_contrato: "ativo" });
   });
 
+  it("salva inicio e fim reais sem confundir com prazo limite, preservando tarefas e financeiro", async () => {
+    const result = await createCycleFlowFromContract({
+      contractId: "contract-1", startDate: "2027-01-12", endDate: "2027-02-10",
+      dueDate: "2027-02-14", operationalOnly: true,
+      responsavelId: "access-1", prepareDrive: false,
+    });
+    expect(result.existed).toBe(true);
+    expect(result.cycle).toMatchObject({
+      mes_referencia: "2027-01", periodo_inicio: "2027-01-12",
+      periodo_fim: "2027-02-10", prazo_do_mes: "2027-02-14",
+    });
+    expect(mocks.atualizarCiclo).toHaveBeenCalledWith("cycle-1", expect.objectContaining({
+      periodo_inicio: "2027-01-12", periodo_fim: "2027-02-10",
+      prazo_do_mes: "2027-02-14",
+    }), expect.any(Object));
+    expect(mocks.criarTarefa).not.toHaveBeenCalled();
+    expect(mocks.criarPeca).not.toHaveBeenCalled();
+    expect(mocks.criarRegistroFinanceiro).not.toHaveBeenCalled();
+  });
+
   it("permite concluir a criação do ciclo sem aguardar a estrutura do Drive", async () => {
     await expect(createCycleFlowFromContract({
       contractId: "contract-1",
