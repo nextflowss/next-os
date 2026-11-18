@@ -24,7 +24,7 @@ import { useAuth } from "@/lib/AuthContext";
 /** @typedef {{ id?: string, data: EntityPayload }} SaveMutationVariables */
 /** @typedef {{ id?: string, data: EntityPayload & { codigo_contrato?: string }, silent?: boolean }} SaveContratoMutationVariables */
 /** @typedef {{ id: string, clientId?: string }} DeleteContratoMutationVariables */
-/** @typedef {{ contractId: string, monthRef?: string, startDate?: string, endDate?: string, dueDate?: string, overwriteTasks?: boolean, responsavelId?: string, responsaveisIds?: string[], taskAssignments?: Record<string, string>, prepareDrive?: boolean }} OpenContractCycleMutationVariables */
+/** @typedef {{ contractId: string, monthRef?: string, startDate?: string, endDate?: string, dueDate?: string, allowPeriodOverwrite?: boolean, overwriteTasks?: boolean, responsavelId?: string, responsaveisIds?: string[], taskAssignments?: Record<string, string>, prepareDrive?: boolean }} OpenContractCycleMutationVariables */
 /** @typedef {{ contractId: string, monthRef?: string, dueDate?: string, responsavelId?: string, responsaveisIds?: string[] }} ActivateContractMutationVariables */
 /** @typedef {{ id: string, publicado?: boolean, status_da_peca?: string }} TogglePublishedPecaMutationVariables */
 /** @typedef {{ id: string, visivel_no_site?: boolean }} ToggleCatalogoVisibilityMutationVariables */
@@ -252,12 +252,13 @@ export function useOpenContractCycleMutation() {
     return useMutation({
         mutationFn: async (
             /** @type {OpenContractCycleMutationVariables} */
-            { contractId, monthRef = getCurrentMonthRef(), startDate = "", endDate = "", dueDate, overwriteTasks = false, responsavelId = "", responsaveisIds = [], taskAssignments = {}, prepareDrive = false, }
+            { contractId, monthRef = getCurrentMonthRef(), startDate = "", endDate = "", dueDate, allowPeriodOverwrite = false, overwriteTasks = false, responsavelId = "", responsaveisIds = [], taskAssignments = {}, prepareDrive = false, }
         ) => createCycleFlowFromContract({
             contractId,
             monthRef,
             startDate,
             endDate,
+            allowPeriodOverwrite,
             dueDate: dueDate ?? endDate ?? getLastDayOfMonth(monthRef),
             overwriteTasks,
             responsavelId,
