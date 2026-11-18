@@ -34,6 +34,7 @@ export function GerarCicloDialog({ contrato, cliente, produto, cicloExistente, o
       startDate,
       endDate,
       dueDate,
+      allowPeriodOverwrite: jaExisteCicloParaMes,
       responsavelId,
       responsaveisIds,
       prepareDrive: false,
