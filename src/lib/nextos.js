@@ -13,7 +13,7 @@ import { driveService } from "@/services/drive/drive.service";
 import { productionStateService } from "@/services/producao/production-state.service";
 import { safeErrorLog } from "@/lib/safe-error";
 import { buildContractFinancialSchedule, isSameContractScheduleInstallment } from "@/services/contratos/contract-financial-schedule";
-import { contractCyclePeriodForDate, contractCyclePeriodForMonth, cycleNameForPeriod, paymentDueDateAfterPeriod } from "@/services/contratos/contract-cycle-period";
+import { contractCyclePeriodForDate, contractCyclePeriodForMonth, cycleNameForPeriod, paymentDueDateAfterPeriod, validateOperationalCycleDates } from "@/services/contratos/contract-cycle-period";
 
 export const DEFAULT_MONTHLY_TASK_TEMPLATES = [
   { titulo: "Coletar briefing do período", tipo: "briefing", ordem: 1 },
@@ -508,7 +508,7 @@ export async function createPiecesForCycle({ cycle, product, overwrite = false }
   return pieces;
 }
 
-export async function createCycleFlowFromContract({ contractId, monthRef = "", dueDate, overwriteTasks = false, operationalOnly = false, responsavelId = "", responsaveisIds = [], taskAssignments = {}, prepareDrive = true }) {
+export async function createCycleFlowFromContract({ contractId, monthRef = "", startDate = "", endDate = "", dueDate, overwriteTasks = false, operationalOnly = false, responsavelId = "", responsaveisIds = [], taskAssignments = {}, prepareDrive = true }) {
   if (!contractId) throw new Error("Selecione um contrato para abrir o ciclo.");
 
   const contract = await authorizedDataService.getRecord("Contrato", contractId);
@@ -520,10 +520,20 @@ export async function createCycleFlowFromContract({ contractId, monthRef = "", d
       : Promise.resolve(null),
     authorizedDataService.listRelatedRecords("CicloMensal", "contrato_id", contractId, "-created_date"),
   ]);
-  const requestedMonthRef = monthRef || contractCyclePeriodForDate(contract)?.monthRef || getCurrentMonthRef();
+  // A competencia e um identificador tecnico legado; o periodo visivel e
+  // determinado exclusivamente pelas datas reais selecionadas pelo usuario.
+  const requestedMonthRef = startDate ? String(startDate).slice(0, 7)
+    : monthRef || contractCyclePeriodForDate(contract)?.monthRef || getCurrentMonthRef();
   const period = contractCyclePeriodForMonth(contract, requestedMonthRef);
   const effectiveMonthRef = period?.monthRef || requestedMonthRef;
   const existing = contractCycles.find((item) => item.mes_referencia === effectiveMonthRef);
+  const effectiveStart = startDate || period?.startDate || existing?.periodo_inicio || `${effectiveMonthRef}-01`;
+  const effectiveEnd = endDate || period?.endDate || existing?.periodo_fim || getLastDayOfMonth(effectiveMonthRef);
+  const dates = validateOperationalCycleDates(
+    effectiveStart, effectiveEnd, dueDate || (endDate ? effectiveEnd : existing?.prazo_do_mes || period?.endDate || effectiveEnd),
+  );
+  const displayPeriod = { startDate: dates.startDate, endDate: dates.endDate };
+
   const normalizedResponsibleIds = [...new Set((responsaveisIds || []).filter(Boolean))];
   const existingResponsibleIds = Array.isArray(existing?.responsaveis_ids) && existing.responsaveis_ids.length
     ? existing.responsaveis_ids.filter(Boolean)
@@ -532,14 +542,14 @@ export async function createCycleFlowFromContract({ contractId, monthRef = "", d
     ? normalizedResponsibleIds
     : responsavelId ? [responsavelId] : existingResponsibleIds;
   const cyclePayload = {
-    nome_ciclo: period
-      ? cycleNameForPeriod(period, client?.nome_fantasia || client?.nome || contract.nome_contrato)
-      : `Ciclo ${humanMonthRef(effectiveMonthRef)} - ${client?.nome_fantasia || client?.nome || contract.nome_contrato}`,
+    nome_ciclo: existing?.nome_ciclo && !/^Ciclo .+ - /i.test(String(existing.nome_ciclo))
+      ? existing.nome_ciclo
+      : cycleNameForPeriod(displayPeriod, client?.nome_fantasia || client?.nome || contract.nome_contrato),
     contrato_id: contract.id,
-    mes_referencia: effectiveMonthRef,
-    periodo_inicio: period?.startDate || existing?.periodo_inicio || "",
-    periodo_fim: dueDate || period?.endDate || existing?.periodo_fim || getLastDayOfMonth(effectiveMonthRef),
-    prazo_do_mes: dueDate || period?.endDate || getLastDayOfMonth(effectiveMonthRef),
+    mes_referencia: dates.monthRef,
+    periodo_inicio: dates.startDate,
+    periodo_fim: dates.endDate,
+    prazo_do_mes: dates.dueDate,
     observacoes_pendencias: contract.observacoes || "",
     responsavel_id: finalResponsibleIds[0] || "",
     responsaveis_ids: finalResponsibleIds,
