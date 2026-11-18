@@ -10,6 +10,7 @@ import {
   formatCyclePeriodNumeric,
   cycleNameForPeriod,
   paymentDueDateAfterPeriod,
+  validateOperationalCycleDates,
 } from "@/services/contratos/contract-cycle-period";
 
 const claudioContract = {
@@ -85,5 +86,19 @@ describe("contract cycle periods", () => {
     };
     expect(contractCyclePeriodForCycle(legacyCycle, contract)).toBeNull();
     expect(cyclePeriodDisplay(legacyCycle, contract)).toBe("Fora da vigência do contrato");
+  });
+});
+
+describe("periodo operacional independente", () => {
+  it("separa inicio, fim e prazo limite, inclusive entre meses diferentes", () => {
+    expect(validateOperationalCycleDates("2026-11-17", "2026-12-16", "2026-12-20"))
+      .toEqual({ startDate: "2026-11-17", endDate: "2026-12-16", dueDate: "2026-12-20", monthRef: "2026-11" });
+    expect(cyclePeriodDisplay({ periodo_inicio: "2026-11-17", periodo_fim: "2026-12-16", prazo_do_mes: "2026-12-20" }, {}, "numeric"))
+      .toBe("17/11 a 16/12");
+  });
+  it("rejeita datas inexistentes, invertidas e limite anterior ao inicio", () => {
+    expect(() => validateOperationalCycleDates("2026-11-31", "2026-12-16", "2026-12-20")).toThrow();
+    expect(() => validateOperationalCycleDates("2026-12-17", "2026-12-16", "2026-12-20")).toThrow(/anterior/);
+    expect(() => validateOperationalCycleDates("2026-11-17", "2026-12-16", "2026-11-16")).toThrow(/anterior/);
   });
 });

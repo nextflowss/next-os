@@ -1,5 +1,6 @@
 import { normalizePecaStatus } from "./peca.schema";
-import { OPERATIONAL_WINDOW_KEY, pieceInOperationalWindow } from "@/features/os/operational-window";
+import { OPERATIONAL_WINDOW_KEY } from "@/features/os/operational-window";
+import { recordMatchesDateRange } from "@/features/os/shared/operational-date-range";
 
 export function currentLocalDate(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -42,6 +43,7 @@ export function matchesPieceStatus(piece, selection) {
 export function selectVisiblePieces(pecas, {
   month, status = "ativos", cycleId = "", projectId = "", clientId = "todos",
   ownerId = "todos", search = "", getCycle, getProject, responsibleKey, today = currentLocalDate(),
+  dateFrom = "", dateTo = "",
 }) {
   const term = String(search).trim().toLocaleLowerCase("pt-BR");
   return pecas.filter((piece) => {
@@ -49,8 +51,10 @@ export function selectVisiblePieces(pecas, {
     const project = getProject(piece.projeto_id);
     const client = piece.cliente_id || cycle?.cliente_id || project?.cliente_id;
     const monthMatches = month === "todos"
-      || (month === OPERATIONAL_WINDOW_KEY
-        ? pieceInOperationalWindow(piece, { cycle, project, today })
+      || (["7d", "15d", OPERATIONAL_WINDOW_KEY, "custom"].includes(month)
+        ? recordMatchesDateRange(piece, month, {
+            kind: "piece", cycle, project, today, from: dateFrom, to: dateTo,
+          })
         : month === "sem_ciclo"
           ? !piece.ciclo_mensal_id
           : pieceMonth(piece, cycle) === month);

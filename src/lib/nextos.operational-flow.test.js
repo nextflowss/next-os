@@ -130,6 +130,43 @@ describe("abertura operacional de ciclo", () => {
     expect(mocks.atualizarContrato).toHaveBeenCalledWith("contract-1", { status_contrato: "ativo" });
   });
 
+  it("salva inicio e fim reais sem confundir com prazo limite, preservando tarefas e financeiro", async () => {
+    const result = await createCycleFlowFromContract({
+      contractId: "contract-1", startDate: "2027-01-12", endDate: "2027-02-10",
+      dueDate: "2027-02-14", operationalOnly: true,
+      responsavelId: "access-1", prepareDrive: false,
+    });
+    expect(result.existed).toBe(true);
+    // syncCycleMetrics devolve um snapshot legado no mock; a persistencia
+    // precisa ser validada pelos dados submetidos ao command autorizado.
+    expect(result.cycle.id).toBe("cycle-1");
+    expect(mocks.atualizarCiclo).toHaveBeenCalledWith("cycle-1", expect.objectContaining({
+      periodo_inicio: "2027-01-12", periodo_fim: "2027-02-10",
+      prazo_do_mes: "2027-02-14",
+    }), expect.any(Object));
+    expect(mocks.criarTarefa).not.toHaveBeenCalled();
+    expect(mocks.criarPeca).not.toHaveBeenCalled();
+    expect(mocks.criarRegistroFinanceiro).not.toHaveBeenCalled();
+  });
+
+  it("não sobrescreve outro período do mesmo mês sem confirmação explícita", async () => {
+    const previousList = mocks.listRelatedRecords.getMockImplementation();
+    mocks.listRelatedRecords.mockImplementation(async (resource, ...args) => resource === "CicloMensal"
+      ? [{ id: "cycle-1", contrato_id: "contract-1", mes_referencia: "2027-01",
+          periodo_inicio: "2027-01-01", periodo_fim: "2027-01-31", responsavel_id: "access-1" }]
+      : previousList(resource, ...args));
+    const payload = {
+      contractId: "contract-1", startDate: "2027-01-12", endDate: "2027-02-10",
+      dueDate: "2027-02-14", operationalOnly: true, responsavelId: "access-1",
+      prepareDrive: false,
+    };
+    await expect(createCycleFlowFromContract(payload)).rejects.toThrow(/Já existe um ciclo/);
+    expect(mocks.atualizarCiclo).not.toHaveBeenCalled();
+    await expect(createCycleFlowFromContract({ ...payload, allowPeriodOverwrite: true }))
+      .resolves.toMatchObject({ existed: true });
+    expect(mocks.atualizarCiclo).toHaveBeenCalledTimes(1);
+  });
+
   it("permite concluir a criação do ciclo sem aguardar a estrutura do Drive", async () => {
     await expect(createCycleFlowFromContract({
       contractId: "contract-1",

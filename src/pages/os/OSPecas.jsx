@@ -21,7 +21,8 @@ import { clearCycleBundleDeepLink, cycleBundleKey, shouldAutoOpenCycleBundle } f
 import { EntregaveisToolbar } from "@/features/os/pecas/EntregaveisToolbar";
 import { clientDisplayName } from "@/lib/client-display";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
-import { monthOptionsForPieces, selectVisiblePieces, countVisiblePieces } from "@/features/os/pecas/deliverablesFilters";
+import { currentLocalDate, selectVisiblePieces, countVisiblePieces } from "@/features/os/pecas/deliverablesFilters";
+import { daysBefore } from "@/features/os/shared/operational-date-range";
 import { OPERATIONAL_WINDOW_KEY } from "@/features/os/operational-window";
 
 const BOARD_STATUS_ORDER = ["producao", "aguardando_aprovacao", "aprovado", "publicado", "cancelado"];
@@ -133,6 +134,8 @@ export default function OSPecas() {
   const [responsavelFilter, setResponsavelFilter] = useState("todos");
   const [statusFilter, setStatusFilter] = useState("ativos");
   const [monthFilter, setMonthFilter] = useState(OPERATIONAL_WINDOW_KEY);
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [selectedPeca, setSelectedPeca] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedBundleKey, setSelectedBundleKey] = useState("");
@@ -147,7 +150,7 @@ export default function OSPecas() {
     getClienteById, getCicloById, getContratoById, getProjetoById,
   } = usePecasPageData();
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = currentLocalDate();
 
   const activeClientes = useMemo(() => {
     const ids = new Set(pecas.map((p) => p.cliente_id || getCicloById(p.ciclo_mensal_id)?.cliente_id || getProjetoById(p.projeto_id)?.cliente_id).filter(Boolean));
@@ -161,13 +164,15 @@ export default function OSPecas() {
 
   // Links diretos sempre mostram o ciclo/projeto solicitado, mesmo de meses antigos.
   const requestedMonth = searchParams.get("mes") || "";
-  const activeMonth = cycleFilter || projectFilter ? "todos" : (requestedMonth === OPERATIONAL_WINDOW_KEY || /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth)) ? requestedMonth : monthFilter;
-  const availableMonths = useMemo(() => monthOptionsForPieces(pecas, getCicloById), [pecas, getCicloById]);
+  const activeMonth = cycleFilter || projectFilter ? "todos"
+    : (["7d", "15d", OPERATIONAL_WINDOW_KEY, "custom", "todos", "sem_ciclo"].includes(requestedMonth)
+      || /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth))
+      ? requestedMonth : monthFilter;
   const filteredPecas = useMemo(() => selectVisiblePieces(pecas, {
     month: activeMonth, status: statusFilter, cycleId: cycleFilter, projectId: projectFilter,
-    clientId: clienteFilter, ownerId: responsavelFilter, search,
+    clientId: clienteFilter, ownerId: responsavelFilter, search, dateFrom, dateTo, today,
     getCycle: getCicloById, getProject: getProjetoById, responsibleKey: pieceResponsibleKey,
-  }), [pecas, activeMonth, search, clienteFilter, responsavelFilter, statusFilter, cycleFilter, projectFilter, getCicloById, getProjetoById]);
+  }), [pecas, activeMonth, search, clienteFilter, responsavelFilter, statusFilter, cycleFilter, projectFilter, dateFrom, dateTo, today, getCicloById, getProjetoById]);
   const visibleStats = useMemo(() => countVisiblePieces(filteredPecas), [filteredPecas]);
 
   const bundles = useMemo(() => {
@@ -389,29 +394,38 @@ export default function OSPecas() {
         search={search}
         onSearchChange={setSearch}
         month={activeMonth}
-        monthOptions={availableMonths}
         onMonthChange={(value) => {
           setMonthFilter(value);
+          if (value === "custom" && (!dateFrom || !dateTo)) {
+            setDateFrom(daysBefore(today, 29));
+            setDateTo(today);
+          }
           const next = new URLSearchParams(searchParams);
           next.delete("mes");
           setSearchParams(next, { replace: true });
         }}
+        dateFrom={dateFrom}
+        dateTo={dateTo}
+        onDateFromChange={setDateFrom}
+        onDateToChange={setDateTo}
         monthLocked={Boolean(cycleFilter || projectFilter)}
         onRefresh={() => void refetchAll()}
         isFetching={isFetching}
         canCreate={canPerform("create", "PecaConteudo")}
         onCreate={handleCreate}
-        activeFilters={(clienteFilter !== "todos" ? 1 : 0) + (responsavelFilter !== "todos" ? 1 : 0) + (statusFilter === "cancelado" ? 1 : 0) + (cycleFilter ? 1 : 0) + (projectFilter ? 1 : 0)}
+        activeFilters={(clienteFilter !== "todos" ? 1 : 0) + (responsavelFilter !== "todos" ? 1 : 0) + (statusFilter === "cancelado" ? 1 : 0) + (cycleFilter ? 1 : 0) + (projectFilter ? 1 : 0) + (activeMonth !== OPERATIONAL_WINDOW_KEY && !cycleFilter && !projectFilter ? 1 : 0)}
         onClearFilters={() => {
           setClienteFilter("todos");
           setResponsavelFilter("todos");
           setStatusFilter("ativos");
-          if (cycleFilter || projectFilter) {
-            const next = new URLSearchParams(searchParams);
-            next.delete("ciclo");
-            next.delete("projeto");
-            setSearchParams(next, { replace: true });
-          }
+          setMonthFilter(OPERATIONAL_WINDOW_KEY);
+          setDateFrom("");
+          setDateTo("");
+          const next = new URLSearchParams(searchParams);
+          next.delete("ciclo");
+          next.delete("projeto");
+          next.delete("mes");
+          setSearchParams(next, { replace: true });
         }}
       >
           <div className="grid grid-cols-2 gap-2">
