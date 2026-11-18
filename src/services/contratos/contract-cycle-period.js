@@ -38,6 +38,26 @@ function periodLabel(startDate, endDate) {
   return `${startAbbr} ${start.year}/${endAbbr} ${end.year}`;
 }
 
+// Ciclo operacional usa datas reais, mesmo quando atravessa meses.
+// A competencia YYYY-MM continua interna para compatibilidade com contratos/Drive.
+export function validateOperationalCycleDates(startDate, endDate, dueDate = endDate) {
+  const calendarDate = (value) => {
+    const key = String(value || "").slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return "";
+    const [year, month, day] = key.split("-").map(Number);
+    const parsed = new Date(Date.UTC(year, month - 1, day));
+    return parsed.toISOString().slice(0, 10) === key ? key : "";
+  };
+  const start = calendarDate(startDate);
+  const end = calendarDate(endDate);
+  const deadline = calendarDate(dueDate);
+  if (!start || !end) throw new Error("Informe datas válidas de início e fim do ciclo.");
+  if (end < start) throw new Error("O fim do período não pode ser anterior ao início do ciclo.");
+  if (!deadline) throw new Error("Informe uma data limite válida para o ciclo.");
+  if (deadline < start) throw new Error("A data limite não pode ser anterior ao início do ciclo.");
+  return { startDate: start, endDate: end, dueDate: deadline, monthRef: start.slice(0, 7) };
+}
+
 export function contractCyclePeriodAtIndex(contract = {}, index = 0) {
   let startDate = String(contract?.data_inicio || "").slice(0, 10);
   if (!validIsoDate(startDate) || !Number.isInteger(index) || index < 0) return null;
@@ -155,6 +175,11 @@ export function cyclePeriodDisplay(cycle = {}, contract = {}, style = "compact")
 }
 
 export function cyclePeriodLabelFromCycle(cycle = {}) {
+  const storedStart = String(cycle?.periodo_inicio || "").slice(0, 10);
+  const storedEnd = String(cycle?.periodo_fim || "").slice(0, 10);
+  if (validIsoDate(storedStart) && validIsoDate(storedEnd) && storedEnd >= storedStart) {
+    return periodLabel(storedStart, storedEnd);
+  }
   const startMonth = String(cycle?.mes_referencia || "").slice(0, 7);
   const dueDate = String(cycle?.prazo_do_mes || "").slice(0, 10);
   if (!/^\d{4}-\d{2}$/.test(startMonth)) return String(cycle?.nome_ciclo || "");
