@@ -14,7 +14,7 @@ function mount(props = {}) {
     search: "", onSearchChange, onRefresh,
     onCreate, onClearFilters, canCreate: true,
     activeFilters: 0, isFetching: false,
-    month: "2026-10", monthOptions: ["2026-10", "2026-09"], onMonthChange,
+    month: "30d", onMonthChange,
   };
   const all = { ...defaultProps, ...props };
   const rendered = render(
@@ -36,8 +36,8 @@ describe("cabecalho piloto de Entregaveis", () => {
     expect(header).toBeTruthy();
     expect(within(header).getByRole("heading", { name: "Entregáveis" })).toBeTruthy();
     expect(within(header).getByRole("searchbox", { name: "Buscar entregáveis" })).toBeTruthy();
-    const period = within(header).getByRole("combobox", { name: "Mês dos entregáveis" });
-    expect(period.value).toBe("2026-10");
+    const period = within(header).getByRole("combobox", { name: "Período dos entregáveis" });
+    expect(period.value).toBe("30d");
     expect(within(period).getByRole("option", { name: "Últimos 30 dias" })).toBeTruthy();
     expect(within(header).getByRole("button", { name: "Atualizar entregáveis" })).toBeTruthy();
     expect(within(header).getByRole("button", { name: "Novo entregável" })).toBeTruthy();
@@ -56,8 +56,8 @@ describe("cabecalho piloto de Entregaveis", () => {
     const ui = mount({ activeFilters: 2 });
     fireEvent.change(screen.getByRole("searchbox", { name: "Buscar entregáveis" }), { target: { value: "reel" } });
     expect(ui.onSearchChange).toHaveBeenCalledWith("reel");
-    fireEvent.change(screen.getByRole("combobox", { name: "Mês dos entregáveis" }), { target: { value: "2026-09" } });
-    expect(ui.onMonthChange).toHaveBeenCalledWith("2026-09");
+    fireEvent.change(screen.getByRole("combobox", { name: "Período dos entregáveis" }), { target: { value: "15d" } });
+    expect(ui.onMonthChange).toHaveBeenCalledWith("15d");
     fireEvent.click(screen.getByRole("button", { name: "Atualizar entregáveis" }));
     expect(ui.onRefresh).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Novo entregável" }));
@@ -67,9 +67,19 @@ describe("cabecalho piloto de Entregaveis", () => {
     expect(ui.onClearFilters).toHaveBeenCalledTimes(1);
   });
 
-  it("preserva contexto de deep-link e bloqueia filtro mensal dentro dele", () => {
+  it("permite informar inicio e fim de periodo personalizado", () => {
+    const onDateFromChange = vi.fn();
+    const onDateToChange = vi.fn();
+    mount({ month: "custom", dateFrom: "2026-11-01", dateTo: "2026-11-18", onDateFromChange, onDateToChange });
+    fireEvent.change(screen.getByRole("textbox", { name: "Início do período personalizado" }), { target: { value: "2026-11-04" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Fim do período personalizado" }), { target: { value: "2026-11-20" } });
+    expect(onDateFromChange).toHaveBeenCalledWith("2026-11-04");
+    expect(onDateToChange).toHaveBeenCalledWith("2026-11-20");
+  });
+  
+  it("preserva contexto de deep-link e bloqueia filtro de periodo dentro dele", () => {
     mount({ month: "todos", monthLocked: true });
-    expect(screen.getByRole("combobox", { name: "Mês dos entregáveis" }).disabled).toBe(true);
+    expect(screen.getByRole("combobox", { name: "Período dos entregáveis" }).disabled).toBe(true);
   });
 
   it("respeita a permissao de criar e bloqueia atualizar enquanto sincroniza", () => {
