@@ -508,7 +508,7 @@ export async function createPiecesForCycle({ cycle, product, overwrite = false }
   return pieces;
 }
 
-export async function createCycleFlowFromContract({ contractId, monthRef = "", startDate = "", endDate = "", dueDate, overwriteTasks = false, operationalOnly = false, responsavelId = "", responsaveisIds = [], taskAssignments = {}, prepareDrive = true }) {
+export async function createCycleFlowFromContract({ contractId, monthRef = "", startDate = "", endDate = "", dueDate, allowPeriodOverwrite = false, overwriteTasks = false, operationalOnly = false, responsavelId = "", responsaveisIds = [], taskAssignments = {}, prepareDrive = true }) {
   if (!contractId) throw new Error("Selecione um contrato para abrir o ciclo.");
 
   const contract = await authorizedDataService.getRecord("Contrato", contractId);
@@ -533,6 +533,13 @@ export async function createCycleFlowFromContract({ contractId, monthRef = "", s
     effectiveStart, effectiveEnd, dueDate || (endDate ? effectiveEnd : existing?.prazo_do_mes || period?.endDate || effectiveEnd),
   );
   const displayPeriod = { startDate: dates.startDate, endDate: dates.endDate };
+  // A estrutura atual do Drive ainda organiza uma pasta por competencia.
+  // Nao atualizar silenciosamente outro periodo do mesmo mes em "Novo ciclo".
+  if (existing && (startDate || endDate) && !allowPeriodOverwrite
+    && existing.periodo_inicio && existing.periodo_fim
+    && (existing.periodo_inicio !== dates.startDate || existing.periodo_fim !== dates.endDate)) {
+    throw new Error("Já existe um ciclo neste mês de início. Abra Editar ciclo para ajustar o período sem misturar as pastas do Drive.");
+  }
 
   const normalizedResponsibleIds = [...new Set((responsaveisIds || []).filter(Boolean))];
   const existingResponsibleIds = Array.isArray(existing?.responsaveis_ids) && existing.responsaveis_ids.length
