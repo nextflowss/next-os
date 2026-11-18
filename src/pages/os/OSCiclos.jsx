@@ -12,7 +12,7 @@ import { atualizarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth } from "@/lib/nextos";
-import { contractCyclePeriodForDate, contractCyclePeriodForMonth, contractCyclePeriods, cycleNameForPeriod, cyclePeriodDisplay, formatCyclePeriodCompact } from "@/services/contratos/contract-cycle-period";
+import { contractCyclePeriodForDate, contractCyclePeriodForMonth, contractCyclePeriodForCycle, cycleNameForPeriod, cyclePeriodDisplay, formatCyclePeriodCompact, validateOperationalCycleDates } from "@/services/contratos/contract-cycle-period";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { Archive, AlertTriangle, CheckSquare, Copy, FileText, Layers, MessageCircle, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { GerarTarefasCicloDialog } from "@/features/os/ciclos/GerarTarefasCicloDialog";
@@ -791,6 +791,8 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
       : {
           contractId: "",
           monthRef: modal.monthRef || getCurrentMonthRef(),
+          startDate: modal.startDate || "",
+          endDate: modal.endDate || "",
           dueDate: modal.dueDate || "",
           responsavelId: "",
           responsaveisIds: [],
@@ -803,23 +805,27 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
   const selectedContract = contratos.find((item) => item.id === (form.contractId || form.contrato_id));
   const selectedClient = clientes.find((item) => item.id === (selectedContract?.cliente_id || form.cliente_id));
   const selectedProduct = catalogo.find((item) => item.id === (selectedContract?.produto_catalogo_id || form.produto_id));
-  const periodOptions = selectedContract ? contractCyclePeriods(selectedContract) : [];
+  const storedPeriod = modal.mode === "edit" ? contractCyclePeriodForCycle(form, selectedContract) : null;
+  const editStartDate = form.periodo_inicio || storedPeriod?.startDate || "";
+  const editEndDate = form.periodo_fim || storedPeriod?.endDate || "";
   useEffect(() => {
     if (modal.mode === "edit" || !selectedContract) return;
     const period = contractCyclePeriodForDate(selectedContract) || contractCyclePeriodForMonth(selectedContract, form.monthRef);
     if (!period) return;
-    setForm((current) => current.monthRef === period.monthRef && current.dueDate === period.endDate
-      ? current
-      : { ...current, monthRef: period.monthRef, dueDate: period.endDate });
+    setForm((current) => {
+      if (current.startDate && current.endDate) return current;
+      return { ...current, monthRef: period.monthRef,
+        startDate: period.startDate, endDate: period.endDate, dueDate: period.endDate };
+    });
   }, [modal.mode, selectedContract?.id, selectedContract?.data_inicio, selectedContract?.data_fim]); // eslint-disable-line react-hooks/exhaustive-deps
-  const requestedMonthRef = modal.mode === "edit" ? form.mes_referencia : form.monthRef;
-  const contractEndMonth = String(selectedContract?.data_fim || "").slice(0, 7);
+  const requestedEndDate = modal.mode === "edit" ? editEndDate : form.endDate;
+  const contractEndDate = String(selectedContract?.data_fim || "").slice(0, 10);
   const hasAutomaticRenewal = selectedContract?.renovacao === true || selectedContract?.regra_renovacao === "automatica";
   const needsContractRenewal = Boolean(
     selectedContract
-    && requestedMonthRef
-    && contractEndMonth
-    && requestedMonthRef > contractEndMonth
+    && requestedEndDate
+    && contractEndDate
+    && requestedEndDate > contractEndDate
     && !hasAutomaticRenewal,
   );
 
@@ -832,14 +838,35 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
       description: [contrato.codigo_contrato, clientes.find((item) => item.id === contrato.cliente_id)?.nome].filter(Boolean).join(" • "),
     }));
 
+  const updateEditPeriod = (field, value) => {
+    setForm((current) => {
+      const next = { ...current, [field]: value };
+      const startDate = field === "periodo_inicio" ? value : editStartDate;
+      const endDate = field === "periodo_fim" ? value : editEndDate;
+      if (/^Ciclo .+ - /i.test(String(current.nome_ciclo || "")) && startDate && endDate && startDate <= endDate) {
+        next.nome_ciclo = cycleNameForPeriod({ startDate, endDate },
+          selectedClient?.nome || selectedContract?.nome_contrato || "Cliente");
+      }
+      return next;
+    });
+  };
+
   const handleSave = async () => {
+    if (saving) return;
     setSaving(true);
     setDriveWarning("");
     try {
+      validateOperationalCycleDates(
+        modal.mode === "edit" ? editStartDate : form.startDate,
+        modal.mode === "edit" ? editEndDate : form.endDate,
+        modal.mode === "edit" ? form.prazo_do_mes : form.dueDate,
+      );
       let cycleForDrive;
       if (modal.mode === "edit") {
         const editableData = {
           nome_ciclo: form.nome_ciclo,
+          periodo_inicio: editStartDate,
+          periodo_fim: editEndDate,
           prazo_do_mes: form.prazo_do_mes,
           status_do_ciclo: form.status_do_ciclo,
           observacoes_pendencias: form.observacoes_pendencias,
@@ -862,7 +889,9 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
       } else {
         const result = await createCycleFlowFromContract({
           contractId: form.contractId,
-          monthRef: form.monthRef,
+          monthRef: form.startDate?.slice(0, 7) || form.monthRef,
+          startDate: form.startDate,
+          endDate: form.endDate,
           dueDate: form.dueDate,
           operationalOnly: papel !== "admin",
           responsavelId: form.responsaveisIds?.[0] || form.responsavelId,
@@ -942,37 +971,17 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
               <input value={form.nome_ciclo || ""} onChange={(event) => setForm((current) => ({ ...current, nome_ciclo: event.target.value }))} className={inputClass} />
             </Field>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              <Field label="Período contratual">
-                <select
-                  value={form.mes_referencia || ""}
-                  onChange={(event) => {
-                    const nextMonth = event.target.value;
-                    setForm((current) => {
-                      const period = selectedContract ? contractCyclePeriodForMonth(selectedContract, nextMonth) : null;
-                      const autoName = /^Ciclo .+ - /i.test(String(current.nome_ciclo || "").trim());
-                      return {
-                        ...current,
-                        mes_referencia: nextMonth,
-                        nome_ciclo: autoName && period
-                          ? cycleNameForPeriod(period, selectedClient?.nome || selectedContract?.nome_contrato || "Cliente")
-                          : current.nome_ciclo,
-                        prazo_do_mes: period?.endDate || current.prazo_do_mes,
-                      };
-                    });
-                  }}
-                  disabled={papel !== "admin"}
-                  className={`${inputClass} ${papel !== "admin" ? "cursor-default opacity-70" : ""}`}
-                >
-                  {!periodOptions.some((period) => period.monthRef === form.mes_referencia) && form.mes_referencia ? (
-                    <option value={form.mes_referencia}>{cyclePeriodDisplay(form, selectedContract) || "Período atual"}</option>
-                  ) : null}
-                  {periodOptions.map((period) => (
-                    <option key={period.monthRef} value={period.monthRef}>{formatCyclePeriodCompact(period)}</option>
-                  ))}
-                </select>
+              <Field label="Início do ciclo *">
+                <input aria-label="Início do ciclo" type="date" value={editStartDate}
+                  onChange={(event) => updateEditPeriod("periodo_inicio", event.target.value)} className={inputClass} />
               </Field>
-              <Field label="Fechamento do período">
-                <input type="date" value={form.prazo_do_mes || ""} onChange={(event) => setForm((current) => ({ ...current, prazo_do_mes: event.target.value }))} className={inputClass} />
+              <Field label="Fim do período *">
+                <input aria-label="Fim do período" type="date" min={editStartDate} value={editEndDate}
+                  onChange={(event) => updateEditPeriod("periodo_fim", event.target.value)} className={inputClass} />
+              </Field>
+              <Field label="Data limite do ciclo *">
+                <input aria-label="Data limite do ciclo" type="date" min={editStartDate} value={form.prazo_do_mes || ""}
+                  onChange={(event) => setForm((current) => ({ ...current, prazo_do_mes: event.target.value }))} className={inputClass} />
               </Field>
               <Field label="Status">
                 <select value={cycleWorkflowStatus(form.status_do_ciclo || "planejamento")} onChange={(event) => setForm((current) => ({ ...current, status_do_ciclo: event.target.value }))} className={inputClass}>
@@ -997,38 +1006,33 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
             <Field label="Contrato base *">
               <SearchableSelect
                 value={form.contractId || ""}
-                onChange={(value) => setForm((current) => ({ ...current, contractId: value }))}
+                onChange={(value) => setForm((current) => ({
+                  ...current, contractId: value, monthRef: "", startDate: "", endDate: "", dueDate: "",
+                }))}
                 options={contractOptions}
                 placeholder="Buscar contrato..."
                 searchPlaceholder="Digite o nome ou código do contrato..."
               />
             </Field>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              <Field label="Período contratual">
-                <select
-                  value={form.monthRef || ""}
-                  onChange={(event) => setForm((current) => {
-                    const period = selectedContract ? contractCyclePeriodForMonth(selectedContract, event.target.value) : null;
-                    return { ...current, monthRef: event.target.value, dueDate: period?.endDate || current.dueDate };
-                  })}
-                  disabled={!selectedContract}
-                  className={inputClass}
-                >
-                  {!selectedContract ? <option value="">Selecione um contrato primeiro</option> : null}
-                  {periodOptions.map((period) => (
-                    <option key={period.monthRef} value={period.monthRef}>{formatCyclePeriodCompact(period)}</option>
-                  ))}
-                </select>
+              <Field label="Início do ciclo *">
+                <input type="date" aria-label="Início do ciclo" value={form.startDate || ""}
+                  onChange={(event) => setForm((current) => ({ ...current, startDate: event.target.value }))} className={inputClass} />
               </Field>
-              <Field label="Fechamento do período">
-                <input type="date" value={form.dueDate || ""} onChange={(event) => setForm((current) => ({ ...current, dueDate: event.target.value }))} className={inputClass} />
+              <Field label="Fim do período *">
+                <input type="date" aria-label="Fim do período" min={form.startDate || undefined} value={form.endDate || ""}
+                  onChange={(event) => setForm((current) => ({ ...current, endDate: event.target.value }))} className={inputClass} />
+              </Field>
+              <Field label="Data limite do ciclo *">
+                <input type="date" aria-label="Data limite do ciclo" min={form.startDate || undefined} value={form.dueDate || ""}
+                  onChange={(event) => setForm((current) => ({ ...current, dueDate: event.target.value }))} className={inputClass} />
               </Field>
             </div>
             <div className="rounded-2xl border border-border bg-secondary p-4">
               <p className="text-sm font-semibold text-foreground">Prévia do fluxo que será criado</p>
               <p className="mt-1 text-sm text-muted-foreground">Cliente: <strong className="text-foreground">{selectedClient?.nome || "—"}</strong></p>
               <p className="text-sm text-muted-foreground">Plano: <strong className="text-foreground">{selectedProduct?.nome_produto || "—"}</strong></p>
-              <p className="text-sm text-muted-foreground">Período: <strong className="text-foreground">{formatCyclePeriodCompact(contractCyclePeriodForMonth(selectedContract, form.monthRef)) || "—"}</strong></p>
+              <p className="text-sm text-muted-foreground">Período: <strong className="text-foreground">{form.startDate && form.endDate ? formatCyclePeriodCompact({ startDate: form.startDate, endDate: form.endDate }) : "—"}</strong></p>
             </div>
           </div>
         )}
