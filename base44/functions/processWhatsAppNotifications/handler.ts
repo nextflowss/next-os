@@ -192,9 +192,48 @@ function nextTaskOwners(tasks: any[], cycleId: string, types: string[]) {
   return responsibleIds(next);
 }
 
+// Prioriza a tarefa de publicacao da peca; nos ciclos legados usa a tarefa geral.
+// Mesmo que a tarefa tenha sido concluida cedo demais, o video aprovado ainda
+// precisa de acompanhamento ate a publicacao ser registrada.
+export function publicationTaskForPiece(piece: any, tasks: any[]) {
+  const id = safeText(piece?.id, 160);
+  const cycleId = safeText(piece?.ciclo_mensal_id, 160);
+  if (!id || !cycleId || !Array.isArray(tasks)) return null;
+  const matches = tasks.filter((task: any) => {
+    if (task?.arquivado === true || task?.status === "cancelada" || task?.tipo !== "publicacao") return false;
+    const taskPieceId = safeText(task?.peca_conteudo_id, 160);
+    const taskCycleId = safeText(task?.ciclo_mensal_id, 160);
+    const taskCompanyId = safeText(task?.empresa_id, 160);
+    const pieceCompanyId = safeText(piece?.empresa_id, 160);
+    if (taskCompanyId && pieceCompanyId && taskCompanyId !== pieceCompanyId) return false;
+    if (taskCycleId && taskCycleId !== cycleId) return false;
+    return taskPieceId === id || (!taskPieceId && taskCycleId === cycleId);
+  });
+  return matches.sort((a: any, b: any) => {
+    const rank = (task: any) => (
+      (safeText(task?.peca_conteudo_id, 160) === id ? 10 : 0)
+      + (!["concluida", "cancelada"].includes(String(task?.status || "")) && task?.concluida !== true ? 1 : 0)
+    );
+    return rank(b) - rank(a) || Number(a?.ordem || 9999) - Number(b?.ordem || 9999);
+  })[0] || null;
+}
+
+function publicationOwnersForPiece(piece: any, lookups: any) {
+  const taskOwners = responsibleIds(publicationTaskForPiece(piece, lookups?.taskList || []));
+  if (taskOwners.length) return taskOwners;
+  const cycleOwners = responsibleIds(lookups?.cycles?.get?.(safeText(piece?.ciclo_mensal_id, 160)));
+  return cycleOwners.length ? cycleOwners : responsibleIds(piece);
+}
+
+export function isApprovedVideoPendingPublication(piece: any) {
+  return Boolean(piece && piece.arquivado !== true && isVideoDeliverable(piece)
+    && pieceWorkflowStatus(piece.status_da_peca) === "aprovado"
+    && piece.publicado !== true && !safeText(piece.data_publicacao_real, 40));
+}
+
 function whatsappPreferenceForItem(item: any) {
   const type = safeText(item?.type, 120);
-  if (type.startsWith("tarefa")) return "tarefas";
+  if (type.startsWith("tarefa") || type === "publicacao_pendente") return "tarefas";
   if (type.startsWith("agenda")) return "agenda";
   if (type.startsWith("projeto")) return "projetos";
   if (type.includes("aprovacao") || type.includes("roteiro") || type === "entregavel_ajuste" || type === "entregavel_aprovado") return "aprovacoes";
@@ -603,6 +642,52 @@ export function dailyTaskNotification(item: any, now: Date, data: any, extraHoli
     priority: state === "late" ? "alta" : "normal",
     requiredModule: "tarefas",
     ownerIds: responsibleIds(item),
+  };
+}
+
+// Recuperacao de aprovacao + cobranca diaria por video. A fonte de verdade e a
+// peca persistida: funciona mesmo quando a automacao por evento foi cancelada.
+// A deduplicacao usa empresa/destinatario/chave no remetente existente.
+export function publicationPendingNotification(piece: any, now: Date, data: any, extraHolidays: string[] = [], hours: unknown = null): any {
+  if (!isApprovedVideoPendingPublication(piece)) return null;
+  const due = safeText(piece.data_publicacao_prevista || piece.prazo, 20);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) return null;
+  const today = fortalezaDate(now);
+  if (due > nextBusinessDate(today, extraHolidays, hours)) return null;
+  const task = publicationTaskForPiece(piece, data?.tasks);
+  const ownerIds = publicationOwnersForPiece(piece, data?.lookups);
+  if (!ownerIds.length) return null;
+
+  // A aprovacao do fim de expediente sera espelhada na abertura seguinte.
+  // Evita mensagem duplicada de "aprovou" e "publicar" na mesma abertura.
+  const recentEventSince = internalNotificationEventSince(now, extraHolidays, hours);
+  const justApproved = (data?.events || []).some((event: any) =>
+    safeText(event?.comando, 160) === "client_portal_approve_deliverable"
+    && safeText(event?.registro_id, 160) === safeText(piece.id, 160)
+    && safeText(event?.data_evento || event?.created_date, 100) >= recentEventSince);
+  if (justApproved) return null;
+
+  const daysLate = Math.max(0, Math.round((
+    Date.parse(today + "T12:00:00-03:00") - Date.parse(due + "T12:00:00-03:00")
+  ) / 86400000));
+  const client = internalTaskContext(data?.lookups, piece);
+  const name = [safeText(piece.nome_peca, 100), safeText(piece.tema_titulo, 150)].filter(Boolean).join(" — ");
+  return {
+    key: `publication-daily:piece:${safeText(piece.id, 160)}:${today}:${due}`,
+    type: "publicacao_pendente",
+    title: daysLate > 0 ? "Vídeo aprovado com publicação atrasada" : "Vídeo aprovado para publicação",
+    message: [
+      client,
+      `Vídeo: ${name || "Vídeo aprovado"}`,
+      `Prazo de publicação: ${formatDateShort(due)}`,
+      daysLate > 0 ? `Atraso: ${daysLate} ${daysLate === 1 ? "dia" : "dias"}` : "",
+      "Sua ação: publicar ou reagendar e registrar a atualização no Next OS.",
+    ].filter(Boolean).join("\n"),
+    createdAt: now.toISOString(),
+    route: task?.id ? `/os/tarefas?tarefa=${encode(task.id)}` : pieceRoute(piece),
+    priority: "alta",
+    requiredModule: task?.id ? "tarefas" : "pecas",
+    ownerIds,
   };
 }
 
@@ -1031,8 +1116,30 @@ export function eventNotification(row: any, lookups: any): any {
   }
   if (command === "client_portal_request_script_changes") return { ...common, type: "roteiro_ajuste", title: "Cliente solicitou ajuste no roteiro", message: [operationalContext(lookups, generation || cycle || after, true, "\n"), safeText(after?.comentario || "O cliente solicitou alterações no roteiro.", 500), "Sua ação: revisar o ajuste solicitado."].filter(Boolean).join("\n"), priority: "alta", route: `/os/roteiros?ciclo=${encode(cycleId)}` };
   if (command === "client_portal_approve_deliverable") {
-    const kind = isVideoDeliverable(piece || after) ? "vídeo" : "entregável";
-    return { ...common, type: "entregavel_aprovado", title: `Cliente aprovou o ${kind}`, message: [operationalContext(lookups, piece || cycle || project || after, true, "\n"), label ? `${kind === "vídeo" ? "Vídeo" : "Entregável"}: ${label}` : "", `O cliente aprovou o ${kind}.`].filter(Boolean).join("\n"), priority: "normal", route: pieceRoute(piece || { id, ciclo_mensal_id: cycleId }, cycleId) };
+    // Nao reabrir uma cobranca antiga quando o cliente ja teve o conteudo publicado.
+    if (piece?.arquivado === true || piece?.publicado === true || pieceWorkflowStatus(piece?.status_da_peca) === "publicado" || safeText(piece?.data_publicacao_real, 40)) return null;
+    const targetPiece = piece || { id, ciclo_mensal_id: cycleId, ...after };
+    const video = isVideoDeliverable(targetPiece);
+    const kind = video ? "vídeo" : "entregável";
+    const due = safeText(targetPiece?.data_publicacao_prevista || targetPiece?.prazo, 20);
+    const publisherOwners = video ? publicationOwnersForPiece(targetPiece, lookups) : [];
+    const ownerIds = [...new Set([...common.ownerIds, ...publisherOwners])];
+    return {
+      ...common, ownerIds,
+      // Quem publica pode ter acesso a Tarefas, sem acesso a Pecas. A entrega
+      // permanece protegida por responsavel atribuido/supervisor e preferencias.
+      requiredModule: video ? "" : common.requiredModule,
+      type: "entregavel_aprovado",
+      title: `Cliente aprovou o ${kind}`,
+      message: [
+        operationalContext(lookups, targetPiece || cycle || project, true, "\n"),
+        label ? `${video ? "Vídeo" : "Entregável"}: ${label}` : "",
+        video && /^\d{4}-\d{2}-\d{2}$/.test(due) ? `Prazo de publicação: ${formatDateShort(due)}` : "",
+        video ? "Próxima ação: publicar ou agendar a publicação e registrar no Next OS." : `O cliente aprovou o ${kind}.`,
+      ].filter(Boolean).join("\n"),
+      priority: video ? "alta" : "normal",
+      route: pieceRoute(targetPiece, cycleId),
+    };
   }
   if (["client_portal_request_changes", "client_portal_request_deliverable_changes"].includes(command)) {
     const kind = isVideoDeliverable(piece || after) ? "vídeo" : "entregável";
@@ -1385,11 +1492,25 @@ function internalItemsForProfile(data: any, profile: any, now: Date, extraHolida
   const since = internalNotificationEventSince(now, extraHolidays, hours);
   const role = normalizeRole(profile.papel) || "producao";
   const eventItems = data.events
-    .filter((row: any) => safeText(row.data_evento || row.created_date, 100) >= since)
+    .filter((row: any) => {
+      const occurredAt = safeText(row.data_evento || row.created_date, 100);
+      if (occurredAt >= since) return true;
+      // Creditos podem suspender workers por dias. Reprocessar somente
+      // aprovacao recente de video ainda nao publicado; chaves ja enviadas
+      // continuam idempotentes na tabela WhatsAppNotificationDelivery.
+      const replaySince = new Date(now.getTime() - 14 * 86400000).toISOString();
+      return row?.comando === "client_portal_approve_deliverable"
+        && occurredAt >= replaySince
+        && isApprovedVideoPendingPublication(data.lookups.pieces.get(safeText(row.registro_id, 160)));
+    })
     .map((row: any) => eventNotification(row, data.lookups))
     .filter(Boolean);
   const agendaItems = canAccessModule(profile, "tarefas") ? data.agenda.map((item: any) => agendaNotification(item, now, data)).filter(Boolean) : [];
   const hasPiecesByCycle = new Set(data.pieces.filter((piece: any) => piece.arquivado !== true && isVideoDeliverable(piece))
+    .map((piece: any) => safeText(piece.ciclo_mensal_id, 160)).filter(Boolean));
+  const approvedVideosByCycle = new Set(data.pieces.filter((piece: any) =>
+    isApprovedVideoPendingPublication(piece)
+    && /^\d{4}-\d{2}-\d{2}$/.test(safeText(piece.data_publicacao_prevista || piece.prazo, 20)))
     .map((piece: any) => safeText(piece.ciclo_mensal_id, 160)).filter(Boolean));
   const sendDigest = mode !== "event_notification_mirror" && isDailyDigestTime(now, extraHolidays, hours);
   const weeklyScriptCycles = new Set([...data.weeklyPlans.entries()]
@@ -1397,7 +1518,8 @@ function internalItemsForProfile(data: any, profile: any, now: Date, extraHolida
   const taskItems = canAccessModule(profile, "tarefas") && sendDigest
     ? data.tasks.filter((item: any) =>
         !(item.tipo === "edicao" && !item.peca_conteudo_id && hasPiecesByCycle.has(safeText(item.ciclo_mensal_id, 160)))
-        && !(item.tipo === "roteiro" && !item.peca_conteudo_id && weeklyScriptCycles.has(safeText(item.ciclo_mensal_id, 160))))
+        && !(item.tipo === "roteiro" && !item.peca_conteudo_id && weeklyScriptCycles.has(safeText(item.ciclo_mensal_id, 160)))
+        && !(item.tipo === "publicacao" && !item.peca_conteudo_id && approvedVideosByCycle.has(safeText(item.ciclo_mensal_id, 160))))
       .map((item: any) => dailyTaskNotification(item, now, data, extraHolidays, hours)).filter(Boolean)
     : [];
   const weeklyItems = canAccessModule(profile, "tarefas") && sendDigest
@@ -1412,6 +1534,9 @@ function internalItemsForProfile(data: any, profile: any, now: Date, extraHolida
   const pieceItems = canAccessModule(profile, "tarefas") && sendDigest
     ? data.pieces.map((piece: any) => pieceEditingDigestNotification(piece, now, data, extraHolidays, hours)).filter(Boolean)
     : [];
+  const publicationItems = (canAccessModule(profile, "tarefas") || canAccessModule(profile, "pecas")) && sendDigest
+    ? data.pieces.map((piece: any) => publicationPendingNotification(piece, now, data, extraHolidays, hours)).filter(Boolean)
+    : [];
   const financeItems = canAccessModule(profile, "financeiro") ? data.finance.map((item: any) => financeNotification(item, now, data)).filter(Boolean) : [];
   const approvalItems = approvalItemsForProfile(data, now);
 
@@ -1419,7 +1544,7 @@ function internalItemsForProfile(data: any, profile: any, now: Date, extraHolida
   const scheduledEventItems = eventItems.filter((item: any) => safeText(item?.createdAt, 100) <= eventHandoffCutoff);
   const sourceItems = mode === "event_notification_mirror"
     ? eventItems
-    : [...agendaItems, ...taskItems, ...weeklyItems, ...pieceItems, ...financeItems, ...approvalItems, ...scheduledEventItems];
+    : [...agendaItems, ...taskItems, ...weeklyItems, ...pieceItems, ...publicationItems, ...financeItems, ...approvalItems, ...scheduledEventItems];
 
   return sourceItems
     .filter((item: any) => !item.requiredModule || canAccessModule(profile, item.requiredModule))
@@ -1465,6 +1590,9 @@ async function loadTenantData(entities: any, empresaId: string, company: any = n
       entities.EventoSistema.filter({ empresa_id: empresaId, comando: "roteiro_individual_liberado" }, "-data_evento", 500).catch(() => []),
       entities.EventoSistema.filter({ empresa_id: empresaId, entidade: "Tarefa" }, "-data_evento", 250).catch(() => []),
       entities.EventoSistema.filter({ empresa_id: empresaId, entidade: "PecaConteudo" }, "-data_evento", 250).catch(() => []),
+      // Consulta por comando para garantir a recuperacao da aprovacao mesmo
+      // quando milhares de eventos tecnicos ocupam as janelas por entidade.
+      entities.EventoSistema.filter({ empresa_id: empresaId, comando: "client_portal_approve_deliverable" }, "-data_evento", 250).catch(() => []),
       entities.EventoSistema.filter({ empresa_id: empresaId, entidade: "RoteiroGeracao" }, "-data_evento", 250).catch(() => []),
     ]).then((groups: any[][]) => {
       const unique = new Map<string, any>();
