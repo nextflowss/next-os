@@ -152,6 +152,7 @@ Obrigado.`;
     expect(module?.querySelectorAll("h2")).toHaveLength(1);
     expect(module?.querySelectorAll("tbody tr")).toHaveLength(3);
     expect(module?.querySelector("table")?.dataset.role).toBe("investment");
+    expect(module?.querySelectorAll(".proposal-total-row")).toHaveLength(1);
     expect(module?.textContent).toContain("R$ 14.500,00");
     expect(doc.querySelector(".proposal-closing-panel")).toBeNull();
   });
