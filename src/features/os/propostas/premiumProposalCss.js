@@ -65,9 +65,9 @@ body.proposal-pdf { color:#281D32; font-family: Arial, Helvetica, sans-serif; ba
 .proposal-investment-module .proposal-table { margin-top:8px; margin-bottom:7px; }
 .proposal-investment-module .proposal-table th { padding-top:7px; padding-bottom:7px; }
 .proposal-investment-module .proposal-table td { padding-top:7px; padding-bottom:7px; }
-.proposal-table[data-role='investment'] tbody tr:last-child td { background:linear-gradient(90deg,#2F143E 0%,#3A1B4B 100%); color:#fff; font-weight:850; font-size:13px; padding:10px 12px; }
-.proposal-table[data-role='investment'] tbody tr:last-child strong { color:#fff; }
-.proposal-table[data-role='investment'] tbody tr:last-child td:last-child { color:#64F3E7; font-weight:900; font-size:15px; }
+.proposal-table[data-role='investment'] tbody tr.proposal-total-row td { background:linear-gradient(90deg,#2F143E 0%,#3A1B4B 100%); color:#fff; font-weight:850; font-size:13px; padding:10px 12px; }
+.proposal-table[data-role='investment'] tbody tr.proposal-total-row strong { color:#fff; }
+.proposal-table[data-role='investment'] tbody tr.proposal-total-row td:last-child { color:#64F3E7; font-weight:900; font-size:15px; }
 .proposal-closing-panel { padding:19px 21px 21px; border:1px solid #E6D9EF; border-top:4px solid #31D2D0; border-radius:14px; margin:20px 0 14px;
   background:linear-gradient(118deg,#F7FAFF 0%,#FFF 74%); box-shadow:0 8px 26px rgba(32,18,57,.055); }
 .proposal-closing-panel .proposal-heading { margin:0 0 11px; border:0; padding:0; }
