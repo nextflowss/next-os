@@ -1,0 +1,32 @@
+name: Next OS - PDF proposals visual and pagination checks
+
+on:
+  push:
+    branches:
+      - fix/propostas-pdf-paginacao-eva-20261122
+  pull_request:
+    paths:
+      - "src/features/os/propostas/**"
+      - "src/services/pdf/**"
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Targeted PDF regressions
+        run: npx vitest run src/features/os/propostas/exportPropostaPDF.test.js src/services/pdf/pdfDownload.test.js src/services/pdf/pdfAdapters.test.js
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Build
+        run: npm run build
