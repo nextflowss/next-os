@@ -63,4 +63,62 @@ describe("identidade juridica da proposta", () => {
     expect(payload.html).toContain('src="/next-logo-black.webp"');
     expect(payload.html).toContain("CNPJ 00.000.000/0001-00 | Proposta gerada");
   });
+  it("gera titulos e tabelas como blocos HTML reais para a paginacao", async () => {
+    const content = `# Proposta Comercial — Snipp Lab
+**Aos cuidados de:** Cliente
+## 1. Apresentação
+Texto da apresentação.
+## 2. Escopo e Entregáveis
+| SETOR | ENTREGÁVEL | DESCRIÇÃO |
+|---|---|---|
+| Sistemas | Integração | Validação operacional |
+| Sistemas | Testes | Testes de mensagens |
+## 3. Próximos Passos
+- Validar em laboratório.
+- Acompanhar o funcionamento.`;
+    await exportPropostaPDF(content, "Proposta", {
+      nome_fantasia: "Next",
+      cpf_cnpj: "51.057.096/0001-65",
+    });
+
+    const html = mocks.previewPdfHtml.mock.calls[0][0].html;
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    expect(doc.querySelectorAll(".cover h1")).toHaveLength(1);
+    expect(doc.querySelectorAll(".content > h1")).toHaveLength(0);
+    expect(doc.querySelectorAll(".content > h2")).toHaveLength(3);
+    expect(doc.querySelectorAll(".content > p > h2")).toHaveLength(0);
+    expect(doc.querySelectorAll(".content > table")).toHaveLength(1);
+    expect(doc.querySelectorAll("table thead th")).toHaveLength(3);
+    expect(doc.querySelectorAll("table tbody tr")).toHaveLength(2);
+    expect(doc.querySelectorAll(".content > ul > li")).toHaveLength(2);
+    expect(Array.from(doc.querySelectorAll(".content > h2")).every(
+      (heading) => heading.hasAttribute("data-pdf-block") && heading.hasAttribute("data-pdf-keep-with-next"),
+    )).toBe(true);
+    expect(doc.body.getAttribute("data-pdf-layout")).toBe("compact");
+    expect(doc.querySelector(".signature")?.hasAttribute("data-pdf-keep-with-previous")).toBe(true);
+  });
+
+  it("preserva titulo de secao, lista ordenada e texto simples sem criar paragrafos invalidos", async () => {
+    const content = `Proposta Comercial — Cliente
+Aos cuidados de: Teste
+## Apresentação
+Texto principal.
+## Escopo
+1. Levantar requisitos
+2. Validar resultados
+## Investimento
+R$ 1.000
+## Encerramento
+Obrigado.`;
+    await exportPropostaPDF(content, "Proposta", {
+      nome_fantasia: "Next",
+      cpf_cnpj: "51.057.096/0001-65",
+    });
+    const doc = new DOMParser().parseFromString(mocks.previewPdfHtml.mock.calls[0][0].html, "text/html");
+    expect(doc.querySelectorAll(".content > h2")).toHaveLength(4);
+    expect(doc.querySelectorAll(".content > ol > li")).toHaveLength(2);
+    expect(doc.querySelector(".content > p")?.textContent).toContain("Aos cuidados de: Teste");
+    expect(doc.querySelector(".content")?.textContent?.match(/Proposta Comercial — Cliente/g)).toBeNull();
+  });
+
 });
