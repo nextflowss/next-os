@@ -1,4 +1,5 @@
 import { createElement } from "react";
+import { paginateProposalPdf } from "./pdfFlowPages";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import html2canvas from "html2canvas";
@@ -671,6 +672,12 @@ export async function buildPdfBlobFromHtml(options = {}) {
 
     removePdfHtmlFooters(root);
     await waitForPdfAssets(root);
+
+    // Opt-in: apenas propostas solicitam paginação editorial por blocos.
+    // Todos os outros PDFs continuam no algoritmo anterior, sem regressão.
+    if (root?.getAttribute?.("data-pdf-flow-pages") === "proposal") {
+      paginateProposalPdf(root);
+    }
 
     const pdf = new jsPDF({ unit: "pt", format: "a4", compress: true });
     const explicitPages = Array.from(root.children || []).filter((element) => element.hasAttribute?.("data-pdf-page"));
