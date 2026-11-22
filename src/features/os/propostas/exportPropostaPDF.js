@@ -74,49 +74,115 @@ function normalizeProposalMarkdown(content = "") {
 }
 
 function markdownToHTML(md = "") {
-  // Cada título, parágrafo e tabela precisa ser irmão no DOM. Encapsular
-  // <h2 data-pdf-block> dentro de <p> cria HTML inválido e perde as regras
-  // de paginação que mantêm título e conteúdo juntos.
   let html = escapeHTML(normalizeProposalMarkdown(md));
-
   html = html
-    .replace(/^### (.+)$/gm, '<h3 data-pdf-block data-pdf-break-gutter="10" data-pdf-keep-with-next data-pdf-keep-with-next-lines="4">$1</h3>')
-    .replace(/^## (.+)$/gm, '<h2 data-pdf-block data-pdf-break-gutter="12" data-pdf-keep-with-next data-pdf-keep-with-next-lines="5">$1</h2>')
-    .replace(/^# (.+)$/gm, '<h1 data-pdf-block data-pdf-break-gutter="12" data-pdf-keep-with-next data-pdf-keep-with-next-lines="5">$1</h1>')
+    .replace(/^### (.+)$/gm, (_match, label) => (
+      '<h3 data-pdf-block data-pdf-keep-with-next data-pdf-break-gutter="8">' + label + '</h3>'
+    ))
+    .replace(/^## (.+)$/gm, (_match, label) => {
+      const numbered = label.match(/^(\d{1,2})\.\s*(.+)$/);
+      const kind = /investimento/i.test(label)
+        ? "section-investment"
+        : /encerramento/i.test(label)
+          ? "section-closing"
+          : "";
+      const index = numbered
+        ? '<span class="section-index">' + numbered[1].padStart(2, "0") + '</span>'
+        : "";
+      const title = numbered ? numbered[2] : label;
+      return '<h2 class="proposal-heading ' + kind + '" data-pdf-block data-pdf-keep-with-next data-pdf-break-gutter="10"><span class="section-title">' + index + title + '</span></h2>';
+    })
+    .replace(/^# (.+)$/gm, (_match, label) => '<h1 data-pdf-block>' + label + '</h1>')
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
     .replace(/\*(.+?)\*/g, "<em>$1</em>")
     .replace(/^---$/gm, "<hr>");
 
   html = html.replace(/\|(.+)\|\n\|[-| :]+\|\n((?:\|.+\|\n?)*)/g, (_match, header, rows) => {
-    const ths = header.split("|").filter(Boolean).map((h) => "<th>" + h.trim() + "</th>").join("");
+    const ths = header.split("|").filter(Boolean).map((value) => "<th>" + value.trim() + "</th>").join("");
     const trs = rows.trim().split("\n").filter(Boolean).map((row) => {
-      const tds = row.split("|").filter(Boolean).map((d) => "<td>" + d.trim() + "</td>").join("");
+      const tds = row.split("|").filter(Boolean).map((value) => "<td>" + value.trim() + "</td>").join("");
       return "<tr>" + tds + "</tr>";
     }).join("");
-    return '<table data-pdf-block data-pdf-split><thead><tr>' + ths + '</tr></thead><tbody>' + trs + '</tbody></table>';
+    return "<table data-pdf-block data-pdf-split><thead><tr>" + ths + "</tr></thead><tbody>" + trs + "</tbody></table>";
   });
 
+  const lines = html.split("\n");
   let out = "";
   let listType = "";
-  let removedCoverTitle = false;
+  let coverTitleRemoved = false;
+  let foundSection = false;
+  let factsOpen = false;
+  let investmentOpen = false;
+  let closingOpen = false;
+  let currentRole = "";
+
   const closeList = () => {
     if (listType) out += "</" + listType + ">";
     listType = "";
   };
-  for (const line of html.split("\n")) {
+  const closeFacts = () => {
+    if (factsOpen) out += "</div>";
+    factsOpen = false;
+  };
+  const closeInvestment = () => {
+    if (investmentOpen) out += "</section>";
+    investmentOpen = false;
+  };
+  const closeClosing = () => {
+    if (closingOpen) out += "</section>";
+    closingOpen = false;
+  };
+
+  lines.forEach((line, index) => {
     const trimmed = line.trim();
-    if (!trimmed) {
+    if (!trimmed) { closeList(); return; }
+    const isH1 = /^<h1(?:\s|>)/i.test(trimmed);
+    const isPlainTitle = /^Proposta\s+Comercial\b/i.test(trimmed);
+    if (!coverTitleRemoved && (isH1 || (!out && isPlainTitle))) {
       closeList();
-      continue;
+      coverTitleRemoved = true;
+      return;
     }
 
-    // O título principal já é apresentado na capa; não o repetir no corpo.
-    const firstH1 = /^<h1(?:\s|>)/i.test(trimmed);
-    const plainProposalTitle = /^Proposta\s+Comercial\b/i.test(trimmed);
-    if (!removedCoverTitle && (firstH1 || (!out && plainProposalTitle))) {
+    const isH2 = /^<h2(?:\s|>)/i.test(trimmed);
+    const isInvestment = isH2 && trimmed.includes("section-investment");
+    const isClosing = isH2 && trimmed.includes("section-closing");
+    if (isH2) {
       closeList();
-      removedCoverTitle = true;
-      continue;
+      closeFacts();
+      closeInvestment();
+      closeClosing();
+      foundSection = true;
+      currentRole = isInvestment ? "investment" : /cronograma/i.test(trimmed) ? "timeline" : "";
+      if (isInvestment) {
+        const remaining = lines.slice(index + 1);
+        const nextHeading = remaining.findIndex((entry) => /^<h2(?:\s|>)/i.test(entry.trim()));
+        const nextTable = remaining.findIndex((entry) => /^<table(?:\s|>)/i.test(entry.trim()));
+        if (nextTable >= 0 && (nextHeading < 0 || nextTable < nextHeading)) {
+          out += '<section class="proposal-investment-module" data-pdf-block>';
+          investmentOpen = true;
+        }
+      }
+      if (isClosing) {
+        out += '<section class="proposal-closing-panel" data-pdf-block>';
+        closingOpen = true;
+      }
+    }
+
+    const fact = !foundSection && /^(?:<strong>)?(?:Aos cuidados de|Projeto|Proponente|Data)\s*:/i.test(trimmed);
+    if (fact) {
+      closeList();
+      if (!factsOpen) {
+        out += '<div class="proposal-facts" data-pdf-block>';
+        factsOpen = true;
+      }
+      out += '<div class="proposal-fact">' + trimmed + "</div>";
+      return;
+    }
+    closeFacts();
+
+    if (closingOpen && /Proposta\s+v[aá]lida\s+por/i.test(trimmed)) {
+      closeClosing();
     }
 
     const bullet = trimmed.match(/^[-*•✅🚀📅💳📱📧🌟💡⏱️]\s+(.+)$/);
@@ -129,19 +195,24 @@ function markdownToHTML(md = "") {
         listType = nextListType;
       }
       out += "<li>" + (bullet ? bullet[1] : numbered[1]) + "</li>";
-      continue;
+      return;
     }
-
     closeList();
-    // O teste anterior exigia "<h2>" exato, mas os títulos possuem atributos.
-    // Isso gerava parágrafos vazios e títulos órfãos durante a exportação.
-    if (/^<(?:h[123]|hr|table)(?:\s|>)/i.test(trimmed)) {
+
+    if (/^<table(?:\s|>)/i.test(trimmed)) {
+      const columnCount = (trimmed.match(/<th>/g) || []).length;
+      out += trimmed.replace("<table ", '<table class="proposal-table" data-columns="' + columnCount + '" data-role="' + currentRole + '" ');
+      if (investmentOpen) closeInvestment();
+    } else if (/^<(?:h[123]|hr)(?:\s|>)/i.test(trimmed)) {
       out += trimmed;
     } else {
-      out += "<p data-pdf-block>" + trimmed + "</p>";
+      out += '<p data-pdf-block>' + trimmed + "</p>";
     }
-  }
+  });
   closeList();
+  closeFacts();
+  closeInvestment();
+  closeClosing();
   return out;
 }
 
