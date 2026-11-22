@@ -79,6 +79,17 @@ function formatProposalInline(text = "") {
     .replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>");
 }
 
+// Formata somente a exibicao das datas em celulas de tabelas; o Markdown
+// original e as datas nos paragrafos permanecem inalterados.
+function formatProposalTableCell(value = "") {
+  const compactDates = String(value)
+    .replace(/\b(\d{2}\/\d{2}\/)(?:19|20)(\d{2})\b/g, "$1$2")
+    .replace(/\b(?:De\s+)?(\d{2}\/\d{2}\/\d{2})\s*(?:a|até|[-–—])\s*(\d{2}\/\d{2}\/\d{2})\b/gi, "$1 - $2");
+  return formatProposalInline(compactDates)
+    .replace(/\b(\d{2}\/\d{2}\/\d{2})\s*-\s*(\d{2}\/\d{2}\/\d{2})\b/g,
+      '<span class="proposal-table-date-range">$1 - $2</span>');
+}
+
 function proposalTableCells(line = "") {
   return String(line).trim().replace(/^\|/, "").replace(/\|$/, "")
     .split(/(?<!\\)\|/).map((value) => value.trim().replace(/\\\|/g, "|"));
@@ -123,7 +134,7 @@ function markdownToHTML(md = "") {
         && !isProposalTableSeparator(lines[index])) {
         const cells = proposalTableCells(lines[index]);
         if (cells.length) {
-          rows.push("<tr>" + headers.map((_, cellIndex) => "<td>" + formatProposalInline(cells[cellIndex] || "") + "</td>").join("") + "</tr>");
+          rows.push("<tr>" + headers.map((_, cellIndex) => "<td>" + formatProposalTableCell(cells[cellIndex] || "") + "</td>").join("") + "</tr>");
         }
         index += 1;
       }
@@ -299,6 +310,7 @@ const CSS = `
   .proposal-table-investment th:nth-child(2) { width: 58%; }
   .proposal-table-investment th:nth-child(3) { width: 17%; }
   .proposal-table-investment td:last-child { font-variant-numeric: tabular-nums; }
+  .proposal-table-date-range { white-space: nowrap; font-variant-numeric: tabular-nums; letter-spacing: -.12px; }
   hr { border: none; border-top: 1px solid #E7E2EE; margin: 18px 0; }
   .signature { margin-top: 11px; padding: 14px 16px; border: 1px solid #E7E2EE; border-radius: 14px; background: linear-gradient(135deg, #FAF7FF 0%, #FFFFFF 100%); page-break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .signature strong { color: #FF00C8; }
