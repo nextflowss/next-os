@@ -106,6 +106,9 @@ function markdownToHTML(md = "") {
     }).join("");
     return "<table data-pdf-block data-pdf-split><thead><tr>" + ths + "</tr></thead><tbody>" + trs + "</tbody></table>";
   });
+  // A expressão da tabela pode consumir a quebra antes do próximo título.
+  // Restaurá-la impede que duas seções acabem dentro do mesmo módulo.
+  html = html.replace(/<\/table>(?=\S)/g, "</table>\n");
 
   const lines = html.split("\n");
   let out = "";
