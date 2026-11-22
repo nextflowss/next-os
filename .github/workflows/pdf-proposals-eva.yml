@@ -23,7 +23,7 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
       - name: Targeted PDF regressions
-        run: npx vitest run src/features/os/propostas/exportPropostaPDF.test.js src/services/pdf/pdfDownload.test.js src/services/pdf/pdfAdapters.test.js
+        run: npx vitest run src/features/os/propostas/exportPropostaPDF.test.js src/services/pdf/pdfFlowPages.test.js src/services/pdf/pdfDownload.test.js src/services/pdf/pdfAdapters.test.js
       - name: Lint
         run: npm run lint
       - name: Typecheck
