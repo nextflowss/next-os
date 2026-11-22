@@ -38,6 +38,7 @@ function adaptItem(item) {
   const preco = formatPriceLabel(item);
   const precoPrefix = preco.startsWith("A partir de ") ? "A partir de" : "";
   const precoValue = precoPrefix ? preco.slice("A partir de ".length) : preco;
+  const isSobConsulta = /^sob consulta$/i.test(precoValue.trim());
   const isRecorrencia = item.tipo_contrato === "recorrencia" || item.tipo_contrato === "assinatura";
   const services = normalizeServices(item).map(serviceLabel);
   const includes = services.length > 0 ? services : splitItems(item.inclui);
@@ -55,6 +56,7 @@ function adaptItem(item) {
     preco_prefix: precoPrefix,
     preco_value: precoValue,
     preco_visible: Boolean(preco),
+    preco_sob_consulta: isSobConsulta,
     resumo: item.resumo_comercial || (item.ideal_para ? `Ideal para ${item.ideal_para.toLowerCase()}.` : ""),
     care: careText,
     care_titulo: careTitle,
@@ -160,7 +162,7 @@ function ProductCard({ product, onSelect }) {
         {product.preco_visible ? (
           <div className="flex items-baseline gap-2 whitespace-nowrap">
             {product.preco_prefix && <span className="text-base font-bold text-foreground/60">{product.preco_prefix}</span>}
-            <span className="text-2xl font-black text-foreground">{product.preco_value}</span>
+            <span className={`text-2xl font-black ${product.preco_sob_consulta ? "text-foreground/60" : "text-foreground"}`}>{product.preco_value}</span>
           </div>
         ) : (
           <p className="text-foreground/65 text-sm font-semibold">Atendimento especializado</p>
@@ -214,7 +216,7 @@ function ProductModal({ product, onClose }) {
           {product.preco_visible ? (
             <div className="mt-2 flex items-baseline gap-2 whitespace-nowrap">
               {product.preco_prefix && <span className="text-base font-bold text-white/55">{product.preco_prefix}</span>}
-              <span className="text-2xl font-black text-white/90">{product.preco_value}</span>
+              <span className={`text-2xl font-black ${product.preco_sob_consulta ? "text-white/55" : "text-white/90"}`}>{product.preco_value}</span>
             </div>
           ) : (
             <p className="text-white/55 text-sm mt-2 font-medium">Atendimento consultivo · resposta rápida no WhatsApp</p>
