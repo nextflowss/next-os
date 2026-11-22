@@ -176,4 +176,41 @@ describe("identidade juridica da proposta", () => {
     expect(doc.querySelectorAll(".content > h3")).toHaveLength(0);
   });
 
+  it("compacta datas nas tabelas e mantém intervalos na mesma linha sem alterar as datas fora delas", async () => {
+    const content = [
+      "# Proposta Comercial — Snipp Lab",
+      "## 1. Cronograma",
+      "A implantação está prevista entre 21/11/2026 e 22/11/2026.",
+      "| FASE | ATIVIDADE | PRAZO |",
+      "|---|---|---|",
+      "| Testes | Conexão de números | De 21/11/2026 a 22/11/2026 |",
+      "| Acompanhamento | Monitoramento | 27/11/2026 até 26/12/2026 |",
+      "| Implantação | Configuração | Até 26/11/2026 |",
+      "| Concluído | Análise | 18/11/2026 — realizado |",
+      "## 2. Investimento",
+      "O preço não muda.",
+      "## 3. Encerramento",
+      "Próximos passos.",
+    ].join("\n");
+    await exportPropostaPDF(content, "Proposta", { nome_fantasia: "Next", cpf_cnpj: "51.057.096/0001-65" });
+    const html = mocks.previewPdfHtml.mock.calls[0][0].html;
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const table = doc.querySelector("table.proposal-table-timeline");
+    const dates = Array.from(table.querySelectorAll("tbody td:last-child"));
+    expect(dates.map((td) => td.textContent)).toEqual([
+      "21/11/26 - 22/11/26",
+      "27/11/26 - 26/12/26",
+      "Até 26/11/26",
+      "18/11/26 — realizado",
+    ]);
+    expect(dates[0].querySelector(".proposal-table-date-range")?.textContent).toBe("21/11/26 - 22/11/26");
+    expect(dates[1].querySelector(".proposal-table-date-range")?.textContent).toBe("27/11/26 - 26/12/26");
+    expect(html).toContain(".proposal-table-date-range { white-space: nowrap;");
+    expect(doc.querySelector(".content > p")?.textContent)
+      .toContain("A implantação está prevista entre 21/11/2026 e 22/11/2026.");
+    expect(doc.querySelector(".cover h1")?.textContent).toBe("Proposta Comercial — Snipp Lab");
+    expect(doc.querySelector(".footer")?.hasAttribute("data-pdf-footer")).toBe(true);
+    expect(doc.querySelector(".brand-strip")).not.toBeNull();
+  });
+
 });
