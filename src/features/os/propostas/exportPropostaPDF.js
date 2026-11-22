@@ -174,7 +174,11 @@ function markdownToHTML(md = "") {
     closeList();
     // Titulos secundários em negrito puro devem ficar com o texto de apoio.
     const strongHeading = line.match(/^\*\*([^*]{3,100})\*\*$/);
-    if (strongHeading) {
+    const strongLabel = strongHeading?.[1]?.trim() || "";
+    const isShortSubtopic = Boolean(strongLabel)
+      && !/[.!?;:]$/.test(strongLabel)
+      && strongLabel.split(/\s+/).length <= 10;
+    if (isShortSubtopic) {
       html.push('<h3 data-pdf-block data-pdf-keep-with-next data-pdf-keep-with-next-lines="3">'
         + formatProposalInline(strongHeading[1]) + "</h3>");
     } else {
