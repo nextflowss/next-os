@@ -152,4 +152,28 @@ describe("identidade juridica da proposta", () => {
     expect(html).toContain(".content { padding: 18px 30px 19px; }");
   });
 
+  it("aceita tabelas Markdown sem barras externas e preserva avisos importantes como paragrafos", async () => {
+    const content = [
+      "# Proposta Comercial — Teste",
+      "## 1. Escopo",
+      "Setor | Entregável | Descrição",
+      "--- | --- | ---",
+      "IA | Integração | Conexões e testes",
+      "IA | Validação | Homologação",
+      "## 2. Condições comerciais",
+      "**As horas não utilizadas expiram ao final do ciclo.**",
+      "## 3. Próximos Passos",
+      "Aprovar a proposta.",
+    ].join("\n");
+    await exportPropostaPDF(content, "Proposta", { nome_fantasia: "Next", cpf_cnpj: "51.057.096/0001-65" });
+    const doc = new DOMParser().parseFromString(mocks.previewPdfHtml.mock.calls[0][0].html, "text/html");
+    expect(doc.querySelectorAll("table tbody tr")).toHaveLength(2);
+    expect(doc.querySelectorAll(".content > h2")).toHaveLength(3);
+    const text = Array.from(doc.querySelectorAll(".content > p")).find(
+      (node) => node.textContent.includes("As horas não utilizadas"),
+    );
+    expect(text?.querySelector("strong")?.textContent).toContain("expiram ao final");
+    expect(doc.querySelectorAll(".content > h3")).toHaveLength(0);
+  });
+
 });
