@@ -118,7 +118,9 @@ function markdownToHTML(md = "") {
       const classes = ["proposal-table", "proposal-table-" + headers.length, "proposal-table-" + type];
       const rows = [];
       index += 2;
-      while (index < lines.length && lines[index].includes("|")\n        && proposalTableCells(lines[index]).length === headers.length\n        && !isProposalTableSeparator(lines[index])) {
+      while (index < lines.length && lines[index].includes("|")
+        && proposalTableCells(lines[index]).length === headers.length
+        && !isProposalTableSeparator(lines[index])) {
         const cells = proposalTableCells(lines[index]);
         if (cells.length) {
           rows.push("<tr>" + headers.map((_, cellIndex) => "<td>" + formatProposalInline(cells[cellIndex] || "") + "</td>").join("") + "</tr>");
