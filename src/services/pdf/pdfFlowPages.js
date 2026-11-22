@@ -175,6 +175,38 @@ export function paginateProposalPdf(root) {
   pages.slice(1).forEach((page) => {
     if (!page.items) page.sheet.remove();
   });
+
+  // Se sobrar uma última folha com pouquíssimo texto, equilibra com blocos
+  // completos da penúltima sem criar conteúdos artificiais ou cortar linhas.
+  const activePages = pages.filter((page) => page.sheet.isConnected && (page.items || page === pages[0]));
+  if (activePages.length > 1) {
+    const last = activePages[activePages.length - 1];
+    const previous = activePages[activePages.length - 2];
+    const usedHeight = (page) => {
+      const bottom = page.body.lastElementChild?.getBoundingClientRect?.().bottom;
+      const top = page.body.getBoundingClientRect?.().top;
+      return Number.isFinite(bottom - top) ? Math.max(0, bottom - top) : 0;
+    };
+    for (let attempts = 0; attempts < 5; attempts += 1) {
+      if (usedHeight(last) >= last.body.clientHeight * 0.30 || previous.items <= 2) break;
+      const moved = previous.body.lastElementChild;
+      if (!moved) break;
+      last.body.insertBefore(moved, last.body.firstChild);
+      let companion = null;
+      if (heading(previous.body.lastElementChild)) {
+        companion = previous.body.lastElementChild;
+        last.body.insertBefore(companion, moved);
+      }
+      if (overflows(last.body)) {
+        if (companion) previous.body.appendChild(companion);
+        previous.body.appendChild(moved);
+        break;
+      }
+      previous.items -= companion ? 2 : 1;
+      last.items += companion ? 2 : 1;
+    }
+  }
+
   original.remove();
   return true;
 }
