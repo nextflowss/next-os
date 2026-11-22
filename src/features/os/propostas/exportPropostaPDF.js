@@ -101,8 +101,10 @@ function markdownToHTML(md = "") {
   html = html.replace(/\|(.+)\|\n\|[-| :]+\|\n((?:\|.+\|\n?)*)/g, (_match, header, rows) => {
     const ths = header.split("|").filter(Boolean).map((value) => "<th>" + value.trim() + "</th>").join("");
     const trs = rows.trim().split("\n").filter(Boolean).map((row) => {
-      const tds = row.split("|").filter(Boolean).map((value) => "<td>" + value.trim() + "</td>").join("");
-      return "<tr>" + tds + "</tr>";
+      const cells = row.split("|").filter(Boolean).map((value) => value.trim());
+      const isTotal = /^(?:<strong>)?\s*total\b/i.test(cells[0] || "");
+      const tds = cells.map((value) => "<td>" + value + "</td>").join("");
+      return '<tr' + (isTotal ? ' class="proposal-total-row"' : "") + ">" + tds + "</tr>";
     }).join("");
     return "<table data-pdf-block data-pdf-split><thead><tr>" + ths + "</tr></thead><tbody>" + trs + "</tbody></table>";
   });
