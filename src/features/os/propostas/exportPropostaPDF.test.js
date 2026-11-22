@@ -63,62 +63,93 @@ describe("identidade juridica da proposta", () => {
     expect(payload.html).toContain('src="/next-logo-black.webp"');
     expect(payload.html).toContain("CNPJ 00.000.000/0001-00 | Proposta gerada");
   });
-  it("gera titulos e tabelas como blocos HTML reais para a paginacao", async () => {
-    const content = `# Proposta Comercial — Snipp Lab
-**Aos cuidados de:** Cliente
-## 1. Apresentação
-Texto da apresentação.
-## 2. Escopo e Entregáveis
-| SETOR | ENTREGÁVEL | DESCRIÇÃO |
-|---|---|---|
-| Sistemas | Integração | Validação operacional |
-| Sistemas | Testes | Testes de mensagens |
-## 3. Próximos Passos
-- Validar em laboratório.
-- Acompanhar o funcionamento.`;
-    await exportPropostaPDF(content, "Proposta", {
-      nome_fantasia: "Next",
-      cpf_cnpj: "51.057.096/0001-65",
-    });
-
+  it("preserva integralmente a capa, o logotipo, a identificacao e o rodape antigos", async () => {
+    await exportPropostaPDF(proposal, "Proposta", {
+      nome_fantasia: "Next", cpf_cnpj: "51.057.096/0001-65",
+      email: "contato@next.test", telefone: "(98) 99999-9999",
+    }, "PROP-01");
     const html = mocks.previewPdfHtml.mock.calls[0][0].html;
     const doc = new DOMParser().parseFromString(html, "text/html");
-    expect(doc.querySelectorAll(".cover h1")).toHaveLength(1);
-    expect(doc.querySelectorAll(".content > h1")).toHaveLength(0);
-    expect(doc.querySelectorAll(".content > h2")).toHaveLength(3);
-    expect(doc.querySelectorAll(".content > p > h2")).toHaveLength(0);
-    expect(doc.querySelectorAll(".content > table")).toHaveLength(1);
-    expect(doc.querySelectorAll("table thead th")).toHaveLength(3);
-    expect(doc.querySelectorAll("table tbody tr")).toHaveLength(2);
-    expect(doc.querySelectorAll(".content > ul > li")).toHaveLength(2);
-    expect(Array.from(doc.querySelectorAll(".content > h2")).every(
-      (heading) => heading.hasAttribute("data-pdf-block") && heading.hasAttribute("data-pdf-keep-with-next"),
-    )).toBe(true);
-    expect(doc.body.getAttribute("data-pdf-layout")).toBe("compact");
-    expect(doc.querySelector(".signature")?.hasAttribute("data-pdf-keep-with-previous")).toBe(true);
+    expect(doc.querySelector(".brand-strip")).not.toBeNull();
+    expect(doc.querySelector(".cover .topbar .brand .logo-wrap img.logo")?.getAttribute("src")).toBe("/next-logo-black.webp");
+    expect(doc.querySelector(".cover .date-card")?.textContent).toContain("PROP-01");
+    expect(doc.querySelector(".cover h1")?.textContent).toBe("Proposta Comercial — Cliente Teste");
+    expect(doc.querySelector(".footer")?.hasAttribute("data-pdf-footer")).toBe(true);
+    expect(doc.querySelector(".signature")?.textContent).toContain("contato@next.test");
+    expect(doc.querySelector(".signature")?.textContent).toContain("(98) 99999-9999");
+    expect(html).toContain("min-height: 148px"); // Capa original
+    expect(html).toContain("linear-gradient(135deg, #FFFFFF 0%, #FBF7FF 48%, #FFF3FB 100%)");
+    expect(html).toContain(".footer { margin-top: 28px; padding-top: 13px;");
+    expect(doc.body.hasAttribute("data-pdf-flow-pages")).toBe(false);
   });
 
-  it("preserva titulo de secao, lista ordenada e texto simples sem criar paragrafos invalidos", async () => {
-    const content = `Proposta Comercial — Cliente
-Aos cuidados de: Teste
-## Apresentação
-Texto principal.
-## Escopo
-1. Levantar requisitos
-2. Validar resultados
-## Investimento
-R$ 1.000
-## Encerramento
-Obrigado.`;
-    await exportPropostaPDF(content, "Proposta", {
-      nome_fantasia: "Next",
-      cpf_cnpj: "51.057.096/0001-65",
-    });
+  it("converte Markdown em titulos reais, listas ordenadas, subtitulos e blocos sem paragrafos invalidos", async () => {
+    const content = [
+      "# Proposta Comercial — Teste",
+      "## 1. Apresentação",
+      "Uma apresentação curta.",
+      "### Tópico técnico",
+      "Uma descrição.",
+      "**Resumo de execução**",
+      "Texto de apoio.",
+      "## 2. Escopo",
+      "- Primeiro item",
+      "- Segundo item",
+      "## 3. Metodologia",
+      "1. Primeiro passo",
+      "2. Segundo passo",
+      "## 4. Encerramento",
+      "Final.",
+    ].join("\n");
+    await exportPropostaPDF(content, "Proposta", { nome_fantasia: "Next", cpf_cnpj: "51.057.096/0001-65" });
     const doc = new DOMParser().parseFromString(mocks.previewPdfHtml.mock.calls[0][0].html, "text/html");
+    expect(doc.querySelectorAll(".cover h1")).toHaveLength(1);
+    expect(doc.querySelectorAll(".content > h1")).toHaveLength(0);
     expect(doc.querySelectorAll(".content > h2")).toHaveLength(4);
+    expect(doc.querySelectorAll(".content > h3")).toHaveLength(2);
+    expect(doc.querySelectorAll(".content > p > h2, .content > p > table")).toHaveLength(0);
+    expect(doc.querySelectorAll(".content > ul > li")).toHaveLength(2);
     expect(doc.querySelectorAll(".content > ol > li")).toHaveLength(2);
-    expect(doc.querySelector(".content > p")?.textContent).toContain("Aos cuidados de: Teste");
-    expect(doc.querySelector(".content")?.textContent?.match(/Proposta Comercial — Cliente/g)).toBeNull();
+    expect(Array.from(doc.querySelectorAll(".content > h2, .content > h3")).every(
+      (heading) => heading.hasAttribute("data-pdf-keep-with-next") && heading.hasAttribute("data-pdf-block"),
+    )).toBe(true);
+  });
+
+  it("interpreta as tabelas de 4 e 3 colunas sem engolir o titulo seguinte", async () => {
+    const content = [
+      "# Proposta Comercial — Teste",
+      "## 1. Escopo",
+      "| SETOR | ENTREGÁVEL | DESCRIÇÃO | FREQUÊNCIA/PRAZO |",
+      "|---|---|---|---|",
+      "| IA | Conexão individual | Regras de envio e recebimento | Até 26/11/2026 |",
+      "| IA | Testes de funcionamento | Testes com 8 e 9 dígitos | Em operação |",
+      "## 2. Cronograma",
+      "| FASE | ATIVIDADE | PRAZO |",
+      "|:---|:---|---:|",
+      "| Piloto | Preparar o laboratório | 22/11/2026 |",
+      "## 3. Investimento",
+      "| SERVIÇO/PACOTE | DESCRIÇÃO | VALOR |",
+      "|---|---|---|",
+      "| Implantação | Integração com UAZAPI | **R$ 4.000,00** |",
+      "## 4. Encerramento",
+      "Obrigado.",
+    ].join("\n");
+    await exportPropostaPDF(content, "Proposta", { nome_fantasia: "Next", cpf_cnpj: "51.057.096/0001-65" });
+    const html = mocks.previewPdfHtml.mock.calls[0][0].html;
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    expect(doc.querySelectorAll(".content > table.proposal-table")).toHaveLength(3);
+    expect(doc.querySelector("table.proposal-table-4 thead")?.querySelectorAll("th")).toHaveLength(4);
+    expect(doc.querySelector("table.proposal-table-4 tbody")?.querySelectorAll("tr")).toHaveLength(2);
+    expect(doc.querySelector("table.proposal-table-timeline")).not.toBeNull();
+    expect(doc.querySelector("table.proposal-table-investment")).not.toBeNull();
+    expect(doc.querySelectorAll(".content > h2")).toHaveLength(4);
+    expect(doc.querySelector(".content > h2:last-of-type")?.textContent).toContain("Encerramento");
+    expect(Array.from(doc.querySelectorAll("table")).every(
+      (table) => table.hasAttribute("data-pdf-split") && table.hasAttribute("data-pdf-block"),
+    )).toBe(true);
+    expect(html).toContain("table.proposal-table { width: calc(100% + 24px); margin: 8px -12px 12px;");
+    expect(html).toContain(".proposal-table-4 th:nth-child(3) { width: 38%; }");
+    expect(html).toContain(".content { padding: 18px 30px 19px; }");
   });
 
 });
