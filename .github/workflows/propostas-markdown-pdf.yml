@@ -8,7 +8,7 @@ on:
       - "src/features/os/propostas/exportPropostaPDF.js"
       - "src/features/os/propostas/exportPropostaPDF.test.js"
       - ".github/workflows/propostas-markdown-pdf.yml"
-  # Permite execucao manual apos normalizar o limite do GitHub Actions.
+  # Disponivel apos o workflow entrar na main; antes disso, reexecute o job da PR.
   workflow_dispatch:
 
 # Apenas o commit mais recente da mesma PR precisa continuar executando.
