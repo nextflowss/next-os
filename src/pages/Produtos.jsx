@@ -162,7 +162,7 @@ function ProductCard({ product, onSelect }) {
         {product.preco_visible ? (
           <div className="flex items-baseline gap-2 whitespace-nowrap">
             {product.preco_prefix && <span className="text-base font-bold text-foreground/60">{product.preco_prefix}</span>}
-            <span className={product.preco_sob_consulta ? "text-base font-bold text-foreground/60" : "text-2xl font-black text-foreground"}>{product.preco_value}</span>
+            <span className={`text-2xl font-black ${product.preco_sob_consulta ? "text-foreground/60" : "text-foreground"}`}>{product.preco_value}</span>
           </div>
         ) : (
           <p className="text-foreground/65 text-sm font-semibold">Atendimento especializado</p>
@@ -216,7 +216,7 @@ function ProductModal({ product, onClose }) {
           {product.preco_visible ? (
             <div className="mt-2 flex items-baseline gap-2 whitespace-nowrap">
               {product.preco_prefix && <span className="text-base font-bold text-white/55">{product.preco_prefix}</span>}
-              <span className={product.preco_sob_consulta ? "text-base font-bold text-white/55" : "text-2xl font-black text-white/90"}>{product.preco_value}</span>
+              <span className={`text-2xl font-black ${product.preco_sob_consulta ? "text-white/55" : "text-white/90"}`}>{product.preco_value}</span>
             </div>
           ) : (
             <p className="text-white/55 text-sm mt-2 font-medium">Atendimento consultivo · resposta rápida no WhatsApp</p>
