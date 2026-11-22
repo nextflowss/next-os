@@ -73,46 +73,122 @@ function normalizeProposalMarkdown(content = "") {
   return text.trim();
 }
 
-function markdownToHTML(md = "") {
-  let html = escapeHTML(normalizeProposalMarkdown(md));
-
-  html = html
-    .replace(/^### (.+)$/gm, '<h3 data-pdf-block data-pdf-break-gutter="10" data-pdf-keep-with-next data-pdf-keep-with-next-lines="4">$1</h3>')
-    .replace(/^## (.+)$/gm, '<h2 data-pdf-block data-pdf-break-gutter="12" data-pdf-keep-with-next data-pdf-keep-with-next-lines="5">$1</h2>')
-    .replace(/^# (.+)$/gm, '<h1 data-pdf-block data-pdf-break-gutter="12" data-pdf-keep-with-next data-pdf-keep-with-next-lines="5">$1</h1>')
+function formatProposalInline(text = "") {
+  return escapeHTML(text)
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-    .replace(/\*(.+?)\*/g, "<em>$1</em>")
-    .replace(/^---$/gm, "<hr>");
+    .replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>");
+}
 
-  html = html.replace(/\|(.+)\|\n\|[-| :]+\|\n((?:\|.+\|\n?)*)/g, (_match, header, rows) => {
-    const ths = header.split("|").filter(Boolean).map((h) => `<th>${h.trim()}</th>`).join("");
-    const trs = rows.trim().split("\n").filter(Boolean).map((row) => {
-      const tds = row.split("|").filter(Boolean).map((d) => `<td>${d.trim()}</td>`).join("");
-      return `<tr>${tds}</tr>`;
-    }).join("");
-    return `<table data-pdf-block data-pdf-split><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
-  });
+function proposalTableCells(line = "") {
+  return String(line).trim().replace(/^\|/, "").replace(/\|$/, "")
+    .split(/(?<!\\)\|/).map((value) => value.trim().replace(/\\\|/g, "|"));
+}
 
-  const lines = html.split("\n");
-  let out = "";
-  let inList = false;
-  for (const line of lines) {
-    const bullet = line.match(/^[-*✅🚀📅💳📱📧🌟💡⏱️]\s*(.+)$/);
-    const numbered = line.match(/^\d+\.\s+(.+)$/);
-    if (bullet || numbered) {
-      if (!inList) { out += '<ul data-pdf-block data-pdf-split>'; inList = true; }
-      out += `<li>${bullet ? bullet[1] : numbered[1]}</li>`;
+function isProposalTableSeparator(line = "") {
+  const cells = proposalTableCells(line);
+  return cells.length > 1 && cells.every((value) => /^:?-{3,}:?$/.test(value));
+}
+
+function markdownToHTML(md = "") {
+  const lines = normalizeProposalMarkdown(md).split("\n");
+  const html = [];
+  let listType = "";
+  let coverTitleRemoved = false;
+
+  const closeList = () => {
+    if (!listType) return;
+    html.push("</" + listType + ">");
+    listType = "";
+  };
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index].trim();
+    if (!line) { closeList(); continue; }
+
+    // As linhas de tabela e os titulos devem ser irmaos no DOM. Nunca envolver
+    // <h2>, <table>, <ul> ou <ol> em paragrafos: isso invalida a paginacao.
+    if (line.includes("|") && isProposalTableSeparator(lines[index + 1] || "")) {
+      closeList();
+      const headers = proposalTableCells(line);
+      const headerText = headers.join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      const type = /servico|pacote/.test(headerText) && /valor/.test(headerText)
+        ? "investment"
+        : /fase/.test(headerText) && /prazo/.test(headerText)
+          ? "timeline" : "scope";
+      const classes = ["proposal-table", "proposal-table-" + headers.length, "proposal-table-" + type];
+      const rows = [];
+      index += 2;
+      while (index < lines.length && lines[index].includes("|")
+        && proposalTableCells(lines[index]).length === headers.length
+        && !isProposalTableSeparator(lines[index])) {
+        const cells = proposalTableCells(lines[index]);
+        if (cells.length) {
+          rows.push("<tr>" + headers.map((_, cellIndex) => "<td>" + formatProposalInline(cells[cellIndex] || "") + "</td>").join("") + "</tr>");
+        }
+        index += 1;
+      }
+      index -= 1;
+      html.push('<table class="' + classes.join(" ") + '" data-pdf-block data-pdf-split>'
+        + "<thead><tr>" + headers.map((header) => "<th>" + formatProposalInline(header) + "</th>").join("") + "</tr></thead>"
+        + "<tbody>" + rows.join("") + "</tbody></table>");
       continue;
     }
-    if (inList) { out += "</ul>"; inList = false; }
-    if (/^<h[123]>|^<hr>|^<table/.test(line.trim())) {
-      out += line;
-    } else if (line.trim()) {
-      out += `<p data-pdf-block>${line}</p>`;
+
+    const heading = line.match(/^(#{1,3})\s+(.+)$/);
+    if (heading) {
+      closeList();
+      const level = heading[1].length;
+      if (level === 1 && !coverTitleRemoved) {
+        coverTitleRemoved = true; // O titulo da proposta ja existe na capa original.
+        continue;
+      }
+      const tag = "h" + level;
+      const guard = level === 2 ? 4 : 3;
+      html.push("<" + tag + ' data-pdf-block data-pdf-keep-with-next data-pdf-keep-with-next-lines="' + guard + '">'
+        + formatProposalInline(heading[2]) + "</" + tag + ">");
+      continue;
+    }
+
+    if (!coverTitleRemoved && /^proposta\s+comercial\b/i.test(line)) {
+      closeList();
+      coverTitleRemoved = true;
+      continue;
+    }
+    if (/^---+$/.test(line)) {
+      closeList();
+      html.push("<hr data-pdf-block>");
+      continue;
+    }
+
+    const bullet = line.match(/^[-*•]\s+(.+)$/) || line.match(/^[✅🚀📅💳📱📧🌟💡⏱️]\s+(.+)$/u);
+    const numbered = line.match(/^\d+[.)]\s+(.+)$/);
+    const wantedList = bullet ? "ul" : numbered ? "ol" : "";
+    if (wantedList) {
+      if (listType !== wantedList) {
+        closeList();
+        html.push("<" + wantedList + " data-pdf-block data-pdf-split>");
+        listType = wantedList;
+      }
+      html.push("<li>" + formatProposalInline((bullet || numbered)[1]) + "</li>");
+      continue;
+    }
+
+    closeList();
+    // Titulos secundários em negrito puro devem ficar com o texto de apoio.
+    const strongHeading = line.match(/^\*\*([^*]{3,100})\*\*$/);
+    const strongLabel = strongHeading?.[1]?.trim() || "";
+    const isShortSubtopic = Boolean(strongLabel)
+      && !/[.!?;:]$/.test(strongLabel)
+      && strongLabel.split(/\s+/).length <= 10;
+    if (isShortSubtopic) {
+      html.push('<h3 data-pdf-block data-pdf-keep-with-next data-pdf-keep-with-next-lines="3">'
+        + formatProposalInline(strongHeading[1]) + "</h3>");
+    } else {
+      html.push("<p data-pdf-block>" + formatProposalInline(line) + "</p>");
     }
   }
-  if (inList) out += "</ul>";
-  return out;
+  closeList();
+  return html.join("\n");
 }
 
 function extractTitle(content = "") {
@@ -192,24 +268,39 @@ const CSS = `
   .date-card strong { color: #141217; font-size: 11px; }
   .cover h1 { margin-top: 19px; max-width: 720px; font-size: 27px; line-height: 1.08; font-weight: 900; letter-spacing: -.7px; color: #141217; }
   .cover p { margin-top: 8px; max-width: 720px; color: #4F4A56; font-size: 12.4px; line-height: 1.5; }
-  .content { padding: 22px 42px 28px; }
+  .content { padding: 18px 30px 19px; }
   .content > h1:first-child { display: none; }
   h1 { font-size: 21px; line-height: 1.2; font-weight: 900; margin: 16px 0 10px; color: #141217; }
-  h2 { font-size: 15.8px; line-height: 1.25; font-weight: 900; margin: 16px 0 8px; padding: 8px 11px; border-left: 4px solid #FF00C8; background: #FBF7FF; border-radius: 0 10px 10px 0; color: #141217; break-after: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  h3 { font-size: 13.6px; line-height: 1.3; font-weight: 850; margin: 12px 0 5px; color: #24202a; }
-  p { font-size: 12.3px; line-height: 1.54; color: #383441; margin: 5px 0; widows: 3; orphans: 3; }
+  h2 { font-size: 15.8px; line-height: 1.25; font-weight: 900; margin: 14px 0 7px; padding: 8px 11px; border-left: 4px solid #FF00C8; background: #FBF7FF; border-radius: 0 10px 10px 0; color: #141217; break-after: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  h3 { font-size: 13.6px; line-height: 1.3; font-weight: 850; margin: 10px 0 5px; color: #24202a; }
+  p { font-size: 12.3px; line-height: 1.49; color: #383441; margin: 4px 0; widows: 3; orphans: 3; }
   strong { color: #141217; font-weight: 850; }
   em { color: #4E4858; }
-  ul { padding-left: 18px; margin: 6px 0 9px; }
-  li { font-size: 12.3px; line-height: 1.54; color: #383441; margin: 2px 0; }
-  table { width: 100%; border-collapse: separate; border-spacing: 0; margin: 10px 0 14px; font-size: 11.2px; break-inside: auto; border: 1px solid #E7E2EE; border-radius: 12px; overflow: hidden; table-layout: fixed; }
+  ul, ol { padding-left: 18px; margin: 5px 0 8px; }
+  li { font-size: 12.3px; line-height: 1.47; color: #383441; margin: 2px 0; }
+  table.proposal-table { width: calc(100% + 24px); margin: 8px -12px 12px; border-collapse: separate; border-spacing: 0; font-size: 11.2px; break-inside: auto; border: 1px solid #E7E2EE; border-radius: 12px; table-layout: fixed; }
   thead { background: #F2E8FF; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  th { background: #F2E8FF; color: #241B2F; padding: 8px 9px; text-align: left; font-size: 9.6px; text-transform: uppercase; letter-spacing: .4px; border-bottom: 1px solid #E1D7EA; vertical-align: middle; }
-  td { padding: 7px 9px; border-bottom: 1px solid #EFEAF5; color: #383441; vertical-align: middle; overflow-wrap: anywhere; line-height: 1.35; }
+  th { background: #F2E8FF; color: #241B2F; padding: 7px 8px; text-align: left; font-size: 9.6px; text-transform: uppercase; letter-spacing: .4px; border-bottom: 1px solid #E1D7EA; vertical-align: middle; }
+  td { padding: 6px 8px; border-bottom: 1px solid #EFEAF5; color: #383441; vertical-align: middle; overflow-wrap: anywhere; line-height: 1.35; }
   tr:last-child td { border-bottom: none; }
   tr:nth-child(even) td { background: #FCFAFF; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+  /* Somente a area central se expande: logotipo, capa e rodape mantem o CSS original. */
+  .content > table.proposal-table { max-width: none; }
+  .proposal-table th, .proposal-table td { overflow-wrap: break-word; word-break: normal; hyphens: auto; }
+  .proposal-table-4 th:nth-child(1) { width: 19%; }
+  .proposal-table-4 th:nth-child(2) { width: 22%; }
+  .proposal-table-4 th:nth-child(3) { width: 38%; }
+  .proposal-table-4 th:nth-child(4) { width: 21%; }
+  .proposal-table-timeline th:nth-child(1) { width: 23%; }
+  .proposal-table-timeline th:nth-child(2) { width: 57%; }
+  .proposal-table-timeline th:nth-child(3) { width: 20%; }
+  .proposal-table-investment th:nth-child(1) { width: 25%; }
+  .proposal-table-investment th:nth-child(2) { width: 58%; }
+  .proposal-table-investment th:nth-child(3) { width: 17%; }
+  .proposal-table-investment td:last-child { font-variant-numeric: tabular-nums; }
   hr { border: none; border-top: 1px solid #E7E2EE; margin: 18px 0; }
-  .signature { margin-top: 20px; padding: 14px 16px; border: 1px solid #E7E2EE; border-radius: 14px; background: linear-gradient(135deg, #FAF7FF 0%, #FFFFFF 100%); page-break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .signature { margin-top: 11px; padding: 14px 16px; border: 1px solid #E7E2EE; border-radius: 14px; background: linear-gradient(135deg, #FAF7FF 0%, #FFFFFF 100%); page-break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .signature strong { color: #FF00C8; }
   .signature .small { font-size: 10.5px; color: #6E6877; margin-top: 3px; }
   .footer { margin-top: 28px; padding-top: 13px; border-top: 2px solid #141217; display: flex; justify-content: space-between; gap: 24px; font-size: 10px; color: #6E6877; }
