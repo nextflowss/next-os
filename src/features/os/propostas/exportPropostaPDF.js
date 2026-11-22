@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { previewPdfHtml } from "@/services/pdf/pdfDownload";
+import { PREMIUM_PROPOSAL_CSS } from "./premiumProposalCss";
 import { normalizeAIContent } from "@/services/ai/aiResponse";
 /**
  * Exportador de Proposta Comercial IA - Next.
@@ -90,7 +91,7 @@ function markdownToHTML(md = "") {
         ? '<span class="section-index">' + numbered[1].padStart(2, "0") + '</span>'
         : "";
       const title = numbered ? numbered[2] : label;
-      return '<h2 class="proposal-heading ' + kind + '" data-pdf-block data-pdf-keep-with-next data-pdf-break-gutter="10"><span class="section-title">' + index + title + '</span></h2>';
+      return '<h2 class="proposal-heading ' + kind + '" data-pdf-block data-pdf-keep-with-next data-pdf-break-gutter="10">' + index + '<span class="section-title">' + title + '</span></h2>';
     })
     .replace(/^# (.+)$/gm, (_match, label) => '<h1 data-pdf-block>' + label + '</h1>')
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
@@ -370,9 +371,10 @@ export async function exportPropostaPDF(content, titulo = "Proposta Comercial", 
 <head>
   <meta charset="utf-8" />
   <title>${escapeHTML(pdfTitle)}</title>
-  <style>${CSS}</style>
+  <style>${CSS}
+${PREMIUM_PROPOSAL_CSS}</style>
 </head>
-<body data-pdf-layout="compact" class="proposal-pdf">
+<body data-pdf-layout="compact" data-pdf-flow-pages="proposal" class="proposal-pdf">
   <div class="page">
     <div class="brand-strip"></div>
     <section class="cover" data-pdf-block>
@@ -386,15 +388,12 @@ export async function exportPropostaPDF(content, titulo = "Proposta Comercial", 
         </div>
         <div class="date-card">${proposalCode ? `Proposta nº<br><strong>${escapeHTML(proposalCode)}</strong><br><br>` : ""}Gerado em<br><strong>${today}</strong></div>
       </div>
+      <div class="cover-kicker">Projeto &amp; execução</div>
       <h1>${escapeHTML(finalTitle)}</h1>
-      <p>Documento comercial personalizado para apresentar diagnóstico, solução recomendada, escopo, investimento e próximos passos com clareza profissional.</p>
+      <p>Solução recomendada, escopo de trabalho, investimento e próximos passos apresentados com clareza para decisão.</p>
     </section>
     <main class="content">
       ${htmlContent}
-      <div class="signature" data-pdf-block data-pdf-prefer-page data-pdf-keep-with-previous data-pdf-break-gutter="12">
-        <p><strong>${escapeHTML(company.nome_fantasia || company.razao_social)}</strong></p>
-        <p class="small">CNPJ ${escapeHTML(company.cpf_cnpj)}${company.email ? ` | ${escapeHTML(company.email)}` : ""}${company.telefone ? ` | ${escapeHTML(company.telefone)}` : ""} | Proposta gerada com apoio do Assistente de Propostas IA.</p>
-      </div>
       <div class="footer" data-pdf-footer>
         <div><b>${escapeHTML(company.nome_fantasia || company.razao_social)}</b> · Proposta Comercial${proposalCode ? ` · ${escapeHTML(proposalCode)}` : ""}</div>
         <div>CNPJ ${escapeHTML(company.cpf_cnpj)} | ${today}</div>
