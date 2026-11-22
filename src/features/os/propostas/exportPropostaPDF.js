@@ -74,6 +74,9 @@ function normalizeProposalMarkdown(content = "") {
 }
 
 function markdownToHTML(md = "") {
+  // Cada título, parágrafo e tabela precisa ser irmão no DOM. Encapsular
+  // <h2 data-pdf-block> dentro de <p> cria HTML inválido e perde as regras
+  // de paginação que mantêm título e conteúdo juntos.
   let html = escapeHTML(normalizeProposalMarkdown(md));
 
   html = html
@@ -85,33 +88,60 @@ function markdownToHTML(md = "") {
     .replace(/^---$/gm, "<hr>");
 
   html = html.replace(/\|(.+)\|\n\|[-| :]+\|\n((?:\|.+\|\n?)*)/g, (_match, header, rows) => {
-    const ths = header.split("|").filter(Boolean).map((h) => `<th>${h.trim()}</th>`).join("");
+    const ths = header.split("|").filter(Boolean).map((h) => "<th>" + h.trim() + "</th>").join("");
     const trs = rows.trim().split("\n").filter(Boolean).map((row) => {
-      const tds = row.split("|").filter(Boolean).map((d) => `<td>${d.trim()}</td>`).join("");
-      return `<tr>${tds}</tr>`;
+      const tds = row.split("|").filter(Boolean).map((d) => "<td>" + d.trim() + "</td>").join("");
+      return "<tr>" + tds + "</tr>";
     }).join("");
-    return `<table data-pdf-block data-pdf-split><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
+    return '<table data-pdf-block data-pdf-split><thead><tr>' + ths + '</tr></thead><tbody>' + trs + '</tbody></table>';
   });
 
-  const lines = html.split("\n");
   let out = "";
-  let inList = false;
-  for (const line of lines) {
-    const bullet = line.match(/^[-*✅🚀📅💳📱📧🌟💡⏱️]\s*(.+)$/);
-    const numbered = line.match(/^\d+\.\s+(.+)$/);
-    if (bullet || numbered) {
-      if (!inList) { out += '<ul data-pdf-block data-pdf-split>'; inList = true; }
-      out += `<li>${bullet ? bullet[1] : numbered[1]}</li>`;
+  let listType = "";
+  let removedCoverTitle = false;
+  const closeList = () => {
+    if (listType) out += "</" + listType + ">";
+    listType = "";
+  };
+  for (const line of html.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      closeList();
       continue;
     }
-    if (inList) { out += "</ul>"; inList = false; }
-    if (/^<h[123]>|^<hr>|^<table/.test(line.trim())) {
-      out += line;
-    } else if (line.trim()) {
-      out += `<p data-pdf-block>${line}</p>`;
+
+    // O título principal já é apresentado na capa; não o repetir no corpo.
+    const firstH1 = /^<h1(?:\s|>)/i.test(trimmed);
+    const plainProposalTitle = /^Proposta\s+Comercial\b/i.test(trimmed);
+    if (!removedCoverTitle && (firstH1 || (!out && plainProposalTitle))) {
+      closeList();
+      removedCoverTitle = true;
+      continue;
+    }
+
+    const bullet = trimmed.match(/^[-*•✅🚀📅💳📱📧🌟💡⏱️]\s+(.+)$/);
+    const numbered = trimmed.match(/^\d+[.)]\s+(.+)$/);
+    const nextListType = bullet ? "ul" : numbered ? "ol" : "";
+    if (nextListType) {
+      if (listType !== nextListType) {
+        closeList();
+        out += "<" + nextListType + " data-pdf-block data-pdf-split>";
+        listType = nextListType;
+      }
+      out += "<li>" + (bullet ? bullet[1] : numbered[1]) + "</li>";
+      continue;
+    }
+
+    closeList();
+    // O teste anterior exigia "<h2>" exato, mas os títulos possuem atributos.
+    // Isso gerava parágrafos vazios e títulos órfãos durante a exportação.
+    if (/^<(?:h[123]|hr|table)(?:\s|>)/i.test(trimmed)) {
+      out += trimmed;
+    } else {
+      out += "<p data-pdf-block>" + trimmed + "</p>";
     }
   }
-  if (inList) out += "</ul>";
+  closeList();
   return out;
 }
 
@@ -156,66 +186,90 @@ export function isProposalContent(content = "") {
 
 const CSS = `
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  body { font-family: Arial, Helvetica, sans-serif; color: #141217; background: #ffffff; font-size: 13px; }
-  .page { width: 100%; }
-  .brand-strip { height: 7px; background: linear-gradient(90deg, #FF00C8 0%, #7A2CFF 48%, #00E5E5 100%); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: Arial, Helvetica, sans-serif; color: #20192B; background: #FFFFFF; font-size: 14px; }
+  .page { width: 100%; background: #FFFFFF; }
+  .brand-strip { height: 6px; background: linear-gradient(90deg, #FF00C8 0%, #7A2CFF 49%, #00D9E8 100%); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .cover {
-    min-height: 148px;
-    padding: 22px 42px 19px;
-    background: linear-gradient(135deg, #FFFFFF 0%, #FBF7FF 48%, #FFF3FB 100%);
-    color: #141217;
-    border-bottom: 1px solid #EBE7F1;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-  }
-  .topbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; }
-  .brand { display: flex; align-items: center; gap: 13px; }
-  .logo-wrap {
-    width: 96px; min-height: 46px; padding: 9px 12px;
-    border-radius: 16px;
-    background: transparent;
-    box-shadow: none; border: 1px solid #E9E3F0;
-    display: flex; align-items: center; justify-content: center;
+    min-height: 172px; padding: 25px 43px 23px;
+    background: linear-gradient(124deg, #FFFFFF 0%, #FAF6FF 59%, #FFF4FB 100%);
+    color: #20192B; border-bottom: 1px solid #EBE4F0;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .topbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 19px; }
+  .brand { display: flex; align-items: center; gap: 13px; min-width: 0; }
+  .logo-wrap {
+    width: 100px; min-height: 47px; padding: 9px 12px; flex: 0 0 auto;
+    border-radius: 14px; border: 1px solid #EAE1F2;
+    background: #FFFFFF; box-shadow: 0 5px 18px rgba(67, 35, 111, .065);
+    display: flex; align-items: center; justify-content: center;
   }
   .logo { max-width: 86px; max-height: 38px; object-fit: contain; }
-  .tag { font-size: 10px; letter-spacing: 2.2px; text-transform: uppercase; color: #6E6877; font-weight: 800; }
-  .company { margin-top: 5px; font-size: 10.5px; color: #3B3742; font-weight: 700; }
+  .tag { font-size: 10.2px; letter-spacing: 2.3px; text-transform: uppercase; color: #6B547A; font-weight: 800; }
+  .company { margin-top: 6px; font-size: 10.8px; color: #494153; font-weight: 700; overflow-wrap: anywhere; }
   .date-card {
-    min-width: 190px; padding: 10px 12px;
-    border: 1px solid #E6E0EE;
-    border-radius: 14px;
-    background: rgba(255,255,255,.78);
-    text-align: right; font-size: 10.5px; color: #6E6877; overflow-wrap: anywhere;
+    width: 194px; flex: 0 0 194px; padding: 10px 12px;
+    border: 1px solid #E9DFF2; border-radius: 12px;
+    background: rgba(255, 255, 255, .94);
+    box-shadow: 0 6px 19px rgba(64, 34, 112, .06);
+    text-align: right; font-size: 10.7px; line-height: 1.4; color: #6C6277; overflow-wrap: anywhere;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
-  .date-card strong { color: #141217; font-size: 11px; }
-  .cover h1 { margin-top: 19px; max-width: 720px; font-size: 27px; line-height: 1.08; font-weight: 900; letter-spacing: -.7px; color: #141217; }
-  .cover p { margin-top: 8px; max-width: 720px; color: #4F4A56; font-size: 12.4px; line-height: 1.5; }
-  .content { padding: 22px 42px 28px; }
-  .content > h1:first-child { display: none; }
-  h1 { font-size: 21px; line-height: 1.2; font-weight: 900; margin: 16px 0 10px; color: #141217; }
-  h2 { font-size: 15.8px; line-height: 1.25; font-weight: 900; margin: 16px 0 8px; padding: 8px 11px; border-left: 4px solid #FF00C8; background: #FBF7FF; border-radius: 0 10px 10px 0; color: #141217; break-after: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  h3 { font-size: 13.6px; line-height: 1.3; font-weight: 850; margin: 12px 0 5px; color: #24202a; }
-  p { font-size: 12.3px; line-height: 1.54; color: #383441; margin: 5px 0; widows: 3; orphans: 3; }
-  strong { color: #141217; font-weight: 850; }
-  em { color: #4E4858; }
-  ul { padding-left: 18px; margin: 6px 0 9px; }
-  li { font-size: 12.3px; line-height: 1.54; color: #383441; margin: 2px 0; }
-  table { width: 100%; border-collapse: separate; border-spacing: 0; margin: 10px 0 14px; font-size: 11.2px; break-inside: auto; border: 1px solid #E7E2EE; border-radius: 12px; overflow: hidden; table-layout: fixed; }
-  thead { background: #F2E8FF; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  th { background: #F2E8FF; color: #241B2F; padding: 8px 9px; text-align: left; font-size: 9.6px; text-transform: uppercase; letter-spacing: .4px; border-bottom: 1px solid #E1D7EA; vertical-align: middle; }
-  td { padding: 7px 9px; border-bottom: 1px solid #EFEAF5; color: #383441; vertical-align: middle; overflow-wrap: anywhere; line-height: 1.35; }
+  .date-card strong { color: #23162E; font-size: 10.8px; }
+  .cover h1 { margin-top: 18px; max-width: 710px; font-size: 30px; line-height: 1.12; font-weight: 900; letter-spacing: -.72px; color: #1E1628; }
+  .cover p { margin-top: 9px; max-width: 675px; color: #575064; font-size: 13px; line-height: 1.42; }
+  .content { padding: 23px 43px 28px; }
+  h1 { font-size: 23px; line-height: 1.25; font-weight: 900; margin: 18px 0 11px; color: #21172D; }
+  h2 {
+    font-size: 17.5px; line-height: 1.3; font-weight: 850;
+    margin: 19px 0 9px; padding: 8px 12px 9px;
+    border-left: 4px solid #E900B8; border-radius: 0 8px 8px 0;
+    background: linear-gradient(90deg, #F8EFFC 0%, #FCFAFD 85%, #FFFFFF 100%);
+    color: #251B31; break-after: avoid;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  h3 { font-size: 14.8px; line-height: 1.35; font-weight: 850; margin: 14px 0 6px; color: #31253D; break-after: avoid; }
+  p { font-size: 14.1px; line-height: 1.49; color: #433B4C; margin: 5px 0 7px; widows: 3; orphans: 3; }
+  strong { color: #241A30; font-weight: 850; }
+  em { color: #66596D; }
+  ul, ol { padding-left: 20px; margin: 7px 0 11px; }
+  li { font-size: 14px; line-height: 1.47; color: #433B4C; margin: 3px 0; }
+  li::marker { color: #8744C2; }
+  table {
+    width: 100%; border-collapse: separate; border-spacing: 0;
+    margin: 13px 0 16px; font-size: 12.6px; table-layout: auto;
+    border: 1px solid #E7E0EF; border-radius: 9px; break-inside: auto;
+  }
+  thead { background: #F2E8FA; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  th {
+    background: #F2E8FA; color: #3F2F4D;
+    padding: 10px 10px; text-align: left; font-size: 10.7px;
+    text-transform: uppercase; letter-spacing: .5px;
+    border-bottom: 1px solid #DED4E7; vertical-align: middle;
+  }
+  td {
+    padding: 9px 10px; border-bottom: 1px solid #EEE9F3;
+    color: #443B4D; vertical-align: top; overflow-wrap: anywhere;
+    font-size: 12.5px; line-height: 1.43;
+  }
+  tr { break-inside: avoid; page-break-inside: avoid; }
   tr:last-child td { border-bottom: none; }
-  tr:nth-child(even) td { background: #FCFAFF; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  hr { border: none; border-top: 1px solid #E7E2EE; margin: 18px 0; }
-  .signature { margin-top: 20px; padding: 14px 16px; border: 1px solid #E7E2EE; border-radius: 14px; background: linear-gradient(135deg, #FAF7FF 0%, #FFFFFF 100%); page-break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .signature strong { color: #FF00C8; }
-  .signature .small { font-size: 10.5px; color: #6E6877; margin-top: 3px; }
-  .footer { margin-top: 28px; padding-top: 13px; border-top: 2px solid #141217; display: flex; justify-content: space-between; gap: 24px; font-size: 10px; color: #6E6877; }
-  .footer b { color: #141217; }
+  tbody tr:nth-child(even) td { background: #FCFAFE; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  hr { border: none; border-top: 1px solid #EAE4F0; margin: 17px 0; }
+  .signature {
+    margin-top: 16px; padding: 13px 15px;
+    border: 1px solid #E8DFF0; border-radius: 12px;
+    background: linear-gradient(120deg, #FAF4FF 0%, #FFFFFF 100%);
+    box-shadow: 0 5px 17px rgba(70, 40, 110, .045);
+    break-inside: avoid; page-break-inside: avoid;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .signature p { margin: 2px 0; }
+  .signature strong { color: #A90098; }
+  .signature .small { font-size: 11px; color: #72677B; line-height: 1.45; overflow-wrap: anywhere; }
+  .footer { margin-top: 19px; padding-top: 11px; border-top: 1px solid #EAE4F0; display: flex; justify-content: space-between; gap: 14px; font-size: 10px; color: #6C6474; }
+  .footer b { color: #241A30; }
   @media print {
-    @page { margin: 0.45in; }
+    @page { size: A4; margin: 0.45in; }
     body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   }
 `;
@@ -247,7 +301,7 @@ export async function exportPropostaPDF(content, titulo = "Proposta Comercial", 
   <title>${escapeHTML(pdfTitle)}</title>
   <style>${CSS}</style>
 </head>
-<body>
+<body data-pdf-layout="compact" class="proposal-pdf">
   <div class="page">
     <div class="brand-strip"></div>
     <section class="cover" data-pdf-block>
@@ -266,7 +320,7 @@ export async function exportPropostaPDF(content, titulo = "Proposta Comercial", 
     </section>
     <main class="content">
       ${htmlContent}
-      <div class="signature" data-pdf-block data-pdf-prefer-page data-pdf-break-gutter="12">
+      <div class="signature" data-pdf-block data-pdf-prefer-page data-pdf-keep-with-previous data-pdf-break-gutter="12">
         <p><strong>${escapeHTML(company.nome_fantasia || company.razao_social)}</strong></p>
         <p class="small">CNPJ ${escapeHTML(company.cpf_cnpj)}${company.email ? ` | ${escapeHTML(company.email)}` : ""}${company.telefone ? ` | ${escapeHTML(company.telefone)}` : ""} | Proposta gerada com apoio do Assistente de Propostas IA.</p>
       </div>
