@@ -1,0 +1,31 @@
+name: Next OS - Propostas Markdown e paginacao
+
+on:
+  push:
+    branches:
+      - fix/propostas-conteudo-final-base-restaurada-20261122
+  pull_request:
+    paths:
+      - "src/features/os/propostas/exportPropostaPDF.js"
+      - "src/features/os/propostas/exportPropostaPDF.test.js"
+      - ".github/workflows/propostas-markdown-pdf.yml"
+
+jobs:
+  verify-proposals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: PDF regressions
+        run: npx vitest run src/features/os/propostas/exportPropostaPDF.test.js src/services/pdf/pdfAdapters.test.js src/services/pdf/pdfDownload.test.js
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Build
+        run: npm run build
