@@ -64,7 +64,7 @@ describe("identidade juridica da proposta", () => {
     expect(payload.html).toContain("CNPJ 00.000.000/0001-00 | Proposta gerada");
   });
   it("gera titulos e tabelas como blocos HTML reais para a paginacao", async () => {
-    const content = \`# Proposta Comercial — Snipp Lab
+    const content = `# Proposta Comercial — Snipp Lab
 **Aos cuidados de:** Cliente
 ## 1. Apresentação
 Texto da apresentação.
@@ -75,7 +75,7 @@ Texto da apresentação.
 | Sistemas | Testes | Testes de mensagens |
 ## 3. Próximos Passos
 - Validar em laboratório.
-- Acompanhar o funcionamento.\`;
+- Acompanhar o funcionamento.`;
     await exportPropostaPDF(content, "Proposta", {
       nome_fantasia: "Next",
       cpf_cnpj: "51.057.096/0001-65",
@@ -99,7 +99,7 @@ Texto da apresentação.
   });
 
   it("preserva titulo de secao, lista ordenada e texto simples sem criar paragrafos invalidos", async () => {
-    const content = \`Proposta Comercial — Cliente
+    const content = `Proposta Comercial — Cliente
 Aos cuidados de: Teste
 ## Apresentação
 Texto principal.
@@ -109,7 +109,7 @@ Texto principal.
 ## Investimento
 R$ 1.000
 ## Encerramento
-Obrigado.\`;
+Obrigado.`;
     await exportPropostaPDF(content, "Proposta", {
       nome_fantasia: "Next",
       cpf_cnpj: "51.057.096/0001-65",
