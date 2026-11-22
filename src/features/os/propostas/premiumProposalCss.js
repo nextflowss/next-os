@@ -57,7 +57,7 @@ body.proposal-pdf { color:#281D32; font-family: Arial, Helvetica, sans-serif; ba
 .proposal-table[data-role='timeline'] th:nth-child(3) { width:20%; }
 .proposal-table[data-role='timeline'] tbody td:first-child { font-weight:750; color:#59276D; }
 .proposal-table[data-role='timeline'] th { padding-top:7px; padding-bottom:7px; }
-.proposal-table[data-role='timeline'] td { padding-top:5px; padding-bottom:5px; }
+.proposal-table[data-role='timeline'] td { padding-top:4px; padding-bottom:4px; }
 .proposal-investment-module .proposal-heading { margin-top:9px; margin-bottom:6px; padding-bottom:6px; }
 .proposal-investment-module .proposal-heading .section-index { font-size:26px; }
 .proposal-investment-module .proposal-heading .section-title { font-size:20px; }
