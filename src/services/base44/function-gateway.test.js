@@ -90,6 +90,36 @@ describe("gateway de Functions do Next OS", () => {
     vi.useRealTimers();
   });
 
+  it("preserva recursos confirmados quando a retentativa de outro recurso falha no transporte", async () => {
+    vi.useFakeTimers();
+    mocks.invoke.mockResolvedValueOnce({ data: {
+      resources: { Cliente: [{ id: "client-1" }] },
+      errors: { Tarefa: { status: 503, code: "RESOURCE_READ_FAILED", message: "Indisponível" } },
+    } }).mockRejectedValue(Object.assign(new Error("Rede indisponível"), { status: 503 }));
+    const pending = invokeNextOSBackendFunction("nextosAuthorizedData", {
+      operation: "list_resources", resources: ["Cliente", "Tarefa"], allow_partial: true,
+    });
+    await vi.runAllTimersAsync();
+    const result = await pending;
+    expect(result.resources).toEqual({ Cliente: [{ id: "client-1" }] });
+    expect(result.errors.Tarefa).toMatchObject({ status: 503, retryHandled: true });
+    expect(mocks.invoke).toHaveBeenCalledTimes(3);
+    expect(mocks.invoke).toHaveBeenNthCalledWith(3, "nextosAuthorizedData", expect.objectContaining({ resources: ["Tarefa"] }));
+  });
+
+  it.each([401, 403])("não entrega resultados parciais após erro de autorização %s", async (status) => {
+    vi.useFakeTimers();
+    mocks.invoke.mockResolvedValueOnce({ data: {
+      resources: { Cliente: [{ id: "client-1" }] },
+      errors: { Tarefa: { status: 503, code: "RESOURCE_READ_FAILED" } },
+    } }).mockRejectedValue(Object.assign(new Error("Acesso negado"), { status }));
+    const pending = invokeNextOSBackendFunction("nextosAuthorizedData", {
+      operation: "list_resources", resources: ["Cliente", "Tarefa"], allow_partial: true,
+    }).catch((error) => error);
+    await vi.runAllTimersAsync();
+    expect(await pending).toMatchObject({ status, retryHandled: true });
+  });
+
   it("esgota o orçamento parcial sem transformar falha em lista vazia", async () => {
     vi.useFakeTimers();
     mocks.invoke.mockResolvedValue({ data: { resources: {}, errors: { Tarefa: { status: 503, code: "RESOURCE_READ_FAILED" } } } });

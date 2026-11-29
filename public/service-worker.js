@@ -1,4 +1,4 @@
-const CACHE = "next-os-shell-v8";
+const CACHE = "next-os-shell-v9";
 const SHELL = ["/next-os/entrar", "/portal", "/manifest.json?v=5", "/portal-client.webmanifest?v=2", "/next-os-n-v4-32.png", "/next-os-n-v4-180.png"];
 
 self.addEventListener("install", (event) => {
@@ -8,9 +8,10 @@ self.addEventListener("install", (event) => {
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((key) => /^next-os-shell-v\d+$/.test(key) && key !== CACHE).map((key) => caches.delete(key))))
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 function buildPortalManifest() {
@@ -46,5 +47,14 @@ self.addEventListener("fetch", (event) => {
     }));
     return;
   }
-  event.respondWith(fetch(event.request).catch(() => caches.match(event.request)));
+  // Somente o shell publico pode usar o cache offline deste aplicativo.
+  // APIs, dados de clientes, links com token e recursos externos seguem a rede.
+  if (url.origin !== self.location.origin || !SHELL.includes(url.pathname + url.search)) return;
+  event.respondWith(fetch(event.request).catch(async () => {
+    try {
+      return await caches.match(event.request, { cacheName: CACHE }) || Response.error();
+    } catch {
+      return Response.error();
+    }
+  }));
 });

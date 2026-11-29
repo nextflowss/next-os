@@ -258,7 +258,28 @@ async function invokeNextOSBackendFunctionNow(functionName, payload, perfStats =
       const authLike = status === 401 || (status === 403 && payload?.operation === "resolve_current_access");
       const transient = status === 0 || status === 408 || status === 429 || status >= 500;
       const canRetry = retryableRead && attempt < maxAttempts - 1 && (authLike || transient);
-      if (!canRetry) throw normalizeBase44FunctionError(error);
+      if (!canRetry) {
+        const failure = normalizeBase44FunctionError(error);
+        // Um erro de transporte na retentativa não invalida os recursos já
+        // confirmados pelo mesmo lote. Nunca reutilizar resultados após 401/403.
+        if (partialRead && transient && !authLike && Object.keys(confirmed).length > 0) {
+          for (const resource of requestPayload.resources || []) {
+            if (Object.prototype.hasOwnProperty.call(confirmed, resource)) continue;
+            resourceErrors[resource] = {
+              status: failure.status ?? status,
+              code: failure.code,
+              message: failure.message,
+            };
+          }
+          return {
+            resources: confirmed,
+            errors: Object.fromEntries(Object.entries(resourceErrors).map(([resource, item]) => [
+              resource, { ...item, retryHandled: true },
+            ])),
+          };
+        }
+        throw failure;
+      }
       await waitForForegroundAndNetwork();
       if (authLike) await refreshBase44Session();
       await wait(statusBasedRetryDelay(status, attempt));
