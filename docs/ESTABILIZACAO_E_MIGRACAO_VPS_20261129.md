@@ -15,7 +15,7 @@
 2. Gateway: preservar recursos confirmados do mesmo lote quando uma retentativa transitória termina em erro de transporte; propagar erro para recursos não confirmados, preservar erros de permissão e rejeitar todo lote após 401/403. Sem repetir writes ou alterar schemas, autenticação, credenciais ou regras de negócio.
 3. CI: preservar comando Deno estrito, adicionar execução de todos os testes de runtime (com --no-check já usado para imports legados), testes frontend, build/lint/typecheck e MCP/agente. Trigger geral push main + PR main + manual, concorrência cancelando jobs obsoletos. Workflows especializados permanecem. Nenhum teste retirado ou assertiva enfraquecida.
 
-Validação dirigida em V8 isolado com mocks: service worker 11/11 e gateway 4/4 após patch. Baseline worker 3/11 e gateway 2/4. Não equivale à execução Vitest/CI nem teste autenticado. Suíte completa, build, lint, typecheck, iPhone/PWA, dados reais e integração externa: não executados. **NO-GO para merge/deploy até validação.**
+Validação dirigida em V8 isolado com mocks: service worker 11/11 e gateway 4/4 após patch. Baseline worker 4/11 e gateway 2/4. Não equivale à execução Vitest/CI nem teste autenticado. Suíte completa, build, lint, typecheck, iPhone/PWA, dados reais e integração externa: não executados. **NO-GO para merge/deploy até validação.**
 
 ## Gates de estabilização (antes de migrar)
 
