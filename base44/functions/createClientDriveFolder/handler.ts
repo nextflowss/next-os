@@ -538,7 +538,10 @@ export async function ensureClientDriveStructure(
     if (projeto && projeto.cliente_id !== clienteId) throw new SafeFunctionError(400, "O projeto não pertence ao cliente informado.", "INVALID_RELATIONSHIP");
 
     const projectProduct = projeto?.produto_catalogo_id
-      ? await base44.asServiceRole.entities.Catalogo.get(String(projeto.produto_catalogo_id))
+      ? await base44.asServiceRole.entities.Catalogo.get(String(projeto.produto_catalogo_id)).catch((error: any) => {
+        if (Number(error?.status ?? error?.response?.status) === 404) return null;
+        throw error;
+      })
       : null;
     const hasProjectPhotoPack = Boolean(projectProduct && String(projectProduct.empresa_id || "") === empresaId
       && Array.isArray(projectProduct.entregaveis)
