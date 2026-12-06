@@ -109,6 +109,7 @@ function driveMock(seed: Folder[] = [], failOnceForName = "") {
 function setup(options: {
   cliente?: Record<string, unknown>;
   ciclo?: Record<string, unknown>;
+  projeto?: Record<string, unknown>;
   product?: Record<string, unknown>;
   pieces?: Record<string, unknown>[];
   roteiros?: Record<string, unknown>[];
@@ -132,6 +133,7 @@ function setup(options: {
     mes_referencia: "2027-03",
     ...(options.ciclo || {}),
   };
+  const projeto = { id: "projeto-1", empresa_id: "empresa-teste", cliente_id: cliente.id, nome_projeto: "Captação", ...options.projeto };
   const drive = options.drive || driveMock();
   const configuredParentId = options.parentId === undefined ? "parent-root" : options.parentId;
   if (configuredParentId && !drive.folders.has(configuredParentId)) {
@@ -155,6 +157,10 @@ function setup(options: {
         CicloMensal: {
           get: async (id: string) => id === ciclo.id ? ciclo : null,
           update: async (_id: string, patch: Record<string, unknown>) => Object.assign(ciclo, patch),
+        },
+        Projeto: {
+          get: async (id: string) => id === projeto.id ? projeto : null,
+          update: async (_id: string, patch: Record<string, unknown>) => Object.assign(projeto, patch),
         },
         Catalogo: {
           get: async (id: string) => id === String(options.product?.id || "") ? options.product : null,
@@ -196,7 +202,7 @@ function setup(options: {
     now: () => new Date("2027-03-10T12:00:00.000Z"),
     log: () => undefined,
   };
-  return { cliente, ciclo, drive, dependencies };
+  return { cliente, ciclo, projeto, drive, dependencies };
 }
 
 function request(body: Record<string, unknown> = { clienteId: "cliente-1", cicloId: "ciclo-1" }) {
@@ -532,4 +538,42 @@ Deno.test("ciclo sem mes_referencia falha antes de acessar o Drive", async () =>
   assertEquals(response.status, 400);
   assertEquals(response.body.code, "INVALID_MONTH_REFERENCE");
   assertEquals(state.drive.creates.length, 0);
+});
+
+Deno.test("projeto com 15 fotos usa uma pasta de imagens por etapa, inclusive ao sincronizar de novo", async () => {
+  const state = setup({
+    projeto: { produto_catalogo_id: "produto-1" },
+    product: { id: "produto-1", empresa_id: "empresa-teste", entregaveis: [
+      { tipo: "video_institucional", quantidade: 1 },
+      { tipo: "foto", quantidade: 15 },
+    ] },
+  });
+  const body = { clienteId: "cliente-1", projetoId: "projeto-1" };
+  assertEquals((await result(await handleRequest(request(body), state.dependencies))).status, 200);
+  const folders = [...state.drive.folders.values()];
+  const materials = folders.find((item) => item.name === "01_MATERIAIS");
+  const deliverables = folders.find((item) => item.name === "02_ENTREGAVEIS");
+  assert(materials && deliverables);
+  const stages = folders.filter((item) => item.parentId === materials.id);
+  assertEquals(stages.map((item) => item.name).sort(), ["BRUTOS", "SELECIONADOS"]);
+  for (const stage of stages) {
+    const images = folders.filter((item) => item.parentId === stage.id);
+    assertEquals(images.map((item) => item.name), ["Imagens"]);
+    assertEquals(folders.filter((item) => item.parentId === images[0].id).length, 0);
+    assert(!state.drive.permissionCalls.some((item) => item.fileId === images[0].id && item.body?.type === "anyone"));
+  }
+  const created = state.drive.creates.length;
+  assertEquals((await result(await handleRequest(request(body), state.dependencies))).status, 200);
+  assertEquals(state.drive.creates.length, created);
+});
+
+Deno.test("projeto sem combo de fotos mantém a estrutura de materiais e entregáveis", async () => {
+  const state = setup({
+    projeto: { produto_catalogo_id: "produto-1" },
+    product: { id: "produto-1", empresa_id: "empresa-teste", entregaveis: [{ tipo: "video_institucional", quantidade: 1 }] },
+  });
+  const body = { clienteId: "cliente-1", projetoId: "projeto-1" };
+  assertEquals((await result(await handleRequest(request(body), state.dependencies))).status, 200);
+  assert(state.drive.creates.includes("01_MATERIAIS") && state.drive.creates.includes("02_ENTREGAVEIS"));
+  assert(!state.drive.creates.some((name) => ["BRUTOS", "SELECIONADOS", "Imagens"].includes(name)));
 });

@@ -4,13 +4,24 @@ import { unwrapCommandResult } from "@/services/core/command-result";
 import { pieceFormatPrefix } from "@/services/producao/piece-format.service";
 import { isRecordingScheduleTask } from "@/services/producao/task-completion-rules";
 
-export function buildCyclePieceBlueprints(product) {
+export function buildCyclePieceBlueprints(product, { groupProjectPhotos = false } = {}) {
   if (!product) return [];
   const pieces = [];
   const addDeliverable = (quantity, prefix, type, duration = 0) => {
     const total = Number(quantity || 0);
     if (total <= 0) return;
     const itemPrefix = String(prefix || "").trim() || pieceFormatPrefix(type);
+    if (groupProjectPhotos && type === "foto" && Number.isInteger(total) && total > 1) {
+      pieces.push({
+        nome_peca: itemPrefix,
+        tipo_de_peca: type,
+        duracao_max_segundos: 0,
+        controle_entregavel: "lote",
+        quantidade_total: total,
+        quantidade_concluida: 0,
+      });
+      return;
+    }
     for (let index = 1; index <= total; index += 1) {
       pieces.push({
         nome_peca: total === 1 ? itemPrefix : `${itemPrefix} ${String(index).padStart(2, "0")}`,
@@ -38,9 +49,13 @@ export function buildCyclePieceBlueprints(product) {
   return pieces;
 }
 
+export function buildProjectPieceBlueprints(product) {
+  return buildCyclePieceBlueprints(product, { groupProjectPhotos: true });
+}
+
 async function ensurePiecesForContext({ context, contextField, product, responsibleId = "", initialStatus = "producao" }) {
   if (!context?.id) throw new Error("Contexto operacional não informado para gerar os entregáveis.");
-  const blueprints = buildCyclePieceBlueprints(product);
+  const blueprints = contextField === "projeto_id" ? buildProjectPieceBlueprints(product) : buildCyclePieceBlueprints(product);
   if (blueprints.length === 0) {
     return { created: [], skipped: 0, warning: "O produto do ciclo não possui entregáveis configurados para gerar entregáveis." };
   }
