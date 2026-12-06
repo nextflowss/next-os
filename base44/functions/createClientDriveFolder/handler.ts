@@ -537,6 +537,14 @@ export async function ensureClientDriveStructure(
     if (projetoId && (!projeto || String(projeto.empresa_id || "") !== empresaId)) throw new SafeFunctionError(404, "Projeto não encontrado.", "PROJECT_NOT_FOUND");
     if (projeto && projeto.cliente_id !== clienteId) throw new SafeFunctionError(400, "O projeto não pertence ao cliente informado.", "INVALID_RELATIONSHIP");
 
+    const projectProduct = projeto?.produto_catalogo_id
+      ? await base44.asServiceRole.entities.Catalogo.get(String(projeto.produto_catalogo_id))
+      : null;
+    const hasProjectPhotoPack = Boolean(projectProduct && String(projectProduct.empresa_id || "") === empresaId
+      && Array.isArray(projectProduct.entregaveis)
+      && projectProduct.entregaveis.some((item: any) => item?.tipo === "foto"
+        && Number.isInteger(Number(item.quantidade)) && Number(item.quantidade) > 1));
+
     const mesReferencia = ciclo?.mes_referencia || body?.mesReferencia || "";
     if (ciclo && !mesReferencia) {
       throw new SafeFunctionError(400, "O ciclo mensal não possui mes_referencia.", "INVALID_MONTH_REFERENCE");
@@ -654,6 +662,29 @@ export async function ensureClientDriveStructure(
         });
         folderExistence.push(child.alreadyExisted);
         childIds[spec.field] = child.folder.id;
+      }
+      if (hasProjectPhotoPack) {
+        // Both stages share one photo destination per project. Keep existing folders and files intact.
+        for (const { name, role } of [
+          { name: "BRUTOS", role: "project_raw" },
+          { name: "SELECIONADOS", role: "project_selected" },
+        ]) {
+          const stage = await ensureFolder({
+            name,
+            parentId: childIds.driveMateriaisFolderId,
+            appProperties: { ...folderProperties(clienteId, role), nextos_project_id: projeto.id },
+            accessToken,
+            fetchImpl,
+          });
+          const photos = await ensureFolder({
+            name: "Imagens",
+            parentId: stage.folder.id,
+            appProperties: { ...folderProperties(clienteId, `${role}_images`), nextos_project_id: projeto.id },
+            accessToken,
+            fetchImpl,
+          });
+          folderExistence.push(stage.alreadyExisted, photos.alreadyExisted);
+        }
       }
       for (const folderId of [projectFolder.folder.id, ...Object.values(childIds)]) {
         for (const email of teamEmails) await ensureUserPermission(String(folderId), email, accessToken, fetchImpl).catch(() => undefined);

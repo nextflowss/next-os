@@ -17,7 +17,7 @@ vi.mock("@/commands/producao/peca.commands", () => ({
   criarPeca: (...args) => mocks.criarPeca(...args),
 }));
 
-import { buildCyclePieceBlueprints, ensureEditingPiecesForTask, ensurePiecesForCycle } from "./cycle-piece-generation.service";
+import { buildProjectPieceBlueprints, buildCyclePieceBlueprints, ensureEditingPiecesForTask, ensurePiecesForCycle } from "./cycle-piece-generation.service";
 
 const cycle = {
   id: "cycle-1",
@@ -181,4 +181,15 @@ describe("geração de peças no handoff de edição", () => {
     expect(result.created).toHaveLength(4);
     expect(mocks.listRelatedRecords).toHaveBeenCalledWith("PecaConteudo", "projeto_id", "project-1", "ordem_da_peca");
   });
+});
+it("mantém as 15 fotos do projeto em um único lote sem agrupar ciclos ou vídeos", () => {
+  const productWithPhotos = { entregaveis: [
+    { nome: "Vídeo principal", tipo: "video_institucional", quantidade: 1, duracao_max_segundos: 90 },
+    { nome: "Galeria fotográfica", tipo: "foto", quantidade: 15 },
+  ] };
+  const blueprints = buildProjectPieceBlueprints(productWithPhotos);
+  expect(blueprints).toHaveLength(2);
+  expect(blueprints[0]).toMatchObject({ nome_peca: "Vídeo principal", controle_entregavel: "individual", duracao_max_segundos: 90 });
+  expect(blueprints[1]).toMatchObject({ nome_peca: "Galeria fotográfica", controle_entregavel: "lote", quantidade_total: 15 });
+  expect(buildCyclePieceBlueprints(productWithPhotos)).toHaveLength(16);
 });

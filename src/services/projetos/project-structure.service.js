@@ -1,7 +1,7 @@
 import { criarTarefa } from "@/commands/producao/tarefa.commands";
 import { authorizedDataService } from "@/services/access/access.service";
 import { unwrapCommandResult } from "@/services/core/command-result";
-import { buildCyclePieceBlueprints } from "@/services/producao/cycle-piece-generation.service";
+import { buildProjectPieceBlueprints } from "@/services/producao/cycle-piece-generation.service";
 import { reconcileConfirmedBatch } from "@/services/access/operational-cache";
 
 const ALLOWED_TASK_TYPES = new Set([
@@ -151,7 +151,7 @@ export function buildProjectStructurePreview({ project, product, existingTasks =
     !existingTitleKeys.has(normalizeText(item.titulo))
     && !existingStageKeys.has(String(item.tipo || "") + "::" + Number(item.ordem || 0))
   ));
-  const deliverables = buildCyclePieceBlueprints(product);
+  const deliverables = buildProjectPieceBlueprints(product);
 
   return {
     project,

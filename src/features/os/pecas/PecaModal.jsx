@@ -255,6 +255,8 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
             produto: peca?.produto ?? values.produto,
         } : {};
         const completed = ["aprovado", "publicado"].includes(values.status_da_peca);
+        const projectPhotoTotal = peca?.projeto_id && !peca?.ciclo_mensal_id && peca?.tipo_de_peca === "foto"
+            && peca?.controle_entregavel === "lote" ? Math.max(1, Number(peca.quantidade_total || 1)) : 1;
         const editableValues = { ...values };
         delete editableValues.link_do_arquivo;
         const payload = {
@@ -264,9 +266,9 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                 ? structuralValues.cliente_id
                 : values.cliente_id || selectedCycle?.cliente_id || selectedProject?.cliente_id || "",
             produto: structuralContextLocked ? structuralValues.produto : values.produto || selectedProduto || "",
-            controle_entregavel: "individual",
-            quantidade_total: 1,
-            quantidade_concluida: completed ? 1 : 0,
+            controle_entregavel: projectPhotoTotal > 1 ? "lote" : "individual",
+            quantidade_total: projectPhotoTotal,
+            quantidade_concluida: completed ? projectPhotoTotal : 0,
             link_brutos: peca?.link_brutos || values.link_brutos || "",
             publicado: values.status_da_peca === "publicado",
         };
