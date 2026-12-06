@@ -124,6 +124,10 @@ export default function OSProjetos() {
   const createReceivable = async (event, projeto) => {
     event?.stopPropagation?.();
     if (!isAdmin || !(Number(projeto.valor_venda) > 0)) return;
+    if (projeto.contrato_id) {
+      toast.info("Use a conta a receber vinculada ao contrato deste projeto.");
+      return;
+    }
     if (financeiro.some((item) => item.projeto_id === projeto.id && item.tipo_movimento !== "saida" && item.status_pagamento !== "cancelado")) {
       toast.info("Este projeto já possui uma conta a receber vinculada.");
       return;
@@ -176,6 +180,7 @@ export default function OSProjetos() {
       const cliente = clientes.find((c) => c.id === projeto.cliente_id);
       const produto = catalogo.find((c) => c.id === projeto.produto_catalogo_id);
       const responsible = responsibleIdentity(projeto, directory, { legacyField: "" });
+      const usesContractFinance = Boolean(projeto.contrato_id);
       const hasReceivable = financeiro.some((item) => item.projeto_id === projeto.id && item.tipo_movimento !== "saida" && item.status_pagamento !== "cancelado");
       const progress = projectProgress(projeto);
       const operationalState = progress.projectTasks.length === 0 && !["concluido", "cancelado"].includes(projeto.status)
@@ -209,7 +214,7 @@ export default function OSProjetos() {
               { key: "tasks", label: "Abrir tarefas", icon: ListChecks, onSelect: () => { window.location.href = `/os/tarefas?projeto=${encodeURIComponent(projeto.id)}`; } },
               { key: "pieces", label: "Abrir entregáveis", icon: FileCheck2, hidden: !progress.projectPieces.length, onSelect: () => { window.location.href = `/os/pecas?projeto=${encodeURIComponent(projeto.id)}`; } },
               { key: "drive", label: projeto.pasta_drive ? "Abrir Drive" : (driveSyncingId === projeto.id ? "Criando Drive..." : "Criar Drive"), icon: FolderOpen, disabled: driveSyncingId === projeto.id, onSelect: () => projeto.pasta_drive ? window.open(projeto.pasta_drive, "_blank", "noopener,noreferrer") : void ensureProjectDrive(null, projeto) },
-              { key: "finance", label: hasReceivable ? "Financeiro já vinculado" : "Gerar financeiro", icon: DollarSign, hidden: !isAdmin || !(Number(projeto.valor_venda) > 0), disabled: hasReceivable, onSelect: () => void createReceivable(null, projeto) },
+              { key: "finance", label: usesContractFinance ? "Financeiro pelo contrato" : hasReceivable ? "Financeiro já vinculado" : "Gerar financeiro", icon: DollarSign, hidden: !isAdmin || !(Number(projeto.valor_venda) > 0), disabled: usesContractFinance || hasReceivable, onSelect: () => void createReceivable(null, projeto) },
               { key: "separator-admin", separator: true, hidden: !isAdmin },
               { key: "archive", label: "Arquivar projeto", icon: Archive, hidden: !isAdmin, onSelect: () => setLifecycleDialog({ action: "archive", projeto }) },
             ]} />

@@ -68,7 +68,6 @@ async function ensureProjectFromContract({ contract, client, product, responsave
     observacoes: contract.observacoes || "",
     valor_venda: Number(contract.valor_mensal || 0),
     custo_interno: Number(contract.custo_interno || product?.custo_interno || 0),
-    arquivado: false,
   };
 
   const project = unwrapCommandResult(await authorizedDataService.command("Projeto", "create", { data: payload }));
