@@ -77,20 +77,58 @@ function structuredTaskTemplates(raw) {
     });
 }
 
-function productSignature(product) {
-  return normalizeText([
-    product?.nome_produto,
-    product?.slug,
+export const PROJECT_TASK_MODELS = [
+  { value: "drone", label: "Captação com drone" },
+  { value: "audiovisual", label: "Vídeo e produção audiovisual" },
+  { value: "systems", label: "Sistemas e automações" },
+  { value: "web", label: "Site ou landing page" },
+  { value: "general", label: "Projeto geral" },
+];
+
+const WEB_SIGNAL = /\b(?:sites?|website|landing|web|paginas?)\b/;
+const SYSTEM_SIGNAL = /\b(?:sistemas?|apps?|aplicac(?:ao|oes)|softwares?|erp|crm|automac(?:ao|oes)|agentes? de ia|inteligencia artificial|chatbots?)\b/;
+const VIDEO_SIGNAL = /\b(?:videos?|audiovisual|reels?|filmagem|fotografia|fotografic[ao]s?|captacao)\b/;
+const VIDEO_OUTPUT = /^(?:video(?:_|$)|reels?$|storytelling$|foto$)/;
+
+function resolveTaskModel(product, selectedModel) {
+  if (PROJECT_TASK_MODELS.some(({ value }) => value === selectedModel)) return selectedModel;
+  const identity = normalizeText([product?.nome_produto, product?.slug].filter(Boolean).join(" ").replaceAll("_", " "));
+  const details = normalizeText([
     product?.descricao_operacional,
     ...(Array.isArray(product?.recursos_projeto) ? product.recursos_projeto : []),
     ...(Array.isArray(product?.servicos_incluidos) ? product.servicos_incluidos : []),
   ].filter(Boolean).join(" "));
+  const signals = (value) => [
+    ["web", WEB_SIGNAL.test(value)],
+    ["systems", SYSTEM_SIGNAL.test(value)],
+    ["audiovisual", VIDEO_SIGNAL.test(value)],
+  ].filter(([, found]) => found).map(([model]) => model);
+  if (/\b(?:drones?|skyline[ -]+capture)\b/.test(identity) && !WEB_SIGNAL.test(identity) && !SYSTEM_SIGNAL.test(identity)) return "drone";
+  const fromName = signals(identity);
+  if (fromName.length) return fromName.length === 1 ? fromName[0] : "";
+  const candidates = new Set(signals(details));
+  if (Array.isArray(product?.entregaveis) && product.entregaveis.some((item) => VIDEO_OUTPUT.test(String(item?.tipo || "")))) {
+    candidates.add("audiovisual");
+  }
+  return candidates.size === 1 ? [...candidates][0] : "";
 }
 
-function fallbackTemplates(product) {
-  const signature = productSignature(product);
+function fallbackTemplates(model, product) {
+  if (model === "drone") {
+    const hasPhotos = Array.isArray(product?.entregaveis)
+      && product.entregaveis.some((item) => item?.tipo === "foto" && Number(item.quantidade) > 0);
+    return [
+      task("Confirmar briefing, local e momentos do evento", "onboarding", 1),
+      task("Planejar a captação e checar condições de voo", "planejamento", 2),
+      task(hasPhotos ? "Captar vídeo e fotos conforme o escopo" : "Captar vídeo conforme o escopo", "gravacao", 3),
+      task("Selecionar e organizar os materiais captados", "outro", 4),
+      task(hasPhotos ? "Editar o vídeo e tratar a galeria de fotos" : "Editar o vídeo", "edicao", 5),
+      task("Revisar e enviar para aprovação", "aprovacao", 6),
+      task("Entregar os arquivos finais", "publicacao", 7),
+    ];
+  }
 
-  if (/site|landing|web|pagina/.test(signature)) {
+  if (model === "web") {
     return [
       task("Coletar briefing e referências", "onboarding", 1),
       task("Definir estrutura, páginas e conteúdo", "planejamento", 2),
@@ -102,7 +140,7 @@ function fallbackTemplates(product) {
     ];
   }
 
-  if (/sistema|app|aplicacao|software|erp|crm|agente|ia|inteligencia artificial|automacao|whatsapp/.test(signature)) {
+  if (model === "systems") {
     return [
       task("Coletar briefing e objetivo do projeto", "onboarding", 1),
       task("Mapear requisitos, fluxos e integrações", "planejamento", 2),
@@ -113,7 +151,7 @@ function fallbackTemplates(product) {
     ];
   }
 
-  if (/video|audiovisual|reel|conteudo|filmagem|institucional|campanha/.test(signature)) {
+  if (model === "audiovisual") {
     return [
       task("Coletar briefing do projeto", "onboarding", 1),
       task("Planejar conceito, pauta e produção", "planejamento", 2),
@@ -121,10 +159,11 @@ function fallbackTemplates(product) {
       task("Gravar ou captar materiais", "gravacao", 4),
       task("Editar materiais", "edicao", 5),
       task("Revisar e aprovar", "aprovacao", 6),
-      task("Entregar ou publicar", "publicacao", 7),
+      task("Entregar o vídeo final", "publicacao", 7),
     ];
   }
 
+  if (model !== "general") return [];
   return [
     task("Coletar briefing e definir objetivo", "onboarding", 1),
     task("Planejar escopo e execução", "planejamento", 2),
@@ -135,15 +174,21 @@ function fallbackTemplates(product) {
   ];
 }
 
-export function buildProjectTaskTemplates(product) {
+function resolveProjectTemplates(product, selectedModel) {
   const configured = structuredTaskTemplates(product?.tarefas_padrao);
-  return (configured.length ? configured : fallbackTemplates(product))
+  const model = configured.length ? "catalogo" : resolveTaskModel(product, selectedModel);
+  const templates = (configured.length ? configured : fallbackTemplates(model, product))
     .map((item, index) => ({ ...item, ordem: Number(item.ordem || index + 1) }))
     .sort((a, b) => a.ordem - b.ordem);
+  return { model, templates };
 }
 
-export function buildProjectStructurePreview({ project, product, existingTasks = [] }) {
-  const templates = buildProjectTaskTemplates(product);
+export function buildProjectTaskTemplates(product, selectedModel = "") {
+  return resolveProjectTemplates(product, selectedModel).templates;
+}
+
+export function buildProjectStructurePreview({ project, product, existingTasks = [], selectedModel = "" }) {
+  const { model, templates } = resolveProjectTemplates(product, selectedModel);
   const activeTasks = existingTasks.filter((item) => item.arquivado !== true);
   const existingTitleKeys = new Set(activeTasks.map((item) => normalizeText(item.titulo)));
   const existingStageKeys = new Set(activeTasks.map((item) => String(item.tipo || "") + "::" + Number(item.ordem || 0)));
@@ -159,7 +204,9 @@ export function buildProjectStructurePreview({ project, product, existingTasks =
     pendingTemplates,
     existingTasks: activeTasks,
     deliverables,
-    source: String(product?.tarefas_padrao || "").trim() ? "catalogo" : "fallback",
+    source: model === "catalogo" ? "catalogo" : "fallback",
+    model,
+    requiresModelSelection: !model,
   };
 }
 
@@ -178,14 +225,15 @@ function dateAtProgress(project, position, total) {
   return date.toISOString().slice(0, 10);
 }
 
-export async function createProjectStructure({ project, product, assignmentsByType = {} }) {
+export async function createProjectStructure({ project, product, assignmentsByType = {}, selectedModel = "" }) {
   if (!project?.id) throw new Error("Projeto não informado.");
   if (!project?.cliente_id) throw new Error("O projeto precisa estar vinculado a um cliente.");
   if (!project?.responsavel_id) throw new Error("Defina o responsável operacional do projeto antes de gerar a estrutura.");
   if (!project?.prazo) throw new Error("Defina o prazo final do projeto antes de gerar a estrutura.");
 
   const existing = await authorizedDataService.listRelatedRecords("Tarefa", "projeto_id", project.id, "ordem");
-  const preview = buildProjectStructurePreview({ project, product, existingTasks: existing });
+  const preview = buildProjectStructurePreview({ project, product, existingTasks: existing, selectedModel });
+  if (preview.requiresModelSelection) throw new Error("Escolha o modelo de tarefas do projeto antes de gerar.");
   const created = [];
 
   for (let index = 0; index < preview.pendingTemplates.length; index += 1) {
