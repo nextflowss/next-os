@@ -1754,3 +1754,28 @@ Deno.test("exclusao de contrato continua bloqueada quando existe financeiro real
   assertEquals(state.stores.Contrato.length, 1);
   assertEquals(state.stores.Financeiro.length, 2);
 });
+Deno.test("retentativa de contrato avulso preserva a mesma parcela Pix de R$ 350 antes e depois da baixa", async () => {
+  const state = setup({ role: "admin" });
+  Object.assign(state.stores.Contrato[0], { status_contrato: "proposta", tipo_valor: "total", valor_mensal: 350, verba_anuncio: 0 });
+  const installment = contractInstallment({ tipo_agendamento: "unica", total_previsto: 350, valor_mensal: 350, saldo_aberto: 350 });
+  const reconcile = async () => result(await handleRequest(request({
+    operation: "reconcile_contract_financial", contractId: "contract-1", installments: [installment],
+  }), state.deps));
+
+  const first = await reconcile();
+  assertEquals(first.status, 200);
+  assertEquals(first.body.summary.created, 1);
+  const source = state.stores.Financeiro[0];
+  const retried = await reconcile();
+  assertEquals(retried.status, 200);
+  assertEquals(retried.body.summary.created, 0);
+  assertEquals(state.stores.Financeiro.map((row) => row.id), [source.id]);
+
+  Object.assign(source, { status_pagamento: "pago", total_baixado: 350, saldo_aberto: 0, data_pagamento: "2027-02-10", metodo_pagamento: "pix" });
+  const afterPayment = await reconcile();
+  assertEquals(afterPayment.status, 200);
+  assertEquals(afterPayment.body.summary.created, 0);
+  assertEquals(afterPayment.body.summary.settledAmount, 350);
+  assertEquals(state.stores.Financeiro.map((row) => row.id), [source.id]);
+  assertEquals(state.stores.Financeiro[0].status_pagamento, "pago");
+});
