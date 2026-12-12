@@ -85,6 +85,7 @@ function pageTitleForPath(pathname) {
 
 const quickNavItems = [
   { icon: Sun, label: "Hoje", to: "/os/hoje", module: "hoje" },
+  { icon: BarChart3, label: "Visão Geral", to: "/os", module: "visao_geral" },
   { icon: Bot, label: "Nex", to: "/os/central-ia", anyModule: ["central_ia_producao", "central_ia_comercial"] },
 ];
 
@@ -110,7 +111,6 @@ const navGroups = [
     { icon: Calculator, label: "Simulador", to: "/os/financeiro/simulador", module: "financeiro" },
   ] },
   { label: "Mais", icon: LayoutGrid, items: [
-    { icon: BarChart3, label: "Visão Geral", to: "/os", module: "visao_geral" },
     { icon: BarChart3, label: "Mensuração", to: "/os/mensuracao", module: "pecas" },
     { icon: BookOpen, label: "Serviços", to: "/os/catalogo/servicos", module: "catalogo" },
     { icon: Package, label: "Produtos", to: "/os/catalogo/produtos", module: "catalogo" },
@@ -127,8 +127,8 @@ export default function OSLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [companyBranding, setCompanyBranding] = useState({});
   const [companyLogoFailed, setCompanyLogoFailed] = useState(false);
-  // Apenas um grupo fica aberto; o da rota atual abre automaticamente.
-  const [openGroup, setOpenGroup] = useState(null);
+  // Só a área operacional abre automaticamente. Os outros grupos são manuais.
+  const [openGroup, setOpenGroup] = useState("Operação");
   const { pathname } = useLocation();
   const { user, papel = user?.role, canAccessModule = () => true, logout = () => {}, refreshAccess = async () => null, billingRecoveryOnly = false, isPlatformAdmin = false, empresaIsPlataforma = false, empresaId = "", empresaNome = "", workspaces = [], switchWorkspace = async () => null, switchingWorkspace = false } = useAuth();
   useEffect(() => {
@@ -202,7 +202,12 @@ export default function OSLayout() {
     group.items?.some((item) => isNavItemActive(item.to));
 
   const activeGroupLabel = visibleGroups.find(isGroupActive)?.label || null;
-  useEffect(() => { setOpenGroup(activeGroupLabel); }, [activeGroupLabel, pathname]);
+  // Manter a escolha manual ao navegar dentro de Comercial, Financeiro e Mais.
+  // Rotas operacionais e atalhos de topo restauram a área operacional padrão.
+  useEffect(() => {
+    if (activeGroupLabel === "Operação" || activeGroupLabel === null) setOpenGroup("Operação");
+  }, [activeGroupLabel, pathname]);
+  useEffect(() => { setOpenGroup("Operação"); }, [empresaId]);
 
   const toggleGroup = (label) =>
     setOpenGroup((previous) => previous === label ? null : label);
