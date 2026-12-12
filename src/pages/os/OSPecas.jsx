@@ -675,7 +675,7 @@ export default function OSPecas() {
                             rel="noreferrer"
                             className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-next-pink/35 bg-next-pink/10 px-2.5 text-[11px] font-bold text-next-pink transition hover:border-next-pink/55 hover:bg-next-pink/15"
                           >
-                            <ExternalLink className="h-3.5 w-3.5" /> Assistir
+                            <ExternalLink className="h-3.5 w-3.5" /> {peca.tipo_de_peca === "foto" ? "Abrir álbum" : "Assistir"}
                           </a>
                         ) : null}
                         {hasCaption ? (

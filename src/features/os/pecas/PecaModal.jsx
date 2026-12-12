@@ -182,6 +182,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     const currentPieceType = watch("tipo_de_peca") || peca?.tipo_de_peca || "outro";
     const typeLabel = pieceFormatLabel(currentPieceType);
     const multiFileDelivery = isMultiFilePieceFormat(currentPieceType);
+    const isPhotoDelivery = currentPieceType === "foto";
     const handleEnsureDrive = async ({ silentError = false } = {}) => {
         if (!selectedCliente?.id || (!selectedCycle?.id && !selectedProject?.id)) return;
         const result = await ensureDrive.mutateAsync({
@@ -590,7 +591,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                   <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Entrega final</p>
                   {String(watch("link_do_arquivo") || peca?.link_do_arquivo || "").trim() ? (
                     <a href={watch("link_do_arquivo") || peca?.link_do_arquivo} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-next-pink/25 bg-next-pink/10 px-2.5 py-1.5 text-[11px] font-semibold text-next-pink">
-                      <ExternalLink className="h-3.5 w-3.5" /> Assistir entregável
+                      <ExternalLink className="h-3.5 w-3.5" /> {isPhotoDelivery ? "Abrir álbum" : "Assistir entregável"}
                     </a>
                   ) : null}
                 </div>
@@ -601,11 +602,12 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                   pecaId={peca.id}
                   tarefaId=""
                   target={currentUploadTarget}
-                  label={multiFileDelivery ? "Enviar arquivos do carrossel" : "Enviar arquivo final"}
+                  label={isPhotoDelivery ? "Selecionar e enviar fotos" : multiFileDelivery ? "Enviar arquivos do carrossel" : "Enviar arquivo final"}
                   displayName={watch("nome_peca") || peca?.nome_peca || "Entregável"}
                   multiple={multiFileDelivery}
+                  album={isPhotoDelivery}
                   existingUrl={watch("link_do_arquivo") || peca?.link_do_arquivo || ""}
-                  existingLabel={multiFileDelivery ? "Pasta do carrossel" : "Arquivo final"}
+                  existingLabel={isPhotoDelivery ? "Álbum de fotos" : multiFileDelivery ? "Pasta do carrossel" : "Arquivo final"}
                   onUploaded={async (result) => {
                     const webViewLink = String(result?.webViewLink || "").trim();
                     if (!webViewLink) throw new Error("O Google Drive recebeu o arquivo, mas não retornou o link final.");

@@ -57,6 +57,17 @@ function renderBoard() {
   return screen.getByRole("button", { name: /Claudio Veiculos/i });
 }
 
+describe("links de entrega por formato", () => {
+  it("mostra Abrir álbum para fotos e Assistir para vídeos", () => {
+    const video = mocks.state.pecas[0];
+    video.link_do_arquivo = "https://drive.google.com/file/d/video/view";
+    mocks.state.pecas.push({ ...video, id: "fotos-1", nome_peca: "Galeria fotográfica", tipo_de_peca: "foto", link_do_arquivo: "https://drive.google.com/drive/folders/album" });
+    fireEvent.click(renderBoard(), { detail: 0 });
+    expect(screen.getByRole("link", { name: "Abrir álbum" }).getAttribute("href")).toBe("https://drive.google.com/drive/folders/album");
+    expect(screen.getByRole("link", { name: "Assistir" }).getAttribute("href")).toBe("https://drive.google.com/file/d/video/view");
+  });
+});
+
 describe("Board de entregaveis: toque e rolagem", () => {
   it("nao abre o grupo quando o dedo desliza na tela, mesmo que ocorra click sintetico", () => {
     const card = renderBoard();

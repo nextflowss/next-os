@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   recover: vi.fn(),
   reconcile: vi.fn(),
   upload: vi.fn(),
+  uploadFiles: vi.fn(),
   recoverResumable: vi.fn(),
   toastWarning: vi.fn(),
   toastError: vi.fn(),
@@ -26,7 +27,7 @@ vi.mock("@/services/drive/drive.service", () => ({
     recoverPieceFinal: mocks.recover,
     reconcileLinkedFile: mocks.reconcile,
     uploadFile: mocks.upload,
-    uploadFiles: vi.fn(),
+    uploadFiles: mocks.uploadFiles,
     recoverResumableUpload: mocks.recoverResumable,
     removeLinkedFile: vi.fn(),
   },
@@ -38,6 +39,35 @@ beforeEach(() => {
   for (const job of getUploadSnapshot()) dismissTrackedUpload(job.key);
 });
 afterEach(() => cleanup());
+
+describe("envio de álbum fotográfico", () => {
+  it("envia as 15 fotos selecionadas juntas e apresenta o link do álbum", async () => {
+    const url = "https://drive.google.com/drive/folders/album-teste";
+    const photos = Array.from({ length: 15 }, (_, index) =>
+      new File(["photo"], "foto-" + (index + 1) + ".jpg", { type: "image/jpeg" }));
+    mocks.uploadFiles.mockResolvedValue({ fileName: "Galeria fotográfica", webViewLink: url, fileCount: 15, itemKind: "folder" });
+    const saved = vi.fn();
+    const { container } = render(<DriveUploadButton clienteId="cliente-1" projetoId="projeto-1" pecaId="album-1" target="project_deliverables" multiple album label="Selecionar e enviar fotos" onUploaded={saved} />);
+    const picker = container.querySelector('input[type="file"]');
+    expect(picker.multiple).toBe(true);
+    expect(picker.accept).toBe("image/*");
+    fireEvent.change(picker, { target: { files: photos } });
+    await waitFor(() => expect(mocks.uploadFiles).toHaveBeenCalledTimes(1));
+    expect(mocks.uploadFiles).toHaveBeenCalledWith(expect.objectContaining({ files: photos, bundle: true, pecaId: "album-1", projetoId: "projeto-1" }));
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
+    expect(mocks.upload).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "Abrir álbum" }).getAttribute("href")).toBe(url);
+    expect(screen.getByText(/15 fotos/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Substituir álbum" })).toBeTruthy();
+  });
+
+  it("mantém o seletor de vídeos individual e a ação de abertura existente", () => {
+    const { container } = render(<DriveUploadButton clienteId="cliente-1" cicloId="ciclo-1" pecaId="video-1" target="deliverables_video" existingUrl="https://drive.google.com/file/d/video/view" />);
+    expect(container.querySelector('input[type="file"]').multiple).toBe(false);
+    expect(screen.getByRole("link", { name: "Abrir entregável" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Abrir álbum" })).toBeNull();
+  });
+});
 
 describe("recuperação passiva de arquivo do Drive", () => {
   it("segue concluindo upload após desmontar o modal e impede envio duplicado", async () => {
