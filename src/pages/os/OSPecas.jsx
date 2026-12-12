@@ -134,6 +134,7 @@ export default function OSPecas() {
   const [clienteFilter, setClienteFilter] = useState("todos");
   const [responsavelFilter, setResponsavelFilter] = useState("todos");
   const [statusFilter, setStatusFilter] = useState("ativos");
+  const [fileStatus, setFileStatus] = useState("todos");
   const [monthFilter, setMonthFilter] = useState(OPERATIONAL_WINDOW_KEY);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -170,10 +171,10 @@ export default function OSPecas() {
       || /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth))
       ? requestedMonth : monthFilter;
   const filteredPecas = useMemo(() => selectVisiblePieces(pecas, {
-    month: activeMonth, status: statusFilter, cycleId: cycleFilter, projectId: projectFilter,
+    month: activeMonth, status: statusFilter, fileStatus, cycleId: cycleFilter, projectId: projectFilter,
     clientId: clienteFilter, ownerId: responsavelFilter, search, dateFrom, dateTo, today,
     getCycle: getCicloById, getProject: getProjetoById, responsibleKey: pieceResponsibleKey,
-  }), [pecas, activeMonth, search, clienteFilter, responsavelFilter, statusFilter, cycleFilter, projectFilter, dateFrom, dateTo, today, getCicloById, getProjetoById]);
+  }), [pecas, activeMonth, search, clienteFilter, responsavelFilter, statusFilter, fileStatus, cycleFilter, projectFilter, dateFrom, dateTo, today, getCicloById, getProjetoById]);
   const visibleStats = useMemo(() => countVisiblePieces(filteredPecas), [filteredPecas]);
 
   const bundles = useMemo(() => {
@@ -414,11 +415,12 @@ export default function OSPecas() {
         isFetching={isFetching}
         canCreate={canPerform("create", "PecaConteudo")}
         onCreate={handleCreate}
-        activeFilters={(clienteFilter !== "todos" ? 1 : 0) + (responsavelFilter !== "todos" ? 1 : 0) + (statusFilter === "cancelado" ? 1 : 0) + (cycleFilter ? 1 : 0) + (projectFilter ? 1 : 0) + (activeMonth !== OPERATIONAL_WINDOW_KEY && !cycleFilter && !projectFilter ? 1 : 0)}
+        activeFilters={(clienteFilter !== "todos" ? 1 : 0) + (responsavelFilter !== "todos" ? 1 : 0) + (statusFilter !== "ativos" ? 1 : 0) + (fileStatus !== "todos" ? 1 : 0) + (cycleFilter ? 1 : 0) + (projectFilter ? 1 : 0) + (activeMonth !== OPERATIONAL_WINDOW_KEY && !cycleFilter && !projectFilter ? 1 : 0)}
         onClearFilters={() => {
           setClienteFilter("todos");
           setResponsavelFilter("todos");
           setStatusFilter("ativos");
+          setFileStatus("todos");
           setMonthFilter(OPERATIONAL_WINDOW_KEY);
           setDateFrom("");
           setDateTo("");
@@ -430,8 +432,8 @@ export default function OSPecas() {
         }}
       >
           <div className="grid grid-cols-2 gap-2">
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="w-full rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground">
-              <option value="ativos">Todos</option>
+            <select aria-label="Status do entregável" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="w-full rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground">
+              <option value="ativos">Todos, exceto cancelados</option>
               <option value="andamento">Andamento</option>
               <option value="aguardando">Aguardando</option>
               <option value="aprovado">Aprovados</option>
@@ -446,6 +448,11 @@ export default function OSPecas() {
               <option value="todos">Equipe</option>
               <option value="">Sem dono</option>
               {activeResponsaveis.map((owner) => <option key={owner.value} value={owner.value}>{owner.label}</option>)}
+            </select>
+            <select aria-label="Arquivo final" value={fileStatus} onChange={(e) => setFileStatus(e.target.value)} className="col-span-2 w-full rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground">
+              <option value="todos">Arquivo final: todos</option>
+              <option value="vinculado">Com link de arquivo final</option>
+              <option value="sem_vinculo">Sem link de arquivo final</option>
             </select>
           </div>
           {cycleFilter || projectFilter ? <p className="mt-2 text-xs font-semibold text-next-cyan">{cycleFilter ? "Ciclo selecionado" : "Projeto selecionado"} — histórico preservado</p> : null}

@@ -8,6 +8,7 @@ import { BaseModal } from "@/components/shared/BaseModal";
 import { FormField, formControlClassName } from "@/components/shared/FormField";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/components/ui/alert-dialog";
 import { getPecaDefaultValues, PECA_STATUS_OPTIONS, pecaFormSchema } from "@/features/os/pecas/peca.schema";
+import { newDeliverableQuantityPatch } from "./deliverableQuantityPatch";
 import { claimDriveAutoSetupAttempt } from "@/features/os/pecas/driveAutoSetup";
 import { useDeletePecaMutation, useResponsibleDirectory, useResumePieceAutomaticStatusMutation, useSavePecaMutation } from "@/hooks/next-os/useNextOS";
 import { GerarConteudoIAModal } from "@/features/os/pecas/GerarConteudoIAModal";
@@ -259,11 +260,13 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
             ordem_da_peca: Number(peca?.ordem_da_peca ?? values.ordem_da_peca ?? 0),
             produto: peca?.produto ?? values.produto,
         } : {};
-        const completed = ["aprovado", "publicado"].includes(values.status_da_peca);
-        const projectPhotoTotal = peca?.projeto_id && !peca?.ciclo_mensal_id && peca?.tipo_de_peca === "foto"
-            && peca?.controle_entregavel === "lote" ? Math.max(1, Number(peca.quantidade_total || 1)) : 1;
-        const editableValues = { ...values };
-        delete editableValues.link_do_arquivo;
+        const {
+            link_do_arquivo: _finalLink,
+            controle_entregavel: _deliveryControl,
+            quantidade_total: _deliveryTotal,
+            quantidade_concluida: _deliveryCompleted,
+            ...editableValues
+        } = values;
         const payload = {
             ...editableValues,
             ...structuralValues,
@@ -271,9 +274,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                 ? structuralValues.cliente_id
                 : values.cliente_id || selectedCycle?.cliente_id || selectedProject?.cliente_id || "",
             produto: structuralContextLocked ? structuralValues.produto : values.produto || selectedProduto || "",
-            controle_entregavel: projectPhotoTotal > 1 ? "lote" : "individual",
-            quantidade_total: projectPhotoTotal,
-            quantidade_concluida: completed ? projectPhotoTotal : 0,
+            ...newDeliverableQuantityPatch({ isEditing, status: values.status_da_peca }),
             link_brutos: peca?.link_brutos || values.link_brutos || "",
             publicado: values.status_da_peca === "publicado",
         };
