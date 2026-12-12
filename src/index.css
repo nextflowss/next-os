@@ -2378,8 +2378,8 @@ html.light body:has(.os-app-shell) :is(
 html.light body:has(.os-app-shell) :is(
   [class~="text-red-100"], [class~="text-red-200"],
   [class~="text-red-300"], [class~="text-red-300/70"],
-  [class~="text-red-400"], [class~="text-rose-300"],
-  [class~="text-rose-400"]
+  [class~="text-red-400"], [class~="text-red-500"],
+  [class~="text-rose-300"], [class~="text-rose-400"]
 ) { color: #b91c1c; }
 
 html.light body:has(.os-app-shell) :is(
