@@ -65,11 +65,11 @@ export function TodaySummary({ summary, partialTasks = false, partialPieces = fa
     { label: "Aprovações", value: summary.approvals, icon: Check, color: "text-next-purple", partial: partialPieces, to: "/os/pecas" },
   ];
   return (
-    <div className="os-today-kpis grid grid-cols-4 gap-1.5 sm:gap-3">
+    <div className="os-today-kpis grid grid-cols-2 gap-2 sm:grid-cols-4">
       {items.map(({ label, value, icon: Icon, color, partial, focus, to }) => {
-        const content = <><div className="flex items-start justify-between gap-2"><p className="text-[10px] font-medium leading-tight text-muted-foreground">{label}</p><Icon className={`hidden h-4 w-4 sm:block ${color}`} /></div><p className={`mt-1 text-xl font-black ${color}`}>{partial ? `≥${value}` : value}</p></>;
+        const content = <><div className="flex items-start justify-between gap-2"><p className="text-xs font-medium leading-tight text-muted-foreground">{label}</p><Icon className={`hidden h-4 w-4 sm:block ${color}`} /></div><p className={`mt-1 text-xl font-black ${color}`}>{partial ? `≥${value}` : value}</p></>;
         const className = `min-w-0 rounded-xl border bg-card px-2 py-2.5 text-left transition hover:-translate-y-0.5 hover:border-white/20 ${activeFocus === focus ? "border-next-pink/40 ring-1 ring-next-pink/10" : "border-border"}`;
-        return to ? <Link key={label} to={to} className={className}>{content}</Link> : <button key={label} type="button" onClick={() => onFocus?.(activeFocus === focus ? "all" : focus)} className={className}>{content}</button>;
+        return to ? <Link key={label} to={to} className={className}>{content}</Link> : <button key={label} type="button" aria-pressed={activeFocus === focus} onClick={() => onFocus?.(activeFocus === focus ? "all" : focus)} className={className}>{content}</button>;
       })}
     </div>
   );
@@ -77,7 +77,7 @@ export function TodaySummary({ summary, partialTasks = false, partialPieces = fa
 
 export function TodayFilters({ filters, onChange, owners, clients, canFilterMine }) {
   const options = [{ id: "all", label: "Todas" }, ...(canFilterMine ? [{ id: "mine", label: "Minhas" }] : []), { id: "today", label: "Hoje" }, { id: "overdue", label: "Atrasos" }, { id: "blocked", label: "Bloqueadas" }];
-  return <div className="flex items-center gap-2">
+  return <div className="flex min-w-0 flex-wrap items-center gap-2">
     <CompactFilterSelect label="Exibir tarefas" value={filters.focus} onChange={(focus) => onChange({ ...filters, focus })} options={options} />
     <FilterDisclosure activeCount={Number(filters.client !== "all") + Number(filters.owner !== "all")}
       onClear={() => onChange({ ...filters, client: "all", owner: "all" })}>

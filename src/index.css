@@ -2615,3 +2615,21 @@ body:has(.os-app-shell) :is(.os-app-shell, .os-modal-panel, .os-filter-popover, 
   .os-app-shell :is(.os-metric-card, .os-project-card, .os-cycle-card, .os-finance-row, .os-crm-row) { transition: none; }
   .os-app-shell .os-main-content { scroll-behavior: auto; }
 }
+
+/* Operational lists: readable content with the same handlers and data. */
+.os-app-shell .os-crm-row > td { overflow-wrap: anywhere; }
+.os-app-shell .os-finance-entry-details > div { min-width: 0; padding: .625rem; border-radius: .625rem; }
+.os-app-shell .os-finance-selection :is(button, a) { min-height: 2.75rem; }
+@media (max-width: 639px) {
+  .os-app-shell .os-crm-list { table-layout: fixed; min-width: 0; }
+  .os-app-shell .os-crm-list th:first-child { width: 48%; }
+  .os-app-shell .os-crm-list th:nth-child(5) { width: 24%; }
+  .os-app-shell .os-crm-list th:last-child { width: 28%; }
+  .os-app-shell .os-crm-list :is(td, th) { padding: .5rem .375rem; }
+  .os-app-shell .os-crm-row td:first-child button > div:first-child { display: none; }
+  .os-app-shell .os-crm-row td:last-child > div { gap: 0; }
+  .os-app-shell .os-crm-row td:nth-child(5) span { display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .os-app-shell .os-finance-entry { min-width: 0; }
+  .os-app-shell .os-finance-selection { max-height: 45dvh; overflow-y: auto; bottom: max(1rem, env(safe-area-inset-bottom)); }
+  .os-app-shell:has(.os-finance-selection) .os-main-content { padding-bottom: max(16rem, calc(45dvh + 1rem)); }
+}

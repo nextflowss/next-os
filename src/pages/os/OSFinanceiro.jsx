@@ -604,7 +604,7 @@ export default function OSFinanceiro() {
           ) : null}
 
           {selectedIds.length > 0 && ["receber", "pagar"].includes(view) ? (
-            <div className="fixed bottom-4 left-4 right-4 z-40 rounded-2xl border border-next-pink/25 bg-card/95 p-3 shadow-2xl backdrop-blur md:static md:mb-4 md:shadow-xl">
+            <div role="region" aria-label="Ações dos lançamentos selecionados" className="os-finance-selection fixed bottom-4 left-4 right-4 z-40 mb-3 rounded-xl border border-next-pink/35 bg-card p-3 shadow-lg md:static md:shadow-none">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-foreground">{selectedIds.length} selecionada(s) · {formatCurrencyBRL(selectedTotal)}</p>
@@ -821,7 +821,7 @@ function FinancialTable({ items, view, clientes, contratos, catalogo = [], proje
             <article
               key={item.id}
               onClick={() => onOpen(item)}
-              className={`rounded-2xl border bg-card p-4 ${selectedIds.includes(item.id) ? "border-next-pink/40 bg-next-pink/[0.04]" : "border-border"}`}
+              className={`os-finance-entry rounded-xl border bg-card p-3 ${selectedIds.includes(item.id) ? "border-next-pink/40 bg-next-pink/[0.04]" : "border-border"}`}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
@@ -829,7 +829,7 @@ function FinancialTable({ items, view, clientes, contratos, catalogo = [], proje
                     {entrada ? <ArrowDownLeft className="h-4 w-4" /> : <ArrowUpRight className="h-4 w-4" />}
                     {entrada ? "Entrada" : "Saída"}
                   </span>
-                  <p className="mt-2 break-words text-base font-black leading-snug text-foreground">{display.title || "Lançamento"}</p>
+                  <button type="button" onClick={(event) => {event.stopPropagation(); onOpen(item);}} className="mt-1 block min-h-11 w-full break-words text-left text-sm font-semibold leading-snug text-foreground">{display.title || "Lançamento"}</button>
                   {display.detail ? <p className="mt-1 break-words text-sm font-medium leading-snug text-foreground/90">{display.detail}</p> : null}
                   {display.contractCode ? <p className="mt-1 truncate text-[11px] text-muted-foreground">Contrato {display.contractCode}</p> : null}
                 </div>
@@ -849,7 +849,7 @@ function FinancialTable({ items, view, clientes, contratos, catalogo = [], proje
                 </div>
               </div>
 
-              <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+              <div className="os-finance-entry-details mt-2 grid grid-cols-2 gap-2 text-xs">
                 <div className="rounded-xl border border-border bg-secondary/35 p-3">
                   <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Valor</p>
                   <p className="mt-1 font-black text-foreground">{formatCurrencyBRL(item.total_previsto)}</p>
@@ -1756,7 +1756,7 @@ function FinanceiroModal({ item, initial, view, clientes, contratos, projetos, i
 function Metric({ label, value, onClick, active = false }) {
   const className = `os-finance-metric min-w-0 rounded-2xl border bg-card p-3 text-left transition sm:p-4 ${active ? "border-next-cyan/35 ring-1 ring-next-cyan/10" : "border-border"} ${onClick ? "cursor-pointer hover:border-next-cyan/25 hover:bg-foreground/[0.02]" : ""}`;
   const content = <><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 break-words text-lg font-black sm:text-xl">{value}</p></>;
-  return onClick ? <button type="button" onClick={onClick} className={className}>{content}</button> : <div className={className}>{content}</div>;
+  return onClick ? <button type="button" aria-pressed={active} onClick={onClick} className={className}>{content}</button> : <div className={className}>{content}</div>;
 }
 
 function Loading() {
@@ -1764,7 +1764,7 @@ function Loading() {
 }
 
 function Field({ label, children }) {
-  return <label className="block"><span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">{label}</span>{children}</label>;
+  return <label className="block"><span className="os-field-label mb-1 block text-xs font-semibold text-foreground">{label}</span>{children}</label>;
 }
 
-const inputClass = "w-full rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground focus:border-next-pink/50 focus:outline-none";
+const inputClass = "os-form-control w-full rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground focus:border-next-pink/50 focus:outline-none";

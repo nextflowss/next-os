@@ -50,6 +50,11 @@ describe("CRM compacto com ativos por padrao", () => {
     fireEvent.click(screen.getByRole("button",{name:"Ver todos os clientes"}));
     expect(screen.getByText("Cliente ativo")).toBeTruthy();
   });
+  it("abre a ficha por uma ação semântica acessível ao teclado", () => {
+    render(<MemoryRouter><OSClientes /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button",{name:"Abrir cliente Cliente ativo"}));
+    expect(screen.getByRole("dialog").textContent).toContain("Cliente ativo");
+  });
   it("preserva permissao de cadastro", () => {
     state.canCreate = false;
     render(<MemoryRouter><OSClientes /></MemoryRouter>);
