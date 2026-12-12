@@ -76,7 +76,7 @@ jobs:
           test -n "$(find dist -type f -name '*.js' -print -quit)"
           test -n "$(find dist -type f -name '*.css' -print -quit)"
           if find dist -type f \( -name '.env*' -o -name '*.pem' -o -name '*.key' \) | grep .; then exit 1; fi
-          if grep -rI -l -E 'sk-[A-Za-z0-9_-]{20,}|-----BEGIN (RSA |OPENSSH |EC )?PRIVATE KEY-----' dist; then exit 1; fi
+          node scripts/verify-release-dist.mjs dist
           mkdir -p release-out
           (cd dist && zip -qr ../release-out/nextos-frontend-sem-configuracao.zip .)
           unzip -tq release-out/nextos-frontend-sem-configuracao.zip
