@@ -275,7 +275,7 @@ export default function OSSimuladorDivisao() {
   return <div className="os-page space-y-5 pb-12">
     <div className="os-page-header flex flex-wrap items-start justify-between gap-3">
       <div className="flex items-start gap-3">
-        
+
         <div><h1 className="text-xl font-black sm:text-2xl">Simulador de divisão</h1>
           <p className="mt-1 text-xs leading-5 text-muted-foreground sm:text-sm">Planeje remunerações, confira a margem da empresa e vincule despesas a ciclos ou projetos.</p>
         </div>
