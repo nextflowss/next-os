@@ -405,38 +405,6 @@ async function ensureProjectRawVideoReader(options: { folderId: string; material
   return false;
 }
 
-async function ensureExistingClientPdfReaders(
-  base44: any,
-  empresaId: string,
-  cicloId: string,
-  accessToken: string,
-  fetchImpl: typeof fetch,
-) {
-  const roteiroEntity = base44.asServiceRole.entities.RoteiroGeracao;
-  if (!cicloId || typeof roteiroEntity?.filter !== "function") return 0;
-
-  const rows = await roteiroEntity
-    .filter({ empresa_id: empresaId, ciclo_mensal_id: cicloId }, "-gerado_em", 500)
-    .catch(() => []);
-  const fileIds = [...new Set((Array.isArray(rows) ? rows : []).map((row: any) => {
-    const clientPdfId = String(row?.drive_cliente_pdf_file_id || "").trim();
-    if (clientPdfId) return clientPdfId;
-    const productionPdfId = String(row?.drive_producao_pdf_file_id || "").trim();
-    return productionPdfId ? "" : String(row?.drive_pdf_file_id || "").trim();
-  }).filter(Boolean))];
-
-  for (let offset = 0; offset < fileIds.length; offset += 4) {
-    const results = await Promise.allSettled(fileIds.slice(offset, offset + 4)
-      .map((fileId) => ensureAnyoneReader(String(fileId), accessToken, fetchImpl)));
-    for (const item of results) {
-      if (item.status !== "rejected") continue;
-      if (item.reason instanceof SafeFunctionError && item.reason.code === "DRIVE_FOLDER_NOT_FOUND") continue;
-      throw item.reason;
-    }
-  }
-  return fileIds.length;
-}
-
 async function resolveTeamEmails(base44: any, empresaId: string, envGet: (name: string) => string | undefined) {
   const configured = String(envGet("GOOGLE_DRIVE_TEAM_EMAILS") || "")
     .split(",")
@@ -540,6 +508,59 @@ async function completeScopedRows(entity:any,query:Record<string,string>){
   }
   throw new SafeFunctionError(409,"Há mais registros do que o limite de sincronização. Revise o lote.","DRIVE_SYNC_LIST_LIMIT");
 }
+async function listVerifiedDriveChildren(id:string,accessToken:string,fetchImpl:typeof fetch):Promise<any[]>{
+    const params=new URLSearchParams({q:"'"+escapeDriveQuery(id)+"' in parents and trashed = false",fields:"nextPageToken,incompleteSearch,files(id,name,mimeType,parents,trashed,appProperties)",pageSize:"100",spaces:"drive",supportsAllDrives:"true",includeItemsFromAllDrives:"true"});
+    const rows:any[]=[];
+    for(let page=0;page<30;page++){
+      const data=await driveJson(DRIVE_API+"/files?"+params,{method:"GET"},accessToken,fetchImpl);
+      if(data?.incompleteSearch===true||!Array.isArray(data?.files))throw new SafeFunctionError(503,"Listagem incompleta.","DRIVE_SYNC_LIST_INVALID");
+      if(data.files.some((f:any)=>!f?.id||f.trashed===true||!Array.isArray(f.parents)||f.parents.length!==1||f.parents[0]!==id))throw new SafeFunctionError(409,"Vínculo de arquivo não confirmado.","DRIVE_SYNC_CONTENT_MISMATCH");
+      rows.push(...data.files);
+      if(!data.nextPageToken)return rows;
+      params.set("pageToken",String(data.nextPageToken));
+    }
+    throw new SafeFunctionError(409,"Listagem extensa demais.","DRIVE_SYNC_LIST_LIMIT");
+}
+
+async function syncClientScripts(options:{
+  entities:any; empresaId:string; contextId:string; clientId:string; scriptsId:string;
+  accessToken:string; fetchImpl:typeof fetch; release:(id:string,label:string)=>Promise<boolean>;
+  review:(label:string,reason:string)=>void;
+}){
+  const {entities,empresaId,contextId,clientId,scriptsId,accessToken,fetchImpl,release,review}=options;
+  const listChildren=(id:string)=>listVerifiedDriveChildren(id,accessToken,fetchImpl);
+  const currentlyPublic=async(id:string)=>(await listPermissions(id,accessToken,fetchImpl)).some(p=>p.type==="anyone");
+  const folderMatches=(f:DriveFile,parent:string,name:string,role:string)=>f.mimeType===FOLDER_MIME&&
+    f.parents?.length===1&&f.parents[0]===parent&&f.name===name&&
+    (!f.appProperties?.nextos_client_id||f.appProperties.nextos_client_id===clientId)&&
+    (!f.appProperties?.nextos_cycle_id||f.appProperties.nextos_cycle_id===contextId)&&
+    !f.appProperties?.nextos_project_id&&
+    (!f.appProperties?.nextos_folder_role||f.appProperties.nextos_folder_role===role);
+  // Não ampliar acesso a um PDF de produção ou um arquivo de finalidade incerta.
+  const rows=contextId?await completeScopedRows(entities.RoteiroGeracao,{empresa_id:empresaId,ciclo_mensal_id:contextId}):[];
+  const owned=rows.filter(r=>r.empresa_id===empresaId&&String(r.ciclo_mensal_id||"")===contextId);
+  const production=new Set(owned.map(r=>String(r.drive_producao_pdf_file_id||"")).filter(Boolean));
+  const approved=new Set(owned.map(r=>String(r.drive_cliente_pdf_file_id||(!r.drive_producao_pdf_file_id?r.drive_pdf_file_id:"")||"")).filter(id=>id&&!production.has(id)));
+  const isCustomerPdf=(f:any)=>f.mimeType==="application/pdf"&&!production.has(String(f.id))&&!f.appProperties?.nextos_project_id&&(!f.appProperties?.nextos_client_id||f.appProperties.nextos_client_id===clientId)&&(!f.appProperties?.nextos_cycle_id||f.appProperties.nextos_cycle_id===contextId)&&(!f.appProperties?.nextos_file_role||f.appProperties.nextos_file_role==="roteiro_cliente_pdf")&&(approved.has(String(f.id))||(f.appProperties?.nextos_file_role==="roteiro_cliente_pdf"&&f.appProperties?.nextos_client_id===clientId));
+  const direct=await listChildren(scriptsId);
+  const customerFolders=direct.filter(f=>folderMatches(f,scriptsId,"Cliente","cycle_scripts_cliente"));
+  const unknown=direct.filter(f=>!isCustomerPdf(f)&&!customerFolders.some(c=>c.id===f.id));
+  let allSafe=unknown.length===0&&customerFolders.length<=1;
+  for(const sub of customerFolders){
+    const files=await listChildren(sub.id);
+    if(files.every(isCustomerPdf)){if(customerFolders.length===1)await release(sub.id,"Roteiros / Cliente");}
+    else{allSafe=false;for(const file of files.filter(isCustomerPdf))await release(file.id,"PDF Cliente");review("Roteiros / Cliente","Há arquivos de finalidade não confirmada.");}
+  }
+  if(allSafe)await release(scriptsId,"Roteiros cliente");
+  else{
+    for(const file of direct.filter(isCustomerPdf))await release(file.id,"PDF Cliente");
+    const hasExistingPublic=await currentlyPublic(scriptsId)|| (await Promise.all(customerFolders.map(f=>currentlyPublic(f.id)))).some(Boolean);
+    review("Roteiros cliente",hasExistingPublic
+      ?"Pasta mista com acesso por link existente. Revisar acesso herdado; nada foi revogado automaticamente."
+      :"Pasta contém arquivos não identificados ou internos; somente PDFs confirmados podem ser liberados.");
+  }
+}
+
 async function syncPublicDrivePermissions(options:{base44:any;user:any;empresaId:string;body:any;dependencies:DriveStructureDependencies;fetchImpl:typeof fetch;envGet:(key:string)=>string|undefined;now:()=>Date}):Promise<Response>{
   const {base44,user,empresaId,body,dependencies,fetchImpl,envGet,now}=options;
   if(user.nextos_profile?.papel!=="admin" || !canPerform(user.nextos_profile,"update","CicloMensal"))throw new SafeFunctionError(403,"Somente o administrador pode sincronizar permissões em lote.","FORBIDDEN");
@@ -571,19 +592,7 @@ async function syncPublicDrivePermissions(options:{base44:any;user:any;empresaId
   };
   const root=await getFolder(String(client.driveFolderId),accessToken,fetchImpl);
   if(!folderMatches(root,companyRootId,undefined,"client_root",false))throw new SafeFunctionError(409,"A pasta do cliente não pertence à raiz Google configurada.","DRIVE_CLIENT_ROOT_MISMATCH");
-  const listChildren=async(id:string):Promise<any[]>=>{
-    const params=new URLSearchParams({q:"'"+escapeDriveQuery(id)+"' in parents and trashed = false",fields:"nextPageToken,incompleteSearch,files(id,name,mimeType,parents,trashed,appProperties)",pageSize:"100",spaces:"drive",supportsAllDrives:"true",includeItemsFromAllDrives:"true"});
-    const rows:any[]=[];
-    for(let page=0;page<30;page++){
-      const data=await driveJson(DRIVE_API+"/files?"+params,{method:"GET"},accessToken,fetchImpl);
-      if(data?.incompleteSearch===true||!Array.isArray(data?.files))throw new SafeFunctionError(503,"Listagem incompleta.","DRIVE_SYNC_LIST_INVALID");
-      if(data.files.some((f:any)=>!f?.id||f.trashed===true||!Array.isArray(f.parents)||f.parents.length!==1||f.parents[0]!==id))throw new SafeFunctionError(409,"Vínculo de arquivo não confirmado.","DRIVE_SYNC_CONTENT_MISMATCH");
-      rows.push(...data.files);
-      if(!data.nextPageToken)return rows;
-      params.set("pageToken",String(data.nextPageToken));
-    }
-    throw new SafeFunctionError(409,"Listagem extensa demais.","DRIVE_SYNC_LIST_LIMIT");
-  };
+  const listChildren=(id:string)=>listVerifiedDriveChildren(id,accessToken,fetchImpl);
   const release=async(id:string,label:string)=>{
     try{
       const before=await listPermissions(id,accessToken,fetchImpl);
@@ -619,26 +628,7 @@ async function syncPublicDrivePermissions(options:{base44:any;user:any;empresaId
     const scripts=context.driveRoteirosFolderId?await getFolder(String(context.driveRoteirosFolderId),accessToken,fetchImpl):null;
     if(!folderMatches(scripts,cycleRoot!.id,"01_ROTEIROS","cycle_scripts"))review("Roteiros cliente","Pasta não confirmada.");
     else{
-      // Não ampliar acesso a um PDF de produção ou um arquivo de finalidade incerta.
-      const rows=await completeScopedRows(entities.RoteiroGeracao,{empresa_id:empresaId,ciclo_mensal_id:contextId});
-      const owned=rows.filter(r=>r.empresa_id===empresaId&&String(r.ciclo_mensal_id||"")===contextId);
-      const production=new Set(owned.map(r=>String(r.drive_producao_pdf_file_id||"")).filter(Boolean));
-      const approved=new Set(owned.map(r=>String(r.drive_cliente_pdf_file_id||(!r.drive_producao_pdf_file_id?r.drive_pdf_file_id:"")||"")).filter(id=>id&&!production.has(id)));
-      const isCustomerPdf=(f:any)=>f.mimeType==="application/pdf"&&!production.has(String(f.id))&&(!f.appProperties?.nextos_client_id||f.appProperties.nextos_client_id===clientId)&&(!f.appProperties?.nextos_cycle_id||f.appProperties.nextos_cycle_id===contextId)&&(!f.appProperties?.nextos_file_role||f.appProperties.nextos_file_role==="roteiro_cliente_pdf")&&(approved.has(String(f.id))||(f.appProperties?.nextos_file_role==="roteiro_cliente_pdf"&&f.appProperties?.nextos_client_id===clientId));
-      const direct=await listChildren(scripts!.id);
-      const customerFolders=direct.filter(f=>folderMatches(f,scripts!.id,"Cliente","cycle_scripts_cliente"));
-      const unknown=direct.filter(f=>!isCustomerPdf(f)&&!customerFolders.some(c=>c.id===f.id));
-      let allSafe=unknown.length===0&&customerFolders.length<=1;
-      for(const sub of customerFolders){
-        const files=await listChildren(sub.id);
-        if(files.every(isCustomerPdf)){if(customerFolders.length===1)await release(sub.id,"Roteiros / Cliente");}
-        else{allSafe=false;for(const file of files.filter(isCustomerPdf))await release(file.id,"PDF Cliente");review("Roteiros / Cliente","Há arquivos de finalidade não confirmada.");}
-      }
-      if(allSafe)await release(scripts!.id,"Roteiros cliente");
-      else{
-        for(const file of direct.filter(isCustomerPdf))await release(file.id,"PDF Cliente");
-        review("Roteiros cliente","Pasta contém arquivos não identificados ou internos; somente PDFs confirmados podem ser liberados.");
-      }
+      await syncClientScripts({entities,empresaId,contextId,clientId,scriptsId:scripts!.id,accessToken,fetchImpl,release,review});
     }
   }
   }catch{
@@ -884,6 +874,7 @@ export async function ensureClientDriveStructure(
     }
 
     let cycleResult: Record<string, unknown> | undefined;
+    const scriptSharingReviews:string[]=[];
     if (mesReferencia) {
       const year = mesReferencia.slice(0, 4);
       const yearFolder = await ensureFolder({
@@ -1028,12 +1019,15 @@ export async function ensureClientDriveStructure(
       // para editar, mover, renomear ou excluir arquivos.
       await Promise.all([
         removeAnyonePermission(productionInternal.folder.id, accessToken, fetchImpl),
-        ensureAnyoneReader(childIds.driveRoteirosFolderId, accessToken, fetchImpl),
+
         ensureAnyoneReader(childIds.driveProjetosFolderId, accessToken, fetchImpl),
         ensureAnyoneReader(childIds.driveEntregaveisFolderId, accessToken, fetchImpl),
-        ciclo
-          ? ensureExistingClientPdfReaders(base44, empresaId, ciclo.id, accessToken, fetchImpl)
-          : Promise.resolve(0),
+        syncClientScripts({
+          entities:base44.asServiceRole.entities,empresaId,contextId:String(ciclo?.id||""),clientId:clienteId,
+          scriptsId:childIds.driveRoteirosFolderId,accessToken,fetchImpl,
+          release:async(id)=>{await ensureAnyoneReader(id,accessToken,fetchImpl);return true;},
+          review:(_label,reason)=>scriptSharingReviews.push(reason),
+        }),
       ]);
 
       const syncedAt = now().toISOString();
@@ -1074,7 +1068,7 @@ export async function ensureClientDriveStructure(
         driveStructureStatus: "ready",
         driveStructureSyncedAt: syncedAt,
       },
-      ...(cycleResult ? { ciclo: cycleResult } : {}),
+      ...(cycleResult ? { ciclo: cycleResult, roteirosAcessoRevisao: scriptSharingReviews } : {}),
       ...(projectResult ? { projeto: projectResult, compartilhamento: { entregaveis: true, takes: projectRawVideoPublic } } : {}),
     });
   } catch (caught) {

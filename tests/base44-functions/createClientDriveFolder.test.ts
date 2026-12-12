@@ -374,7 +374,15 @@ Deno.test("sincronização libera PDFs Cliente existentes como reader sem abrir 
     ],
   });
 
+  await handleRequest(request(), state.dependencies);
+  const scriptsId = String(state.ciclo.driveRoteirosFolderId);
+  state.drive.permissionsByFile.set(scriptsId, []);
+  for (const id of ["pdf-cliente-1", "pdf-cliente-legado", "pdf-producao-1"]) {
+    state.drive.folders.set(id, {id,name:id+".pdf",parentId:scriptsId,mimeType:"application/pdf",appProperties:{}});
+  }
   const response = await result(await handleRequest(request(), state.dependencies));
+  assertEquals((state.drive.permissionsByFile.get(scriptsId)||[]).some(p=>p.type==="anyone"),false);
+  assertEquals(response.body.roteirosAcessoRevisao.length,1);
   const clientOne = state.drive.permissionCalls.filter((call) => call.fileId === "pdf-cliente-1");
   const clientLegacy = state.drive.permissionCalls.filter((call) => call.fileId === "pdf-cliente-legado");
   const production = state.drive.permissionCalls.filter((call) => call.fileId === "pdf-producao-1");
@@ -646,6 +654,17 @@ Deno.test("lote não libera PDF interno ou ambíguo em roteiros privados",async(
   assert((state.drive.permissionsByFile.get("customer")||[]).some(p=>p.type==="anyone"&&p.role==="reader"));
   assert(!(state.drive.permissionsByFile.get(scripts)||[]).some(p=>p.type==="anyone"));
   assert(!(state.drive.permissionsByFile.get("internal")||[]).some(p=>p.type==="anyone"));
+});
+Deno.test("lote destaca pasta mista com compartilhamento existente sem revogar ACL",async()=>{
+  const state=setup();
+  await handleRequest(request(),state.dependencies);
+  const scripts=String(state.ciclo.driveRoteirosFolderId);
+  state.drive.folders.set("internal",{id:"internal",name:"Produção.pdf",parentId:scripts,mimeType:"application/pdf",appProperties:{nextos_file_role:"roteiro_producao_pdf"}});
+  const start=state.drive.permissionCalls.length;
+  const r=await result(await handleRequest(request({operation:"sync_public_permissions",phase:"apply",kind:"cycle",contextId:"ciclo-1",confirmed:true}),state.dependencies));
+  assertEquals(r.status,200);
+  assert(r.body.results.some((x:any)=>x.label==="Roteiros cliente"&&x.state==="review"&&x.reason.includes("acesso por link existente")));
+  assert(state.drive.permissionCalls.slice(start).every(x=>x.method!=="DELETE"&&!(x.method==="POST"&&[scripts,"internal"].includes(x.fileId))));
 });
 Deno.test("lote nega usuário de produção e contexto de outro tenant",async()=>{
   const body={operation:"sync_public_permissions",phase:"apply",kind:"cycle",contextId:"ciclo-1",confirmed:true};

@@ -520,9 +520,11 @@ function publicContractDocument(document: any, acceptance: any) {
 
 const CONTRACT_ACCEPTANCE_TERM = "Declaro que li o contrato apresentado, confirmo que esta é a versão que desejo aceitar e manifesto minha concordância eletrônica com seus termos.";
 
-function driveUrl(id: unknown) {
+function driveUrl(id: unknown, resourceKey?:string) {
   const value = safeText(id, 200);
-  return value ? `https://drive.google.com/drive/folders/${encodeURIComponent(value)}` : "";
+  if(!value)return "";
+  const url=`https://drive.google.com/drive/folders/${encodeURIComponent(value)}`;
+  return resourceKey?`${url}?resourcekey=${encodeURIComponent(resourceKey)}`:url;
 }
 
 const portalReaderSyncCache = new Map<string, number>();
@@ -598,14 +600,14 @@ async function ensurePortalFolderReaderBestEffort(base44: any, empresaId: string
   }
 }
 
-async function projectPortalMedia(base44:any, empresaId:string, cycle:any, includeRaw = true) {
+async function projectPortalMedia(base44:any, empresaId:string, cycle:any, includeRaw = true):Promise<Awaited<ReturnType<typeof resolveProjectPortalFolders>>> {
   try {
     if(!cycle.driveFolderId)return {deliverablesId:"",rawFolders:[]};
     const client=await base44.asServiceRole.entities.Cliente.get(String(cycle.cliente_id||""));
     if(!client?.id||String(client.id)!==String(cycle.cliente_id||"")||String(client.empresa_id||"")!==empresaId||client.arquivado===true||!client.driveFolderId)return {deliverablesId:"",rawFolders:[]};
     const {accessToken}=await getCompanyGoogleAccess({entities:base44.asServiceRole.entities,empresaId,requireService:"drive"});
     const headers={authorization:"Bearer "+accessToken};
-    const fields="id,name,mimeType,parents,trashed,appProperties";
+    const fields="id,name,mimeType,parents,trashed,appProperties,webViewLink,resourceKey";
     const getFolder=async(id:string)=>{
       const params=new URLSearchParams({fields,supportsAllDrives:"true"});
       const response=await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(id)+"?"+params,{headers});
@@ -1976,9 +1978,9 @@ async function handlePortalRequest(
           progress: Number.isFinite(progress) ? Math.max(0, Math.min(100, progress)) : 0,
           clientName: safeText(client?.nome_fantasia && client?.nome && String(client.nome_fantasia).trim().toLocaleLowerCase("pt-BR") !== String(client.nome).trim().toLocaleLowerCase("pt-BR") ? `${String(client.nome_fantasia).trim()} · ${String(client.nome).trim()}` : client?.nome_fantasia || client?.nome, 240),
           planName: safeText(product?.nome_produto || contract?.nome_contrato, 240),
-          deliverablesFolderUrl: deliverablesAccessReady ? driveUrl(projectMedia ? projectMedia.deliverablesId : cycle.driveEntregaveisFolderId) : "",
+          deliverablesFolderUrl: deliverablesAccessReady ? driveUrl(projectMedia ? projectMedia.deliverablesId : cycle.driveEntregaveisFolderId,projectMedia?.deliverablesResourceKey) : "",
           selectedMediaFolderUrl: selectedMediaAccessReady ? driveUrl(cycle.driveProjetosFolderId) : "",
-          rawMediaFolders: projectMedia?.rawFolders.map(folder=>({label:folder.label,url:driveUrl(folder.id)})) || [],
+          rawMediaFolders: projectMedia?.rawFolders.map(folder=>({label:folder.label,url:driveUrl(folder.id,folder.resourceKey)})) || [],
           scriptsFolderUrl: scriptItems.length ? driveUrl(cycle.driveRoteirosFolderId) : "",
         },
         metrics: {
