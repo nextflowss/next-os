@@ -1,0 +1,121 @@
+name: Next OS - Technical prerelease
+
+on:
+  push:
+    branches:
+      - release/nextos-rc-20261212
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nextos-rc-20261212
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.repository == 'nextflowss/next-os'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: "2.9.4"
+      - name: Verify diff and sensitive files
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --check 720f1ad8a93c4da09d1ce41f176af62aa762f32b HEAD
+          if git ls-files | grep -E '(^|/)(\.env(\..*)?|\.npmrc|.*\.(pem|p12|pfx|key))$'; then
+            echo "::error::Sensitive file tracked"
+            exit 1
+          fi
+          if git grep -I -l -E 'sk-[A-Za-z0-9_-]{20,}|-----BEGIN (RSA |OPENSSH |EC )?PRIVATE KEY-----' HEAD -- .; then
+            echo "::error::Possible tracked secret (paths only)"
+            exit 1
+          else
+            status=$?
+            test "$status" -eq 1
+          fi
+      - name: Locked dependencies
+        run: npm ci
+      - name: Lint and typecheck
+        run: |
+          npm run lint
+          npm run typecheck
+      - name: Frontend tests
+        run: npm run test:frontend
+      - name: Backend tests
+        run: |
+          deno test --allow-env --no-lock --node-modules-dir=none tests/base44-functions/nextosAI.test.ts
+          deno test --allow-env --no-lock --node-modules-dir=none tests/base44-functions/transcribeAudio.test.ts
+          deno test --no-check --allow-env --allow-read --no-lock --node-modules-dir=none tests/base44-functions
+      - name: Local MCP and agent
+        run: |
+          npm --prefix mcp/next-os-mcp run typecheck
+          npm --prefix mcp/next-os-mcp run lint
+          npm --prefix mcp/next-os-mcp test
+          npm --prefix mcp/next-os-agent run typecheck
+          npm --prefix mcp/next-os-agent run lint
+          npm --prefix mcp/next-os-agent test
+      - name: Build and package without production configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset VITE_BASE44_APP_ID VITE_BASE44_APP_BASE_URL VITE_BASE44_FUNCTIONS_VERSION
+          npm run build
+          test -s dist/index.html
+          test -n "$(find dist -type f -name '*.js' -print -quit)"
+          test -n "$(find dist -type f -name '*.css' -print -quit)"
+          if find dist -type f \( -name '.env*' -o -name '*.pem' -o -name '*.key' \) | grep .; then exit 1; fi
+          if grep -rI -l -E 'sk-[A-Za-z0-9_-]{20,}|-----BEGIN (RSA |OPENSSH |EC )?PRIVATE KEY-----' dist; then exit 1; fi
+          mkdir -p release-out
+          (cd dist && zip -qr ../release-out/nextos-frontend-sem-configuracao.zip .)
+          unzip -tq release-out/nextos-frontend-sem-configuracao.zip
+          cp docs/RELEASE_RC_20261212.md release-out/RELEASE-NOTES.md
+          printf 'commit=%s\nrepository=%s\nrun=%s\nfrontend=PASS\nbackend=PASS\nmcp_local=PASS\nagente_local=PASS\nbuild=PASS\nproducao=NAO_HOMOLOGADA\nbase44_real=NAO_VERIFICADO\n' "$GITHUB_SHA" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > release-out/VALIDACAO.txt
+          (cd release-out && sha256sum nextos-frontend-sem-configuracao.zip VALIDACAO.txt RELEASE-NOTES.md > SHA256SUMS.txt)
+      - name: Verified package
+        uses: actions/upload-artifact@v4
+        with:
+          name: nextos-rc-20261212
+          path: release-out/
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    needs: validate
+    if: github.repository == 'nextflowss/next-os' && github.ref == 'refs/heads/release/nextos-rc-20261212'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: nextos-rc-20261212
+          path: release-out
+      - name: Publish technical prerelease only
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd release-out
+          sha256sum -c SHA256SUMS.txt
+          grep -Fx "commit=$GITHUB_SHA" VALIDACAO.txt
+          gh release create nextos-evida7-rc-20261212.1 \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Next OS - EVIDA-7 RC 2026-12-12.1 (nao homologado em producao)" \
+            --prerelease --latest=false \
+            --notes-file RELEASE-NOTES.md \
+            nextos-frontend-sem-configuracao.zip SHA256SUMS.txt VALIDACAO.txt RELEASE-NOTES.md
