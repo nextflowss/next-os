@@ -23,10 +23,4 @@ jobs:
         run: |
           deno test --allow-env --no-lock --node-modules-dir=none tests/base44-functions/nextosAI.test.ts
           deno test --allow-env --no-lock --node-modules-dir=none tests/base44-functions/transcribeAudio.test.ts
-          deno test --no-check --allow-env --allow-read --no-lock --node-modules-dir=none tests/base44-functions/nextosAuthorizedData.test.ts
-          deno test --no-check --allow-env --allow-read --no-lock --node-modules-dir=none tests/base44-functions/clientPortalGlobal.test.ts tests/base44-functions/cycleShare.finance.test.ts tests/base44-functions/cycleShare.selectiveApproval.test.ts tests/base44-functions/cycleShare.portalWhatsApp.test.ts tests/base44-functions/cycleShare.test.ts tests/base44-functions/clientPortalProject.test.ts
-          deno test --no-check --allow-env --allow-read --no-lock --node-modules-dir=none \
-            tests/base44-functions/processWhatsAppNotifications.publication.test.ts \
-            tests/base44-functions/processWhatsAppNotifications.policy.test.ts \
-            tests/base44-functions/notificationsOperationalDigest.test.ts \
-            tests/base44-functions/processWhatsAppNotifications.test.ts
+          deno test --no-check --allow-env --allow-read --no-lock --node-modules-dir=none tests/base44-functions

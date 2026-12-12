@@ -150,6 +150,18 @@ Deno.test("shared helpers remain canonical and the registered host copies stay s
     ["lib/nextos-access.ts", "nextos-access.ts"],
     ["lib/responsible-users.ts", "responsible-users.ts"],
     ["lib/contract-template-registry.ts", "contract-template-registry.ts"],
+    ["lib/ai-credit-quota.ts", "ai-credit-quota.ts"],
+    ["lib/approved-roteiro-captions.ts", "approved-roteiro-captions.ts"],
+    ["lib/authorized-read-control.ts", "authorized-read-control.ts"],
+    ["lib/cycle-delivery-deadlines.ts", "cycle-delivery-deadlines.ts"],
+    ["lib/cycle-task-initialization.ts", "cycle-task-initialization.ts"],
+    ["lib/diagnostic-events.ts", "diagnostic-events.ts"],
+    ["lib/financial-split.ts", "financial-split.ts"],
+    ["lib/google-workspace.ts", "google-workspace.ts"],
+    ["lib/recording-deliverables.ts", "recording-deliverables.ts"],
+    ["lib/script-approval.ts", "script-approval.ts"],
+    ["lib/weekly-script-milestones.ts", "weekly-script-milestones.ts"],
+    ["lib/agency-hours.ts", "agency-hours.ts"],
     ["compat/manageContractDocument.ts", "function-handlers/manageContractDocument.ts"],
     ["compat/manageNextOSAccess.ts", "function-handlers/manageNextOSAccess.ts"],
     ["compat/nextosAuthorizedData.ts", "function-handlers/nextosAuthorizedData.ts"],
@@ -202,4 +214,14 @@ Deno.test("registered legacy host keeps the dual Base44 entrypoint", async () =>
 
 Deno.test("temporary root probe does not exist", async () => {
   assert(!await exists(new URL("../../functions/runtimeProbe.ts", import.meta.url)), "functions/runtimeProbe.ts still exists");
+});
+
+Deno.test("standalone compatibility handlers remain synchronized", async () => {
+  for (const name of ["initializeCycleTasks", "syncInstagramPortfolio"]) {
+    const canonical = (await Deno.readTextFile(new URL(`./${name}/handler.ts`, FUNCTIONS_ROOT)))
+      .replaceAll("../../shared/", "../lib/").replaceAll("\r\n", "\n").trimEnd();
+    const compatibility = (await Deno.readTextFile(new URL(`./createClientDriveFolder/compat/${name}.ts`, FUNCTIONS_ROOT)))
+      .replaceAll("\r\n", "\n").trimEnd();
+    assert(compatibility === canonical, `Compatibility handler diverged: ${name}`);
+  }
 });
