@@ -218,6 +218,40 @@ describe("resolução de acesso após autenticação Base44", () => {
     expect(screen.getByTestId("status").textContent).toBe("allowed");
   });
 
+  it("não restaura acesso com resposta de revalidação recebida depois do logout", async () => {
+    let finish;
+    mocks.me.mockResolvedValue(user);
+    mocks.resolveCurrentAccess.mockResolvedValueOnce(resolved()).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    renderAuth();
+    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("allowed"));
+    fireEvent.click(screen.getByRole("button", { name: "retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "logout" }));
+    await act(async () => finish(resolved()));
+    expect(screen.getByTestId("authenticated").textContent).toBe("false");
+    expect(screen.getByTestId("status").textContent).toBe("idle");
+    expect(screen.getByTestId("module").textContent).toBe("false");
+  });
+
+  it("revalida perfil ativo ao retornar à aplicação e bloqueia acesso revogado", async () => {
+    mocks.me.mockResolvedValue(user);
+    mocks.resolveCurrentAccess.mockResolvedValueOnce(resolved()).mockResolvedValueOnce(resolved({ ...activeProfile, status: "revogado" }, { allowed: false, reason: "revogado" }));
+    renderAuth();
+    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("allowed"));
+    fireEvent(window, new Event("pageshow"));
+    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("denied"));
+    expect(screen.getByTestId("module").textContent).toBe("false");
+  });
+
+  it("bloqueia módulos se a revalidação de um perfil ativo não puder ser confirmada", async () => {
+    mocks.me.mockResolvedValue(user);
+    mocks.resolveCurrentAccess.mockResolvedValueOnce(resolved()).mockRejectedValueOnce(Object.assign(new Error("offline"), { status: 503, retryHandled: true }));
+    renderAuth();
+    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("allowed"));
+    fireEvent.click(screen.getByRole("button", { name: "retry" }));
+    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("backend_error"));
+    expect(screen.getByTestId("module").textContent).toBe("false");
+  });
+
   it("logout em backend_error limpa a sessão corretamente", async () => {
     mocks.me.mockResolvedValue(user);
     mocks.resolveCurrentAccess.mockRejectedValue(Object.assign(new Error("offline"), { status: 500 }));

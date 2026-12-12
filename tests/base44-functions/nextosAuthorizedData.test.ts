@@ -1946,7 +1946,7 @@ Deno.test("seguranca v6 bloqueia baixas concorrentes no mesmo runtime",async()=>
   e.Financeiro.create=async(data:any)=>{enter();await gate;return original(data);};
   const input={operation:"settle_financial",id:"source",commandId:"local-lock-first",data:{valor:700,data_pagamento:"2027-01-10",metodo_pagamento:"pix"}};
   const first=handleRequest(request(input),state.deps);
-  await Promise.race([entered,first.then(async r=>{throw Error("first failed: "+r.status+" "+await r.text())})]);
+  await Promise.race([entered,first.then(r=>{throw Error("first completed before reaching the gate: "+r.status)})]);
   try {
     const concurrent=await result(await handleRequest(request({...input,commandId:"local-lock-second"}),state.deps));
     assertEquals(concurrent.status,409);assertEquals(concurrent.body.code,"CRITICAL_WRITE_BUSY");
