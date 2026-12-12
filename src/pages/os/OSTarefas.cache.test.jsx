@@ -325,8 +325,8 @@ describe("status manual em interface isolada", () => {
     mocks.manualWrite.mockResolvedValue({success:true,data:{...snapshot.Tarefa[0],status:"concluida",concluida:true,status_manual_ativo:true}});
     const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
     const {container}=page(client,"/?ciclo=cycle-1");
-    await waitFor(()=>expect(screen.getByRole("button",{name:"Concluir",exact:true})).toBeTruthy());
-    fireEvent.click(screen.getByRole("button",{name:"Concluir",exact:true}));
+    await waitFor(()=>expect(screen.getByRole("button",{name:/^Concluir$/})).toBeTruthy());
+    fireEvent.click(screen.getByRole("button",{name:/^Concluir$/}));
     expect(screen.getByRole("dialog",{name:"Alterar status manualmente"})).toBeTruthy();
     fireEvent.click(screen.getByRole("button",{name:"Confirmar status"}));
     await waitFor(()=>expect(mocks.manualWrite).toHaveBeenCalledWith("task-1","concluida",{deferProductionSync:true}));
