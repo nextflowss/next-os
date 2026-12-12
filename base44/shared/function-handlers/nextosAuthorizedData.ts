@@ -89,6 +89,13 @@ class SafeDataError extends Error {
 }
 
 // Verify the actual results, even if the storage layer was queried with a filter.
+// Local runtime exclusion. Multi-instance transactions require a database lock.
+const criticalWriteScopes = new Set<string>();
+function criticalWriteScope(operation: string, body: any, empresaId: string) {
+  return ["settle_financial", "reconcile_contract_financial", "commit_financial_split"].includes(operation)
+    || (operation === "command" && ["Financeiro", "SimulacaoDivisao", "Contrato", "Projeto", "CicloMensal"].includes(String(body?.resource))) ? empresaId : "";
+}
+
 function checkedScopeRows(rows: any, query: Record<string, unknown>, limit?: number): any[] {
   if (!Array.isArray(rows)) throw new SafeDataError(503, "Consulta não confirmada.", "DATA_READ_UNAVAILABLE");
   if (limit && rows.length >= limit) throw new SafeDataError(409, "Conjunto incompleto. Restrinja a consulta antes de continuar.", "DATA_SCOPE_INCOMPLETE");
@@ -1065,24 +1072,27 @@ function filterProductionRows(resource: string, rows: any[], scope: any) {
 function ownsRecord(user: any, record: any) {
   const userId = String(user?.id || "");
   const email = String(user?.email || "").trim().toLowerCase();
-  return String(record?.nextos_owner_user_id || "") === userId ||
-    String(record?.nextos_owner_email || record?.created_by || "").trim().toLowerCase() === email;
+  const ownerId = String(record?.nextos_owner_user_id || "");
+  if (ownerId) return Boolean(userId && ownerId === userId);
+  return Boolean(email && String(record?.nextos_owner_email || record?.created_by || "").trim().toLowerCase() === email);
 }
 
-async function listOwned(entity: any, user: any, sort: string, read: ReturnType<typeof createAuthorizedReadLimiter>) {
+async function listOwned(entity: any, user: any, empresaId: string, sort: string, read: ReturnType<typeof createAuthorizedReadLimiter>) {
   const userId = String(user?.id || "");
   const email = String(user?.email || "").trim().toLowerCase();
   const [byUser, byEmail, legacy] = await Promise.all([
-    read(() => entity.filter({ nextos_owner_user_id: userId }, sort, 500)),
-    read(() => entity.filter({ nextos_owner_email: email }, sort, 500)),
-    read(() => entity.filter({ created_by: email }, sort, 500)),
+    read(() => entity.filter({ empresa_id: empresaId, nextos_owner_user_id: userId }, sort, 500)),
+    read(() => entity.filter({ empresa_id: empresaId, nextos_owner_email: email }, sort, 500)),
+    read(() => entity.filter({ empresa_id: empresaId, created_by: email }, sort, 500)),
   ]);
   const ownedRows = [
     ...(Array.isArray(byUser) ? byUser : []),
     ...(Array.isArray(byEmail) ? byEmail : []),
     ...(Array.isArray(legacy) ? legacy : []),
   ];
-  return [...new Map(ownedRows.map((item: any) => [item.id, item])).values()];
+  if (![byUser, byEmail, legacy].every(Array.isArray)) throw new SafeDataError(503, "Histórico privado não confirmado.", "DATA_READ_UNAVAILABLE");
+  if ([byUser, byEmail, legacy].some(rows => rows.length >= 500)) throw new SafeDataError(409, "Histórico privado incompleto.", "DATA_SCOPE_INCOMPLETE");
+  return [...new Map(ownedRows.filter(item => String(item?.empresa_id || "") === empresaId && ownsRecord(user, item)).map((item: any) => [item.id, item])).values()];
 }
 
 function isSharedClientRoteiroConversation(record: any) {
@@ -1092,7 +1102,7 @@ function isSharedClientRoteiroConversation(record: any) {
 async function listVisibleAIResource(entities: any, resource: ResourceName, user: any, empresaId: string, sort: string, read: ReturnType<typeof createAuthorizedReadLimiter>) {
   if (resource === "ConversaIA") {
     const [owned, clientRoteiros] = await Promise.all([
-      listOwned(entities.ConversaIA, user, sort, read),
+      listOwned(entities.ConversaIA, user, empresaId, sort, read),
       read(() => entities.ConversaIA.filter({ empresa_id: empresaId, tipo: "roteiro" }, sort, 500)),
     ]);
     return [...new Map([...owned, ...(Array.isArray(clientRoteiros) ? clientRoteiros : [])]
@@ -1101,10 +1111,10 @@ async function listVisibleAIResource(entities: any, resource: ResourceName, user
       .map((item: any) => [item.id, item])).values()];
   }
   if (resource === "MensagemIA") {
-    const owned = await listOwned(entities.MensagemIA, user, sort, read);
+    const owned = await listOwned(entities.MensagemIA, user, empresaId, sort, read);
     const sharedConversations = await read<any[]>(() => entities.ConversaIA.filter({ empresa_id: empresaId, tipo: "roteiro" }, "-data_ultima_interacao", 500));
     const sharedIds = new Set((Array.isArray(sharedConversations) ? sharedConversations : [])
-      .filter(isSharedClientRoteiroConversation)
+      .filter((item: any) => String(item?.empresa_id || "") === empresaId && isSharedClientRoteiroConversation(item))
       .map((item: any) => String(item.id)));
     const sharedMessages = (await read<any[]>(() => entities.MensagemIA.filter({ empresa_id: empresaId }, sort, 500)))
       .filter((item: any) => sharedIds.has(String(item?.conversa_id || "")));
@@ -1112,7 +1122,7 @@ async function listVisibleAIResource(entities: any, resource: ResourceName, user
       .filter((item: any) => String(item?.empresa_id || "") === empresaId)
       .map((item: any) => [item.id, item])).values()];
   }
-  return listOwned(entities[resource], user, sort, read);
+  return listOwned(entities[resource], user, empresaId, sort, read);
 }
 
 async function canReadSharedAIRecord(entities: any, resource: ResourceName, user: any, empresaId: string, record: any, conversations = new Map<string, Promise<any>>()) {
@@ -1542,6 +1552,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
   let body: any = null;
   let requestedResource = "";
   let access: any = null;
+  let acquiredCriticalScope = "";
   try {
     user = await base44.auth.me();
     if (!user) throw new SafeDataError(401, "Sua sessão expirou. Entre novamente.", "UNAUTHENTICATED");
@@ -1553,6 +1564,11 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     if (!access.allowed || !access.rawProfile) throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
     const profile = access.rawProfile;
     const empresaId = tenantId(profile);
+    const criticalScope = criticalWriteScope(operation, body, empresaId);
+    if (criticalScope) {
+      if (criticalWriteScopes.has(criticalScope)) throw new SafeDataError(409, "Outra operação financeira ou comercial está em execução. Repita com a mesma referência.", "CRITICAL_WRITE_BUSY");
+      criticalWriteScopes.add(criticalScope); acquiredCriticalScope = criticalScope;
+    }
 
     if (operation === "get_mcp_access_context") {
       const plan = String(profile?.empresa_plano || "business").trim().toLowerCase();
@@ -1951,9 +1967,10 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       let records = resource === "Financeiro" ? visibleFinancialRows(profile, checkedRows) : checkedRows;
       if (OWNED_READ_RESOURCES.has(resource)) {
         const conversations = new Map<string, Promise<any>>();
+        const read = createAuthorizedReadLimiter(2);
         const visibility = await Promise.all(records.map(async (record: any) => ({
           record,
-          visible: await canReadSharedAIRecord(entities, resource, user, empresaId, record, conversations),
+          visible: await read(() => canReadSharedAIRecord(entities, resource, user, empresaId, record, conversations)),
         })));
         records = visibility.filter((item) => item.visible).map((item) => item.record);
       }
@@ -2434,7 +2451,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         500,
       );
       if (!Array.isArray(existingRows) || existingRows.length >= 500) throw new SafeDataError(409, "Histórico incompleto. Concilie a conta antes de registrar outra baixa.", "FINANCIAL_HISTORY_INCOMPLETE");
-      const activeBefore = activeFinancialSettlements(Array.isArray(existingRows) ? existingRows : []);
+      const activeBefore = activeFinancialSettlements(checkedScopeRows(existingRows, { financeiro_origem_id: sourceId, empresa_id: empresaId }));
       const historicalSettled = activeBefore.reduce(
         (sum: number, item: any) => sum + Math.max(0, Number(item?.total_previsto || 0)),
         0,
@@ -2454,7 +2471,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         10,
       );
       if (!Array.isArray(duplicateRows)) throw new SafeDataError(503, "Não foi possível confirmar o identificador da baixa.", "FINANCIAL_HISTORY_INCOMPLETE");
-      const matches = duplicateRows.filter((item: any) => item?.arquivado !== true);
+      const matches = checkedScopeRows(duplicateRows, { chave_idempotencia: idempotencyKey, empresa_id: empresaId }, 10).filter((item: any) => item?.arquivado !== true);
       if (matches.length > 1 || (duplicateRows.length > 0 && matches.length === 0)) throw new SafeDataError(409, "Identificador de baixa inconsistente. Concilie antes de repetir.", "FINANCIAL_SETTLEMENT_CONFLICT");
       let movement = matches[0] || null;
       const replay = Boolean(movement);
@@ -2540,7 +2557,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         500,
       );
       if (!Array.isArray(finalRows) || finalRows.length >= 500) throw new SafeDataError(409, "Histórico incompleto após a baixa. Não repita com outro identificador.", "FINANCIAL_HISTORY_INCOMPLETE");
-      const activeAfter = activeFinancialSettlements(Array.isArray(finalRows) ? finalRows : []);
+      const activeAfter = activeFinancialSettlements(checkedScopeRows(finalRows, { financeiro_origem_id: sourceId, empresa_id: empresaId }));
       const settledAfter = activeAfter.reduce(
         (sum: number, item: any) => sum + Math.max(0, Number(item?.total_previsto || 0)),
         0,
@@ -2893,6 +2910,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     if (deps.log) deps.log({ function: "nextosAuthorizedData", status: error.status, code: error.code });
     return errorResponse(error);
   } finally {
+    if (acquiredCriticalScope) criticalWriteScopes.delete(acquiredCriticalScope);
     base44.cleanup?.();
   }
 }

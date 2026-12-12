@@ -1928,3 +1928,30 @@ Deno.test("seguranca v6 falha fechada quando a consulta de replay falha",async()
   const reply=await result(await handleRequest(request({operation:"command",resource:"Cliente",action:"create",commandId:"retry-proof-123",data:{nome:"Novo"}}),state.deps));
   assert(reply.status>=400);assertEquals(state.stores.Cliente.length,1);
 });
+
+Deno.test("seguranca v6 titular explicito prevalece sobre email legado",async()=>{
+  const state=setup({role:"admin"});
+  state.stores.ConversaIA[1].nextos_owner_email="user@next.test";
+  const list=await result(await handleRequest(request({operation:"list_resources",resources:["ConversaIA"]}),state.deps));
+  assertEquals(list.status,200);assertEquals(list.body.resources.ConversaIA.map((row:any)=>row.id),["own"]);
+  const direct=await result(await handleRequest(request({operation:"get_record",resource:"ConversaIA",id:"other"}),state.deps));
+  assertEquals(direct.status,403);
+});
+Deno.test("seguranca v6 bloqueia baixas concorrentes no mesmo runtime",async()=>{
+  const state=setup({role:"admin"});const e=state.deps.createClient().asServiceRole.entities;
+  state.stores.Financeiro.push(storedContractInstallment({id:"source",total_previsto:1000,saldo_aberto:1000,total_baixado:0}));
+  const original=e.Financeiro.create;
+  let enter!:()=>void;let release!:()=>void;
+  const entered=new Promise<void>(resolve=>{enter=resolve});const gate=new Promise<void>(resolve=>{release=resolve});
+  e.Financeiro.create=async(data:any)=>{enter();await gate;return original(data);};
+  const input={operation:"settle_financial",id:"source",commandId:"local-lock-first",data:{valor:700,data_pagamento:"2027-01-10",metodo_pagamento:"pix"}};
+  const first=handleRequest(request(input),state.deps);
+  await Promise.race([entered,first.then(async r=>{throw Error("first failed: "+r.status+" "+await r.text())})]);
+  try {
+    const concurrent=await result(await handleRequest(request({...input,commandId:"local-lock-second"}),state.deps));
+    assertEquals(concurrent.status,409);assertEquals(concurrent.body.code,"CRITICAL_WRITE_BUSY");
+  } finally {release();}
+  assertEquals((await result(await first)).status,200);
+  const retry=await result(await handleRequest(request({...input,commandId:"local-lock-second"}),state.deps));
+  assertEquals(retry.body.code,"FINANCIAL_SETTLEMENT_EXCEEDS_BALANCE");assertEquals(state.stores.Financeiro.length,2);
+});
