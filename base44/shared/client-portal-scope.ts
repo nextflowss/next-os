@@ -61,5 +61,7 @@ export async function eligiblePortalTarget(entities: any, reference: string, emp
     empresa_id: empresaId, cliente_id: clientId, contrato_id: contractId, produto_id: productId,
     nome_ciclo: item.nome_projeto, mes_referencia: window.start.slice(0, 7), prazo_do_mes: item.prazo || window.expiry,
     status_do_ciclo: item.status, responsavel_id: item.responsavel_id, arquivado: false,
-    driveEntregaveisFolderId: item.driveEntregaveisFolderId || "" };
+    driveEntregaveisFolderId: item.driveEntregaveisFolderId || "",
+    driveFolderId: item.driveFolderId || "", driveMateriaisFolderId: item.driveMateriaisFolderId || "",
+    driveBrutosVideosFolderId: item.driveBrutosVideosFolderId || "" };
 }
