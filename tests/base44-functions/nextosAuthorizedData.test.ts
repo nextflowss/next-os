@@ -1896,3 +1896,35 @@ Deno.test("handoff comercial rejeita alteração de vínculo persistido e propos
   const proposalPatch=await result(await handleRequest(request({operation:"command",resource:"ConversaIA",action:"update",id:"proposal-1",data:{cliente_id:""}}),state.deps));
   assertEquals(proposalPatch.status,409);assertEquals(proposalPatch.body.code,"PROPOSAL_IDENTITY_IMMUTABLE");
 });
+
+Deno.test("seguranca v6 rejeita resultados fora do tenant sem vazar dados", async () => {
+  const state = setup({role:"admin"});
+  const e = state.deps.createClient().asServiceRole.entities;
+  e.Tarefa.filter = async () => [{id:"foreign",empresa_id:"empresa-b",ciclo_mensal_id:"cycle-1",titulo:"CONFIDENCIAL"}];
+  const list = await result(await handleRequest(request({operation:"list_resources",resources:["Tarefa","Cliente"],allow_partial:true}),state.deps));
+  assertEquals(list.status,200);assertEquals(list.body.errors.Tarefa.code,"DATA_SCOPE_MISMATCH");assert(!JSON.stringify(list.body).includes("CONFIDENCIAL"));assertEquals(list.body.resources.Cliente.length,1);
+  const related = await result(await handleRequest(request({operation:"list_related_records",resource:"Tarefa",field:"ciclo_mensal_id",value:"cycle-1"}),state.deps));
+  assertEquals(related.status,503);assertEquals(related.body.code,"DATA_SCOPE_MISMATCH");
+  e.AppConfig.filter=async()=>[{id:"wrong",empresa_id:"empresa-b",config_key:"next_legal_contracting_party",razao_social:"CONFIDENCIAL"}];
+  const branding=await result(await handleRequest(request({operation:"get_company_branding"}),state.deps));
+  assertEquals(branding.status,503);assert(!JSON.stringify(branding.body).includes("CONFIDENCIAL"));
+});
+Deno.test("seguranca v6 limita historico financeiro antes da projecao",async()=>{
+  const state=setup({role:"admin"});
+  state.stores.Financeiro.push({id:"source",empresa_id:"empresa-a",natureza:"conta_receber"});
+  for(let i=0;i<500;i++) state.stores.Financeiro.push({id:"mov-"+i,empresa_id:"empresa-a",financeiro_origem_id:"source",baixa_tipo:"estorno",arquivado:true});
+  const reply=await result(await handleRequest(request({operation:"list_financial_settlements",id:"source"}),state.deps));
+  assertEquals(reply.status,409);assertEquals(reply.body.code,"DATA_SCOPE_INCOMPLETE");
+});
+Deno.test("seguranca v6 bloqueia replay de outro ator",async()=>{
+  const state=setup({role:"admin"});
+  state.stores.EventoSistema.push({id:"event-private",empresa_id:"empresa-a",entidade:"ConversaIA",comando:"nextos_update_ConversaIA",correlation_id:"private-command-123",usuario_id:"user-2",registro_id:"other"});
+  const replay=await result(await handleRequest(request({operation:"command",resource:"ConversaIA",action:"update",id:"other",commandId:"private-command-123",data:{titulo:"A"}}),state.deps));
+  assertEquals(replay.status,409);assertEquals(replay.body.code,"COMMAND_REPLAY_CONFLICT");assert(!replay.body.record);
+});
+Deno.test("seguranca v6 falha fechada quando a consulta de replay falha",async()=>{
+  const state=setup({role:"admin"});
+  state.deps.createClient().asServiceRole.entities.EventoSistema.filter=async()=>{throw Error("read failed")};
+  const reply=await result(await handleRequest(request({operation:"command",resource:"Cliente",action:"create",commandId:"retry-proof-123",data:{nome:"Novo"}}),state.deps));
+  assert(reply.status>=400);assertEquals(state.stores.Cliente.length,1);
+});

@@ -88,6 +88,16 @@ class SafeDataError extends Error {
   constructor(public status: number, message: string, public code: string) { super(message); }
 }
 
+// Verify the actual results, even if the storage layer was queried with a filter.
+function checkedScopeRows(rows: any, query: Record<string, unknown>, limit?: number): any[] {
+  if (!Array.isArray(rows)) throw new SafeDataError(503, "Consulta não confirmada.", "DATA_READ_UNAVAILABLE");
+  if (limit && rows.length >= limit) throw new SafeDataError(409, "Conjunto incompleto. Restrinja a consulta antes de continuar.", "DATA_SCOPE_INCOMPLETE");
+  if (rows.some(row => !row?.id || Object.entries(query).some(([key, value]) => String(row[key] ?? "") !== String(value ?? "")))) {
+    throw new SafeDataError(503, "Escopo da consulta não confirmado.", "DATA_SCOPE_MISMATCH");
+  }
+  return rows;
+}
+
 function errorResponse(error: SafeDataError) {
   return Response.json({ error: error.message, code: error.code }, { status: error.status });
 }
@@ -1556,7 +1566,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
       }
       const rows = await entities.AppConfig.filter({ config_key: COMPANY_CONFIG_KEY, empresa_id: empresaId }, "-updated_date", 10);
-      const settings = Array.isArray(rows) ? rows : [];
+      const settings = checkedScopeRows(rows, { config_key: COMPANY_CONFIG_KEY, empresa_id: empresaId });
       if (settings.length > 1) {
         throw new SafeDataError(409, "Há configurações jurídicas duplicadas.", "DUPLICATE_COMPANY_SETTINGS");
       }
@@ -1590,7 +1600,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         query.usuario_acesso_id = String(profile?.id || "");
       }
       const rows = await entities.ApontamentoHora.filter(query, "-inicio_em", 1000);
-      const allRows = Array.isArray(rows) ? rows : [];
+      const allRows = checkedScopeRows(rows, query);
       const activeRows = allRows.filter((record: any) => record?.arquivado !== true);
       return Response.json({
         records: activeRows.map((record: any) => projectRecord("ApontamentoHora", record, profile)),
@@ -1875,12 +1885,11 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
           const rows = OWNED_READ_RESOURCES.has(resource)
             ? await listVisibleAIResource(entities, resource, user, empresaId, sort, read)
             : await read(() => entities[resource].filter(query, sort, 500));
-          const scopedRows = resource === "Financeiro"
-            ? visibleFinancialRows(profile, Array.isArray(rows) ? rows : [])
-            : (Array.isArray(rows) ? rows : []);
+          const checkedRows = checkedScopeRows(rows, query);
+          const scopedRows = resource === "Financeiro" ? visibleFinancialRows(profile, checkedRows) : checkedRows;
           // Nao permitir que um lote cortado em 500 registros seja interpretado
           // como um ciclo completo para efeitos de automacao ou aprovacao.
-          if (scopedCycleId && scopedRows.length >= 500) {
+          if (scopedCycleId && checkedRows.length >= 500) {
             throw new SafeDataError(409, "O ciclo possui muitos registros para esta consulta. Consulte o historico completo.", "OPERATIONAL_SCOPE_LIMIT");
           }
           return [resource, scopedRows.map((record: any) => projectRecord(resource, record, profile))] as const;
@@ -1916,7 +1925,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         throw new SafeDataError(400, "A origem informada não é uma conta a receber ou a pagar.", "INVALID_FINANCIAL_SOURCE");
       }
       const rows = await entities.Financeiro.filter({ financeiro_origem_id: sourceId, empresa_id: empresaId }, "created_date", 500);
-      const settlements = (Array.isArray(rows) ? rows : [])
+      const settlements = checkedScopeRows(rows, { financeiro_origem_id: sourceId, empresa_id: empresaId }, 500)
         .filter((item: any) => ["parcial", "total", "estorno"].includes(String(item.baixa_tipo || "")))
         .map((item: any) => pick(item, [
           "id", "financeiro_origem_id", "baixa_id", "baixa_tipo", "baixa_estorno_de_id",
@@ -1938,9 +1947,8 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       if (!value) throw new SafeDataError(400, "Valor relacionado não informado.", "RELATED_VALUE_REQUIRED");
       const sort = String(body?.sort || "-created_date");
       const rows = await entities[resource].filter({ [field]: value, empresa_id: empresaId }, sort, 500);
-      let records = resource === "Financeiro"
-        ? visibleFinancialRows(profile, Array.isArray(rows) ? rows : [])
-        : (Array.isArray(rows) ? rows : []);
+      const checkedRows = checkedScopeRows(rows, { [field]: value, empresa_id: empresaId });
+      let records = resource === "Financeiro" ? visibleFinancialRows(profile, checkedRows) : checkedRows;
       if (OWNED_READ_RESOURCES.has(resource)) {
         const conversations = new Map<string, Promise<any>>();
         const visibility = await Promise.all(records.map(async (record: any) => ({
@@ -1949,7 +1957,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         })));
         records = visibility.filter((item) => item.visible).map((item) => item.record);
       }
-      if (records.length >= 500) {
+      if (checkedRows.length >= 500) {
         throw new SafeDataError(
           409,
           "A operação foi bloqueada porque o conjunto relacionado atingiu o limite seguro de leitura.",
@@ -2600,20 +2608,23 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     const commandId = normalizeCommandId(body?.commandId);
     const commandOrigin = normalizeCommandOrigin(body?.origin);
     const previousEvents = typeof entities.EventoSistema?.filter === "function"
-      ? await entities.EventoSistema.filter({ empresa_id: empresaId, correlation_id: commandId }, "-data_evento", 10).catch(() => [])
+      ? checkedScopeRows(await entities.EventoSistema.filter({ empresa_id: empresaId, correlation_id: commandId }, "-data_evento", 10), { empresa_id: empresaId, correlation_id: commandId }, 10)
       : [];
-    const previousEvent = (Array.isArray(previousEvents) ? previousEvents : []).find((item: any) =>
+    const previousEvent = previousEvents.find((item: any) =>
       String(item?.entidade || "") === resource && String(item?.comando || "") === `nextos_${action}_${resource}` && item?.registro_id);
     if (previousEvent) {
-      const previousRecord = await entity.get(String(previousEvent.registro_id)).catch(() => null);
-      if (previousRecord && String(previousRecord.empresa_id || "") === empresaId) {
-        return Response.json({
-          record: projectRecord(resource, previousRecord, profile),
-          auditRecorded: true,
-          idempotentReplay: true,
-          commandId,
-        });
+      if (String(previousEvent.usuario_id || "") !== actorIdentifier(user) || (action !== "create" && String(previousEvent.registro_id) !== String(body?.id || ""))) {
+        throw new SafeDataError(409, "Identificador de operação já utilizado.", "COMMAND_REPLAY_CONFLICT");
       }
+      const previousRecord = await entity.get(String(previousEvent.registro_id));
+      requireTenantRecord(profile, previousRecord);
+      if (String(previousRecord.id) !== String(previousEvent.registro_id)) throw new SafeDataError(409, "Identificador inconsistente.", "COMMAND_REPLAY_CONFLICT");
+      if (resource === "Financeiro") requireFinancialRecordVisible(profile, previousRecord);
+      await requireProductionManageScope(entities, profile, resource, previousRecord);
+      if (OWNED_MUTATION_RESOURCES.has(resource) && !(await canMutateSharedAIRecord(entities, resource, user, empresaId, previousRecord))) {
+        throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
+      }
+      return Response.json({ record: projectRecord(resource, previousRecord, profile), auditRecorded: true, idempotentReplay: true, commandId });
     }
     let record: any;
     let previousRecord: any = null;
@@ -2865,7 +2876,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       : readFailure ? new SafeDataError(readFailure.status, readFailure.message, readFailure.code)
         : new SafeDataError(500, "Não foi possível concluir a operação.", "AUTHORIZED_DATA_FAILED");
     if (["RESPONSIBLE_REQUIRED", "RESPONSIBLE_INACTIVE"].includes(error.code) && user?.id && requestedResource) {
-      const failureEmpresaId = String(access?.rawProfile?.empresa_id || body?.empresaId || "").trim();
+      const failureEmpresaId = String(access?.rawProfile?.empresa_id || "").trim();
       if (failureEmpresaId) await appendResponsibleValidationEvent(base44.asServiceRole.entities, {
         empresaId: failureEmpresaId,
         resource: requestedResource,
@@ -2876,7 +2887,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       }, now).catch(() => undefined);
     }
     if (error.status === 403 && user?.id) {
-      const failureEmpresaId = String(access?.rawProfile?.empresa_id || body?.empresaId || "").trim();
+      const failureEmpresaId = String(access?.rawProfile?.empresa_id || "").trim();
       if (failureEmpresaId) await appendDenied(base44.asServiceRole.entities, user, failureEmpresaId, operation, now).catch(() => undefined);
     }
     if (deps.log) deps.log({ function: "nextosAuthorizedData", status: error.status, code: error.code });
