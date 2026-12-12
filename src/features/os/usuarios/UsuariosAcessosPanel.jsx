@@ -290,14 +290,14 @@ export default function UsuariosAcessosPanel() {
   return (
     <div className="os-page space-y-6">
       <div className="os-page-header flex flex-wrap items-start justify-between gap-3">
-        <div><h1 className="text-2xl font-black">Usuários e acessos</h1><p className="mt-1 text-sm text-muted-foreground">Autorizações próprias do Next OS, separadas da entidade nativa User.</p></div>
+        <div><h1 className="text-2xl font-black">Usuários e acessos</h1><p className="mt-1 text-sm text-muted-foreground">Gerencie quem pode acessar a empresa.</p></div>
         <button type="button" disabled={loading || saving || !policy} onClick={() => setCreating(true)} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"><Plus className="h-4 w-4" /> Nova autorização</button>
       </div>
 
-      <div className="rounded-2xl border border-amber-500/20 bg-amber-500/5 p-4 text-sm text-amber-100">
-        <p className="font-semibold">Usuários da empresa</p>
-        <p className="mt-1 text-xs text-amber-100/70">Cada e-mail tem um perfil de acesso por empresa. Para perfis revogados, use Reativar; não crie um segundo cadastro. Perfis históricos arquivados não aparecem na lista e não podem ser reativados. A remoção definitiva da conta Base44 continua reservada ao administrador nativo autorizado.</p>
-      </div>
+      <details className="rounded-xl border border-border bg-card p-3 text-sm">
+        <summary className="min-h-9 cursor-pointer font-semibold text-foreground">Regras de acesso e reativação</summary>
+        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Cada e-mail tem um perfil de acesso por empresa. Para perfis revogados, use Reativar; não crie um segundo cadastro. Perfis históricos arquivados não aparecem na lista e não podem ser reativados. A remoção definitiva da conta Base44 continua reservada ao administrador nativo autorizado.</p>
+      </details>
 
       <AlertDialog open={Boolean(pendingAction)} onOpenChange={(open) => { if (!open) setPendingAction(null); }}>
         <AlertDialogContent>
@@ -334,9 +334,9 @@ export default function UsuariosAcessosPanel() {
           {filtered.map((profile) => editing?.id === profile.id && policy ? (
             <ProfileForm key={profile.id} initial={{ ...profile }} policy={policy} onCancel={() => setEditing(null)} onSave={update} saving={saving} />
           ) : (
-            <div key={profile.id} className="os-user-card rounded-2xl border border-border bg-card p-4">
+            <div key={profile.id} className="os-user-card min-w-0 rounded-xl border border-border bg-card p-3">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div><p className="font-bold">{profile.nome}</p><p className="text-xs text-muted-foreground">{profile.email_normalizado}</p>{profile.whatsapp_numero_autorizado ? <p className="mt-1 text-xs text-muted-foreground">WhatsApp: {profile.whatsapp_numero_autorizado} · {profile.whatsapp_agente_habilitado ? "Nex autorizado" : "Nex bloqueado"} · {profile.whatsapp_notificacoes_habilitadas ? "notificações ativas" : "notificações desativadas"}{profile.whatsapp_supervisor_geral ? " · supervisor geral" : ""}</p> : null}<p className="mt-2 text-xs"><span className="rounded-full bg-secondary px-2 py-1">{ROLE_LABELS[profile.papel]}</span> <span className="rounded-full bg-secondary px-2 py-1">{profile.status}</span></p></div>
+                <div className="min-w-0"><p className="break-words font-semibold">{profile.nome}</p><p className="break-all text-xs text-muted-foreground">{profile.email_normalizado}</p>{profile.whatsapp_numero_autorizado ? <p className="mt-1 text-xs text-muted-foreground">WhatsApp: {profile.whatsapp_numero_autorizado} · {profile.whatsapp_agente_habilitado ? "Nex autorizado" : "Nex bloqueado"} · {profile.whatsapp_notificacoes_habilitadas ? "notificações ativas" : "notificações desativadas"}{profile.whatsapp_supervisor_geral ? " · supervisor geral" : ""}</p> : null}<p className="mt-2 text-xs"><span className="rounded-full bg-secondary px-2 py-1">{ROLE_LABELS[profile.papel]}</span> <span className="rounded-full bg-secondary px-2 py-1">{profile.status}</span></p></div>
                 <div className="flex flex-wrap justify-end gap-2">
                   <button type="button" onClick={() => navigator.clipboard.writeText(profile.email_normalizado).then(() => toast.success("E-mail copiado."))} className="rounded-lg border border-border p-2" title="Copiar e-mail"><Clipboard className="h-4 w-4" /></button>
                   <button type="button" onClick={() => setEditing(profile)} className="rounded-lg border border-border p-2" title="Editar"><Pencil className="h-4 w-4" /></button>

@@ -29,7 +29,7 @@ function ManualRouteLink({ to, children, canAccessModule, className = "" }) {
 function Guidance({ label, children }) {
   if (!children) return null;
   return <div className="min-w-0">
-    <h3 className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">{label}</h3>
+    <h3 className="text-xs font-semibold text-foreground">{label}</h3>
     <p className="mt-1 text-sm leading-6 text-foreground/85">{children}</p>
   </div>;
 }
@@ -54,7 +54,6 @@ function GuideWorkspace({ guide, checked = [], onCheck, onReset, canAccessModule
     <div className="space-y-5 px-4 py-4 sm:px-5">
       <section aria-label="Entenda antes">
         <div className="grid gap-3 sm:grid-cols-2">
-          <Guidance label="Para que serve">{guide.summary}</Guidance>
           <Guidance label="Quando usar">{details.when}</Guidance>
           <Guidance label="Quem pode acessar">Depende do plano, do papel e dos módulos habilitados no seu perfil.</Guidance>
           <Guidance label="O que aparece na tela">{details.screen}</Guidance>
@@ -163,9 +162,7 @@ export function InteractiveManual({ guides, quickStart, shortcuts }) {
           <h1 className="text-xl font-black text-foreground sm:text-2xl">Manual de Operação do Next OS</h1>
           <p className="mt-1 text-xs text-muted-foreground">Aprenda, pratique e encontre respostas no seu ritmo.</p>
         </div>
-        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-next-cyan/20 bg-next-cyan/5 px-2.5 py-1.5 text-[11px] font-semibold text-next-cyan">
-          <BookOpenCheck className="h-3.5 w-3.5" /> Guias interativos
-        </span>
+        
       </div>
       <div className="relative mt-3">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
