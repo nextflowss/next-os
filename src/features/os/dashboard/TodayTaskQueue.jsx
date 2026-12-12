@@ -113,7 +113,7 @@ export function TodayAgenda({ agenda = [], today, clientsById }) {
   );
 }
 
-export function TodayTaskQueue({ items, clientsById, cyclesById, piecesById, onStart, onComplete, actionTaskId, responsibleDirectory = [], today }) {
+export function TodayTaskQueue({ items, clientsById, cyclesById, projectsById = new Map(), piecesById, onStart, onComplete, actionTaskId, responsibleDirectory = [], today }) {
   return (
     <DashboardSection
       title="Prioridades de hoje"
@@ -126,6 +126,7 @@ export function TodayTaskQueue({ items, clientsById, cyclesById, piecesById, onS
             const task = item.task;
             const client = clientsById.get(task.cliente_id);
             const cycle = cyclesById.get(task.ciclo_mensal_id);
+            const project = projectsById.get(task.projeto_id);
             const piece = piecesById.get(task.peca_conteudo_id);
             const busy = actionTaskId === task.id;
             const responsible = responsibleIdentity(task, responsibleDirectory);
@@ -167,6 +168,7 @@ export function TodayTaskQueue({ items, clientsById, cyclesById, piecesById, onS
                     <RouteButton to={`/os/tarefas?tarefa=${encodeURIComponent(task.id)}`} label="Abrir" />
                     {piece ? <RouteButton to={`/os/pecas?peca=${encodeURIComponent(piece.id)}`} label="Abrir entregável" compact /> : null}
                     {cycle ? <RouteButton to={`/os/ciclos?ciclo=${encodeURIComponent(cycle.id)}`} label="Abrir ciclo" compact /> : null}
+                    {project ? <RouteButton to={`/os/projetos?projeto=${encodeURIComponent(project.id)}`} label="Abrir projeto" compact /> : null}
                   </div>
                 </div>
               </article>

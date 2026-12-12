@@ -79,6 +79,13 @@ describe("OSHoje", () => {
     expect(screen.getAllByRole("link", { name: /Peça para aprovar/ }).some(link => link.getAttribute("href") === "/os/pecas?peca=piece-1")).toBe(true);
   });
 
+  it("abre o projeto associado à tarefa sem depender de ciclo", () => {
+    mocks.state = baseState({ projetos: [{id:"project-1",nome_projeto:"Site"}], tarefas:[{id:"project-task",titulo:"Validar site",status:"pendente",prazo:today,cliente_id:"client-1",projeto_id:"project-1"}] });
+    renderPage();
+    expect(screen.getByRole("link",{name:"Abrir projeto"}).getAttribute("href")).toBe("/os/projetos?projeto=project-1");
+    expect(screen.queryByRole("link",{name:"Abrir ciclo"})).toBeNull();
+  });
+
   it("não declara tudo em dia com dados incompletos", () => {
     mocks.state = baseState({ tarefas: [], pecas: [], agenda: [], partialError: true });
     renderPage();

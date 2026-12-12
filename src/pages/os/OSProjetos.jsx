@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { ListToolbar } from "@/components/os/ListToolbar";
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Archive, Briefcase, DollarSign, FileCheck2, FolderOpen, Layers3, ListChecks, Pencil, Plus, RefreshCw, RotateCcw, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/AuthContext";
@@ -48,6 +49,9 @@ export function projectOperationalState(projeto, today = localDateKey()) {
 
 export default function OSProjetos() {
   const { isAdmin, canAccessModule, canPerform } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const focusedProject = params.get("projeto") || "";
+  const clearFocus = () => { const next = new URLSearchParams(params); next.delete("projeto"); setParams(next); };
   const directory = useResponsibleDirectory("Projeto").data || [];
   const [projetos, setProjetos] = useState([]);
   const [clientes, setClientes] = useState([]);
@@ -56,6 +60,7 @@ export default function OSProjetos() {
   const [tarefas, setTarefas] = useState([]);
   const [pecas, setPecas] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [driveSyncingId, setDriveSyncingId] = useState("");
   const [modal, setModal] = useState(null);
   const [search, setSearch] = useState("");
@@ -92,7 +97,8 @@ export default function OSProjetos() {
       setFinanceiro((data.Financeiro || []).filter((item) => item.arquivado !== true));
       setTarefas(data.Tarefa || []);
       setPecas(data.PecaConteudo || []);
-    } finally { setLoading(false); }
+      setLoadError(false);
+    } catch { setLoadError(true); } finally { setLoading(false); }
   };
 
   useEffect(() => { void load(); }, []);
@@ -100,6 +106,7 @@ export default function OSProjetos() {
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
     return projetos.filter((p) => {
+      if (focusedProject) return String(p.id) === focusedProject;
       const matchesArchive = projectView === "archived" ? p.arquivado === true : p.arquivado !== true;
       const matchesSearch = !term || [p.nome_projeto, clientes.find((c) => c.id === p.cliente_id)?.nome].filter(Boolean).some((v) => v.toLowerCase().includes(term));
       const matchesStatus = statusFilter === "todos" || p.status === statusFilter;
@@ -107,7 +114,7 @@ export default function OSProjetos() {
       const matchesHealth = healthFilter === "todos" || healthKey === healthFilter;
       return matchesArchive && matchesSearch && matchesStatus && matchesHealth;
     });
-  }, [projetos, clientes, search, statusFilter, healthFilter, projectView]);
+  }, [projetos, clientes, search, statusFilter, healthFilter, projectView, focusedProject]);
 
   const projectProgress = (projeto) => {
     const projectTasks = tarefas.filter((item) => item.projeto_id === projeto.id && item.arquivado !== true);
@@ -195,7 +202,8 @@ export default function OSProjetos() {
       </FilterDisclosure>)}
       />
 
-    {loading && projetos.length === 0 ? <div className="flex h-48 items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-4 border-border border-t-next-pink" /></div> : filtered.length === 0 ? <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">Nenhum projeto encontrado.</div> : <div className="grid gap-4 lg:grid-cols-2">{filtered.map((projeto) => {
+    {focusedProject ? <div className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-border bg-card p-3 text-sm"><span>Projeto solicitado</span><button type="button" onClick={clearFocus} className="font-semibold text-next-pink">Ver todos os projetos</button></div> : null}
+    {loadError ? <div role="alert" className="rounded-xl border border-border bg-card p-4 text-sm">Não foi possível confirmar os projetos. <button type="button" onClick={() => void load()} className="font-semibold text-next-pink">Tentar novamente</button></div> : loading && projetos.length === 0 ? <div className="flex h-48 items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-4 border-border border-t-next-pink" /></div> : filtered.length === 0 ? <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">Nenhum projeto encontrado.</div> : <div className="grid gap-4 lg:grid-cols-2">{filtered.map((projeto) => {
       const cliente = clientes.find((c) => c.id === projeto.cliente_id);
       const produto = catalogo.find((c) => c.id === projeto.produto_catalogo_id);
       const responsible = responsibleIdentity(projeto, directory, { legacyField: "" });
