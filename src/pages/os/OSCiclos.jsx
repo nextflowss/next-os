@@ -842,7 +842,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
   );
 
   const contractOptions = contratos
-    .filter((item) => item.arquivado !== true && item.status_contrato !== "encerrado")
+    .filter((item) => item.arquivado !== true && item.status_contrato === "ativo" && item.tipo_valor !== "total")
     .sort((a, b) => a.nome_contrato.localeCompare(b.nome_contrato))
     .map((contrato) => ({
       value: contrato.id,

@@ -4,6 +4,7 @@ import { contractCyclePeriods, paymentDueDateAfterPeriod } from "@/services/cont
 
 export const MONTHLY_PAYMENT_CONDITION = "Pagamento mensal conforme o vencimento cadastrado.";
 export const UPFRONT_PAYMENT_CONDITION = "Pagamento integral no início.";
+export const POSTPAID_PAYMENT_CONDITION = "Pagamento integral no vencimento ao final do contrato.";
 export const FORTNIGHT_PAYMENT_CONDITION = "50% no ato e 50% em 15 dias.";
 
 export function equalInstallmentsCondition(count) {
@@ -15,6 +16,7 @@ export const CONTRACT_FINANCIAL_SCHEDULE_FIELDS = [
   "codigo_contrato",
   "nome_contrato",
   "data_inicio",
+  "data_fim",
   "valor_mensal",
   "tipo_valor",
   "forma_pagamento",
@@ -50,7 +52,9 @@ function normalized(value) {
 }
 
 function validIsoDate(value) {
-  return /^\d{4}-\d{2}-\d{2}$/.test(normalized(value));
+  const day = normalized(value);
+  const parsed = new Date(day + "T12:00:00Z");
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === day;
 }
 
 function dateParts(value) {
@@ -157,6 +161,9 @@ export function buildContractFinancialSchedule({ contract, client }) {
       label: `mensalidade ${String(index + 1).padStart(2, "0")}/${String(duration).padStart(2, "0")}`,
       competency: period.monthRef,
     }));
+  } else if (condition === POSTPAID_PAYMENT_CONDITION) {
+    if (contract.tipo_valor !== "total" || count !== 1 || !validIsoDate(contract.data_fim) || contract.data_fim < contract.data_inicio) return manual("Informe a data final válida e pagamento único do contrato avulso pós-pago.");
+    schedule = [{ value, date: contract.data_fim, label: "pagamento 01/01" }];
   } else if (contract.tipo_valor === "total" && count === 1 && condition === UPFRONT_PAYMENT_CONDITION) {
     schedule = [{ value, date: contract.data_inicio, label: "pagamento 01/01" }];
   } else if (

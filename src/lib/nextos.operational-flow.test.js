@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getRecord: vi.fn(),
   listRelatedRecords: vi.fn(),
+  reconcileContractFinancialSchedule: vi.fn(),
   atualizarCiclo: vi.fn(),
   criarCiclo: vi.fn(),
   atualizarCliente: vi.fn(),
@@ -19,6 +20,7 @@ vi.mock("@/services/access/access.service", () => ({
   authorizedDataService: {
     getRecord: (...args) => mocks.getRecord(...args),
     listRelatedRecords: (...args) => mocks.listRelatedRecords(...args),
+    reconcileContractFinancialSchedule: (...args) => mocks.reconcileContractFinancialSchedule(...args),
   },
 }));
 vi.mock("@/commands/catalogo/catalogo.commands", () => ({
@@ -47,7 +49,7 @@ vi.mock("@/services/producao/production-state.service", () => ({
   productionStateService: { recalculateCycleGraph: (...args) => mocks.recalculateCycleGraph(...args) },
 }));
 
-import { createCycleFlowFromContract } from "./nextos";
+import { createCycleFlowFromContract, createFinancialScheduleForContract, inferClientStatusFromContracts } from "./nextos";
 
 describe("abertura operacional de ciclo", () => {
   beforeEach(() => {
@@ -57,7 +59,8 @@ describe("abertura operacional de ciclo", () => {
       cliente_id: "client-1",
       produto_catalogo_id: "product-1",
       nome_contrato: "Contrato",
-      status_contrato: "proposta",
+      status_contrato: "ativo",
+      tipo_valor: "mensal",
     };
     const client = { id: "client-1", nome: "Cliente" };
     const product = { id: "product-1", nome_produto: "Plano", qtd_videos: 4 };
@@ -127,7 +130,24 @@ describe("abertura operacional de ciclo", () => {
     expect(mocks.criarPeca).not.toHaveBeenCalled();
     expect(mocks.atualizarRegistroFinanceiro).not.toHaveBeenCalled();
     expect(mocks.criarRegistroFinanceiro).not.toHaveBeenCalled();
-    expect(mocks.atualizarContrato).toHaveBeenCalledWith("contract-1", { status_contrato: "ativo" });
+    expect(mocks.atualizarContrato).not.toHaveBeenCalled();
+  });
+
+  it("impede ativação implícita e ciclo avulso sem escrever", async () => {
+    const get = mocks.getRecord.getMockImplementation();
+    mocks.getRecord.mockImplementation(async (...args) => args[0] === "Contrato" ? { ...await get(...args), status_contrato: "proposta" } : get(...args));
+    await expect(createCycleFlowFromContract({contractId:"contract-1",monthRef:"2027-01"})).rejects.toThrow(/Ative o contrato/);
+    expect(mocks.atualizarCiclo).not.toHaveBeenCalled();
+    mocks.getRecord.mockImplementation(async (...args) => args[0] === "Contrato" ? { ...await get(...args), tipo_valor:"total" } : get(...args));
+    await expect(createCycleFlowFromContract({contractId:"contract-1",monthRef:"2027-01"})).rejects.toThrow(/avulso/);
+    expect(mocks.criarCiclo).not.toHaveBeenCalled();
+  });
+
+  it("não altera cronograma inválido durante ativação e ignora contrato arquivado no CRM", async () => {
+    const result = await createFinancialScheduleForContract({contract:{id:"c"},requireAutomatic:true});
+    expect(result.automatic).toBe(false);
+    expect(mocks.reconcileContractFinancialSchedule).not.toHaveBeenCalled();
+    expect(inferClientStatusFromContracts([{status_contrato:"ativo",arquivado:true},{status_contrato:"encerrado"}])).toBe("encerrado");
   });
 
   it("salva inicio e fim reais sem confundir com prazo limite, preservando tarefas e financeiro", async () => {

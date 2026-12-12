@@ -49,8 +49,12 @@ function projectDeadline(contract, product) {
 
 async function ensureProjectFromContract({ contract, client, product, responsavelId }) {
   const existing = await authorizedDataService.listRelatedRecords("Projeto", "contrato_id", contract.id, "-created_date");
-  const current = existing.find((item) => item.arquivado !== true);
+  const active = existing.filter(item => item.arquivado !== true);
+  if (active.length > 1) throw new Error("Há projetos duplicados vinculados ao contrato. Concilie antes de ativar.");
+  const current = active[0];
+  if (current && (current.cliente_id !== contract.cliente_id || current.status === "cancelado")) throw new Error("O projeto existente possui vínculo divergente ou está cancelado.");
   if (current) return { project: current, existed: true };
+  if (existing.length) throw new Error("Existe projeto arquivado. Restaure-o antes de ativar novamente.");
 
   const payload = {
     nome_projeto: product?.nome_produto
@@ -87,8 +91,8 @@ export async function activateContractFlow({
 
   const contract = await authorizedDataService.getRecord("Contrato", contractId);
   if (!contract) throw new Error("Contrato não encontrado.");
-  if (contract.arquivado === true || contract.status_contrato === "encerrado") {
-    throw new Error("Este contrato está encerrado ou arquivado.");
+  if (contract.arquivado === true || !["proposta","ativo"].includes(contract.status_contrato)) {
+    throw new Error("Este contrato não está disponível para ativação.");
   }
 
   const [client, product] = await Promise.all([
@@ -110,12 +114,14 @@ export async function activateContractFlow({
   if (!owner) throw new Error("Selecione o responsável operacional para ativar o contrato.");
   if (!responsibleIds.length) responsibleIds.push(owner);
 
-  const financial = await createFinancialScheduleForContract({ contract, client, product });
+  const recurring = isRecurringProduct(product, contract);
+  if ((recurring && contract.tipo_valor === "total") || (!recurring && contract.tipo_valor === "mensal")) throw new Error("A natureza do valor não corresponde ao tipo de serviço do Catálogo. Corrija o contrato antes de ativar.");
+  if (product.arquivado === true || client.arquivado === true) throw new Error("Cliente ou serviço arquivado.");
+  const financial = await createFinancialScheduleForContract({ contract, client, product, requireAutomatic: true });
   if (!financial.automatic) {
     throw new Error(financial.reason || "A condição financeira do contrato precisa ser corrigida antes da ativação.");
   }
 
-  const recurring = isRecurringProduct(product, contract);
   let operational = null;
   let driveWarning = null;
 
@@ -127,7 +133,9 @@ export async function activateContractFlow({
       responsavelId: owner,
       responsaveisIds: responsibleIds,
       prepareDrive: true,
+      activationHandoff: true,
     });
+    if (!operational?.cycle?.id) throw new Error("O servidor não confirmou a abertura do ciclo.");
     driveWarning = operational?.driveWarning || null;
   } else {
     const projectResult = await ensureProjectFromContract({ contract, client, product, responsavelId: owner });
@@ -150,7 +158,9 @@ export async function activateContractFlow({
   if (contract.status_contrato !== "ativo") {
     activeContract = unwrapCommandResult(await atualizarContrato(contract.id, { status_contrato: "ativo" }));
   }
-  await syncClientStatusById(contract.cliente_id);
+  let clientSyncWarning = null;
+  try { await syncClientStatusById(contract.cliente_id); }
+  catch { clientSyncWarning = "Contrato ativado, mas não foi possível confirmar a atualização do CRM. Atualize a ficha do cliente."; }
 
   return {
     contract: activeContract,
@@ -161,5 +171,6 @@ export async function activateContractFlow({
     operational,
     financial,
     driveWarning,
+    clientSyncWarning,
   };
 }

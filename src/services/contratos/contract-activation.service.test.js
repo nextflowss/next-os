@@ -84,10 +84,30 @@ describe("ativação do contrato", () => {
 
   it("mantém o ciclo para produto recorrente", async () => {
     product.categoria_produto = "recorrente";
-    deps.createCycle.mockResolvedValue({ id: "cycle-1" });
+    deps.createCycle.mockResolvedValue({ cycle: { id: "cycle-1" } });
     const result = await activateContractFlow(settings);
     expect(result.kind).toBe("ciclo");
     expect(deps.createCycle).toHaveBeenCalledTimes(1);
+    expect(deps.createCycle).toHaveBeenCalledWith(expect.objectContaining({ activationHandoff: true }));
+    expect(deps.atualizarContrato).toHaveBeenCalledTimes(1);
     expect(deps.command).not.toHaveBeenCalled();
+  });
+  it("não inicia cobrança quando natureza do valor diverge do catálogo", async () => {
+    contract.tipo_valor = "mensal";
+    await expect(activateContractFlow(settings)).rejects.toThrow(/natureza do valor/);
+    expect(deps.financial).not.toHaveBeenCalled();
+    expect(deps.command).not.toHaveBeenCalled();
+  });
+  it("não anuncia sucesso se o ciclo não foi confirmado", async () => {
+    product.categoria_produto = "recorrente";
+    deps.createCycle.mockResolvedValue({});
+    await expect(activateContractFlow(settings)).rejects.toThrow(/não confirmou/);
+    expect(deps.atualizarContrato).not.toHaveBeenCalled();
+  });
+  it("preserva ativação confirmada quando somente a sincronização do CRM falha", async () => {
+    deps.syncClient.mockRejectedValueOnce(new Error("offline"));
+    const result = await activateContractFlow(settings);
+    expect(result.contract.status_contrato).toBe("ativo");
+    expect(result.clientSyncWarning).toMatch(/CRM/);
   });
 });

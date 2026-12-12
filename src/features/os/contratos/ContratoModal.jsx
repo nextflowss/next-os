@@ -21,12 +21,14 @@ import {
   FORTNIGHT_PAYMENT_CONDITION,
   MONTHLY_PAYMENT_CONDITION,
   UPFRONT_PAYMENT_CONDITION,
+  POSTPAID_PAYMENT_CONDITION,
 } from "@/services/contratos/contract-financial-schedule";
 
 const PAYMENT_PRESETS = [
   { id: "quinzenal", label: "Quinzenal — 50% no ato e 50% em 15 dias", value: FORTNIGHT_PAYMENT_CONDITION, installments: 2 },
   { id: "mensal", label: "Mensal — pagamento integral no vencimento", value: MONTHLY_PAYMENT_CONDITION, installments: 0 },
   { id: "avista", label: "À vista — pagamento integral no ato", value: UPFRONT_PAYMENT_CONDITION, installments: 1 },
+  { id: "pospago", label: "Pós-pago — pagamento integral no fim do contrato", value: POSTPAID_PAYMENT_CONDITION, installments: 1 },
 ];
 
 function paymentPresetFor(condition) {
@@ -163,8 +165,8 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
         setValue("sla_aprovacao", currentValues.sla_aprovacao || product?.aprovacao || "", {
             shouldDirty: true,
         });
-        if (!currentValues.tipo_valor && product) {
-            setValue("tipo_valor", ["recorrencia", "assinatura"].includes(product.tipo_contrato) ? "mensal" : "total", { shouldDirty: true });
+        if ((!contrato?.id || !currentValues.tipo_valor) && product) {
+            setValue("tipo_valor", product.categoria_produto === "recorrente" || ["recorrencia", "assinatura"].includes(product.tipo_contrato) ? "mensal" : "total", { shouldDirty: true });
         }
         if (!currentValues.condicoes_pagamento && product?.regra_financeira) {
             const registeredRules = {
@@ -244,7 +246,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
         void saving
             .then((saved) => {
                 if (!isEditing && saved?.id) {
-                    toast.success("Contrato salvo. Gere a cobrança e o ciclo manualmente quando cada etapa estiver pronta.");
+                    toast.success("Contrato salvo como proposta. Use Ativar contrato para preparar Financeiro e Operação.");
                     reset(getContratoDefaultValues(undefined));
                 }
             })
@@ -389,13 +391,14 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
             <FormField label="Frequência de recebimento" required error={errors.condicoes_pagamento?.message}>
               <select value={paymentPreset} onChange={(event) => handlePaymentPresetChange(event.target.value)} className={formControlClassName}>
                 <option value="">Selecione...</option>
-                {PAYMENT_PRESETS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+                {PAYMENT_PRESETS.filter(option => option.id !== "pospago" || valueType === "total" || paymentPreset === "pospago").map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
                 <option value="personalizado">Condição personalizada</option>
               </select>
             </FormField>
 
             {paymentPreset !== "personalizado" ? <input type="hidden" {...register("condicoes_pagamento")}/> : null}
 
+            {paymentPreset === "pospago" ? <p className="md:col-span-2 text-xs text-muted-foreground">Uma cobrança com vencimento na data final registrada. Não confirma pagamento nem entrega automaticamente.</p> : null}
             {paymentPreset === "quinzenal" ? (
               <div className="md:col-span-2 rounded-lg border border-next-cyan/15 bg-next-cyan/5 px-3 py-2 text-[11px] text-muted-foreground">
                 50% na data de início + 50% em 15 dias.
