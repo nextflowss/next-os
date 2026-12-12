@@ -5,6 +5,7 @@ import { GoogleWorkspaceError, getCompanyGoogleAccess, googleText } from "./lib/
 const DRIVE_API = "https://www.googleapis.com/drive/v3";
 const FOLDER_MIME = "application/vnd.google-apps.folder";
 const STRUCTURE_VERSION = 8;
+const PROJECT_STRUCTURE_VERSION = 9;
 
 type DriveFile = {
   id: string;
@@ -543,10 +544,19 @@ export async function ensureClientDriveStructure(
         throw error;
       })
       : null;
-    const hasProjectPhotoPack = Boolean(projectProduct && String(projectProduct.empresa_id || "") === empresaId
-      && Array.isArray(projectProduct.entregaveis)
-      && projectProduct.entregaveis.some((item: any) => item?.tipo === "foto"
-        && Number.isInteger(Number(item.quantidade)) && Number(item.quantidade) > 1));
+    const isMediaType = (type: unknown) => String(type || "") === "foto" || RECORDING_DELIVERABLE_TYPES.has(String(type || ""));
+    const projectProductMatches = projectProduct && String(projectProduct.empresa_id || "") === empresaId;
+    let hasProjectMedia = Boolean(projeto && (
+      projeto.driveBrutosVideosFolderId || projeto.driveBrutosImagensFolderId ||
+      (projectProductMatches && (countPlannedRecordings(projectProduct) > 0 ||
+        (Array.isArray(projectProduct.entregaveis) && projectProduct.entregaveis.some((item: any) => isMediaType(item?.tipo) && Number(item?.quantidade) > 0))))
+    ));
+    if (projeto && !hasProjectMedia) {
+      const rows = await base44.asServiceRole.entities.PecaConteudo?.filter?.({ projeto_id: projeto.id, empresa_id: empresaId }, "ordem_da_peca", 500);
+      hasProjectMedia = Array.isArray(rows) && rows.some((piece: any) =>
+        String(piece?.empresa_id || "") === empresaId && String(piece?.projeto_id || "") === projeto.id &&
+        piece?.arquivado !== true && piece?.status_da_peca !== "cancelado" && isMediaType(piece?.tipo_de_peca));
+    }
 
     const mesReferencia = ciclo?.mes_referencia || body?.mesReferencia || "";
     if (ciclo && !mesReferencia) {
@@ -666,27 +676,24 @@ export async function ensureClientDriveStructure(
         folderExistence.push(child.alreadyExisted);
         childIds[spec.field] = child.folder.id;
       }
-      if (hasProjectPhotoPack) {
-        // Both stages share one photo destination per project. Keep existing folders and files intact.
-        for (const { name, role } of [
-          { name: "BRUTOS", role: "project_raw" },
-          { name: "SELECIONADOS", role: "project_selected" },
+      if (hasProjectMedia) {
+        // Materiais contém apenas os destinos de captação. O álbum final
+        // nasce em 02_ENTREGAVEIS quando as fotos forem enviadas em lote.
+        // Não movemos nem apagamos pastas/arquivos antigos nesta sincronização.
+        for (const spec of [
+          { name: "BRUTOS_VIDEOS", field: "driveBrutosVideosFolderId", role: "project_raw_videos" },
+          { name: "BRUTOS_IMAGENS", field: "driveBrutosImagensFolderId", role: "project_raw_images" },
         ]) {
-          const stage = await ensureFolder({
-            name,
+          const child = await ensureFolder({
+            name: spec.name,
             parentId: childIds.driveMateriaisFolderId,
-            appProperties: { ...folderProperties(clienteId, role), nextos_project_id: projeto.id },
+            knownFolderId: projeto?.[spec.field],
+            appProperties: { ...folderProperties(clienteId, spec.role), nextos_project_id: projeto.id },
             accessToken,
             fetchImpl,
           });
-          const photos = await ensureFolder({
-            name: "Imagens",
-            parentId: stage.folder.id,
-            appProperties: { ...folderProperties(clienteId, `${role}_images`), nextos_project_id: projeto.id },
-            accessToken,
-            fetchImpl,
-          });
-          folderExistence.push(stage.alreadyExisted, photos.alreadyExisted);
+          childIds[spec.field] = child.folder.id;
+          folderExistence.push(child.alreadyExisted);
         }
       }
       for (const folderId of [projectFolder.folder.id, ...Object.values(childIds)]) {
@@ -698,7 +705,7 @@ export async function ensureClientDriveStructure(
         driveFolderId: projectFolder.folder.id,
         pasta_drive: projectUrl,
         ...childIds,
-        driveStructureVersion: STRUCTURE_VERSION,
+        driveStructureVersion: PROJECT_STRUCTURE_VERSION,
         driveStructureStatus: "ready",
         driveStructureSyncedAt: projectSyncedAt,
       };

@@ -68,6 +68,14 @@ export function getProjectMaterialsFolder(project = {}) {
   return folder(project.driveMateriaisFolderId, "01_MATERIAIS · Trabalho");
 }
 
+export function getProjectRawVideoFolder(project = {}) {
+  return folder(project.driveBrutosVideosFolderId, "Brutos vídeos");
+}
+
+export function getProjectRawImagesFolder(project = {}) {
+  return folder(project.driveBrutosImagensFolderId, "Brutos imagens");
+}
+
 export function getProjectDeliverablesFolder(project = {}) {
   return folder(project.driveEntregaveisFolderId, "02_ENTREGAVEIS · Finais");
 }
@@ -92,6 +100,8 @@ export function getCycleDeliverableDestinationFolder(piece = {}, cycle = {}) {
 export function resolveDriveUploadTarget(folderId, cycle = {}, client = {}, project = {}) {
   const id = String(folderId || "");
   if (!id) return "";
+  if (id === String(project.driveBrutosVideosFolderId || "")) return "raw_video";
+  if (id === String(project.driveBrutosImagensFolderId || "")) return "raw_photos";
   if (id === String(project.driveMateriaisFolderId || "")) return "project_materials";
   if (id === String(project.driveEntregaveisFolderId || "")) return "project_deliverables";
   if (id === String(cycle.driveRoteirosFolderId || "")) return "scripts";
@@ -112,6 +122,14 @@ export function resolveDriveFolderForTask(task = {}, cycle = {}, piece = {}, pro
 
   if (projectContext) {
     if (["revisao", "aprovacao", "publicacao"].includes(type)) return getProjectDeliverablesFolder(project);
+    if (type === "material_fotografico" || (type === "gravacao" && piece?.tipo_de_peca === "foto")) {
+      const raw = getProjectRawImagesFolder(project);
+      if (raw.folderId) return raw;
+    }
+    if (type === "gravacao") {
+      const raw = getProjectRawVideoFolder(project);
+      if (raw.folderId) return raw;
+    }
     if (["roteiro", "gravacao", "material_fotografico", "edicao", "producao", "planejamento", "briefing"].includes(type)) return getProjectMaterialsFolder(project);
     return getProjectDriveFolder(project);
   }
@@ -168,7 +186,10 @@ export function getTaskDriveShortcuts(task = {}, cycle = {}, client = {}, piece 
 
   if (projectContext) {
     if (["revisao", "aprovacao", "publicacao"].includes(type)) add("entregaveis", getProjectDeliverablesFolder(project), "Entregáveis finalizados");
-    else add("materiais", getProjectMaterialsFolder(project), "Materiais do projeto");
+    else if (["gravacao", "material_fotografico", "edicao", "producao"].includes(type) && (project.driveBrutosVideosFolderId || project.driveBrutosImagensFolderId)) {
+      if (type !== "material_fotografico" && piece?.tipo_de_peca !== "foto") add("brutos_video", getProjectRawVideoFolder(project));
+      add("brutos_imagens", getProjectRawImagesFolder(project));
+    } else add("materiais", getProjectMaterialsFolder(project), "Materiais do projeto");
     return shortcuts;
   }
 

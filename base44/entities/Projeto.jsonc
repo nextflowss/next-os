@@ -113,6 +113,14 @@
       "type": "string",
       "title": "Drive \u00b7 Materiais ID"
     },
+    "driveBrutosVideosFolderId": {
+      "type": "string",
+      "title": "Drive · Brutos vídeos ID"
+    },
+    "driveBrutosImagensFolderId": {
+      "type": "string",
+      "title": "Drive · Brutos imagens ID"
+    },
     "driveEntregaveisFolderId": {
       "type": "string",
       "title": "Drive \u00b7 Entreg\u00e1veis ID"

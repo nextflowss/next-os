@@ -12,8 +12,11 @@ describe("formato do entregável", () => {
     expect(renameStandardPieceForFormat("Campanha Dia das Mães", "storytelling", "carrossel")).toBe("Campanha Dia das Mães");
   });
 
-  it("considera carrossel como entrega de múltiplos arquivos", () => {
+  it("considera fotos e carrosséis como entregas de múltiplos arquivos", () => {
     expect(isMultiFilePieceFormat("carrossel")).toBe(true);
+    expect(isMultiFilePieceFormat("foto")).toBe(true);
+    expect(isMultiFilePieceFormat("video_curto")).toBe(false);
+    expect(isMultiFilePieceFormat("arte_estatica")).toBe(false);
     expect(isMultiFilePieceFormat("reels")).toBe(false);
   });
 });

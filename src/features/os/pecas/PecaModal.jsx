@@ -14,7 +14,7 @@ import { GerarConteudoIAModal } from "@/features/os/pecas/GerarConteudoIAModal";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { DriveUploadButton } from "@/components/os/DriveUploadButton";
 import { useEnsureDriveStructureMutation } from "@/hooks/next-os/useNextOS";
-import { getClientFixedAssetsFolder, getCycleDeliverableDestinationFolder, getCycleDriveFolder, getCycleSelectionFolder, getProjectDeliverablesFolder, getProjectDriveFolder, getProjectMaterialsFolder, resolveDriveFolderForPiece, resolveDriveUploadTarget, sameDriveFolder } from "@/services/drive/driveFolders";
+import { getClientFixedAssetsFolder, getCycleDeliverableDestinationFolder, getCycleSelectionFolder, getProjectDeliverablesFolder, getProjectMaterialsFolder, getProjectRawVideoFolder, getProjectRawImagesFolder, resolveDriveUploadTarget, sameDriveFolder } from "@/services/drive/driveFolders";
 import { useAuth } from "@/lib/AuthContext";
 import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
 import { formatDateBR } from "@/lib/date-format";
@@ -138,20 +138,22 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
         tipo_de_peca: watch("tipo_de_peca"),
     };
     const projectContext = Boolean(effectiveProject?.id && !effectiveCycle?.id);
-    const monthlyFolder = projectContext ? getProjectDriveFolder(effectiveProject || {}) : getCycleDriveFolder(effectiveCycle || {});
-    const destinationFolder = resolveDriveFolderForPiece(pieceDriveContext, effectiveCycle || {}, effectiveProject || {});
     const fixedAssetsFolder = getClientFixedAssetsFolder(effectiveCliente || {});
     const selectionFolder = projectContext ? getProjectMaterialsFolder(effectiveProject || {}) : getCycleSelectionFolder(effectiveCycle || {});
     const finalDeliverablesFolder = projectContext ? getProjectDeliverablesFolder(effectiveProject || {}) : getCycleDeliverableDestinationFolder(pieceDriveContext, effectiveCycle || {});
-    const currentDriveFolder = destinationFolder.url ? destinationFolder : monthlyFolder;
-    const finalUploadFolder = finalDeliverablesFolder.url ? finalDeliverablesFolder : currentDriveFolder;
-    const currentUploadTarget = resolveDriveUploadTarget(finalUploadFolder.folderId, effectiveCycle || {}, effectiveCliente || {}, effectiveProject || {});
+    const currentUploadTarget = resolveDriveUploadTarget(finalDeliverablesFolder.folderId, effectiveCycle || {}, effectiveCliente || {}, effectiveProject || {});
     const driveSetupKey = selectedCliente?.id && (selectedCycle?.id || selectedProject?.id)
-        ? `${selectedCliente.id}:${selectedCycle?.id ? "cycle" : "project"}:${selectedCycle?.id || selectedProject?.id}:v8`
+        ? `${selectedCliente.id}:${selectedCycle?.id ? "cycle" : "project"}:${selectedCycle?.id || selectedProject?.id}:v${projectContext ? 9 : 8}`
         : "";
     const driveSyncWarning = driveSyncProblem?.key === driveSetupKey ? driveSyncProblem.message : "";
     const productionDriveCards = [
-        { key: "selection", folder: selectionFolder, label: projectContext ? "Materiais do projeto" : "Selecionados para edição", description: projectContext ? "Arquivos de referência e materiais usados na execução deste projeto." : "Somente fotos e vídeos escolhidos para o editor. Os arquivos brutos permanecem no dispositivo de captura." },
+        ...(projectContext && (effectiveProject?.driveBrutosVideosFolderId || effectiveProject?.driveBrutosImagensFolderId)
+          ? [
+              { key: "raw-video", folder: getProjectRawVideoFolder(effectiveProject), label: "Brutos vídeos", description: "Vídeos originais da captação." },
+              { key: "raw-images", folder: getProjectRawImagesFolder(effectiveProject), label: "Brutos imagens", description: "Fotos originais da captação." },
+            ]
+          : [{ key: "selection", folder: selectionFolder, label: projectContext ? "Materiais do projeto" : "Selecionados para edição", description: projectContext ? "Materiais usados na execução deste projeto." : "Somente fotos e vídeos escolhidos para o editor. Os arquivos brutos permanecem no dispositivo de captura." }]),
+        { key: "final", folder: finalDeliverablesFolder, label: "Entregáveis finais", description: "Vídeo final diretamente na pasta; galeria de fotos em um álbum." },
         { key: "fixed", folder: fixedAssetsFolder, label: "Ativos fixos do cliente", description: "Logo, identidade visual e arquivos permanentes do cliente." },
     ].filter((item, index, items) => !item.folder.url || items.findIndex((candidate) => sameDriveFolder(candidate.folder, item.folder)) === index);
     const selectedContrato = useMemo(() => contratos.find((item) => item.id === selectedCycle?.contrato_id) ?? null, [contratos, selectedCycle]);
@@ -182,6 +184,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     const currentPieceType = watch("tipo_de_peca") || peca?.tipo_de_peca || "outro";
     const typeLabel = pieceFormatLabel(currentPieceType);
     const multiFileDelivery = isMultiFilePieceFormat(currentPieceType);
+    const isPhotoDelivery = currentPieceType === "foto";
     const handleEnsureDrive = async ({ silentError = false } = {}) => {
         if (!selectedCliente?.id || (!selectedCycle?.id && !selectedProject?.id)) return;
         const result = await ensureDrive.mutateAsync({
@@ -225,7 +228,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     };
     useEffect(() => {
         const context = selectedCycle || selectedProject;
-        const structureCurrent = Number(effectiveCliente?.driveStructureVersion || 0) >= 8 && Number((effectiveCycle || effectiveProject)?.driveStructureVersion || 0) >= 8;
+        const structureCurrent = Number(effectiveCliente?.driveStructureVersion || 0) >= 8 && Number((effectiveCycle || effectiveProject)?.driveStructureVersion || 0) >= (projectContext ? 9 : 8);
         if (!open || !selectedCliente?.id || !context?.id || (structureCurrent && fixedAssetsFolder.url && finalDeliverablesFolder.url) || ensureDrive.isPending) return;
         const syncKey = driveSetupKey;
         // Uma tentativa passiva por contexto: nem falhas de conexão nem
@@ -590,7 +593,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                   <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Entrega final</p>
                   {String(watch("link_do_arquivo") || peca?.link_do_arquivo || "").trim() ? (
                     <a href={watch("link_do_arquivo") || peca?.link_do_arquivo} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-next-pink/25 bg-next-pink/10 px-2.5 py-1.5 text-[11px] font-semibold text-next-pink">
-                      <ExternalLink className="h-3.5 w-3.5" /> Assistir entregável
+                      <ExternalLink className="h-3.5 w-3.5" /> {isPhotoDelivery ? "Abrir álbum" : "Assistir entregável"}
                     </a>
                   ) : null}
                 </div>
@@ -601,11 +604,12 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                   pecaId={peca.id}
                   tarefaId=""
                   target={currentUploadTarget}
-                  label={multiFileDelivery ? "Enviar arquivos do carrossel" : "Enviar arquivo final"}
+                  label={isPhotoDelivery ? "Selecionar e enviar fotos" : multiFileDelivery ? "Enviar arquivos do carrossel" : "Enviar arquivo final"}
                   displayName={watch("nome_peca") || peca?.nome_peca || "Entregável"}
                   multiple={multiFileDelivery}
+                  album={isPhotoDelivery}
                   existingUrl={watch("link_do_arquivo") || peca?.link_do_arquivo || ""}
-                  existingLabel={multiFileDelivery ? "Pasta do carrossel" : "Arquivo final"}
+                  existingLabel={isPhotoDelivery ? "Álbum de fotos" : multiFileDelivery ? "Pasta do carrossel" : "Arquivo final"}
                   onUploaded={async (result) => {
                     const webViewLink = String(result?.webViewLink || "").trim();
                     if (!webViewLink) throw new Error("O Google Drive recebeu o arquivo, mas não retornou o link final.");

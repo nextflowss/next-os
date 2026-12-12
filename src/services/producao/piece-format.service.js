@@ -24,7 +24,7 @@ export function pieceFormatPrefix(value) {
 }
 
 export function isMultiFilePieceFormat(value) {
-  return String(value || "") === "carrossel";
+  return ["carrossel", "foto"].includes(String(value || ""));
 }
 
 function normalized(value) {

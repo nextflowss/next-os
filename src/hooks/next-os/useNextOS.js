@@ -632,7 +632,12 @@ export function useEnsureDriveStructureMutation() {
                     ciclo.id === variables.cicloId ? { ...ciclo, ...result.ciclo } : ciclo
                 )));
             }
-            invalidate(queryClient, [nextOsKeys.clientes(), nextOsKeys.ciclos()]);
+            if (result?.projeto && variables.projetoId) {
+                queryClient.setQueryData(nextOsKeys.projetos(), (/** @type {any[]} */ current = []) => current.map((projeto) => (
+                    projeto.id === variables.projetoId ? { ...projeto, ...result.projeto } : projeto
+                )));
+            }
+            invalidate(queryClient, [nextOsKeys.clientes(), nextOsKeys.ciclos(), ...(variables.projetoId ? [nextOsKeys.projetos()] : [])]);
             if (!variables?.silentError && !result?.alreadyExisted) toast.success(result?.message || "Estrutura do Drive criada.");
         },
         // Verificações automáticas e passivas não devem criar notificações em loop.

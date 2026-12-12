@@ -399,14 +399,14 @@ async function uploadDriveFileWithProgress({ files, bundle = false, clienteId, c
         fileCount: selectedFiles.length,
         fileSizeBytes: selectedFiles.reduce((sum, file) => sum + Number(file.size || 0), 0),
         mimeCategory: ["video", "image", "application"].includes(extension) ? extension : "other",
-        uploadMode: selectedFiles.length === 1 ? "resumable" : "multipart",
+        uploadMode: selectedFiles.length === 1 && !bundle ? "resumable" : "multipart",
         phase: diagnosticStage,
       },
     });
     throw error;
   }
   async function executeDriveUpload() {
-    if (selectedFiles.length === 1 && typeof XMLHttpRequest !== "undefined") {
+    if (!bundle && selectedFiles.length === 1 && typeof XMLHttpRequest !== "undefined") {
       return uploadSingleFileResumable({
         file: selectedFiles[0], clienteId, cicloId, projetoId,
         pecaId, tarefaId, target, onProgress: safeProgress,
@@ -415,7 +415,7 @@ async function uploadDriveFileWithProgress({ files, bundle = false, clienteId, c
     }
     diagnosticStage = "multipart_upload";
   if (typeof XMLHttpRequest === "undefined") {
-    if (selectedFiles.length !== 1) throw new Error("O envio múltiplo exige um navegador compatível.");
+    if (bundle || selectedFiles.length !== 1) throw new Error("O envio em álbum exige um navegador compatível.");
     return invokeDriveFunction("uploadDriveFile", {
       file: selectedFiles[0], clienteId, cicloId, projetoId, target, uploadId,
       ...(pecaId ? { pecaId } : {}), ...(tarefaId ? { tarefaId } : {}),

@@ -194,7 +194,8 @@ async function findLatestManagedPieceUpload(options: {
   const items = Array.isArray(payload?.files) ? payload.files : [];
   return items.find((item: any) => {
     const props = item?.appProperties || {};
-    return String(props.nextos_piece_id || "") === options.pecaId
+    return props.nextos_bundle_state !== "pending"
+      && String(props.nextos_piece_id || "") === options.pecaId
       && String(props.nextos_client_id || "") === options.clienteId
       && String(props.nextos_cycle_id || "") === options.cicloId
       && String(props.nextos_project_id || "") === String(options.projetoId || "")
@@ -266,6 +267,7 @@ async function createPieceBundleFolder(options: {
         nextos_piece_id: options.pecaId,
         nextos_target: options.target,
         nextos_bundle: "true",
+      nextos_bundle_state: "pending",
         ...(options.uploadId ? { nextos_upload_id: options.uploadId } : {}),
       },
     }),
@@ -322,8 +324,8 @@ async function uploadOneFile(options: {
 function folderForTarget(target: string, cliente: any, ciclo: any, projeto: any) {
   const map: Record<string, string> = {
     scripts: String(ciclo?.driveRoteirosFolderId || ""),
-    raw_video: String(ciclo?.driveVideoFolderId || ""),
-    raw_photos: String(ciclo?.driveFotosFolderId || ""),
+    raw_video: String(projeto ? projeto.driveBrutosVideosFolderId || "" : ciclo?.driveVideoFolderId || ""),
+    raw_photos: String(projeto ? projeto.driveBrutosImagensFolderId || "" : ciclo?.driveFotosFolderId || ""),
     projects: String(ciclo?.driveProjetosFolderId || ""),
     deliverables: String(ciclo?.driveEntregaveisFolderId || ciclo?.driveEntregaveisVideoFolderId || ciclo?.driveEntregaveisFlyerFolderId || ""),
     deliverables_flyer: String(ciclo?.driveEntregaveisFolderId || ciclo?.driveEntregaveisFlyerFolderId || ""),
@@ -913,7 +915,8 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
     const accessToken = googleText(googleAccess.accessToken, 5000);
 
     const finalTarget = ["deliverables", "deliverables_flyer", "deliverables_video", "project_deliverables"].includes(target);
-    const useBundle = Boolean(peca && finalTarget && (bundleRequested || files.length > 1 || String(peca.tipo_de_peca || "") === "carrossel"));
+    const isPhoto = String(peca?.tipo_de_peca || "") === "foto";
+    const useBundle = Boolean(peca && finalTarget && (bundleRequested || files.length > 1 || isPhoto || String(peca.tipo_de_peca || "") === "carrossel"));
     let uploaded: any = null;
     let fileId = "";
     let webViewLink = "";
@@ -935,6 +938,9 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
     }) : null;
 
     if (existing?.id) {
+      if (existing.appProperties?.nextos_bundle_state === "pending") {
+        throw new SafeFunctionError(409, "O envio anterior do álbum ainda não foi confirmado. Confira a entrega antes de tentar novamente.", "DRIVE_UPLOAD_RECOVERY_PENDING");
+      }
       uploaded = existing;
       fileId = String(existing.id);
       itemKind = String(existing.mimeType || "") === "application/vnd.google-apps.folder" ? "folder" : "file";
@@ -944,7 +950,9 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
       uploadedFiles = itemKind === "file" ? [existing] : [];
       deduplicated = true;
     } else if (useBundle) {
-      const bundleName = [String(peca?.nome_peca || "Entregável").trim(), String(peca?.tema_titulo || "").trim()].filter(Boolean).join(" - ");
+      const bundleName = projetoId && isPhoto && (peca?.controle_entregavel === "lote" || Number(peca?.quantidade_total || 0) > 1)
+        ? "Imagens"
+        : [String(peca?.nome_peca || "Entregável").trim(), String(peca?.tema_titulo || "").trim()].filter(Boolean).join(" - ");
       const bundleFolder = await createPieceBundleFolder({
         fetchImpl,
         accessToken,
@@ -975,6 +983,12 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
           });
           uploadedFiles.push(saved);
         }
+        const confirmed = await fetchImpl(`${DRIVE_FILES_API}/${encodeURIComponent(String(bundleFolder.id))}?supportsAllDrives=true`, {
+          method: "PATCH",
+          headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
+          body: JSON.stringify({ appProperties: { ...(bundleFolder.appProperties || {}), nextos_bundle_state: "complete" } }),
+        });
+        if (!confirmed.ok) throw new SafeFunctionError(503, "Não foi possível confirmar o álbum completo no Google Drive.", "DRIVE_BUNDLE_CONFIRM_FAILED");
       } catch (error) {
         await fetchImpl(`${DRIVE_FILES_API}/${encodeURIComponent(String(bundleFolder.id))}?supportsAllDrives=true`, {
           method: "PATCH",

@@ -91,6 +91,30 @@ describe("driveService", () => {
     expect(mocks.invoke).not.toHaveBeenCalled();
   });
 
+  it.each([1, 15])("mantém %i fotos em um álbum multipart", async (count) => {
+    let request;
+    class AlbumXHR {
+      upload = {};
+      open() {}
+      setRequestHeader() {}
+      send(form) {
+        request = form;
+        this.status = 200;
+        this.responseText = JSON.stringify({ ok: true, itemKind: "folder", fileCount: count, webViewLink: "https://drive.google.com/drive/folders/album" });
+        this.onload();
+      }
+    }
+    vi.stubGlobal("XMLHttpRequest", AlbumXHR);
+    const photos = Array.from({ length: count }, (_, index) => new File(["photo"], "foto-" + index + ".jpg", { type: "image/jpeg" }));
+    const result = await driveService.uploadFiles({ files: photos, bundle: true, clienteId: "cliente-1", projetoId: "projeto-1", pecaId: "album-1", target: "project_deliverables" });
+    expect(request.getAll("file")).toHaveLength(count);
+    expect(request.get("bundle")).toBe("true");
+    expect(request.get("target")).toBe("project_deliverables");
+    expect(result.itemKind).toBe("folder");
+    expect(result.fileCount).toBe(count);
+    expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
   it("divide upload de vídeo em blocos de 8 MB no Safari do iPhone sem perder a confirmação do Drive", async () => {
     vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)", onLine: true });
     const chunks = [];
