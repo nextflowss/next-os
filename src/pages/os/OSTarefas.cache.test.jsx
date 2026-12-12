@@ -18,7 +18,7 @@ vi.mock("@/hooks/next-os/useNextOS", () => ({
   useEnsureDriveStructureMutation: () => ({ mutateAsync: vi.fn() }),
 }));
 vi.mock("@/services/producao/production-state.service", () => ({
-  productionStateService: {}, resumePendingProductionTaskSync: () => mocks.sync(),
+  productionStateService: { recalculateFromTask: vi.fn().mockResolvedValue({}) }, resumePendingProductionTaskSync: () => mocks.sync(),
 }));
 vi.mock("@/services/access/operational-reads", () => {
   const keys = {

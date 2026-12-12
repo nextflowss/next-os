@@ -1221,7 +1221,7 @@ export default function OSTarefas() {
                 {TASK_STATUS_OPTIONS.map(({value,label}) => <option key={value} value={value}>{label}</option>)}
               </select>
             </label>
-            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">O status será confirmado no histórico e no progresso da tarefa. Não serão criados arquivos, agendas, aprovações ou publicações por esta ação. As verificações automáticas de conclusão da tarefa ficam suspensas até uma nova transição pelo fluxo normal.</p>
+            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">O status será confirmado no histórico e no progresso da tarefa. Não serão criados arquivos, agendas, aprovações ou publicações por esta ação. A conclusão automática nesta lista fica suspensa até uma nova transição pelo fluxo normal.</p>
             {manualStatus.status === "concluida" && manualStatus.missing?.length ? <p className="mt-2 text-xs text-orange-400">{manualStatus.missing.join(" · ")}</p> : null}
             <div className="mt-5 flex gap-2">
               <button type="button" onClick={() => setManualStatus(null)} className="flex-1 rounded-xl border border-border bg-secondary px-3 py-3 text-sm font-semibold">Voltar</button>
@@ -1595,7 +1595,7 @@ function TarefaModal({ tarefa, clientes, ciclos, contratos, projetos, pecas, tar
             <select value={form.status || "pendente"} onChange={(event) => setForm((current) => ({ ...current, status: event.target.value, concluida: event.target.value === "concluida" }))} className={editableInputClass}>
               {TASK_STATUS_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
             </select>
-            {onManualStatus ? <button type="button" disabled={saving} onClick={onManualStatus} className="mt-2 text-xs font-bold text-next-cyan">Alterar somente o status manualmente</button> : null}
+            {onManualStatus ? <button type="button" disabled={saving} onClick={() => { if (Object.keys(changedTaskFields(initialFormRef.current, form, structuralContextLocked ? tarefa : null, selectedCycle?.cliente_id || selectedProject?.cliente_id || "")).some((field) => field !== "status")) { toast.warning("Salve os outros campos antes de alterar somente o status."); return; } onManualStatus(); }} className="mt-2 text-xs font-bold text-next-cyan">Alterar somente o status manualmente</button> : null}
           </Field>
         </div>
 

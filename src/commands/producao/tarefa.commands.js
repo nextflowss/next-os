@@ -283,7 +283,7 @@ export function iniciarTarefa(id, auditOptions = {}) {
 // Permissões, auditoria, consistência e data são validadas pelo backend.
 export async function alterarStatusTarefaManualmente(id, status, auditOptions = {}) {
   if (!TASK_STATUSES.has(status)) throw taskError("INVALID_TASK_STATUS", "Status de tarefa inválido.");
-  let before = null;
+  /** @type {any} */ let before = null;
   const result = await executeTarefaCommand("AlterarStatusTarefaManualmente", "update", id, auditOptions, async () => {
     before = await tarefaService.getById(id);
     return tarefaService.update(id, { status, status_manual_ativo: true });
