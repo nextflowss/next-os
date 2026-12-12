@@ -1855,3 +1855,44 @@ Deno.test("nexo operacional impede reescrever cobranças após falha na leitura 
   const response=await result(await handleRequest(request({operation:"reconcile_contract_financial",contractId:"contract-1",installments:[contractInstallment()]}),deps));
   assert(response.status>=400);assertEquals(state.stores.Financeiro.map(row=>row.id),["existing"]);
 });
+
+function seedCommercialProposal(state: ReturnType<typeof setup>, overrides: Record<string, unknown> = {}) {
+  state.stores.ConversaIA.push({ id:"proposal-1", empresa_id:"empresa-a", tipo:"proposta", status:"ativa", possui_relatorio:true, codigo_proposta:"PROP-TEST-1", cliente_id:"client-1", nextos_owner_user_id:"user-1", ...overrides });
+}
+function proposedContract(overrides: Record<string, unknown> = {}) {
+  return { operation:"command", resource:"Contrato", action:"create", data:{nome_contrato:"Serviço da proposta",cliente_id:"client-1",status_contrato:"proposta",proposta_conversa_id:"proposal-1", ...overrides} };
+}
+Deno.test("handoff comercial vincula proposta confirmada sem criar cobrança nem projeto", async () => {
+  const state=setup({role:"admin"});seedCommercialProposal(state);
+  const created=await result(await handleRequest(request(proposedContract()),state.deps));
+  assertEquals(created.status,200);assertEquals(created.body.record.proposta_conversa_id,"proposal-1");assertEquals(created.body.record.codigo_proposta_origem,"PROP-TEST-1");assertEquals(created.body.record.status_contrato,"proposta");
+  assertEquals(state.stores.Financeiro.length,0);assertEquals(state.stores.Projeto.length,0);assertEquals(state.stores.CicloMensal.length,1);
+  const retry=await result(await handleRequest(request(proposedContract()),state.deps));
+  assertEquals(retry.status,409);assertEquals(retry.body.code,"PROPOSAL_CONTRACT_DUPLICATE");assertEquals(state.stores.Contrato.length,2);
+});
+Deno.test("handoff comercial rejeita outro cliente e não permite ativação na criação", async () => {
+  const state=setup({role:"admin"});seedCommercialProposal(state);
+  state.stores.Cliente.push({id:"client-2",empresa_id:"empresa-a",nome:"Outro cliente"});
+  const mismatch=await result(await handleRequest(request(proposedContract({cliente_id:"client-2"})),state.deps));
+  assertEquals(mismatch.status,409);assertEquals(mismatch.body.code,"PROPOSAL_CLIENT_MISMATCH");
+  const active=await result(await handleRequest(request(proposedContract({status_contrato:"ativo"})),state.deps));
+  assertEquals(active.status,409);assertEquals(active.body.code,"PROPOSAL_DRAFT_REQUIRED");assertEquals(state.stores.Contrato.length,1);
+});
+Deno.test("handoff comercial protege proposta de outro usuário ou empresa", async () => {
+  const state=setup({role:"admin"});seedCommercialProposal(state,{nextos_owner_user_id:"other"});
+  const foreign=await result(await handleRequest(request(proposedContract()),state.deps));assertEquals(foreign.status,404);
+  Object.assign(state.stores.ConversaIA.at(-1),{nextos_owner_user_id:"user-1",empresa_id:"empresa-b"});
+  assertEquals((await result(await handleRequest(request(proposedContract()),state.deps))).status,404);
+  assertEquals(state.stores.Contrato.length,1);
+});
+Deno.test("handoff comercial rejeita alteração de vínculo persistido e proposta não finalizada", async () => {
+  const state=setup({role:"admin"});seedCommercialProposal(state,{possui_relatorio:false});
+  const pending=await result(await handleRequest(request(proposedContract()),state.deps));
+  assertEquals(pending.status,409);assertEquals(pending.body.code,"PROPOSAL_NOT_READY");
+  state.stores.ConversaIA.at(-1).possui_relatorio=true;
+  const created=await result(await handleRequest(request(proposedContract()),state.deps));assertEquals(created.status,200);
+  const patch=await result(await handleRequest(request({operation:"command",resource:"Contrato",action:"update",id:created.body.record.id,data:{proposta_conversa_id:""}}),state.deps));
+  assertEquals(patch.status,409);assertEquals(patch.body.code,"PROPOSAL_CONTRACT_LINK_IMMUTABLE");
+  const proposalPatch=await result(await handleRequest(request({operation:"command",resource:"ConversaIA",action:"update",id:"proposal-1",data:{cliente_id:""}}),state.deps));
+  assertEquals(proposalPatch.status,409);assertEquals(proposalPatch.body.code,"PROPOSAL_IDENTITY_IMMUTABLE");
+});

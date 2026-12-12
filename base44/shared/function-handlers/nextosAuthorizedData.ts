@@ -49,7 +49,7 @@ const OWNED_MUTATION_RESOURCES = new Set<ResourceName>(["ConversaIA", "MensagemI
 
 const WRITE_FIELDS: Record<string, string[]> = {
   Cliente: ["tipo_pessoa", "nome", "razao_social", "nome_fantasia", "representante_legal_nome", "cpf", "cnpj", "cep", "rua", "numero", "complemento", "bairro", "cidade", "estado", "email", "telefone_whatsapp", "instagram", "site", "faturamento_mensal", "investe_em_marketing", "status", "origem", "origem_detalhada", "observacoes", "duplicidade_sinalizada"],
-  Contrato: ["codigo_contrato", "nome_contrato", "cliente_id", "produto_catalogo_id", "status_contrato", "data_inicio", "data_fim", "valor_mensal", "custo_interno", "tipo_valor", "forma_pagamento", "condicoes_pagamento", "dia_vencimento", "numero_parcelas", "verba_anuncio", "renovacao", "regra_renovacao", "duracao_minima_meses", "sla_aprovacao", "link_pasta_cliente", "observacoes", "contrato_texto_personalizado", "escopo_personalizado", "autorizacao_uso_portfolio", "texto_personalizado_uso_portfolio", "regra_propriedade_intelectual", "texto_personalizado_propriedade_intelectual", "data_solicitacao_rescisao", "data_encerramento", "motivo_rescisao", "valor_base_rescisao", "valor_multa_rescisao", "rescisao_multa_percentual", "rescisao_aplicada"],
+  Contrato: ["codigo_contrato", "nome_contrato", "cliente_id", "proposta_conversa_id", "produto_catalogo_id", "status_contrato", "data_inicio", "data_fim", "valor_mensal", "custo_interno", "tipo_valor", "forma_pagamento", "condicoes_pagamento", "dia_vencimento", "numero_parcelas", "verba_anuncio", "renovacao", "regra_renovacao", "duracao_minima_meses", "sla_aprovacao", "link_pasta_cliente", "observacoes", "contrato_texto_personalizado", "escopo_personalizado", "autorizacao_uso_portfolio", "texto_personalizado_uso_portfolio", "regra_propriedade_intelectual", "texto_personalizado_propriedade_intelectual", "data_solicitacao_rescisao", "data_encerramento", "motivo_rescisao", "valor_base_rescisao", "valor_multa_rescisao", "rescisao_multa_percentual", "rescisao_aplicada"],
   Catalogo: ["nome_produto", "slug", "linha", "tipo_item", "especificacao", "unidade_venda", "categoria_produto", "tipo_contrato", "preco", "custo_interno", "preco_tipo", "ideal_para", "servicos_incluidos", "recursos_projeto", "entregaveis", "preco_publico_resumo", "faixa_preco_publica", "entrega_padrao", "descricao_operacional", "inclui", "nao_inclui", "ajustes", "aprovacao", "garantia", "tem_trafego", "tem_relatorio", "tem_check_semanal", "inclui_consultoria", "inclui_story_sazonal", "minimo_meses", "prazo_padrao_dias", "qtd_videos", "qtd_artes_ia", "qtd_cards", "qtd_stories", "qtd_pecas_extras", "duracao_max_segundos", "regra_financeira", "tarefas_padrao", "relatorio_tipo", "resumo_comercial", "beneficios_comerciais", "destaque_site", "visivel_no_site", "ordem_exibicao_site", "imagem_capa_site", "status", "ultima_revisao"],
   Trabalho: ["cliente_id", "nome_do_trabalho", "slug", "categoria", "resumo", "desafio", "solucao", "servicos_prestados", "materiais_produzidos", "resultados", "capa", "galeria", "destaque_home", "visivel_no_site", "ordem_exibicao"],
   MidiaPortfolio: ["trabalho_id", "cliente_id", "origem", "tipo_vinculo", "metricas_origem", "autor_original", "instagram_media_id", "instagram_product_type", "tipo_midia", "formato", "media_url", "thumbnail_url", "permalink", "legenda", "data_publicacao", "username", "views", "reach", "likes", "comments", "saved", "shares", "total_interactions", "metricas_json", "score_portfolio", "visivel_no_site", "destaque", "ordem_exibicao", "sincronizado_em"],
@@ -71,7 +71,7 @@ const OPERATIONAL_CLIENT_FIELDS = ["id", "nome", "telefone_whatsapp", "status", 
 const COMMERCIAL_CLIENT_FIELDS = ["id", ...WRITE_FIELDS.Cliente, "responsavel_interno_nome_snapshot", "driveFolderId", "driveFolderUrl", "driveAtivosFixosFolderId", "driveStructureVersion", "driveStructureStatus", "driveStructureSyncedAt", "arquivado", "arquivado_em", "arquivado_por", "motivo_arquivamento", "created_date", "updated_date", "created_by"];
 const OPERATIONAL_CATALOG_FIELDS = ["id", "nome_produto", "linha", "categoria_produto", "tipo_contrato", "entrega_padrao", "ideal_para", "servicos_incluidos", "entregaveis", "descricao_operacional", "prazo_padrao_dias", "status", "arquivado"];
 const OPERATIONAL_CONTRACT_FIELDS = ["id", "nome_contrato", "cliente_id", "produto_catalogo_id", "responsavel_id", "responsavel_nome_snapshot", "status_contrato"];
-const COMMERCIAL_CONTRACT_FIELDS = baseFields("Contrato").filter((field) => field !== "custo_interno");
+const COMMERCIAL_CONTRACT_FIELDS = [...baseFields("Contrato").filter((field) => field !== "custo_interno"), "codigo_proposta_origem"];
 const FINANCE_CONTRACT_FIELDS = ["id", "codigo_contrato", "nome_contrato", "cliente_id", "produto_catalogo_id", "status_contrato", "data_inicio", "data_fim", "valor_mensal", "tipo_valor", "forma_pagamento", "condicoes_pagamento", "dia_vencimento", "numero_parcelas", "verba_anuncio", "renovacao", "regra_renovacao", "duracao_minima_meses", "data_encerramento", "valor_base_rescisao", "valor_multa_rescisao", "rescisao_multa_percentual", "rescisao_aplicada", "created_date", "updated_date"]; 
 const FINANCE_PROJECT_FIELDS = ["id", "nome_projeto", "cliente_id", "produto_catalogo_id", "contrato_id", "tipo_projeto", "status", "data_inicio", "prazo", "valor_venda", "custo_interno", "created_date", "updated_date"]; 
 const SITE_CATALOG_FIELDS = new Set(["destaque_site", "visivel_no_site", "ordem_exibicao_site", "imagem_capa_site"]);
@@ -835,6 +835,42 @@ async function requireTaskCompletionEvidence(entities: any, current: Record<stri
     if (ready.length < targets.length) {
       throw new SafeDataError(409, `Programe ou publique todos os entregáveis antes de concluir (${ready.length}/${targets.length}).`, "TASK_PUBLICATIONS_REQUIRED");
     }
+  }
+}
+
+// Proposal conversations remain private. A contract stores only the verified
+// source reference and code, never the transcript or the model's inferred terms.
+async function verifyContractProposalSource(entities: any, profile: any, user: any, data: Record<string, any>) {
+  const source = String(data.proposta_conversa_id || "").trim();
+  if (!source) { delete data.proposta_conversa_id; return data; }
+  if (String(data.status_contrato || "proposta") !== "proposta") throw new SafeDataError(409, "Crie primeiro o contrato em proposta e revise antes de ativar.", "PROPOSAL_DRAFT_REQUIRED");
+  const proposal = await entities.ConversaIA.get(source);
+  if (!proposal || String(proposal.empresa_id || "") !== tenantId(profile) || !ownsRecord(user, proposal)) {
+    throw new SafeDataError(404, "Proposta de origem indisponível.", "PROPOSAL_SOURCE_UNAVAILABLE");
+  }
+  const code = String(proposal.codigo_proposta || "").trim();
+  const clientId = String(data.cliente_id || "").trim();
+  if (proposal.tipo !== "proposta" || proposal.arquivado === true || !["ativa", "finalizada"].includes(String(proposal.status || "")) || proposal.possui_relatorio !== true || !code) {
+    throw new SafeDataError(409, "A proposta precisa ter conteúdo final confirmado e identificação válida.", "PROPOSAL_NOT_READY");
+  }
+  if (!clientId || String(proposal.cliente_id || "") !== clientId) throw new SafeDataError(409, "Confirme o mesmo cliente na proposta e no contrato.", "PROPOSAL_CLIENT_MISMATCH");
+  const client = await entities.Cliente.get(clientId);
+  if (!client || String(client.empresa_id || "") !== tenantId(profile) || client.arquivado === true) throw new SafeDataError(409, "Cliente indisponível para novo contrato.", "PROPOSAL_CLIENT_MISMATCH");
+  const rows = await entities.Contrato.filter({ empresa_id: tenantId(profile), proposta_conversa_id: source }, "-created_date", 500);
+  if (!Array.isArray(rows) || rows.length >= 500) throw new SafeDataError(409, "Não foi possível confirmar os contratos vinculados.", "PROPOSAL_CONTRACT_SCOPE_INCOMPLETE");
+  if (rows.some((row: any) => row.arquivado !== true && String(row.produto_catalogo_id || "") === String(data.produto_catalogo_id || ""))) {
+    throw new SafeDataError(409, "Já existe contrato desta proposta para este serviço. Abra o contrato existente.", "PROPOSAL_CONTRACT_DUPLICATE");
+  }
+  return { ...data, status_contrato: "proposta", proposta_conversa_id: source, codigo_proposta_origem: code };
+}
+
+function requireProposalIdentityUnchanged(resource: ResourceName, current: any, data: Record<string, any>) {
+  const changed = (field: string) => Object.prototype.hasOwnProperty.call(data, field) && String(data[field] || "") !== String(current[field] || "");
+  if (resource === "Contrato" && (changed("proposta_conversa_id") || (current.proposta_conversa_id && changed("cliente_id")))) {
+    throw new SafeDataError(409, "A origem comercial e o cliente do contrato vinculado são imutáveis.", "PROPOSAL_CONTRACT_LINK_IMMUTABLE");
+  }
+  if (resource === "ConversaIA" && current.tipo === "proposta" && ((current.cliente_id && changed("cliente_id")) || (current.codigo_proposta && changed("codigo_proposta")) || changed("tipo"))) {
+    throw new SafeDataError(409, "A identidade da proposta não pode ser alterada silenciosamente. Crie outra proposta.", "PROPOSAL_IDENTITY_IMMUTABLE");
   }
 }
 
@@ -2609,6 +2645,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       requireCreateFields(resource, data);
       await requireTenantReferences(entities, profile, data);
       await requireOperationalLinkConsistency(entities, profile, resource, data);
+      if (resource === "Contrato") data = await verifyContractProposalSource(entities, profile, user, data);
       if (resource === "SimulacaoDivisao") {
         await requireSplitContext(entities, profile, data);
         validatedFinancialSplit(data);
@@ -2718,6 +2755,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         let data: Record<string, any> = normalizePayload(resource, body?.data, profile, action);
         if (resource === "PecaConteudo") requirePieceWorkflowEvidence(current, data);
         if (resource === "Tarefa") await requireTaskCompletionEvidence(entities, current, data, empresaId);
+        requireProposalIdentityUnchanged(resource, current, data);
         if (resource === "Contrato") await requireContractClientUnchanged(entities, current, data);
         // O registro atual ja pertence ao tenant. Validar novamente apenas
         // referencias alteradas evita varias leituras de rede a cada clique.

@@ -18,6 +18,14 @@
       "type": "string",
       "title": "Cliente ID"
     },
+    "proposta_conversa_id": {
+      "type": "string",
+      "title": "Proposta de origem (ConversaIA)"
+    },
+    "codigo_proposta_origem": {
+      "type": "string",
+      "title": "Código da proposta de origem confirmado pelo servidor"
+    },
     "produto_catalogo_id": {
       "type": "string",
       "title": "Produto do Catálogo ID"

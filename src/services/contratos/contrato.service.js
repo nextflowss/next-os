@@ -14,6 +14,7 @@ async function executeContratoWrite(operation, write) {
 
 const PERSISTENCE_FIELDS = [
   "nome_contrato",
+  "proposta_conversa_id",
   "tipo_valor",
   "forma_pagamento",
   "condicoes_pagamento",
@@ -44,6 +45,7 @@ export function verifyPersistedContractFields(saved, payload) {
   const rejectedFields = PERSISTENCE_FIELDS.filter((field) => (
     payload?.[field] !== undefined && comparable(saved?.[field]) !== comparable(payload[field])
   ));
+  if (payload?.proposta_conversa_id && !String(saved?.codigo_proposta_origem || "").trim()) rejectedFields.push("codigo_proposta_origem");
   if (rejectedFields.length) {
     throw new Error(`A Base44 não confirmou todos os dados do contrato. Campos não persistidos: ${rejectedFields.join(", ")}.`);
   }
