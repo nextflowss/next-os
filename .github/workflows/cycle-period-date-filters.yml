@@ -11,6 +11,11 @@ on:
       - "src/pages/os/OSTarefas*"
       - "src/pages/os/OSPecas.jsx"
       - "src/components/os/OSLayout*"
+      - "src/features/os/clientes/**"
+      - "src/features/os/ciclos/portalShareMessage*"
+      - "src/features/os/ciclos/PortalShareDialog*"
+      - "src/lib/client-display*"
+      - "src/pages/CycleClientView.jsx"
       - "src/features/os/pecas/EntregaveisToolbar*"
       - "src/features/os/pecas/deliverablesFilters*"
       - "src/features/os/shared/operational-date-range*"
@@ -41,6 +46,8 @@ jobs:
         run: |
           npx vitest run \
             src/components/os/OSLayout.test.jsx \
+            src/features/os/ciclos/portalShareMessage.test.js \
+            src/features/os/clientes/ClienteModal.test.jsx \
             src/features/os/shared/operational-date-range.test.js \
             src/features/os/contratos/GerarCicloDialog.test.jsx \
             src/features/os/pecas/EntregaveisToolbar.test.jsx \

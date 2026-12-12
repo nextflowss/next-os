@@ -432,7 +432,8 @@ export default function CycleClientView({ tokenOverride = "", sessionOverride = 
       const payload = await contractDocumentPayload();
       const snapshot = payload.contract;
       const party = snapshot.contratante_snapshot || {};
-      setContractSignerName(String(party.representante_legal_nome || party.nome_legal || "").trim());
+      const fallbackName = party.tipo_pessoa === "pj" ? party.representante_legal_nome : party.nome_legal;
+      setContractSignerName(String(payload.suggestedSignerName ?? fallbackName ?? "").trim());
       setContractPin("");
       setContractConfirmed(false);
       setContractModalOpen(true);
@@ -1332,6 +1333,7 @@ export default function CycleClientView({ tokenOverride = "", sessionOverride = 
                   onChange={(event) => setContractSignerName(event.target.value)}
                   maxLength={240}
                   autoComplete="name"
+                  placeholder="Informe seu nome completo"
                   className="mt-2 h-12 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground outline-none focus:border-emerald-500/50"
                 />
               </label>
