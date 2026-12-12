@@ -17,6 +17,8 @@ on:
       - "src/lib/client-display*"
       - "src/pages/CycleClientView.jsx"
       - "src/features/client/CycleClientFileGallery*"
+      - "src/features/os/config/GoogleWorkspacePanel*"
+      - "src/services/google/google-workspace.service.js"
       - "src/features/os/pecas/EntregaveisToolbar*"
       - "src/features/os/pecas/deliverablesFilters*"
       - "src/features/os/shared/operational-date-range*"
@@ -48,6 +50,7 @@ jobs:
           npx vitest run \
             src/components/os/OSLayout.test.jsx \
             src/features/client/CycleClientFileGallery.test.jsx \
+            src/features/os/config/GoogleWorkspacePanel.test.jsx \
             src/features/os/ciclos/portalShareMessage.test.js \
             src/features/os/clientes/ClienteModal.test.jsx \
             src/features/os/shared/operational-date-range.test.js \

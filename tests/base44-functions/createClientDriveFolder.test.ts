@@ -656,3 +656,23 @@ Deno.test("lote nega usuário de produção e contexto de outro tenant",async()=
   assertEquals((await result(await handleRequest(request(body),admin.dependencies))).status,404);
   assertEquals(admin.drive.permissionCalls.length,0);
 });
+
+Deno.test("lote de projeto legado libera os dois diretórios de vídeo, mas não a pasta de materiais",async()=>{
+  const state=setup({projeto:{produto_catalogo_id:"produto-1"},product:{id:"produto-1",empresa_id:"empresa-teste",entregaveis:[{tipo:"video_institucional",quantidade:1}]}});
+  const body={clienteId:"cliente-1",projetoId:"projeto-1"};
+  await handleRequest(request(body),state.dependencies);
+  const material=String(state.projeto.driveMateriaisFolderId),final=String(state.projeto.driveEntregaveisFolderId),modern=String(state.projeto.driveBrutosVideosFolderId);
+  state.drive.folders.delete(modern);
+  state.drive.permissionsByFile.delete(modern);
+  state.drive.permissionsByFile.set(final,[]);
+  state.drive.folders.set("legacy-raw",{id:"legacy-raw",name:"BRUTOS",parentId:material,appProperties:{}});
+  state.drive.folders.set("horizontal",{id:"horizontal",name:"Videos 16x9",parentId:"legacy-raw",appProperties:{}});
+  state.drive.folders.set("vertical",{id:"vertical",name:"Videos 9x16",parentId:"legacy-raw",appProperties:{}});
+  state.drive.folders.set("take-h",{id:"take-h",name:"clip.mp4",parentId:"horizontal",mimeType:"video/mp4",appProperties:{}});
+  state.drive.folders.set("take-v",{id:"take-v",name:"clip.mov",parentId:"vertical",mimeType:"video/quicktime",appProperties:{}});
+  const response=await result(await handleRequest(request({operation:"sync_public_permissions",phase:"apply",kind:"project",contextId:"projeto-1",confirmed:true}),state.dependencies));
+  assertEquals(response.status,200);
+  assertEquals(response.body.results.map((r:any)=>r.state),["released","released","released"]);
+  for(const id of [final,"horizontal","vertical"])assert((state.drive.permissionsByFile.get(id)||[]).some(p=>p.type==="anyone"&&p.role==="reader"));
+  for(const id of [material,"legacy-raw",String(state.projeto.driveFolderId)])assert(!(state.drive.permissionsByFile.get(id)||[]).some(p=>p.type==="anyone"));
+});

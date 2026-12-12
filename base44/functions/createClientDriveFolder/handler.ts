@@ -593,6 +593,7 @@ async function syncPublicDrivePermissions(options:{base44:any;user:any;empresaId
     }catch{results.push({label,state:"error",reason:"O Drive não confirmou a permissão."});return false;}
   };
   const review=(label:string,reason:string)=>results.push({label,state:"review",reason});
+  try {
   if(kind==="project"){
     const labels=new Map<string,string>();
     labels.set(String(context.driveEntregaveisFolderId||""),"Entregáveis");
@@ -639,6 +640,9 @@ async function syncPublicDrivePermissions(options:{base44:any;user:any;empresaId
         review("Roteiros cliente","Pasta contém arquivos não identificados ou internos; somente PDFs confirmados podem ser liberados.");
       }
     }
+  }
+  }catch{
+    results.push({label:"Sincronização do contexto",state:"error",reason:"Não foi possível concluir todas as verificações. Confira os resultados parciais e tente novamente."});
   }
   let auditRecorded=false;
   try{
