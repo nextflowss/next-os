@@ -524,6 +524,7 @@ function uploadRoteiroPdfMultipart({ pdf, clienteId, cicloId, conversaId, pecaId
 }
 
 const inFlightDriveStructures = new Map();
+const inFlightPhotoAlbums = new Map();
 
 export const driveService = {
   async ensureClientStructure(/** @type {DriveStructureVariables} */ options = {}) {
@@ -620,6 +621,19 @@ export const driveService = {
       }
     }
     throw lastError || new Error("Não foi possível recuperar o arquivo final já enviado.");
+  },
+
+  async discoverPhotoAlbum(/** @type {{ pecaId?: string, empresaId?: string }} */ options = {}) {
+    const { pecaId, empresaId } = options;
+    if (!pecaId) throw new Error("Entregável não informado.");
+    const key = JSON.stringify([empresaId || "", pecaId]);
+    if (inFlightPhotoAlbums.has(key)) return inFlightPhotoAlbums.get(key);
+    const operation = invokeDriveFunction("manageDriveLinkedFile", {
+      operation: "discover_album", pecaId, ...(empresaId ? { empresaId } : {}),
+    }, "Não foi possível localizar o álbum de fotos.");
+    inFlightPhotoAlbums.set(key, operation);
+    try { return await operation; }
+    finally { if (inFlightPhotoAlbums.get(key) === operation) inFlightPhotoAlbums.delete(key); }
   },
 
   async reconcileLinkedFile(/** @type {ManageLinkedDriveFileVariables} */ options = {}) {

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { AlertTriangle, CalendarDays, ChevronDown, Columns3, Copy, ExternalLink, FolderOpen, PackageOpen, X } from "lucide-react";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/shared/PageState";
 import { PecaModal } from "@/features/os/pecas/PecaModal";
+import { PhotoAlbumLink } from "@/features/os/pecas/PhotoAlbumLink";
 import { normalizePecaStatus, normalizePecaStatusRecord, PECA_STATUS_OPTIONS } from "@/features/os/pecas/peca.schema";
 import { usePecasPageData, useResponsibleDirectory, useResumePieceAutomaticStatusMutation } from "@/hooks/next-os/useNextOS";
 import { MetricGrid } from "@/components/os/MetricGrid";
@@ -122,7 +123,7 @@ function compactBundleContext(bundle) {
 }
 
 export default function OSPecas() {
-  const { canPerform } = useAuth();
+  const { canPerform, empresaId } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const cycleFilter = searchParams.get("ciclo") || "";
   const projectFilter = searchParams.get("projeto") || "";
@@ -617,6 +618,8 @@ export default function OSPecas() {
                 const progress = getDeliverableProgress(peca);
                 const pieceStatus = boardStatusForPiece(peca);
                 const finalMaterialUrl = safeExternalHref(peca.link_do_arquivo);
+                const isPhoto = peca.tipo_de_peca === "foto";
+                const canDiscoverAlbum = isPhoto && pieceStatus !== "cancelado" && canPerform("update", "PecaConteudo");
                 const hasCaption = Boolean(String(peca.legenda_pronta || "").trim());
                 const isResuming = resumeAutomaticStatus.isPending && resumeAutomaticStatus.variables === peca.id;
                 return (
@@ -666,16 +669,23 @@ export default function OSPecas() {
                       </div>
                     ) : null}
 
-                    {(finalMaterialUrl || hasCaption) ? (
+                    {(finalMaterialUrl || hasCaption || canDiscoverAlbum) ? (
                       <div className="mt-3 flex flex-wrap items-center gap-2" onClick={(event) => event.stopPropagation()}>
-                        {finalMaterialUrl ? (
+                        {isPhoto ? (
+                          <PhotoAlbumLink pieceId={peca.id} linkedUrl={finalMaterialUrl} empresaId={empresaId} canDiscover={canDiscoverAlbum}
+                            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-next-pink/35 bg-next-pink/10 px-2.5 text-[11px] font-bold text-next-pink transition hover:border-next-pink/55 hover:bg-next-pink/15 disabled:opacity-50"
+                            onLinked={(url) => {
+                              queryClient.setQueryData(nextOsKeys.pecas(), (current) => Array.isArray(current) ? current.map((item) => item.id === peca.id ? { ...item, link_do_arquivo: url } : item) : current);
+                              void queryClient.invalidateQueries({ queryKey: nextOsKeys.pecas() });
+                            }} />
+                        ) : finalMaterialUrl ? (
                           <a
                             href={finalMaterialUrl}
                             target="_blank"
                             rel="noreferrer"
                             className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-next-pink/35 bg-next-pink/10 px-2.5 text-[11px] font-bold text-next-pink transition hover:border-next-pink/55 hover:bg-next-pink/15"
                           >
-                            <ExternalLink className="h-3.5 w-3.5" /> {peca.tipo_de_peca === "foto" ? "Abrir álbum" : "Assistir"}
+                            <ExternalLink className="h-3.5 w-3.5" /> Assistir
                           </a>
                         ) : null}
                         {hasCaption ? (
