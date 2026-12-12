@@ -340,9 +340,9 @@ Deno.test("cria a estrutura v8 com roteiros, selecionados e entregáveis como le
   const deliverablePermissions = state.drive.permissionCalls.filter((call) => call.fileId === state.ciclo.driveEntregaveisFolderId);
   const productionFolder = [...state.drive.folders.values()].find((folder) => folder.name === "02_ROTEIROS_PRODUCAO");
   const productionPermissions = state.drive.permissionCalls.filter((call) => call.fileId === productionFolder?.id);
-  assertEquals(scriptsPermissions.map((call) => call.method), ["GET", "POST"]);
-  assertEquals(selectedPermissions.map((call) => call.method), ["GET", "POST"]);
-  assertEquals(deliverablePermissions.map((call) => call.method), ["GET", "POST"]);
+  assertEquals(scriptsPermissions.map((call) => call.method), ["GET", "POST", "GET"]);
+  assertEquals(selectedPermissions.map((call) => call.method), ["GET", "POST", "GET"]);
+  assertEquals(deliverablePermissions.map((call) => call.method), ["GET", "POST", "GET"]);
   assertEquals(scriptsPermissions[1]?.body, { type: "anyone", role: "reader", allowFileDiscovery: false });
   assertEquals(selectedPermissions[1]?.body, { type: "anyone", role: "reader", allowFileDiscovery: false });
   assertEquals(deliverablePermissions[1]?.body, { type: "anyone", role: "reader", allowFileDiscovery: false });
@@ -376,8 +376,8 @@ Deno.test("sincronização libera PDFs Cliente existentes como reader sem abrir 
   const production = state.drive.permissionCalls.filter((call) => call.fileId === "pdf-producao-1");
 
   assertEquals(response.status, 200);
-  assertEquals(clientOne.map((call) => call.method), ["GET", "POST"]);
-  assertEquals(clientLegacy.map((call) => call.method), ["GET", "POST"]);
+  assertEquals(clientOne.map((call) => call.method), ["GET", "POST", "GET"]);
+  assertEquals(clientLegacy.map((call) => call.method), ["GET", "POST", "GET"]);
   assertEquals(clientOne[1]?.body, { type: "anyone", role: "reader", allowFileDiscovery: false });
   assertEquals(clientLegacy[1]?.body, { type: "anyone", role: "reader", allowFileDiscovery: false });
   assertEquals(production.length, 0);
@@ -561,12 +561,16 @@ Deno.test("projeto com 15 fotos usa somente dois destinos de brutos e preserva a
   assertEquals(state.projeto.driveBrutosImagensFolderId, stages.find((item) => item.name === "BRUTOS_IMAGENS")?.id);
   for (const stage of stages) {
     assertEquals(folders.filter((item) => item.parentId === stage.id).length, 0);
-    assert(!state.drive.permissionCalls.some((item) => item.fileId === stage.id && item.body?.type === "anyone"));
+    const publicReader=state.drive.permissionsByFile.get(stage.id)?.some((item)=>item.type==="anyone"&&item.role==="reader"&&item.allowFileDiscovery===false)||false;
+    assertEquals(publicReader,stage.name==="BRUTOS_VIDEOS");
   }
   assertEquals(folders.filter((item) => item.parentId === deliverables.id).length, 0);
   const created = state.drive.creates.length;
   assertEquals((await result(await handleRequest(request(body), state.dependencies))).status, 200);
   assertEquals(state.drive.creates.length, created);
+  const privateFolders=folders.filter(f=>["Cliente Exato","01_ATIVOS_FIXOS","01_MATERIAIS","BRUTOS_IMAGENS","PROJETO - Captação"].includes(f.name));
+  assert(privateFolders.every(f=>!(state.drive.permissionsByFile.get(f.id)||[]).some(p=>p.type==="anyone")));
+  assertEquals(state.drive.permissionCalls.filter(c=>c.fileId===state.projeto.driveBrutosVideosFolderId&&c.method==="POST"&&c.body?.type==="anyone").length,1);
 });
 
 Deno.test("projeto de vídeo também recebe os dois destinos de brutos", async () => {
@@ -579,4 +583,25 @@ Deno.test("projeto de vídeo também recebe os dois destinos de brutos", async (
   assert(state.drive.creates.includes("01_MATERIAIS") && state.drive.creates.includes("02_ENTREGAVEIS"));
   assert(state.drive.creates.includes("BRUTOS_VIDEOS") && state.drive.creates.includes("BRUTOS_IMAGENS"));
   assert(!state.drive.creates.some((name) => ["BRUTOS", "SELECIONADOS", "Imagens"].includes(name)));
+});
+
+Deno.test("sincronização de projeto não publica uma pasta de takes existente com material interno", async()=>{
+  const state=setup({projeto:{produto_catalogo_id:"produto-1"},product:{id:"produto-1",empresa_id:"empresa-teste",entregaveis:[{tipo:"video_institucional",quantidade:1}]}});
+  const body={clienteId:"cliente-1",projetoId:"projeto-1"};
+  const initial=await result(await handleRequest(request(body),state.dependencies));
+  assertEquals(initial.status,200);
+  const rawId=String(state.projeto.driveBrutosVideosFolderId);
+  state.drive.permissionsByFile.set(rawId,[]);
+  state.drive.folders.set("internal",{id:"internal",name:"Material interno",parentId:rawId,appProperties:{}});
+  const second=await result(await handleRequest(request(body),state.dependencies));
+  assertEquals(second.status,200);
+  assertEquals((state.drive.permissionsByFile.get(rawId)||[]).some(p=>p.type==="anyone"),false);
+});
+Deno.test("não altera pasta cadastrada que pertence a outro cliente",async()=>{
+  const drive=driveMock([{id:"wrong",name:"Outro cliente",parentId:"other-root",appProperties:{nextos_client_id:"other-client"}}]);
+  const state=setup({drive,cliente:{driveFolderId:"wrong"}});
+  const response=await result(await handleRequest(request(),state.dependencies));
+  assertEquals(response.status,409);
+  assertEquals(drive.permissionCalls.length,0);
+  assertEquals(drive.patches.length,0);
 });

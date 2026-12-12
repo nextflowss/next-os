@@ -616,12 +616,12 @@ async function projectPortalMedia(base44:any, empresaId:string, cycle:any, inclu
       const rows:any[]=[];
       let pageToken="";
       for(let page=0;page<30;page++){
-        const params=new URLSearchParams({q:"'"+id+"' in parents and trashed = false",fields:"nextPageToken,files("+fields+")",pageSize:"100",spaces:"drive",supportsAllDrives:"true",includeItemsFromAllDrives:"true"});
+        const params=new URLSearchParams({q:"'"+id+"' in parents and trashed = false",fields:"nextPageToken,incompleteSearch,files("+fields+")",pageSize:"100",spaces:"drive",supportsAllDrives:"true",includeItemsFromAllDrives:"true"});
         if(pageToken)params.set("pageToken",pageToken);
         const response=await fetch("https://www.googleapis.com/drive/v3/files?"+params,{headers});
         if(!response.ok)throw Error("DRIVE_LIST_FAILED");
         const data=await response.json();
-        if(!Array.isArray(data.files))throw Error("DRIVE_LIST_INVALID");
+        if(data.incompleteSearch===true||!Array.isArray(data.files))throw Error("DRIVE_LIST_INVALID");
         rows.push(...data.files);
         pageToken=safeText(data.nextPageToken,2000);
         if(!pageToken)return rows;
