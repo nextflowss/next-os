@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getLatestProductionScriptLink, getTaskDriveShortcuts, getCycleDriveFolder, resolveDriveFolderForPiece, resolveDriveFolderForTask } from "./driveFolders";
+import { getLatestProductionScriptLink, getTaskDriveShortcuts, getCycleDriveFolder, resolveDriveFolderForPiece, resolveDriveFolderForTask, resolveDriveUploadTarget } from "./driveFolders";
 
 const cycle = {
   mes_referencia: "2027-03",
@@ -60,6 +60,17 @@ describe("resolução de pastas do Drive", () => {
     const inconsistentCycle = { ...cycle, driveEntregaveisFolderId: "projects" };
     const shortcuts = getTaskDriveShortcuts({ tipo: "edicao", titulo: "Editar conteúdos do mês" }, inconsistentCycle, client);
     expect(shortcuts.map((item) => item.folderId)).toEqual(["projects"]);
+  });
+
+  it("separa os brutos do projeto sem alterar o destino dos finais", () => {
+    const project = { id: "project-1", driveMateriaisFolderId: "materials", driveBrutosVideosFolderId: "raw-videos", driveBrutosImagensFolderId: "raw-images", driveEntregaveisFolderId: "final" };
+    expect(resolveDriveFolderForTask({ tipo: "gravacao" }, {}, {}, project).folderId).toBe("raw-videos");
+    expect(resolveDriveFolderForTask({ tipo: "material_fotografico" }, {}, {}, project).folderId).toBe("raw-images");
+    expect(resolveDriveFolderForTask({ tipo: "aprovacao" }, {}, {}, project).folderId).toBe("final");
+    expect(resolveDriveUploadTarget("raw-videos", {}, {}, project)).toBe("raw_video");
+    expect(resolveDriveUploadTarget("raw-images", {}, {}, project)).toBe("raw_photos");
+    expect(resolveDriveUploadTarget("final", {}, {}, project)).toBe("project_deliverables");
+    expect(getTaskDriveShortcuts({ tipo: "gravacao" }, {}, {}, {}, project).map((item) => item.folderId)).toEqual(["raw-videos", "raw-images"]);
   });
 
   it("abre o PDF de produção mais recente do ciclo", () => {

@@ -540,7 +540,7 @@ Deno.test("ciclo sem mes_referencia falha antes de acessar o Drive", async () =>
   assertEquals(state.drive.creates.length, 0);
 });
 
-Deno.test("projeto com 15 fotos usa uma pasta de imagens por etapa, inclusive ao sincronizar de novo", async () => {
+Deno.test("projeto com 15 fotos usa somente dois destinos de brutos e preserva a pasta final, inclusive ao sincronizar de novo", async () => {
   const state = setup({
     projeto: { produto_catalogo_id: "produto-1" },
     product: { id: "produto-1", empresa_id: "empresa-teste", entregaveis: [
@@ -555,19 +555,21 @@ Deno.test("projeto com 15 fotos usa uma pasta de imagens por etapa, inclusive ao
   const deliverables = folders.find((item) => item.name === "02_ENTREGAVEIS");
   assert(materials && deliverables);
   const stages = folders.filter((item) => item.parentId === materials.id);
-  assertEquals(stages.map((item) => item.name).sort(), ["BRUTOS", "SELECIONADOS"]);
+  assertEquals(stages.map((item) => item.name).sort(), ["BRUTOS_IMAGENS", "BRUTOS_VIDEOS"]);
+  assertEquals(state.projeto.driveStructureVersion, 9);
+  assertEquals(state.projeto.driveBrutosVideosFolderId, stages.find((item) => item.name === "BRUTOS_VIDEOS")?.id);
+  assertEquals(state.projeto.driveBrutosImagensFolderId, stages.find((item) => item.name === "BRUTOS_IMAGENS")?.id);
   for (const stage of stages) {
-    const images = folders.filter((item) => item.parentId === stage.id);
-    assertEquals(images.map((item) => item.name), ["Imagens"]);
-    assertEquals(folders.filter((item) => item.parentId === images[0].id).length, 0);
-    assert(!state.drive.permissionCalls.some((item) => item.fileId === images[0].id && item.body?.type === "anyone"));
+    assertEquals(folders.filter((item) => item.parentId === stage.id).length, 0);
+    assert(!state.drive.permissionCalls.some((item) => item.fileId === stage.id && item.body?.type === "anyone"));
   }
+  assertEquals(folders.filter((item) => item.parentId === deliverables.id).length, 0);
   const created = state.drive.creates.length;
   assertEquals((await result(await handleRequest(request(body), state.dependencies))).status, 200);
   assertEquals(state.drive.creates.length, created);
 });
 
-Deno.test("projeto sem combo de fotos mantém a estrutura de materiais e entregáveis", async () => {
+Deno.test("projeto de vídeo também recebe os dois destinos de brutos", async () => {
   const state = setup({
     projeto: { produto_catalogo_id: "produto-1" },
     product: { id: "produto-1", empresa_id: "empresa-teste", entregaveis: [{ tipo: "video_institucional", quantidade: 1 }] },
@@ -575,5 +577,6 @@ Deno.test("projeto sem combo de fotos mantém a estrutura de materiais e entreg�
   const body = { clienteId: "cliente-1", projetoId: "projeto-1" };
   assertEquals((await result(await handleRequest(request(body), state.dependencies))).status, 200);
   assert(state.drive.creates.includes("01_MATERIAIS") && state.drive.creates.includes("02_ENTREGAVEIS"));
+  assert(state.drive.creates.includes("BRUTOS_VIDEOS") && state.drive.creates.includes("BRUTOS_IMAGENS"));
   assert(!state.drive.creates.some((name) => ["BRUTOS", "SELECIONADOS", "Imagens"].includes(name)));
 });
