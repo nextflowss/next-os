@@ -297,9 +297,68 @@ async function ensureCustomerScriptsFolder(options: {
   return String(folder.id);
 }
 
+// A pasta 01_ROTEIROS pode ser pública por link. Somente uma subpasta
+// inequívoca com acesso limitado confirmado pode receber o PDF interno.
+async function findRestrictedProductionFolder(options: {
+  parentId: string; clienteId: string; cicloId: string; allowedEmails: Set<string>;
+  accessToken: string; fetchImpl: typeof fetch;
+}): Promise<string> {
+  const {parentId, clienteId, cicloId, allowedEmails, accessToken, fetchImpl} = options;
+  const headers = { authorization: `Bearer ${accessToken}` };
+  try {
+    const list = new URLSearchParams({
+      q: [`mimeType = '${FOLDER_MIME}'`, "trashed = false",
+        `'${escapeDriveQuery(parentId)}' in parents`, "name = 'Produção'"].join(" and "),
+      fields: "nextPageToken,incompleteSearch,files(id,parents,inheritedPermissionsDisabled,appProperties)",
+      pageSize: "100", supportsAllDrives: "true", includeItemsFromAllDrives: "true",
+    });
+    const response = await fetchImpl(`${DRIVE_API}?${list}`, { headers });
+    const data = await readJson(response);
+    if (!response.ok || data.nextPageToken || data.incompleteSearch || !Array.isArray(data.files) || data.files.length > 1) return "";
+    let folder = data.files[0];
+    if (!folder) {
+      // Criar vazia e só enviar conteúdo após confirmar o isolamento.
+      const create = await fetchImpl(`${DRIVE_API}?fields=id,capabilities(canDisableInheritedPermissions)&supportsAllDrives=true`, {
+        method: "POST", headers: {...headers,"content-type":"application/json"},
+        body: JSON.stringify({ name:"Produção", mimeType:FOLDER_MIME, parents:[parentId],
+          appProperties:{nextos_client_id:clienteId,nextos_cycle_id:cicloId,nextos_folder_role:"cycle_scripts_producao_restricted"} }),
+      });
+      const empty = await readJson(create);
+      if (!create.ok || !empty?.id || empty.capabilities?.canDisableInheritedPermissions !== true) return "";
+      const params = new URLSearchParams({ fields:"id,parents,inheritedPermissionsDisabled,appProperties", supportsAllDrives:"true" });
+      const limited = await fetchImpl(`${DRIVE_API}/${encodeURIComponent(empty.id)}?${params}`, {
+        method:"PATCH", headers:{...headers,"content-type":"application/json"}, body: JSON.stringify({inheritedPermissionsDisabled:true}),
+      });
+      if (!limited.ok) return "";
+      const found = await fetchImpl(`${DRIVE_API}/${encodeURIComponent(empty.id)}?${params}`, { headers });
+      folder = await readJson(found);
+      if (!found.ok || folder.id !== empty.id || folder.inheritedPermissionsDisabled !== true) return "";
+    }
+    if (!folder?.id || !folder.parents?.includes(parentId) || folder.inheritedPermissionsDisabled !== true
+        || folder.appProperties?.nextos_client_id !== clienteId || folder.appProperties?.nextos_cycle_id !== cicloId
+        || folder.appProperties?.nextos_folder_role !== "cycle_scripts_producao_restricted") return "";
+    const perms = new URLSearchParams({
+      fields:"nextPageToken,permissions(type,role,emailAddress,view,deleted)",
+      pageSize:"100",supportsAllDrives:"true",
+    });
+    const acl = await fetchImpl(`${DRIVE_API}/${encodeURIComponent(folder.id)}/permissions?${perms}`, { headers });
+    const result = await readJson(acl);
+    if (!acl.ok || result.nextPageToken || !Array.isArray(result.permissions) || !result.permissions.length) return "";
+    const effective = result.permissions.filter((row: any) => row.deleted !== true && row.view !== "metadata");
+    const granted = new Set(effective.filter((row: any) => row.type === "user")
+      .map((row: any) => String(row.emailAddress || "").trim().toLowerCase()));
+    if (!effective.length || effective.some((row: any) => row.type !== "user"
+        || !allowedEmails.has(String(row.emailAddress || "").trim().toLowerCase()))
+        || [...allowedEmails].some((email) => !granted.has(email))) return "";
+    return String(folder.id);
+  } catch {
+    return "";
+  }
+}
+
 async function existingProductionPdfParent(options: {
   fileId: string; clienteId: string; conversaId: string;
-  rootFolderId: string; scriptsFolderId: string;
+  expectedFolderId: string;
   accessToken: string; fetchImpl: typeof fetch;
 }): Promise<string> {
   if (!options.fileId) return "";
@@ -316,7 +375,7 @@ async function existingProductionPdfParent(options: {
       || String(props.nextos_client_id || "") !== options.clienteId
       || String(props.nextos_conversation_id || "") !== options.conversaId
       || String(props.nextos_file_role || "") !== "roteiro_producao_pdf"
-      || !parentId || parentId === options.rootFolderId || parentId === options.scriptsFolderId) return "";
+      || !parentId || parentId !== options.expectedFolderId) return "";
     return parentId;
   } catch { return ""; }
 }
@@ -564,6 +623,9 @@ export async function handleRequest(
     let generation = requestedGenerationId
       ? generations.find((item: any) => String(item?.id || "") === requestedGenerationId) || null
       : generations.at(-1) || null;
+    if (fileRole === "producao" && !generation) {
+      throw new SafeFunctionError(409, "Selecione uma geração de roteiro antes de salvar o PDF de Produção.", "PRODUCTION_GENERATION_REQUIRED");
+    }
     if (requestedGenerationId && !generation) {
       throw new SafeFunctionError(400, "A geração informada não pertence a esta conversa.", "INVALID_GENERATION");
     }
@@ -589,26 +651,24 @@ export async function handleRequest(
 
     const savedAt = now().toISOString();
     const fileName = sanitizeFileName(form.get("fileName") || defaultFileName(cliente, conversa, peca, now()));
-    // Ao trocar um PDF de produção já existente, utilizar a mesma pasta do
-    // próprio arquivo gerenciado em vez de reconstruir todas as pastas.
-    const savedProductionParent = fileRole === "producao" && replaceExisting
-      ? await existingProductionPdfParent({
-        fileId: String(generation?.drive_producao_pdf_file_id || ""),
-        clienteId, conversaId,
-        rootFolderId: String(ciclo.driveFolderId),
-        scriptsFolderId: String(ciclo.driveRoteirosFolderId),
-        accessToken, fetchImpl,
-      })
-      : "";
-    let targetFolderId = fileRole === "producao"
-      ? savedProductionParent || await ensureProductionFolder({
-        cycleFolderId: String(ciclo.driveFolderId),
-        clienteId,
-        cicloId,
-        accessToken,
-        fetchImpl,
-      })
-      : String(ciclo.driveRoteirosFolderId);
+    let targetFolderId = String(ciclo.driveRoteirosFolderId);
+    let usedRestrictedProductionFolder = false;
+    if (fileRole === "producao") {
+      const operators = typeof entities.UsuarioAcesso?.filter === "function"
+        ? await entities.UsuarioAcesso.filter({ empresa_id: empresaId, status: "ativo" }, "nome", 500).catch(() => [])
+        : [];
+      const allowedEmails = new Set<string>((Array.isArray(operators) ? operators : [])
+        .filter((row: any) => row.empresa_id === empresaId && row.status === "ativo" && row.arquivado !== true
+          && ["admin", "producao"].includes(String(row.papel)))
+        .map((row: any) => String(row.email_normalizado || "").trim().toLowerCase()).filter(Boolean));
+      const restrictedFolder = allowedEmails.size ? await findRestrictedProductionFolder({
+        parentId: targetFolderId, clienteId, cicloId, allowedEmails, accessToken, fetchImpl,
+      }) : "";
+      usedRestrictedProductionFolder = Boolean(restrictedFolder);
+      targetFolderId = restrictedFolder || await ensureProductionFolder({
+        cycleFolderId: String(ciclo.driveFolderId), clienteId, cicloId, accessToken, fetchImpl,
+      });
+    }
     const rolePrefix = fileRole === "producao" ? "drive_producao_pdf" : "drive_cliente_pdf";
     const storedRoleFileId = String(generation?.[`${rolePrefix}_file_id`] || "");
     const storedRoleUrl = String(generation?.[`${rolePrefix}_url`] || "");
@@ -628,10 +688,6 @@ export async function handleRequest(
         folderId:targetFolderId, conversaId,clienteId,fileRole,
         generationId:generation?.id||"",accessToken,fetchImpl,
       });
-      if (!recoveredFile && fileRole === "producao") recoveredFile = await findExistingPdf({
-        folderId:String(ciclo.driveRoteirosFolderId),conversaId,clienteId,fileRole,
-        generationId:generation?.id||"",accessToken,fetchImpl,
-      });
     }
     const legacyFolderId = targetFolderId;
     const customerFolder = () => ensureCustomerScriptsFolder({
@@ -647,7 +703,13 @@ export async function handleRequest(
         });
       }
     }
-    const uploadFileId = existingFileId || String(recoveredFile?.id || "");
+    let uploadFileId = existingFileId || String(recoveredFile?.id || "");
+    if (fileRole === "producao" && storedRoleFileId && !replaceExisting) {
+      const safeParent = await existingProductionPdfParent({
+        fileId: storedRoleFileId, clienteId, conversaId, expectedFolderId: targetFolderId, accessToken, fetchImpl,
+      });
+      if (!safeParent) uploadFileId = "";
+    }
     let updatedExisting = Boolean(uploadFileId);
     let uploaded;
     if (replaceExisting) {
@@ -688,12 +750,13 @@ export async function handleRequest(
       await removeAnyonePermission(fileId, accessToken, fetchImpl);
     }
     const webViewLink = String(uploaded?.webViewLink || `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view`);
-    await entities.ConversaIA.update(conversaId, {
+    // A versão interna nunca substitui o link genérico lido pelo fluxo Cliente.
+    if (fileRole === "cliente") await entities.ConversaIA.update(conversaId, {
       drive_pdf_file_id: fileId,
       drive_pdf_url: webViewLink,
       drive_pdf_saved_at: savedAt,
     });
-    if (peca) {
+    if (peca && fileRole === "cliente") {
       await entities.PecaConteudo.update(peca.id, {
         roteiro_conversa_id: conversaId,
         roteiro_drive_file_id: fileId,
@@ -706,9 +769,7 @@ export async function handleRequest(
         cliente_id: generation.cliente_id || clienteId,
         ciclo_mensal_id: generation.ciclo_mensal_id || cicloId,
         peca_conteudo_id: generation.peca_conteudo_id || pecaId || "",
-        drive_pdf_file_id: fileId,
-        drive_pdf_url: webViewLink,
-        drive_pdf_saved_at: savedAt,
+        ...(fileRole === "cliente" ? { drive_pdf_file_id: fileId, drive_pdf_url: webViewLink, drive_pdf_saved_at: savedAt } : {}),
         [`${rolePrefix}_file_id`]: fileId,
         [`${rolePrefix}_url`]: webViewLink,
         [`${rolePrefix}_saved_at`]: savedAt,
@@ -766,7 +827,7 @@ export async function handleRequest(
     return Response.json({ ok: true, fileId, webViewLink, savedAt, updatedExisting,
       replacedPreviousFile:replaceExisting && Boolean(existingFileId && existingFileId !== fileId),
       previousFileTrashed, replacementWarning,
-      generationId: generation?.id || "", fileRole });
+      generationId: generation?.id || "", fileRole, usedRestrictedProductionFolder });
   } catch (caught) {
     const failure = caught instanceof SafeFunctionError
       ? caught
