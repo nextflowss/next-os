@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ChevronDown, Lock } from "lucide-react";
@@ -54,7 +54,11 @@ function SectionHeading({ number, title, description }) {
   );
 }
 
-export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo }) {
+export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo, draftContext = null }) {
+    const savingRef = useRef(false);
+    const draftClientId = draftContext?.clientId || "";
+    const draftProposalId = draftContext?.proposalId || "";
+    const sourceProposalCode = contrato?.codigo_proposta_origem || draftContext?.proposalCode || "";
     const { canPerform } = useAuth();
     const isClosed = contrato?.status_contrato === "encerrado";
     const canSave = !isClosed && canPerform(contrato?.id ? "update" : "create", "Contrato");
@@ -75,10 +79,11 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
     // Depênda apenas do id para evitar reset indevido por re-render com o mesmo objeto
     useEffect(() => {
         const defaults = getContratoDefaultValues(contrato);
+        if (!contrato?.id && draftClientId) defaults.cliente_id = draftClientId;
         reset(defaults);
         setPaymentPreset(paymentPresetFor(defaults.condicoes_pagamento));
         setEndDateManuallyEdited(hasManualEndDate(defaults));
-    }, [contrato?.id, reset]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [contrato?.id, draftClientId, draftProposalId, reset]); // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => {
         let mounted = true;
         async function loadCode() {
@@ -208,6 +213,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
         const { id: _id, ...rawPayload } = values;
         return {
             ...rawPayload,
+            ...(!contrato?.id ? { status_contrato: "proposta", ...(draftProposalId ? { proposta_conversa_id: draftProposalId, cliente_id: draftClientId } : {}) } : {}),
             renovacao: rawPayload.regra_renovacao === "automatica",
             link_pasta_cliente: selectedDriveUrl,
         };
@@ -239,18 +245,19 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
             return false;
         }
     };
-    const onSubmit = handleSubmit((values) => {
-        if (!canSave) return;
-        const saving = saveContrato.mutateAsync({ id: contrato?.id, data: buildContractPayload(values) });
-        onOpenChange(false);
-        void saving
-            .then((saved) => {
-                if (!isEditing && saved?.id) {
-                    toast.success("Contrato salvo como proposta. Use Ativar contrato para preparar Financeiro e Operação.");
-                    reset(getContratoDefaultValues(undefined));
-                }
-            })
-            .catch(() => onOpenChange(true));
+    const onSubmit = handleSubmit(async (values) => {
+        if (!canSave || savingRef.current) return;
+        savingRef.current = true;
+        try {
+            const saved = await saveContrato.mutateAsync({ id: contrato?.id, data: buildContractPayload(values) });
+            if (!saved?.id) throw new Error("Contrato não confirmado.");
+            if (!isEditing) {
+                toast.success("Contrato salvo como proposta. Use Ativar contrato para preparar Financeiro e Operação.");
+                reset(getContratoDefaultValues(undefined));
+            }
+            onOpenChange(false);
+        } catch { /* O hook informa a falha. Mantém campos e origem para corrigir/repetir. */ }
+        finally { savingRef.current = false; }
     });
     const handleEnsureDrive = async () => {
         if (!selectedClient?.id) return;
@@ -266,7 +273,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
             .catch(() => onOpenChange(true));
     };
     const isBusy = saveContrato.isPending || deleteContrato.isPending;
-    const clienteBloqueado = Boolean(contrato?.id) || !canSave;
+    const clienteBloqueado = Boolean(contrato?.id) || Boolean(draftProposalId) || !canSave;
     const clienteOptions = clientes
         .slice()
         .sort((a, b) => {
@@ -286,7 +293,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
     return (<>
       <BaseModal
         open={open}
-        onOpenChange={onOpenChange}
+        onOpenChange={(nextOpen) => { if (!savingRef.current) onOpenChange(nextOpen); }}
         title={!canSave ? "Visualizar contrato" : contrato?.id ? "Editar contrato" : "Novo contrato"}
         description={!canSave ? "Consulta e histórico do contrato" : undefined}
         className="max-w-3xl"
@@ -300,13 +307,14 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
             <span className="shrink-0 text-[11px] font-medium text-muted-foreground">Código</span>
             <span className="min-w-0 truncate text-[11px] font-semibold text-foreground">{generatedCode || watch("codigo_contrato") || "Ao salvar"}</span>
           </div>
-          <fieldset disabled={!canSave} className="contents">
+          {sourceProposalCode ? <p className="rounded-lg border border-border bg-secondary/40 p-3 text-xs text-muted-foreground">Proposta de origem: <strong className="text-foreground">{sourceProposalCode}</strong>. Revise serviço, valor, condições e prazos antes de salvar.</p> : null}
+          <fieldset disabled={!canSave || saveContrato.isPending} className="contents">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <SectionHeading number="1" title="Identificação" description="Cliente, plano e tipo de instrumento contratual."/>
 
             <FormField label="Cliente" required error={errors.cliente_id?.message} className="md:col-span-2">
               <SearchableSelect value={selectedClientId} onChange={(value) => setValue("cliente_id", value, { shouldDirty: true, shouldValidate: true })} options={clienteOptions} placeholder="Buscar cliente..." searchPlaceholder="Digite o nome do cliente..." emptyText="Nenhum cliente encontrado." disabled={clienteBloqueado}/>
-              {clienteBloqueado ? <p className="mt-1 text-xs text-muted-foreground">Cliente bloqueado após a criação do contrato.</p> : null}
+              {clienteBloqueado ? <p className="mt-1 text-xs text-muted-foreground">{draftProposalId ? "Cliente confirmado na proposta de origem." : "Cliente bloqueado após a criação do contrato."}</p> : null}
             </FormField>
 
             <FormField label="Plano / produto" required error={errors.produto_catalogo_id?.message} className="md:col-span-2">
