@@ -1639,6 +1639,36 @@ Deno.test("baixa oficial de conta a receber cria entrada de caixa parcial, compl
   assertEquals(final.body.record.data_pagamento, "2027-01-15");
   assertEquals(final.body.settlement.baixa_tipo, "total");
   assertEquals(state.stores.Financeiro.filter((row: any) => row.financeiro_origem_id === "fin-topfit").length, 2);
+
+  const finalReplay = await result(await handleRequest(request({
+    operation: "settle_financial", id: "fin-topfit", commandId: "settle-topfit-002",
+    data: { valor: 195, data_pagamento: "2027-01-15", metodo_pagamento: "pix", comprovante_url: "base44-private:private/empresa-a/topfit-2.pdf" },
+  }), state.deps));
+  assertEquals(finalReplay.status, 200);
+  assertEquals(finalReplay.body.idempotentReplay, true);
+  assertEquals(state.stores.Financeiro.filter((row: any) => row.financeiro_origem_id === "fin-topfit").length, 2);
+
+  const conflict = await result(await handleRequest(request({
+    ...partialPayload, data: { ...partialPayload.data, valor: 194 },
+  }), state.deps));
+  assertEquals(conflict.status, 409);
+  assertEquals(conflict.body.code, "FINANCIAL_SETTLEMENT_CONFLICT");
+  assertEquals(state.stores.Financeiro.filter((row: any) => row.financeiro_origem_id === "fin-topfit").length, 2);
+});
+
+Deno.test("baixa lote impede gravar movimento em outra empresa e em saldo legado sem histórico", async () => {
+  const state = setup({ role: "admin" });
+  state.stores.Financeiro.push(
+    { ...storedContractInstallment({ id: "foreign-batch", empresa_id: "empresa-b", saldo_aberto: 1000 }), empresa_id: "empresa-b" },
+    storedContractInstallment({ id: "legacy-batch", status_pagamento: "parcial", total_baixado: 200, saldo_aberto: 800 }),
+  );
+  const payload = { operation: "settle_financial", commandId: "lot-test-0001", data: { valor: 100, data_pagamento: "2027-01-10", metodo_pagamento: "dinheiro" } };
+  const foreign = await result(await handleRequest(request({ ...payload, id: "foreign-batch" }), state.deps));
+  assert(foreign.status === 403 || foreign.status === 404);
+  const legacy = await result(await handleRequest(request({ ...payload, id: "legacy-batch" }), state.deps));
+  assertEquals(legacy.status, 409);
+  assertEquals(legacy.body.code, "FINANCIAL_HISTORY_INCOMPLETE");
+  assertEquals(state.stores.Financeiro.length, 2);
 });
 
 Deno.test("baixa financeira rejeita valor maior que saldo em aberto", async () => {

@@ -2309,28 +2309,35 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       if (!["conta_receber", "conta_pagar"].includes(String(source?.natureza || ""))) {
         throw new SafeDataError(409, "A baixa só pode ser aplicada em contas a receber ou a pagar.", "FINANCIAL_SETTLEMENT_SOURCE_INVALID");
       }
-      if (["pago", "cancelado"].includes(String(source?.status_pagamento || ""))) {
-        throw new SafeDataError(409, source.status_pagamento === "pago" ? "Esta conta já está totalmente baixada." : "Esta conta está cancelada.", "FINANCIAL_SETTLEMENT_SOURCE_CLOSED");
+      if (source?.arquivado === true || source?.status_pagamento === "cancelado") {
+        throw new SafeDataError(409, "Esta conta está cancelada ou arquivada.", "FINANCIAL_SETTLEMENT_SOURCE_CLOSED");
       }
 
       const settlementData = body?.data && typeof body.data === "object" && !Array.isArray(body.data)
         ? body.data as Record<string, any>
         : {};
-      const settlementAmount = roundFinancialAmount(settlementData.valor ?? settlementData.amount);
-      if (!Number.isFinite(settlementAmount) || settlementAmount <= 0) {
+      const rawAmount = Number(settlementData.valor ?? settlementData.amount);
+      const settlementAmount = roundFinancialAmount(rawAmount);
+      if (!Number.isFinite(rawAmount) || settlementAmount <= 0 || Math.abs(rawAmount - settlementAmount) > 0.000001) {
         throw new SafeDataError(400, "Informe um valor de baixa maior que zero.", "FINANCIAL_SETTLEMENT_AMOUNT_INVALID");
       }
-      const referenceDate = String(settlementData.data_pagamento || settlementData.payment_date || now().toISOString().slice(0, 10)).slice(0, 10);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(referenceDate)) {
+      const localParts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now());
+      const today = `${localParts.find(p => p.type === "year")?.value}-${localParts.find(p => p.type === "month")?.value}-${localParts.find(p => p.type === "day")?.value}`;
+      const referenceDate = String(settlementData.data_pagamento || settlementData.payment_date || today);
+      const parsedDate = new Date(`${referenceDate}T12:00:00Z`);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(referenceDate) || !Number.isFinite(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== referenceDate) {
         throw new SafeDataError(400, "Data de pagamento inválida.", "FINANCIAL_SETTLEMENT_DATE_INVALID");
       }
       const commandId = normalizeCommandId(body?.commandId);
       const movementId = commandId;
+      const paymentMethod = String(settlementData.metodo_pagamento || settlementData.payment_method || "").trim().slice(0, 80);
+      const proofUrl = String(settlementData.comprovante_url || settlementData.proof_url || "").trim().slice(0, 5000);
       const existingRows = await entities.Financeiro.filter(
         { financeiro_origem_id: sourceId, empresa_id: empresaId },
         "created_date",
         500,
-      ).catch(() => []);
+      );
+      if (!Array.isArray(existingRows) || existingRows.length >= 500) throw new SafeDataError(409, "Histórico incompleto. Concilie a conta antes de registrar outra baixa.", "FINANCIAL_HISTORY_INCOMPLETE");
       const activeBefore = activeFinancialSettlements(Array.isArray(existingRows) ? existingRows : []);
       const historicalSettled = activeBefore.reduce(
         (sum: number, item: any) => sum + Math.max(0, Number(item?.total_previsto || 0)),
@@ -2340,7 +2347,8 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         0,
         Number(source?.total_baixado || (String(source?.status_pagamento || "") === "pago" ? source?.total_previsto : 0)),
       );
-      const settledBefore = activeBefore.length ? historicalSettled : fallbackSettled;
+      const hasSettlementHistory = existingRows.some((row: any) => row?.arquivado !== true && ["parcial", "total", "estorno"].includes(String(row?.baixa_tipo || "")));
+      const settledBefore = hasSettlementHistory ? historicalSettled : fallbackSettled;
       const beforeState = financialSettlementStateServer(source, settledBefore, referenceDate);
 
       const idempotencyKey = `financeiro:baixa:${sourceId}:${movementId}:movimento`;
@@ -2348,8 +2356,21 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         { chave_idempotencia: idempotencyKey, empresa_id: empresaId },
         "-created_date",
         10,
-      ).catch(() => []);
-      let movement = (Array.isArray(duplicateRows) ? duplicateRows : []).find((item: any) => item?.arquivado !== true) || null;
+      );
+      if (!Array.isArray(duplicateRows)) throw new SafeDataError(503, "Não foi possível confirmar o identificador da baixa.", "FINANCIAL_HISTORY_INCOMPLETE");
+      const matches = duplicateRows.filter((item: any) => item?.arquivado !== true);
+      if (matches.length > 1 || (duplicateRows.length > 0 && matches.length === 0)) throw new SafeDataError(409, "Identificador de baixa inconsistente. Concilie antes de repetir.", "FINANCIAL_SETTLEMENT_CONFLICT");
+      let movement = matches[0] || null;
+      const replay = Boolean(movement);
+      if (movement && (!activeBefore.some((row: any) => row.id === movement.id)
+        || String(movement.financeiro_origem_id || "") !== sourceId
+        || roundFinancialAmount(movement.total_previsto) !== settlementAmount
+        || String(movement.data_pagamento || "") !== referenceDate
+        || String(movement.metodo_pagamento || "") !== paymentMethod
+        || String(movement.comprovante_url || "") !== proofUrl)) {
+        throw new SafeDataError(409, "Esta referência já foi usada com outros dados ou estornada.", "FINANCIAL_SETTLEMENT_CONFLICT");
+      }
+      if (!movement && source?.status_pagamento === "pago") throw new SafeDataError(409, "Esta conta já está totalmente baixada.", "FINANCIAL_SETTLEMENT_SOURCE_CLOSED");
 
       if (!movement && settlementAmount - beforeState.balance > 0.009) {
         throw new SafeDataError(
@@ -2359,6 +2380,12 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         );
       }
 
+      if (!movement && Math.abs(roundFinancialAmount(fallbackSettled) - roundFinancialAmount(historicalSettled)) > 0.009) {
+        throw new SafeDataError(409, "Saldo e histórico divergem. Concilie a conta antes de registrar nova baixa.", "FINANCIAL_HISTORY_INCOMPLETE");
+      }
+      if (!movement && source?.saldo_aberto !== undefined && Math.abs(roundFinancialAmount(source.saldo_aberto) - beforeState.balance) > 0.009) {
+        throw new SafeDataError(409, "O saldo da conta mudou. Concilie antes de registrar nova baixa.", "FINANCIAL_HISTORY_INCOMPLETE");
+      }
       if (!movement) {
         const sourceMovement = String(source?.tipo_movimento || "") === "saida" ? "saida" : "entrada";
         const settlementType = Math.abs(settlementAmount - beforeState.balance) <= 0.009 ? "total" : "parcial";
@@ -2391,8 +2418,8 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
           total_previsto: settlementAmount,
           valor_mensal: 0,
           verba_anuncio: 0,
-          metodo_pagamento: String(settlementData.metodo_pagamento || settlementData.payment_method || "").trim().slice(0, 80),
-          comprovante_url: String(settlementData.comprovante_url || settlementData.proof_url || "").trim().slice(0, 5000),
+          metodo_pagamento: paymentMethod,
+          comprovante_url: proofUrl,
           chave_idempotencia: idempotencyKey,
           lancado_por_id: String(profile?.id || actorIdentifier(user)),
           lancado_por_nome: String(profile?.nome || user?.full_name || user?.email || "Usuário"),
@@ -2415,12 +2442,17 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         { financeiro_origem_id: sourceId, empresa_id: empresaId },
         "created_date",
         500,
-      ).catch(() => []);
+      );
+      if (!Array.isArray(finalRows) || finalRows.length >= 500) throw new SafeDataError(409, "Histórico incompleto após a baixa. Não repita com outro identificador.", "FINANCIAL_HISTORY_INCOMPLETE");
       const activeAfter = activeFinancialSettlements(Array.isArray(finalRows) ? finalRows : []);
       const settledAfter = activeAfter.reduce(
         (sum: number, item: any) => sum + Math.max(0, Number(item?.total_previsto || 0)),
         0,
       );
+      const confirmedMovement = activeAfter.filter((row: any) => String(row?.baixa_id || "") === movementId);
+      if (confirmedMovement.length !== 1 || confirmedMovement[0].id !== movement.id || settledAfter - roundFinancialAmount(source.total_previsto) > 0.009) {
+        throw new SafeDataError(409, "Baixa não conciliada. Verifique o histórico antes de repetir.", "FINANCIAL_SETTLEMENT_CONFLICT");
+      }
       const finalState = financialSettlementStateServer(source, settledAfter, referenceDate);
       const currentNotes = String(source?.observacoes || "");
       const marker = "[CAIXA_BAIXA_SEPARADA]";
@@ -2430,7 +2462,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         total_baixado: finalState.settled,
         saldo_aberto: finalState.balance,
         ultima_baixa_em: now().toISOString(),
-        data_pagamento: finalState.status === "pago" ? referenceDate : "",
+        data_pagamento: finalState.status === "pago" ? activeAfter.map((row: any) => String(row?.data_pagamento || "")).sort().at(-1) || referenceDate : "",
         dias_para_vencer: finalState.days,
         observacoes: currentNotes.includes(marker) ? currentNotes : `${currentNotes}${currentNotes ? "\n" : ""}${marker}`,
       });
@@ -2449,7 +2481,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         settlement: projectRecord("Financeiro", movement, profile),
         auditRecorded: true,
         commandId,
-        idempotentReplay: Boolean((Array.isArray(duplicateRows) ? duplicateRows : []).length),
+        idempotentReplay: replay,
       });
     }
 
