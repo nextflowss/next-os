@@ -375,3 +375,17 @@ Deno.test("consulta de perfil falha fechada quando 429 persiste", async () => {
   assert(failed);
   assertEquals(store.creates, 0);
 });
+
+Deno.test("autorização rejeita leitura truncada antes de descartar perfis arquivados", async () => {
+  const rows = Array.from({length:20},(_,i)=>({id:"p-"+i,user_id:user.id,email_normalizado:"admin@next.test",status:"ativo",papel:"admin",arquivado:i!==0}));
+  let rejected=false;try{await resolveAccessProfile(user,entities(rows))}catch(error){rejected=Number((error as any).status)===503;}
+  assert(rejected,"A autorização parcial não pode liberar um perfil");
+});
+Deno.test("autorização rejeita identidade fora do filtro e empresa com ID divergente",async()=>{
+  const seeded=entities([{id:"profile",user_id:user.id,email_normalizado:"admin@next.test",status:"ativo",papel:"admin"}]);
+  seeded.UsuarioAcesso.filter=async()=>[{id:"other",user_id:"other",email_normalizado:"other@test.invalid"}];
+  let rejected=false;try{await resolveAccessProfile(user,seeded)}catch(error){rejected=Number((error as any).status)===503;}
+  assert(rejected);
+  const wrongCompany=entities([{id:"profile",user_id:user.id,email_normalizado:"admin@next.test",status:"ativo",papel:"admin"}],{company:{id:"foreign-company",is_plataforma:true}});
+  assertEquals((await resolveAccessProfile(user,wrongCompany)).allowed,false);
+});

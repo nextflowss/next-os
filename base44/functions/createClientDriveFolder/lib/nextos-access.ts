@@ -230,7 +230,13 @@ export async function matchingProfiles(entities: any, userId: string, email: str
     userId ? retryAccessRead<any[]>(() => entities.UsuarioAcesso.filter({ user_id: userId }, "-updated_date", 20)) : Promise.resolve([]),
     email ? retryAccessRead<any[]>(() => entities.UsuarioAcesso.filter({ email_normalizado: email }, "-updated_date", 20)) : Promise.resolve([]),
   ]);
-  if (!Array.isArray(byUserId) || !Array.isArray(byEmail)) throw new Error("A leitura do perfil não foi confirmada.");
+  if (!Array.isArray(byUserId) || !Array.isArray(byEmail) || byUserId.length >= 20 || byEmail.length >= 20) {
+    throw Object.assign(new Error("A leitura completa do perfil não foi confirmada."), { status: 503 });
+  }
+  if (byUserId.some(item => !item?.id || String(item.user_id || "") !== userId) ||
+      byEmail.some(item => !item?.id || normalizeEmail(item.email_normalizado) !== email)) {
+    throw Object.assign(new Error("O escopo da identidade não foi confirmado."), { status: 503 });
+  }
   const merged = new Map<string, any>();
   for (const item of [...byUserId, ...byEmail]) {
     if (item?.id) merged.set(String(item.id), item);
@@ -270,7 +276,7 @@ export async function resolveAccessProfile(
     && company.status === "suspensa"
     && String(company.suspensao_motivo || "") === "inadimplencia_saas"
   );
-  if (!company || company.arquivado === true || (company.status !== "ativa" && !billingRecoveryOnly)) {
+  if (!company || String(company.id || "") !== String(profile.empresa_id || "") || company.arquivado === true || (company.status !== "ativa" && !billingRecoveryOnly)) {
     return { allowed: false, reason: "company_inactive", profile: publicAccessProfile(profile) };
   }
   profile = { ...profile, empresa_plano: String(company.plano || "business"), empresa_is_plataforma: company.is_plataforma === true };

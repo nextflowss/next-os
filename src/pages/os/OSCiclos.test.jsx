@@ -50,11 +50,11 @@ vi.mock("@/features/os/ciclos/CycleLifecycleDialog", () => ({ CycleLifecycleDial
 
 import OSCiclos from "./OSCiclos";
 
-function renderPage() {
+function renderPage(path = "/os/ciclos") {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter><OSCiclos /></MemoryRouter>
+      <MemoryRouter initialEntries={[path]}><OSCiclos /></MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -75,6 +75,22 @@ describe("Ciclos: recuperação de falhas de leitura", () => {
     vi.clearAllMocks();
     mocks.batchPromise = null;
     mocks.listResource.mockResolvedValue([]);
+  });
+
+  it("abre somente o ciclo indicado e permite voltar à listagem", async () => {
+    mocks.listResourcesPartial.mockResolvedValue({
+      ...sample,
+      resources: {
+        ...sample.resources,
+        CicloMensal: [...sample.resources.CicloMensal, { ...sample.resources.CicloMensal[0], id: "cycle-2", nome_ciclo: "Outro ciclo", cliente_id: "client-2" }],
+        Cliente: [...sample.resources.Cliente, { id: "client-2", nome: "Outro cliente" }],
+      },
+    });
+    renderPage("/os/ciclos?ciclo=cycle-1");
+    expect(await screen.findByText("Cliente Teste")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Outro cliente" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ver todos os ciclos" }));
+    expect(await screen.findByRole("heading", { name: "Outro cliente" })).toBeTruthy();
   });
 
   it("mostra erro e não inventa zero ciclos ao receber 429", async () => {

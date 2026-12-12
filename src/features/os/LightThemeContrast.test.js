@@ -78,6 +78,8 @@ describe("Next OS: contraste apenas no tema claro", () => {
     expect(valueFor("text-amber-100/70")).toBe("#92400e");
     expect(valueFor("text-next-cyan")).toBe("#0e7490");
     expect(valueFor("text-green-400")).toBe("#166534");
+    expect(valueFor("text-red-500")).toBe("#b91c1c");
+    expect(contrastWithWhite(valueFor("text-red-500"))).toBeGreaterThanOrEqual(4.5);
   });
 
   it("mantem o rosa original identico nos temas claro e escuro", () => {

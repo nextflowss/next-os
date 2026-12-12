@@ -35,11 +35,6 @@ function accessErrorStatus(error) {
   return Number(error?.status ?? error?.response?.status ?? error?.data?.status ?? 0);
 }
 
-function isTransientAccessError(error) {
-  const status = accessErrorStatus(error);
-  return status === 0 || status === 408 || status === 429 || status === 502 || status === 503 || status === 504 || status >= 500;
-}
-
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function resolveAccessWithResumeRetry(empresaId = "") {
@@ -76,7 +71,11 @@ export const AuthProvider = ({ children }) => {
   const [accessResolutionStatus, setAccessResolutionStatus] = useState("idle");
   const [accessResolutionError, setAccessResolutionError] = useState(null);
   const accessRecoveryCountRef = useRef(0);
-  const accessRefreshPendingRef = useRef(false);
+  const accessRefreshPendingRef = useRef(null);
+  // Discard responses from a previous login or workspace, even if they arrive later.
+  const authGenerationRef = useRef(0);
+  const workspaceSwitchPendingRef = useRef(false);
+  const lastResumeRefreshRef = useRef(0);
 
   const applyAccessResolution = useCallback((resolved) => {
     const normalized = resolved?.accessProfile ? normalizeAccessProfile(resolved.accessProfile) : null;
@@ -86,6 +85,7 @@ export const AuthProvider = ({ children }) => {
     const allowed = (resolved?.allowed === true || billingRecovery) && normalized?.status === "ativo";
     setAccessProfile(normalized);
     setCurrentAccessProfile(allowed ? normalized : null);
+    if (!allowed) clearAIHistorySession();
     setAccessReason(String(resolved?.reason || "profile_missing"));
     setPolicy(resolved?.policy || null);
     setNativeAdmin(resolved?.nativeAdmin === true);
@@ -103,6 +103,7 @@ export const AuthProvider = ({ children }) => {
     const failure = backendAccessError(error);
     setAccessProfile(null);
     setCurrentAccessProfile(null);
+    clearAIHistorySession();
     setAccessReason(failure.reason);
     setPolicy(null);
     setNativeAdmin(false);
@@ -112,28 +113,37 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   const checkUserAuth = useCallback(async () => {
+    const generation = ++authGenerationRef.current;
+    accessRefreshPendingRef.current = null;
+    workspaceSwitchPendingRef.current = false;
+    setSwitchingWorkspace(false);
+    const current = () => generation === authGenerationRef.current;
     setIsLoadingAuth(true);
     setAuthError(null);
     setAccessResolutionStatus("loading");
     setAccessResolutionError(null);
     try {
       const currentUser = await base44.auth.me();
+      if (!current()) return;
       if (!currentUser) throw Object.assign(new Error("Sessão ausente."), { status: 401 });
       setUser(currentUser);
       setIsAuthenticated(true);
       try {
         const availableWorkspaces = await accessService.listMyWorkspaces();
+        if (!current()) return;
         setWorkspaces(availableWorkspaces);
         const savedEmpresaId = getSelectedNextOSEmpresaId();
         const selected = availableWorkspaces.find((item) => item.empresaId === savedEmpresaId)?.empresaId
           || availableWorkspaces[0]?.empresaId
           || "";
         if (selected) setSelectedNextOSEmpresaId(selected);
-        applyAccessResolution(await resolveAccessWithResumeRetry(selected));
+        const resolved = await resolveAccessWithResumeRetry(selected);
+        if (current()) applyAccessResolution(resolved);
       } catch (error) {
-        applyAccessFailure(error);
+        if (current()) applyAccessFailure(error);
       }
     } catch (error) {
+      if (!current()) return;
       setUser(null);
       setAccessProfile(null);
       setCurrentAccessProfile(null);
@@ -143,8 +153,7 @@ export const AuthProvider = ({ children }) => {
       setAccessResolutionError(null);
       setAuthError(classifyAuthError(error));
     } finally {
-      setAuthChecked(true);
-      setIsLoadingAuth(false);
+      if (current()) { setAuthChecked(true); setIsLoadingAuth(false); }
     }
   }, [applyAccessFailure, applyAccessResolution]);
 
@@ -158,6 +167,14 @@ export const AuthProvider = ({ children }) => {
   }, [checkUserAuth]);
 
   const logout = useCallback((shouldRedirect = true) => {
+    authGenerationRef.current++;
+    accessRefreshPendingRef.current = null;
+    workspaceSwitchPendingRef.current = false;
+    setSwitchingWorkspace(false);
+    setWorkspaces([]);
+    setIsLoadingAuth(false);
+    setAuthChecked(true);
+    setSelectedNextOSEmpresaId("");
     clearAIHistorySession();
     setUser(null);
     setAccessProfile(null);
@@ -175,30 +192,30 @@ export const AuthProvider = ({ children }) => {
 
   const navigateToLogin = useCallback(() => base44.auth.redirectToLogin(window.location.href), []);
   const refreshAccess = useCallback(async () => {
-    if (!isAuthenticated || accessRefreshPendingRef.current) return null;
-    accessRefreshPendingRef.current = true;
-    // Nunca liberar um perfil que ainda não foi confirmado no backend.
+    if (!isAuthenticated || accessRefreshPendingRef.current !== null || workspaceSwitchPendingRef.current) return null;
+    const generation = authGenerationRef.current;
+    accessRefreshPendingRef.current = generation;
+    // A successful current profile remains visible during verification, but
+    // after retries are exhausted no stale profile may keep access open.
     if (accessResolutionStatus !== "allowed") setAccessResolutionStatus("loading");
     setAccessResolutionError(null);
     try {
-      return applyAccessResolution(await resolveAccessWithResumeRetry(accessProfile?.empresa_id || getSelectedNextOSEmpresaId()));
+      const resolved = await resolveAccessWithResumeRetry(accessProfile?.empresa_id || getSelectedNextOSEmpresaId());
+      return generation === authGenerationRef.current ? applyAccessResolution(resolved) : null;
     } catch (error) {
-      const resumeAuthRace = [401, 403].includes(accessErrorStatus(error));
-      if (accessProfile?.status === "ativo" && (isTransientAccessError(error) || resumeAuthRace)) {
-        setAccessResolutionStatus("allowed");
-        setAccessResolutionError({ type: "temporary_network", message: "Conexão retomando. Seu acesso foi preservado." });
-        return accessProfile;
-      }
-      applyAccessFailure(error);
+      if (generation === authGenerationRef.current) applyAccessFailure(error);
       return null;
     } finally {
-      accessRefreshPendingRef.current = false;
+      if (accessRefreshPendingRef.current === generation) accessRefreshPendingRef.current = null;
     }
   }, [accessProfile, accessResolutionStatus, applyAccessFailure, applyAccessResolution, isAuthenticated]);
 
   const switchWorkspace = useCallback(async (empresaId) => {
     const target = workspaces.find((item) => item.empresaId === String(empresaId || ""));
-    if (!target || target.empresaId === accessProfile?.empresa_id || switchingWorkspace) return accessProfile;
+    if (!isAuthenticated || !target || target.empresaId === accessProfile?.empresa_id || switchingWorkspace || workspaceSwitchPendingRef.current) return accessProfile;
+    const generation = ++authGenerationRef.current;
+    accessRefreshPendingRef.current = null;
+    workspaceSwitchPendingRef.current = true;
     setSwitchingWorkspace(true);
     setAccessResolutionStatus("loading");
     setAccessResolutionError(null);
@@ -208,14 +225,14 @@ export const AuthProvider = ({ children }) => {
     setSelectedNextOSEmpresaId(target.empresaId);
     try {
       const resolved = await resolveAccessWithResumeRetry(target.empresaId);
-      return applyAccessResolution(resolved);
+      return generation === authGenerationRef.current ? applyAccessResolution(resolved) : null;
     } catch (error) {
-      applyAccessFailure(error);
+      if (generation === authGenerationRef.current) applyAccessFailure(error);
       return null;
     } finally {
-      setSwitchingWorkspace(false);
+      if (generation === authGenerationRef.current) { workspaceSwitchPendingRef.current = false; setSwitchingWorkspace(false); }
     }
-  }, [accessProfile, applyAccessFailure, applyAccessResolution, switchingWorkspace, workspaces]);
+  }, [accessProfile, applyAccessFailure, applyAccessResolution, isAuthenticated, switchingWorkspace, workspaces]);
 
   // Após 500/rede no carregamento inicial, recuperar sem exigir logout ou
   // repetidos cliques no iPhone. O limite evita carga infinita num backend em
@@ -235,15 +252,20 @@ export const AuthProvider = ({ children }) => {
   }, [isAuthenticated, accessResolutionStatus, refreshAccess]);
 
   useEffect(() => {
-    if (!isAuthenticated || accessResolutionStatus !== "backend_error") return;
+    if (!isAuthenticated || !["allowed", "backend_error"].includes(accessResolutionStatus)) return;
     const recoverOnResume = () => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      const now = Date.now();
+      if (accessResolutionStatus === "allowed" && now - lastResumeRefreshRef.current < 10_000) return;
+      lastResumeRefreshRef.current = now;
       void refreshAccess();
     };
+    const interval = accessResolutionStatus === "allowed" ? window.setInterval(recoverOnResume, 60_000) : null;
     document.addEventListener("visibilitychange", recoverOnResume);
     window.addEventListener("online", recoverOnResume);
     window.addEventListener("pageshow", recoverOnResume);
     return () => {
+      if (interval !== null) window.clearInterval(interval);
       document.removeEventListener("visibilitychange", recoverOnResume);
       window.removeEventListener("online", recoverOnResume);
       window.removeEventListener("pageshow", recoverOnResume);

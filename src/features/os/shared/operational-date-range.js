@@ -14,6 +14,13 @@ export function localDateKey(now = new Date()) {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
+// Datas civis do negócio em Fortaleza; timestamps de auditoria continuam em UTC.
+export function businessDateKey(now = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
+  const value = (type) => parts.find(part => part.type === type)?.value;
+  return `${value("year")}-${value("month")}-${value("day")}`;
+}
+
 export function daysBefore(dateKey, days) {
   const key = validDateKey(dateKey);
   if (!key) return "";

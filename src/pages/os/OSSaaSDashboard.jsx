@@ -72,10 +72,9 @@ function MetricCard({ icon: Icon, label, value, help, tone = "default" }) {
         : "text-next-cyan bg-next-cyan/10";
 
   return (
-    <div className={"rounded-2xl border p-4 sm:p-5 " + toneClass}>
-      <div className={"flex h-9 w-9 items-center justify-center rounded-xl " + iconClass}><Icon className="h-4 w-4" /></div>
-      <p className="mt-4 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{label}</p>
-      <p className="mt-1 text-2xl font-black text-foreground">{value}</p>
+    <div className={"min-w-0 rounded-xl border p-3 sm:p-4 " + toneClass}>
+      <div className="flex min-w-0 items-center justify-between gap-2"><p className="text-xs font-semibold text-muted-foreground">{label}</p><div className={"flex h-8 w-8 shrink-0 items-center justify-center rounded-lg " + iconClass}><Icon aria-hidden="true" className="h-4 w-4" /></div></div>
+      <p className="mt-1 break-words text-xl font-bold tabular-nums text-foreground sm:text-2xl">{value}</p>
       {help ? <p className="mt-1 text-xs leading-5 text-muted-foreground">{help}</p> : null}
     </div>
   );
@@ -119,8 +118,10 @@ export default function OSSaaSDashboard() {
     setError("");
     try {
       const result = await tenantService.dashboard(month);
-      setData(result?.dashboard || null);
+      if (!result?.dashboard || result.dashboard.scopePartial) throw new Error("A consulta está incompleta. Os indicadores não estão confirmados.");
+      setData(result.dashboard);
     } catch (caught) {
+      setData(null);
       setError(caught?.message || "Não foi possível carregar o dashboard SaaS.");
     } finally {
       setLoading(false);
@@ -194,7 +195,7 @@ export default function OSSaaSDashboard() {
         <MetricCard icon={ShieldAlert} label="MRR em risco" value={money(financial.mrrAtRiskCents)} help={String(subscriptions.delinquent || 0) + " assinatura(s) inadimplente(s)"} tone={subscriptions.delinquent ? "danger" : "default"} />
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <MetricCard icon={UserCheck} label="Novas assinaturas" value={subscriptions.newThisMonth || 0} help={"Provisionadas em " + monthLabel(data?.month)} tone="success" />
         <MetricCard icon={TrendingDown} label="Canceladas no mês" value={subscriptions.canceledThisMonth || 0} help={money(financial.lostMrrThisMonthCents) + " de MRR associado"} tone={subscriptions.canceledThisMonth ? "danger" : "default"} />
         <MetricCard icon={Users} label="Churn aproximado" value={Number(subscriptions.churnRatePercent || 0).toLocaleString("pt-BR") + "%"} help="Cancelamentos do mês ÷ base recorrente atual + cancelamentos" tone={subscriptions.churnRatePercent > 5 ? "warning" : "default"} />

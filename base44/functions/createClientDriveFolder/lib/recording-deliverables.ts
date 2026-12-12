@@ -146,8 +146,16 @@ export async function ensureCycleDeliverablesOnServer(options: {
   const canAutoBackfill = (row: any) => row.publicado !== true
     && !text(row.link_do_arquivo) && !text(row.link_brutos)
     && !["revisao_interna", "aguardando_aprovacao", "aprovado", "publicado", "cancelado"].includes(text(row.status_da_peca));
-  const needsScriptBackfill = matched.some(({ row, exact }) => exact && canAutoBackfill(row)
-    && (!text(row.tema_titulo) || !text(row.legenda_pronta) || !text(row.roteiro_conversa_id)));
+  const manualReleases = entities.RoteiroControle?.filter
+    ? await entities.RoteiroControle.filter({ empresa_id: empresaId, ciclo_mensal_id: cycleId }, "indice_video", 100).catch(() => [])
+    : [];
+  const releasedIndexes = new Set((Array.isArray(manualReleases) ? manualReleases : [])
+    .filter((row: any) => row?.arquivado !== true && row?.status === "liberado"
+      && text(row.empresa_id) === empresaId && text(row.cliente_id) === text(cycle.cliente_id))
+    .map((row: any) => Number(row.indice_video)));
+  const needsScriptBackfill = matched.some(({ row, exact, blueprint }) => exact && canAutoBackfill(row)
+    && ((!text(row.tema_titulo) || !text(row.legenda_pronta) || !text(row.roteiro_conversa_id))
+      || (releasedIndexes.has(Number(blueprint.order)) && !text(row.status_roteiro))));
   const needsDeadlineBackfill = matched.some(({ row, blueprint }) => blueprint.milestone
     && (!Number(row.semana_entrega) || !text(row.prazo_gravacao) || !text(row.prazo_edicao) || !text(row.prazo)));
   if (!missing.length && !needsScriptBackfill && !needsDeadlineBackfill) return { created: [], skipped, updated: 0, warning: "" };
@@ -171,7 +179,7 @@ export async function ensureCycleDeliverablesOnServer(options: {
   // ou revisão que a equipe já editou em um entregável existente.
   let updated = 0;
   let failedUpdates = 0;
-  if ((approvedScripts && needsScriptBackfill) || needsDeadlineBackfill) {
+  if (needsScriptBackfill || needsDeadlineBackfill) {
     const patches = matched.map(({ exact, row, blueprint }) => {
         const data: Record<string, unknown> = {};
         const milestone = blueprint.milestone;
@@ -182,6 +190,10 @@ export async function ensureCycleDeliverablesOnServer(options: {
           if (!text(row.prazo_edicao)) data.prazo_edicao = milestone.editingDue;
           if (legacyMilestones) data.prazo = text(row.data_publicacao_prevista) || milestone.deliveryDue;
           else if (!text(row.prazo)) data.prazo = milestone.deliveryDue;
+        }
+        if (exact && canAutoBackfill(row) && releasedIndexes.has(Number(blueprint.order))
+          && !text(row.status_roteiro) && !text(row.roteiro_conversa_id)) {
+          data.status_roteiro = "liberado_manual";
         }
         if (approvedScripts && exact && canAutoBackfill(row)) {
           const approved = findApprovedRoteiroForDeliverable(approvedScripts, blueprint);
@@ -233,6 +245,8 @@ export async function ensureCycleDeliverablesOnServer(options: {
         roteiro_conversa_id: approved.conversationId,
         status_roteiro: "gerado",
         roteiros_ia: JSON.stringify({ status: "roteiros_gerados", ideias: [approved.script] }),
+      } : releasedIndexes.has(Number(piece.order)) ? {
+        status_roteiro: "liberado_manual",
       } : {}),
       duracao_max_segundos: piece.duration,
       controle_entregavel: "individual",

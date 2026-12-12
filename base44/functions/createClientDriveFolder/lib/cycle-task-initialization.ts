@@ -1,4 +1,5 @@
 import { initialTaskDeadline } from "./cycle-delivery-deadlines.ts";
+import { buildWeeklyScriptPlan } from "./weekly-script-milestones.ts";
 
 // Handoff unico, idempotente e no servidor. Nao depende de sete POSTs
 // encadeados no Safari. Nunca sobrescreve tarefas manuais ou concluidas.
@@ -69,6 +70,7 @@ export async function initializeCycleTasks(options: {
   if (activeByCycle.has(key)) return activeByCycle.get(key);
   const promise = (async () => {
     const templates = cycleTaskTemplates(product);
+    const scriptPlan = buildWeeklyScriptPlan({ cycle, product });
     const [existing, profileRows] = await Promise.all([
       entities.Tarefa.filter({ empresa_id: empresaId, ciclo_mensal_id: id }, "ordem", 200),
       entities.UsuarioAcesso.filter({ empresa_id: empresaId, status: "ativo" }, "nome", 200),
@@ -106,7 +108,11 @@ export async function initializeCycleTasks(options: {
           tipo: template.tipo,
           status: "pendente",
           concluida: false,
-          prazo: initialTaskDeadline(cycle, template.ordem, cycleVideoCount(product)),
+          prazo: template.ordem <= 2
+            ? (scriptPlan.briefingDue || initialTaskDeadline(cycle, template.ordem, cycleVideoCount(product)))
+            : template.ordem === 3
+              ? (scriptPlan.items[0]?.due || initialTaskDeadline(cycle, template.ordem, cycleVideoCount(product)))
+              : initialTaskDeadline(cycle, template.ordem, cycleVideoCount(product)),
           prioridade: template.ordem >= 7 ? "alta" : "normal",
           produto: product?.nome_produto || "",
           responsavel_id: ids[0],

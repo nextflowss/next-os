@@ -516,7 +516,7 @@ export default function CycleClientView({ tokenOverride = "", sessionOverride = 
       <div className="flex min-h-screen items-center justify-center bg-background p-6 text-foreground">
         <div className="w-full max-w-lg rounded-3xl border border-border bg-card p-8 text-center">
           <h1 className="text-xl font-black">Portal do Cliente indisponível</h1>
-          <p className="mt-2 text-sm text-muted-foreground">O link pode ter sido revogado, expirado ou o ciclo não está mais disponível.</p>
+          <p className="mt-2 text-sm text-muted-foreground">O link pode ter sido revogado, expirado ou o acompanhamento não está mais disponível.</p>
         </div>
       </div>
     );
@@ -532,9 +532,8 @@ export default function CycleClientView({ tokenOverride = "", sessionOverride = 
         .sort((a, b) => String(b?.month || "").localeCompare(String(a?.month || "")))
     : [];
   const historySelectValue = String(cycle.id || "") === String(portal.currentCycleId || "") ? "__current__" : String(cycle.id || "");
-  const currentPeriodLabel = currentCycleOption
-    ? historyMonth(currentCycleOption.month, currentCycleOption.dueDate)
-    : historyMonth(cycle.month, cycle.dueDate);
+  const scopeLabel = (item) => item?.kind === "project" ? (item.name || "Projeto") : historyMonth(item?.month, item?.dueDate);
+  const currentPeriodLabel = scopeLabel(currentCycleOption || cycle);
   const handleHistoryChange = (value) => {
     if (value === "__current__") {
       setSelectedCycleId("");
@@ -550,7 +549,7 @@ export default function CycleClientView({ tokenOverride = "", sessionOverride = 
   const hasFinancialData = Array.isArray(finance.items) && finance.items.length > 0;
   const openFinanceItems = hasFinancialData ? finance.items.filter((item) => ["pendente", "parcial", "atrasado"].includes(item.statusKey)) : [];
   const financeCutoffMonth = finance.visibleThroughMonth || "";
-  const financePeriodLabel = financeCutoffMonth ? (financeCutoffMonth === cycle.month ? cyclePeriodLabel(cycle.month, cycle.dueDate) : competencyLabel(financeCutoffMonth)) : "Ciclo ainda não iniciado";
+  const financePeriodLabel = cycle.kind === "project" ? (cycle.name || "Projeto") : financeCutoffMonth ? (financeCutoffMonth === cycle.month ? cyclePeriodLabel(cycle.month, cycle.dueDate) : competencyLabel(financeCutoffMonth)) : "Ciclo ainda não iniciado";
   const previousMonthDebts = openFinanceItems.filter((item) => item.competency && item.competency < financeCutoffMonth);
   const currentMonthDebts = openFinanceItems.filter((item) => item.competency === financeCutoffMonth);
   const paidFinanceItems = hasFinancialData ? finance.items.filter((item) => item.statusKey === "pago") : [];
@@ -793,7 +792,7 @@ export default function CycleClientView({ tokenOverride = "", sessionOverride = 
             <h1 className="mt-1.5 line-clamp-1 text-[1.3rem] font-black leading-tight tracking-[-0.035em] text-foreground">{cycle.clientName}</h1>
 
             <div className="mt-1.5 flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground">
-              <span className="truncate font-semibold text-next-pink">{cyclePeriodLabel(cycle.month, cycle.dueDate)}</span>
+              <span className="truncate font-semibold text-next-pink">{cycle.kind === "project" ? (cycle.name || "Projeto") : cyclePeriodLabel(cycle.month, cycle.dueDate)}</span>
               {cycle.dueDate ? <><span className="text-border">•</span><span className="shrink-0">Prazo {formatDateBR(cycle.dueDate)}</span></> : null}
             </div>
 
@@ -828,8 +827,8 @@ export default function CycleClientView({ tokenOverride = "", sessionOverride = 
                 >
                   <option value="__current__">{currentPeriodLabel}</option>
                   {historyCycleOptions.length ? (
-                    <optgroup label="Histórico">
-                      {historyCycleOptions.map((item) => <option key={item.id} value={item.id}>{historyMonth(item.month, item.dueDate)}</option>)}
+                    <optgroup label="Outros acompanhamentos">
+                      {historyCycleOptions.map((item) => <option key={item.id} value={item.id}>{scopeLabel(item)}</option>)}
                     </optgroup>
                   ) : null}
                 </select>
@@ -843,7 +842,7 @@ export default function CycleClientView({ tokenOverride = "", sessionOverride = 
               <p className="text-[9px] font-black uppercase tracking-[0.2em] text-next-cyan">Acompanhamento</p>
               <h1 className="mt-2 truncate text-3xl font-black leading-none tracking-[-0.04em] text-foreground lg:text-4xl">{cycle.clientName}</h1>
               <div className="mt-3 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-muted-foreground">
-                <span className="rounded-full border border-next-pink/20 bg-next-pink/[0.08] px-2.5 py-1 font-semibold text-next-pink">{cyclePeriodLabel(cycle.month, cycle.dueDate)}</span>
+                <span className="rounded-full border border-next-pink/20 bg-next-pink/[0.08] px-2.5 py-1 font-semibold text-next-pink">{cycle.kind === "project" ? (cycle.name || "Projeto") : cyclePeriodLabel(cycle.month, cycle.dueDate)}</span>
                 {cycle.dueDate ? <span>Prazo {formatDateBR(cycle.dueDate)}</span> : null}
               </div>
               {cycle.planName ? <p className="mt-2 truncate text-xs text-muted-foreground/75">{cycle.planName}</p> : null}
@@ -876,8 +875,8 @@ export default function CycleClientView({ tokenOverride = "", sessionOverride = 
                   >
                     <option value="__current__">{currentPeriodLabel}</option>
                     {historyCycleOptions.length ? (
-                      <optgroup label="Histórico">
-                        {historyCycleOptions.map((item) => <option key={item.id} value={item.id}>{historyMonth(item.month, item.dueDate)}</option>)}
+                      <optgroup label="Outros acompanhamentos">
+                        {historyCycleOptions.map((item) => <option key={item.id} value={item.id}>{scopeLabel(item)}</option>)}
                       </optgroup>
                     ) : null}
                   </select>

@@ -16,6 +16,7 @@ import { useContratosPageData, useDeleteContratoMutation } from "@/hooks/next-os
 import { formatCurrencyBRL, humanMonthRef } from "@/lib/nextos";
 import { MetricGrid } from "@/components/os/MetricGrid";
 import { useAuth } from "@/lib/AuthContext";
+import { authorizedDataService } from "@/services/access/access.service";
 import { undoContractTermination } from "@/services/contratos/undo-contract-termination";
 import { buildContractFinancialSchedule, isSameContractScheduleInstallment } from "@/services/contratos/contract-financial-schedule";
 
@@ -67,6 +68,11 @@ export default function OSContratos() {
   const { canPerform } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const contractDeepLink = searchParams.get("contrato") || "";
+  const draftRequested = searchParams.get("novo") === "1" && !contractDeepLink;
+  const draftClientId = draftRequested ? searchParams.get("cliente") || "" : "";
+  const draftProposalId = draftRequested ? searchParams.get("proposta") || "" : "";
+  const [draftContext, setDraftContext] = useState(null);
+  const [draftError, setDraftError] = useState("");
   const canCreateContract = canPerform("create", "Contrato");
   const canUpdateContract = canPerform("update", "Contrato");
   const canDeleteContract = canPerform("delete", "Contrato");
@@ -124,6 +130,38 @@ export default function OSContratos() {
     setModalOpen(true);
   }, [contractDeepLink, contratos]);
 
+  const draftClientAvailable = Boolean(draftClientId && clientes.some(client => String(client.id) === draftClientId && client.arquivado !== true));
+  useEffect(() => {
+    let live = true;
+    setDraftContext(null);
+    setDraftError("");
+    if (!draftRequested) return;
+    if (!canCreateContract) { setDraftError("Seu perfil não permite criar contratos."); return; }
+    if (!clientDataAvailable) return;
+    if (!draftClientAvailable) { setDraftError("O cliente solicitado não está disponível. Volte ao CRM."); return; }
+    const prepare = async () => {
+      try {
+        let proposalCode = "";
+        if (draftProposalId) {
+          const source = await authorizedDataService.getRecord("ConversaIA", draftProposalId);
+          if (source.id !== draftProposalId || source.tipo !== "proposta" || source.cliente_id !== draftClientId || source.possui_relatorio !== true || !source.codigo_proposta || source.arquivado === true || !["ativa", "finalizada"].includes(source.status)) throw new Error("A proposta não possui vínculo confirmado com este cliente.");
+          proposalCode = source.codigo_proposta;
+        }
+        if (!live) return;
+        setDraftContext({ clientId: draftClientId, proposalId: draftProposalId, proposalCode });
+        setSelectedContrato(null); setView("proposta"); setModalOpen(true);
+      } catch (error) { if (live) setDraftError(error?.message || "Não foi possível confirmar a proposta."); }
+    };
+    void prepare();
+    return () => { live = false; };
+  }, [draftRequested, draftClientId, draftProposalId, canCreateContract, clientDataAvailable, draftClientAvailable]);
+
+  const clearDraftParams = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete("contrato"); next.delete("novo"); next.delete("cliente"); next.delete("proposta");
+    setSearchParams(next, {replace:true});
+  };
+
   const selectedContracts = useMemo(() => contratos.filter((contrato) => selectedContractIds.includes(contrato.id)), [contratos, selectedContractIds]);
   const selectedClientId = selectedContracts[0]?.cliente_id || "";
   const toggleContractSelection = (contrato) => {
@@ -135,17 +173,14 @@ export default function OSContratos() {
     });
   };
 
-  const handleCreateContract = () => { setSelectedContrato(null); setModalOpen(true); };
+  const handleCreateContract = () => { if (draftRequested || contractDeepLink) clearDraftParams(); setDraftContext(null); setSelectedContrato(null); setModalOpen(true); };
   const handleEditContract = (c) => { setSelectedContrato(c); setModalOpen(true); };
   const handleModalChange = (open) => {
     setModalOpen(open);
     if (!open) {
       setSelectedContrato(null);
-      if (contractDeepLink) {
-        const next = new URLSearchParams(searchParams);
-        next.delete("contrato");
-        setSearchParams(next, { replace: true });
-      }
+      if (contractDeepLink || draftRequested) clearDraftParams();
+      setDraftContext(null);
     }
   };
   const handleAbrirAtivacao = (e, contrato) => {
@@ -216,6 +251,7 @@ export default function OSContratos() {
         controls={<CompactFilterSelect label="Filtrar contratos por status" value={view} onChange={setView} options={VIEW_OPTIONS} />}
       />
       <ContractLegalNotice />
+      {draftError ? <div role="alert" className="mb-3 rounded-xl border border-border bg-card p-3 text-sm">{draftError} <button type="button" onClick={clearDraftParams} className="font-semibold text-next-pink">Voltar aos contratos</button></div> : draftRequested && !draftContext ? <p role="status" className="mb-3 text-xs text-muted-foreground">Confirmando o cliente e a origem comercial...</p> : null}
 
       <MetricGrid className="sm:grid-cols-3" items={[
           { label: "Contratos ativos", value: hasConfirmedContracts ? stats.ativos : "—" },
@@ -296,7 +332,7 @@ export default function OSContratos() {
                   {produto?.nome_produto ? <p className="mt-3 text-xs text-muted-foreground">{produto.nome_produto}</p> : null}
 
                   <div className="mt-4 grid grid-cols-2 gap-2 border-t border-border pt-3">
-                    {cliente ? <Link to="/os/clientes" onClick={(event) => event.stopPropagation()} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold text-next-cyan">
+                    {cliente ? <Link to={`/os/clientes?cliente=${encodeURIComponent(contrato.cliente_id)}`} onClick={(event) => event.stopPropagation()} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold text-next-cyan">
                       <ExternalLink className="h-3.5 w-3.5" /> Ver cliente
                     </Link> : null}
                     {canUpdateContract && clientDataAvailable && catalogDataAvailable && contrato.status_contrato === "proposta" ? <button
@@ -404,7 +440,7 @@ export default function OSContratos() {
                       <td className="px-4 py-3 align-top">
                         <p className="text-sm text-foreground/60 truncate max-w-[120px]">{cliente?.nome || "Cliente não encontrado"}</p>
                         {cliente && (
-                          <Link to="/os/clientes" onClick={(e) => e.stopPropagation()} className="inline-flex items-center gap-1 text-[10px] text-next-cyan hover:text-foreground transition-colors">
+                          <Link to={`/os/clientes?cliente=${encodeURIComponent(contrato.cliente_id)}`} onClick={(e) => e.stopPropagation()} className="inline-flex items-center gap-1 text-[10px] text-next-cyan hover:text-foreground transition-colors">
                             <ExternalLink className="h-2.5 w-2.5" /> Ver cliente
                           </Link>
                         )}
@@ -496,7 +532,7 @@ export default function OSContratos() {
         </>
       )}
 
-      <ContratoModal open={modalOpen} onOpenChange={handleModalChange} contrato={selectedContrato} clientes={clientes} catalogo={catalogo} />
+      <ContratoModal open={modalOpen} onOpenChange={handleModalChange} contrato={selectedContrato} clientes={clientes} catalogo={catalogo} draftContext={selectedContrato ? null : draftContext} />
 
       {activationDialog ? (
         <AtivarContratoDialog

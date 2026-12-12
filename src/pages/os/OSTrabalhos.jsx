@@ -144,7 +144,7 @@ export default function OSTrabalhos() {
     <div className="os-page">
       <div className="os-page-header flex items-center justify-between mb-5 gap-4 flex-wrap">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-foreground">Trabalhos / portfólio</h1>
+          <h1 className="text-xl font-bold text-foreground">Trabalhos / portfólio</h1>
           <p className="text-muted-foreground text-sm">Cases, publicações e materiais prontos para o site</p>
         </div>
         <div className="flex items-center gap-2">
@@ -161,8 +161,8 @@ export default function OSTrabalhos() {
       </div>
 
       <div className="os-segment-strip mb-6 inline-flex rounded-xl border border-border bg-secondary p-1">
-        <button onClick={() => setActiveTab("cases")} className={`rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${activeTab === "cases" ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"}`}>Cases</button>
-        <button onClick={() => setActiveTab("instagram")} className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${activeTab === "instagram" ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"}`}><Instagram className="h-4 w-4" /> Instagram <span className="text-xs text-muted-foreground">{mediaItems.length}</span></button>
+        <button type="button" aria-pressed={activeTab === "cases"} onClick={() => setActiveTab("cases")} className={`rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${activeTab === "cases" ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"}`}>Cases</button>
+        <button type="button" aria-pressed={activeTab === "instagram"} onClick={() => setActiveTab("instagram")} className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${activeTab === "instagram" ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"}`}><Instagram className="h-4 w-4" /> Instagram <span className="text-xs text-muted-foreground">{mediaItems.length}</span></button>
       </div>
 
       {activeTab === "instagram" && instagramSyncError && (

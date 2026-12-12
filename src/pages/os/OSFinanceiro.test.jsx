@@ -100,6 +100,16 @@ describe("Financeiro - renderizacao real das rotas", () => {
     expect(mocks.listResources.mock.calls[0][0]).not.toContain("Patrimonio");
   });
 
+  it("não inventa saldo zero quando a leitura falha e permite tentar novamente", async () => {
+    mocks.listResources.mockRejectedValueOnce(new Error("503"));
+    mount();
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /A receber/ })).toBeNull();
+    mocks.listResources.mockResolvedValue(resourcesWithAccounts());
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /A receber/ }).textContent).toMatch(/1\.000,00/));
+  });
+
   it("preserva saldo parcial e exclui quitadas/canceladas da lista aberta", async () => {
     mocks.listResources.mockResolvedValue(resourcesWithAccounts());
     await loaded("receber");

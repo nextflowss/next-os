@@ -1,17 +1,21 @@
+import { AlertCircle, Inbox, Loader2 } from "lucide-react";
 export function LoadingBlock({ heightClassName = "h-48" }) {
-    return (<div className={`flex items-center justify-center ${heightClassName}`}>
-      <div className="h-8 w-8 animate-spin rounded-full border-4 border-white/10 border-t-next-pink"/>
+    return (<div role="status" className={`os-page-state flex items-center justify-center gap-2 text-sm text-muted-foreground ${heightClassName}`}>
+      <Loader2 aria-hidden="true" className="h-5 w-5 animate-spin text-foreground"/>
+      <span>Carregando...</span>
     </div>);
 }
 export function EmptyBlock({ message }) {
-    return (<div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">
+    return (<div className="os-page-state rounded-2xl border border-border bg-card p-6 text-center text-sm text-muted-foreground">
+      <Inbox aria-hidden="true" className="mx-auto mb-2 h-5 w-5"/>
       {message}
     </div>);
 }
 export function ErrorBlock({ message, onRetry }) {
-    return (<div className="rounded-2xl border border-border bg-card p-10 text-center">
-      <p className="text-sm text-red-400">{message}</p>
-      {onRetry ? (<button type="button" onClick={onRetry} className="mt-4 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/70">
+    return (<div role="alert" className="os-page-state rounded-2xl border border-border bg-card p-6 text-center">
+      <AlertCircle aria-hidden="true" className="mx-auto mb-2 h-5 w-5 text-red-400"/>
+      <p className="text-sm text-foreground">{message}</p>
+      {onRetry ? (<button type="button" onClick={onRetry} className="mt-3 min-h-11 rounded-xl border border-border bg-secondary px-4 py-2 text-sm font-semibold text-foreground">
           Tentar novamente
         </button>) : null}
     </div>);

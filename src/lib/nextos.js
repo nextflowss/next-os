@@ -3,7 +3,6 @@ import { authorizedDataService } from "@/services/access/access.service";
 import { arquivarProdutoOferta, atualizarProdutoOferta, criarProdutoOferta } from "@/commands/catalogo/catalogo.commands";
 import { atualizarCiclo, criarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { atualizarCliente } from "@/commands/clientes/cliente.commands";
-import { atualizarContrato } from "@/commands/contratos/contrato.commands";
 import { atualizarRegistroFinanceiro, criarRegistroFinanceiro } from "@/commands/financeiro/financeiro.commands";
 import { arquivarPeca, criarPeca } from "@/commands/producao/peca.commands";
 import { arquivarTarefa, atualizarTarefa, criarTarefa } from "@/commands/producao/tarefa.commands";
@@ -156,6 +155,7 @@ export async function getNextContractCode() {
 }
 
 export function inferClientStatusFromContracts(contracts = []) {
+  contracts = contracts.filter(item => item.arquivado !== true);
   if (!contracts.length) return "lead";
   if (contracts.some((item) => item.status_contrato === "ativo")) return "ativo";
   if (contracts.some((item) => item.status_contrato === "pausado")) return "pausado";
@@ -220,7 +220,7 @@ export async function syncFinancialRecord(recordId) {
   const totalBaixado = Math.min(total, Math.max(0, Number(record.total_baixado || (record.status_pagamento === "pago" ? total : 0))));
   const saldoAberto = Math.max(0, Number((total - totalBaixado).toFixed(2)));
   const preservedStatus = ["pago", "cancelado", "parcial"].includes(record.status_pagamento) ? record.status_pagamento : null;
-  const status = saldoAberto <= 0.009
+  const status = record.status_pagamento === "cancelado" ? "cancelado" : saldoAberto <= 0.009
     ? "pago"
     : totalBaixado > 0.009
       ? "parcial"
@@ -276,8 +276,9 @@ async function runFinancialWritesInBatches(tasks, batchSize = 4) {
 // ── Gera/atualiza o cronograma financeiro completo de um contrato ─────────
 // Não vincula a ciclo (ciclo_mensal_id vazio). As gravações são feitas em lotes
 // pequenos para reduzir a espera sem sobrecarregar a API/auditoria da Base44.
-export async function createFinancialScheduleForContract({ contract, client, product }) {
+export async function createFinancialScheduleForContract({ contract, client, product, requireAutomatic = false }) {
   const schedule = buildContractFinancialSchedule({ contract, client, product });
+  if (requireAutomatic && !schedule.automatic) return schedule;
   const reconciliation = await authorizedDataService.reconcileContractFinancialSchedule(
     contract.id,
     schedule.automatic ? schedule.installments : [],
@@ -508,11 +509,12 @@ export async function createPiecesForCycle({ cycle, product, overwrite = false }
   return pieces;
 }
 
-export async function createCycleFlowFromContract({ contractId, monthRef = "", startDate = "", endDate = "", dueDate, allowPeriodOverwrite = false, overwriteTasks = false, operationalOnly = false, responsavelId = "", responsaveisIds = [], taskAssignments = {}, prepareDrive = true }) {
+export async function createCycleFlowFromContract({ contractId, monthRef = "", startDate = "", endDate = "", dueDate, allowPeriodOverwrite = false, overwriteTasks = false, operationalOnly = false, responsavelId = "", responsaveisIds = [], taskAssignments = {}, prepareDrive = true, activationHandoff = false }) {
   if (!contractId) throw new Error("Selecione um contrato para abrir o ciclo.");
 
   const contract = await authorizedDataService.getRecord("Contrato", contractId);
   if (!contract) throw new Error("Contrato não encontrado.");
+  if (contract.arquivado === true || (contract.status_contrato !== "ativo" && !(activationHandoff && contract.status_contrato === "proposta"))) throw new Error("Ative o contrato pelo Comercial antes de abrir um ciclo.");
   const [client, product, contractCycles] = await Promise.all([
     authorizedDataService.getRecord("Cliente", contract.cliente_id),
     contract.produto_catalogo_id
@@ -520,13 +522,17 @@ export async function createCycleFlowFromContract({ contractId, monthRef = "", s
       : Promise.resolve(null),
     authorizedDataService.listRelatedRecords("CicloMensal", "contrato_id", contractId, "-created_date"),
   ]);
+  if (contract.tipo_valor === "total" || ["avulso", "projeto"].includes(product?.categoria_produto) || ["projeto", "one-demand"].includes(product?.tipo_contrato)) throw new Error("Contrato avulso deve seguir pelo módulo Projetos.");
   // A competencia e um identificador tecnico legado; o periodo visivel e
   // determinado exclusivamente pelas datas reais selecionadas pelo usuario.
   const requestedMonthRef = startDate ? String(startDate).slice(0, 7)
     : monthRef || contractCyclePeriodForDate(contract)?.monthRef || getCurrentMonthRef();
   const period = contractCyclePeriodForMonth(contract, requestedMonthRef);
   const effectiveMonthRef = period?.monthRef || requestedMonthRef;
-  const existing = contractCycles.find((item) => item.mes_referencia === effectiveMonthRef);
+  const samePeriod = contractCycles.filter((item) => item.mes_referencia === effectiveMonthRef);
+  if (samePeriod.length > 1) throw new Error("Existem ciclos duplicados neste período. Concilie antes de continuar.");
+  const existing = samePeriod[0];
+  if (existing?.arquivado === true) throw new Error("O ciclo deste período está arquivado. Restaure-o antes de continuar.");
   const effectiveStart = startDate || period?.startDate || existing?.periodo_inicio || `${effectiveMonthRef}-01`;
   const effectiveEnd = endDate || period?.endDate || existing?.periodo_fim || getLastDayOfMonth(effectiveMonthRef);
   const dates = validateOperationalCycleDates(
@@ -580,14 +586,8 @@ export async function createCycleFlowFromContract({ contractId, monthRef = "", s
     }, { deferProductionSync: true }));
   }
 
-  // Ao iniciar a operação de um contrato comercial, "proposta" deixa de ser
-  // coerente. A abertura/atualização do primeiro ciclo promove o contrato para
-  // ativo automaticamente. Perfis operacionais não alteram o estado comercial.
-  let effectiveContract = contract;
-  if (!operationalOnly && contract.status_contrato === "proposta") {
-    effectiveContract = unwrapCommandResult(await atualizarContrato(contract.id, { status_contrato: "ativo" }));
-    await syncClientStatusById(contract.cliente_id);
-  }
+  // Ativação pertence exclusivamente ao fluxo comercial, depois da confirmação financeira e operacional.
+  const effectiveContract = contract;
 
   // O ciclo é somente o handoff Comercial → Operação. Tarefas são geradas
   // manualmente no próprio ciclo; peças nascem quando a edição começa; cobrança

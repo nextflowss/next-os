@@ -15,6 +15,12 @@ describe("verifyPersistedContractFields", () => {
     expect(verifyPersistedContractFields({ id: "contract-1", ...payload }, payload)).toMatchObject(payload);
   });
 
+  it("exige confirmação da origem comercial antes de declarar sucesso", () => {
+    const payload={proposta_conversa_id:"proposal-1"};
+    expect(() => verifyPersistedContractFields({id:"c",...payload},payload)).toThrow(/codigo_proposta_origem/);
+    expect(verifyPersistedContractFields({id:"c",...payload,codigo_proposta_origem:"PROP-1"},payload)).toMatchObject(payload);
+  });
+
   it("interrompe o falso sucesso quando o schema remoto descarta campos", () => {
     expect(() => verifyPersistedContractFields(
       { id: "contract-1", forma_pagamento: undefined },

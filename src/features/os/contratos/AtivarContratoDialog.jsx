@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { CheckCircle2, Loader2, X } from "lucide-react";
 import { CycleResponsibilityFields } from "@/components/os/CycleResponsibilityFields";
 import { useActivateContractMutation } from "@/hooks/next-os/useNextOS";
@@ -19,8 +20,11 @@ export function AtivarContratoDialog({ contrato, cliente, produto, onClose, onSu
   const [responsaveisIds, setResponsaveisIds] = useState(() => contrato?.responsavel_id ? [contrato.responsavel_id] : []);
   const activation = useActivateContractMutation();
   const [result, setResult] = useState(null);
-
+  const running = useRef(false);
   const handleActivate = async () => {
+    if (running.current) return;
+    running.current = true;
+    try {
     const activated = await activation.mutateAsync({
       contractId: contrato.id,
       monthRef: period?.monthRef || "",
@@ -30,17 +34,19 @@ export function AtivarContratoDialog({ contrato, cliente, produto, onClose, onSu
     });
     setResult(activated);
     await onSuccess?.(activated);
+    } catch { /* mutation reports the error; do not display success */ }
+    finally { running.current = false; }
   };
 
   return (
-    <div className="os-modal-overlay fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/80 p-3 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}>
+    <div className="os-modal-overlay fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/80 p-3 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => { if (!running.current) onClose(); }}>
       <div className="my-2 max-h-[calc(100dvh-1.5rem)] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-card p-5 sm:my-0 sm:p-6" onClick={(event) => event.stopPropagation()}>
         <div className="mb-5 flex items-center justify-between">
           <div>
             <h2 className="text-xl font-black text-foreground">Ativar contrato</h2>
             <p className="mt-1 text-xs text-muted-foreground">Um único handoff do Comercial para Financeiro e Operação.</p>
           </div>
-          <button type="button" onClick={onClose} className="text-muted-foreground hover:text-foreground"><X className="h-5 w-5" /></button>
+          <button type="button" onClick={onClose} disabled={activation.isPending} className="text-muted-foreground hover:text-foreground"><X className="h-5 w-5" /></button>
         </div>
 
         {result ? (
@@ -49,12 +55,14 @@ export function AtivarContratoDialog({ contrato, cliente, produto, onClose, onSu
             <div>
               <p className="font-bold text-foreground">Contrato ativado com sucesso</p>
               <p className="mt-1 text-sm text-muted-foreground">
-                {result.kind === "ciclo"
-                  ? "Financeiro, ciclo mensal e Drive foram preparados."
-                  : "Financeiro, projeto e Drive foram preparados."}
+                {result.kind === "ciclo" ? "Financeiro e ciclo mensal preparados." : "Financeiro e projeto preparados."}
+                {!result.driveWarning && result.operational?.driveResult ? " Drive confirmado." : ""}
               </p>
             </div>
-            <button type="button" onClick={onClose} className="w-full rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white">Fechar</button>
+            {result.driveWarning?.message ? <p className="text-xs text-yellow-400">{result.driveWarning.message}</p> : null}
+            {result.clientSyncWarning ? <p className="text-xs text-yellow-400">{result.clientSyncWarning}</p> : null}
+            {(result.operational?.cycle?.id || result.operational?.project?.id) ? <Link to={result.kind === "ciclo" ? `/os/ciclos?ciclo=${encodeURIComponent(result.operational.cycle.id)}` : `/os/projetos?projeto=${encodeURIComponent(result.operational.project.id)}`} onClick={onClose} className="block w-full rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white">Abrir {result.kind === "ciclo" ? "ciclo" : "projeto"}</Link> : null}
+            <button type="button" onClick={onClose} className="w-full rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm font-semibold">Fechar</button>
           </div>
         ) : (
           <div className="space-y-4">

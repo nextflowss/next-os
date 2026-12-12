@@ -111,7 +111,9 @@ export async function handleRequest(request: Request, dependencies: ManageTenant
         entities.AssinaturaSaaS.list("-criado_em", 500),
       ]);
 
-      const companies = (Array.isArray(companyRows) ? companyRows : [])
+      if (!Array.isArray(companyRows) || !Array.isArray(subscriptionRows)) throw new TenantError(503, "Não foi possível confirmar todos os indicadores.", "SAAS_READ_UNAVAILABLE");
+      if (companyRows.length >= 500 || subscriptionRows.length >= 500) throw new TenantError(409, "A leitura atingiu o limite de 500 registros. Os totais não estão confirmados.", "SAAS_SCOPE_INCOMPLETE");
+      const companies = companyRows
         .filter((item: any) => item?.arquivado !== true && item?.is_plataforma !== true);
       const subscriptions = (Array.isArray(subscriptionRows) ? subscriptionRows : [])
         .filter((item: any) => item?.arquivado !== true);
@@ -235,7 +237,7 @@ export async function handleRequest(request: Request, dependencies: ManageTenant
         dashboard: {
           generatedAt: currentNow.toISOString(),
           month,
-          scopePartial: companies.length >= 500 || subscriptions.length >= 500,
+          scopePartial: false,
           financial: {
             mrrActiveCents,
             arrProjectedCents: mrrActiveCents * 12,
@@ -275,7 +277,9 @@ export async function handleRequest(request: Request, dependencies: ManageTenant
         entities.SolicitacaoSaaS.list("-criado_em", 500),
         entities.Empresa.list("-created_date", 500),
       ]);
-      const companyById = new Map((Array.isArray(companyRows) ? companyRows : [])
+      if (!Array.isArray(requestRows) || !Array.isArray(companyRows)) throw new TenantError(503, "Não foi possível confirmar a lista de protocolos.", "SAAS_READ_UNAVAILABLE");
+      if (requestRows.length >= 500 || companyRows.length >= 500) throw new TenantError(409, "A lista de protocolos atingiu o limite de leitura. Não é possível apresentar uma lista completa.", "SAAS_SCOPE_INCOMPLETE");
+      const companyById = new Map(companyRows
         .map((company: any) => [String(company.id || ""), company]));
       const requestedStatus = text(body?.status, 40);
       const requests = (Array.isArray(requestRows) ? requestRows : [])
@@ -301,7 +305,7 @@ export async function handleRequest(request: Request, dependencies: ManageTenant
             resolvidoEm: text(item.resolvido_em, 80),
           };
         });
-      return Response.json({ requests, scopePartial: requests.length >= 500 });
+      return Response.json({ requests, scopePartial: false });
     }
 
     if (operation === "update_saas_request") {

@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
-  daysBefore, localDateKey, recordMatchesDateRange, resolveOperationalDateRange, validDateKey,
+  businessDateKey, daysBefore, localDateKey, recordMatchesDateRange, resolveOperationalDateRange, validDateKey,
 } from "./operational-date-range";
 
 describe("filtros por periodo operacional", () => {
   const today = "2026-11-18";
+  it("mantém o dia civil em Fortaleza na virada UTC", () => {
+    expect(businessDateKey(new Date("2026-12-01T02:59:59Z"))).toBe("2026-11-30");
+    expect(businessDateKey(new Date("2026-12-01T03:00:00Z"))).toBe("2026-12-01");
+  });
   it("calcula ultimos 7, 15 e 30 dias incluindo o dia atual sem fusos", () => {
     expect(resolveOperationalDateRange("7d", { today })).toEqual({ start: "2026-11-12", end: today });
     expect(resolveOperationalDateRange("15d", { today })).toEqual({ start: "2026-11-04", end: today });

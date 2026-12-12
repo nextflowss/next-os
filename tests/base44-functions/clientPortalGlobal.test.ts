@@ -32,6 +32,7 @@ async function setup(options: { withDuplicateCredential?: boolean } = {}) {
     id: cycleId,
     empresa_id: empresaId,
     cliente_id: clientId,
+    contrato_id: "contract-1",
     mes_referencia: "2026-10",
     prazo_do_mes: "2026-11-18",
     status_do_ciclo: "em_andamento",
@@ -46,6 +47,7 @@ async function setup(options: { withDuplicateCredential?: boolean } = {}) {
     enabled: true,
     created_at: "2026-10-20T10:00:00.000Z",
   };
+  const company = { id: empresaId, nome_fantasia: "Next Cliente", status: "ativa", arquivado: false };
   const credential: any = {
     id: "credential-1",
     empresa_id: empresaId,
@@ -110,13 +112,14 @@ async function setup(options: { withDuplicateCredential?: boolean } = {}) {
       update: async (_id: string, patch: Record<string, unknown>) => Object.assign(share, patch),
       create: async (data: Record<string, unknown>) => ({ id: "share-created", ...data }),
     },
+    Contrato: { get: async (id: string) => ({ id, empresa_id: empresaId, cliente_id: clientId, status_contrato: "ativo", tipo_valor: "mensal" }) },
     CicloMensal: {
       get: async (id: string) => id === cycleId ? cycle : null,
       filter: async (query: Record<string, unknown>) =>
         query.empresa_id === empresaId && query.cliente_id === clientId ? [cycle] : [],
     },
     Empresa: {
-      get: async (id: string) => id === empresaId ? { id, nome_fantasia: "Next Cliente" } : null,
+      get: async (id: string) => id === empresaId ? company : null,
     },
   };
 
@@ -133,10 +136,10 @@ async function setup(options: { withDuplicateCredential?: boolean } = {}) {
       body: JSON.stringify(body),
     });
     const response = await handleRequest(request, createClient);
-    return { status: response.status, body: await response.json() };
+    return { status: response.status, body: await response.json(), cacheControl: response.headers.get("cache-control") };
   };
 
-  return { credential, credentialRows, invoke };
+  return { credential, credentialRows, company, invoke };
 }
 
 Deno.test("Portal global autentica por e-mail + PIN e emite sessão persistente", async () => {
@@ -206,4 +209,21 @@ Deno.test("Portal global não revela se identificador ou PIN estava incorreto", 
   equal(response.body.code, "PORTAL_LOGIN_INVALID");
   equal(response.body.error, "Dados de acesso inválidos.");
   equal(credential.failed_attempts, 1);
+});
+
+Deno.test("Portal bloqueia empresa suspensa e proíbe cache mesmo com sessão anterior", async () => {
+  const { company, invoke } = await setup();
+  const login = await invoke({operation:"portal_login",identifier:"cliente@teste.com",pin});
+  equal(login.status,200);equal(login.cacheControl,"no-store, private");
+  company.status="suspensa";
+  const resume=await invoke({operation:"portal_resume",token:login.body.token,session:login.body.session});
+  equal(resume.status,401);equal(resume.cacheControl,"no-store, private");
+  const again=await invoke({operation:"portal_login",handle:login.body.handle,pin});
+  equal(again.status,401);
+});
+Deno.test("Portal rejeita credencial retornada fora da empresa sem alterar o registro",async()=>{
+  const { credential, credentialRows, invoke }=await setup();
+  credential.empresa_id="foreign-tenant";
+  const denied=await invoke({operation:"portal_login",identifier:"cliente@teste.com",pin});
+  equal(denied.status,500);equal(credentialRows.length,1);equal(credential.failed_attempts,0);
 });

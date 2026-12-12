@@ -22,6 +22,12 @@ describe("Cabecalhos compactos", () => {
     fireEvent.change(select, { target: { value: "inadimplente" } });
     expect(change).toHaveBeenCalledWith("inadimplente");
   });
+  it("oferece limpar busca ativa sem duplicar a lógica de cada página", () => {
+    const change = vi.fn();
+    render(<ListToolbar title="Projetos" search="Site" onSearchChange={change} />);
+    fireEvent.click(screen.getByRole("button",{name:"Limpar busca"}));
+    expect(change).toHaveBeenCalledWith("");
+  });
   it("mantem a acao acessivel de limpar a busca financeira", () => {
     const clear = vi.fn();
     render(<ListToolbar title="Contas a receber" search="cliente" onSearchChange={() => {}} onClearSearch={clear}
