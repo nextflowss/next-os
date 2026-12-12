@@ -443,7 +443,8 @@ function normalizeContractScheduleInstallments(raw: unknown, profile: any, contr
     const total = roundFinancialAmount(data.total_previsto);
     const dueDate = String(data.data_vencimento || "").slice(0, 10);
     const key = String(data.chave_idempotencia || "");
-    if (!(total > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
+    const parsedDue = new Date(dueDate + "T12:00:00Z");
+    if (!(total > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate) || !Number.isFinite(parsedDue.getTime()) || parsedDue.toISOString().slice(0, 10) !== dueDate) {
       throw new SafeDataError(400, `Cobrança ${index + 1} inválida.`, "CONTRACT_FINANCIAL_SCHEDULE_INVALID");
     }
     if (!key.startsWith(`contrato:${contractId}:`)) {
@@ -549,8 +550,9 @@ async function settlementStateForContractSource(entities: any, source: any, empr
     { financeiro_origem_id: String(source?.id || ""), empresa_id: empresaId },
     "created_date",
     500,
-  ).catch(() => []);
-  const rows = Array.isArray(movements) ? movements : [];
+  );
+  if (!Array.isArray(movements) || movements.length >= 500) throw new SafeDataError(409, "Histórico de baixa incompleto. Não substitua as cobranças.", "CONTRACT_FINANCIAL_HISTORY_INCOMPLETE");
+  const rows = movements.filter((row: any) => String(row.empresa_id || "") === empresaId && String(row.financeiro_origem_id || "") === String(source.id));
   const active = activeFinancialSettlements(rows);
   const byHistory = roundFinancialAmount(active.reduce(
     (sum: number, item: any) => sum + Math.max(0, Number(item?.total_previsto || 0)),
@@ -561,7 +563,9 @@ async function settlementStateForContractSource(entities: any, source: any, empr
     0,
     roundFinancialAmount(source?.total_baixado || (String(source?.status_pagamento || "") === "pago" ? sourceTotal : 0)),
   );
-  const settled = Math.min(sourceTotal, active.length ? byHistory : fallback);
+  const hasLedgerHistory = rows.some((item: any) => item.arquivado !== true && ["parcial", "total", "estorno"].includes(String(item.baixa_tipo || "")));
+  if (hasLedgerHistory && (Math.abs(byHistory - fallback) > 0.009 || byHistory - sourceTotal > 0.009)) throw new SafeDataError(409, "Saldo e histórico de baixa divergem. Concilie antes de editar o cronograma.", "CONTRACT_FINANCIAL_HISTORY_INCOMPLETE");
+  const settled = Math.min(sourceTotal, hasLedgerHistory ? byHistory : fallback);
   const hasHistory = rows.some((item: any) => ["parcial", "total", "estorno"].includes(String(item?.baixa_tipo || "")))
     || Number(source?.total_baixado || 0) > 0.009
     || hasText(source?.data_pagamento)
@@ -600,6 +604,7 @@ const TENANT_REFERENCE_FIELDS: Record<string, string> = {
   ciclo_mensal_id: "CicloMensal",
   financeiro_origem_id: "Financeiro",
   peca_conteudo_id: "PecaConteudo",
+  tarefa_id: "Tarefa",
   trabalho_id: "Trabalho",
   conversa_id: "ConversaIA",
 };
@@ -613,6 +618,50 @@ async function requireTenantReferences(entities: any, profile: any, data: Record
     if (!referenced || String(referenced.empresa_id || "") !== empresaId) {
       throw new SafeDataError(400, "Um vínculo informado não pertence a esta empresa.", "TENANT_REFERENCE_FORBIDDEN");
     }
+  }
+}
+
+// Tenant membership alone does not establish that related records belong
+// to the same customer or operational context.
+const OPERATIONAL_LINK_FIELDS = ["cliente_id", "contrato_id", "produto_id", "produto_catalogo_id", "ciclo_mensal_id", "projeto_id", "peca_conteudo_id", "tarefa_id", "mes_referencia"];
+async function requireOperationalLinkConsistency(entities: any, profile: any, resource: ResourceName, data: Record<string, any>, current?: any) {
+  if (!["Projeto", "CicloMensal", "Tarefa", "PecaConteudo", "Agenda", "Financeiro"].includes(resource)) return;
+  const merged = { ...current, ...data };
+  if (current && !OPERATIONAL_LINK_FIELDS.some(field => Object.prototype.hasOwnProperty.call(data, field) && String(data[field] || "") !== String(current[field] || ""))) return;
+  const value = (field: string) => String(merged[field] || "").trim();
+  const mismatch = (message: string) => { throw new SafeDataError(409, message, "OPERATIONAL_LINK_MISMATCH"); };
+  if (value("ciclo_mensal_id") && value("projeto_id")) mismatch("Escolha um ciclo ou um projeto, nunca os dois.");
+  const references: Record<string, any> = {};
+  for (const field of ["contrato_id", "ciclo_mensal_id", "projeto_id", "peca_conteudo_id", "tarefa_id"]) {
+    if (!value(field)) continue;
+    const row = await entities[TENANT_REFERENCE_FIELDS[field]].get(value(field));
+    if (!row || String(row.empresa_id || "") !== tenantId(profile)) throw new SafeDataError(400, "Um vínculo informado não pertence a esta empresa.", "TENANT_REFERENCE_FORBIDDEN");
+    if (row.arquivado === true) mismatch("Não vincule a operação a um registro arquivado.");
+    references[field] = row;
+  }
+  const clients = new Set([value("cliente_id"), ...Object.values(references).map(row => String(row.cliente_id || ""))].filter(Boolean));
+  if (clients.size > 1) mismatch("Os vínculos devem pertencer ao mesmo cliente.");
+  const contracts = new Set([value("contrato_id"), ...Object.values(references).map(row => String(row.contrato_id || ""))].filter(Boolean));
+  if (contracts.size > 1) mismatch("Os vínculos devem pertencer ao mesmo contrato.");
+  for (const field of ["ciclo_mensal_id", "projeto_id"]) {
+    for (const related of [references.peca_conteudo_id, references.tarefa_id].filter(Boolean)) {
+      if (String(related[field] || "") !== value(field)) mismatch("A tarefa, a agenda e o entregável precisam compartilhar o mesmo ciclo ou projeto.");
+    }
+  }
+  if (references.tarefa_id?.peca_conteudo_id && value("peca_conteudo_id") && String(references.tarefa_id.peca_conteudo_id) !== value("peca_conteudo_id")) mismatch("O entregável não corresponde à tarefa selecionada.");
+  const contract = references.contrato_id;
+  if (contract && ["Projeto", "CicloMensal"].includes(resource)) {
+    if (["encerrado","pausado"].includes(String(contract.status_contrato || ""))) mismatch("O contrato está pausado ou encerrado.");
+    const product = value(resource === "Projeto" ? "produto_catalogo_id" : "produto_id");
+    if (product && contract.produto_catalogo_id && product !== String(contract.produto_catalogo_id)) mismatch("O serviço deve corresponder ao contrato.");
+    if ((resource === "CicloMensal" && contract.tipo_valor === "total") || (resource === "Projeto" && contract.tipo_valor === "mensal")) mismatch("Contratos avulsos pertencem a projetos; recorrentes pertencem a ciclos.");
+  }
+  // Sequential replay guard, not a database uniqueness lock.
+  if (contract && ["Projeto", "CicloMensal"].includes(resource)) {
+    const query = { empresa_id: tenantId(profile), contrato_id: value("contrato_id"), ...(resource === "CicloMensal" ? { mes_referencia: value("mes_referencia") } : {}) };
+    const rows = await entities[resource].filter(query, "-created_date", 500);
+    if (!Array.isArray(rows) || rows.length >= 500) throw new SafeDataError(409, "Não foi possível confirmar a estrutura existente.", "OPERATIONAL_SCOPE_INCOMPLETE");
+    if (rows.some((row: any) => row.id !== current?.id && row.arquivado !== true)) throw new SafeDataError(409, "Já existe um acompanhamento para este contrato/período. Abra o registro existente.", "OPERATIONAL_DUPLICATE");
   }
 }
 
@@ -2066,6 +2115,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       const installments = manualMode
         ? []
         : normalizeContractScheduleInstallments(body?.installments, profile, contract, empresaId);
+      if (!manualMode && contract.condicoes_pagamento === "Pagamento integral no vencimento ao final do contrato." && (contract.tipo_valor !== "total" || Number(contract.numero_parcelas) !== 1 || !contract.data_fim || String(contract.data_fim) < String(contract.data_inicio) || installments.length !== 1 || installments[0].data_vencimento !== contract.data_fim)) throw new SafeDataError(409, "O vencimento pós-pago deve corresponder à data final registrada no contrato.", "CONTRACT_POSTPAID_DATE_MISMATCH");
       const expectedTotal = expectedContractScheduleTotal(contract);
       const requestedTotal = manualMode
         ? expectedTotal
@@ -2085,9 +2135,10 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         { contrato_id: contractId, empresa_id: empresaId },
         "created_date",
         500,
-      ).catch(() => []);
-      const existingRows = Array.isArray(existingRaw) ? existingRaw : [];
-      if (existingRows.length >= 500) {
+      );
+      if (!Array.isArray(existingRaw)) throw new SafeDataError(503, "Não foi possível confirmar as cobranças existentes.", "CONTRACT_FINANCIAL_HISTORY_INCOMPLETE");
+      const existingRows = existingRaw.filter((item: any) => String(item.empresa_id || "") === empresaId && String(item.contrato_id || "") === contractId);
+      if (existingRaw.length >= 500) {
         throw new SafeDataError(
           409,
           "O contrato possui muitos lançamentos para uma substituição automática segura.",
@@ -2095,6 +2146,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         );
       }
       const scheduleSources = existingRows.filter((item: any) => isContractScheduleSource(item, contractId));
+      if (scheduleSources.some((item: any) => item.cliente_id && String(item.cliente_id) !== String(contract.cliente_id || ""))) throw new SafeDataError(409, "O cronograma contém cobranças de outro cliente. Concilie os vínculos.", "OPERATIONAL_LINK_MISMATCH");
       const sourceStates = await Promise.all(scheduleSources.map(async (source: any) => ({
         source,
         ...(await settlementStateForContractSource(entities, source, empresaId)),
@@ -2556,6 +2608,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       }
       requireCreateFields(resource, data);
       await requireTenantReferences(entities, profile, data);
+      await requireOperationalLinkConsistency(entities, profile, resource, data);
       if (resource === "SimulacaoDivisao") {
         await requireSplitContext(entities, profile, data);
         validatedFinancialSplit(data);
@@ -2672,6 +2725,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
           Object.prototype.hasOwnProperty.call(TENANT_REFERENCE_FIELDS, field)
           && String(value || "").trim() !== String(current?.[field] || "").trim()));
         await requireTenantReferences(entities, profile, changedReferences);
+        await requireOperationalLinkConsistency(entities, profile, resource, data, current);
         if (resource === "SimulacaoDivisao") {
           const merged = { ...current, ...data };
           await requireSplitContext(entities, profile, merged);

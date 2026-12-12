@@ -1809,3 +1809,49 @@ Deno.test("retentativa de contrato avulso preserva a mesma parcela Pix de R$ 350
   assertEquals(state.stores.Financeiro.map((row) => row.id), [source.id]);
   assertEquals(state.stores.Financeiro[0].status_pagamento, "pago");
 });
+
+Deno.test("nexo operacional bloqueia cliente divergente em projeto e ciclo antes da gravação", async () => {
+  const state = setup({ role: "admin" });
+  state.stores.Cliente.push({ id: "client-2", empresa_id: "empresa-a", nome: "Outro cliente" });
+  const project = await result(await handleRequest(request({ operation:"command", resource:"Projeto", action:"create", data:{ nome_projeto:"Inválido", cliente_id:"client-2", contrato_id:"contract-1", responsavel_id:"access-1" } }),state.deps));
+  assertEquals(project.status,409); assertEquals(project.body.code,"OPERATIONAL_LINK_MISMATCH"); assertEquals(state.stores.Projeto.length,0);
+  const cycle = await result(await handleRequest(request({ operation:"command", resource:"CicloMensal", action:"update", id:"cycle-1", data:{ cliente_id:"client-2" } }),state.deps));
+  assertEquals(cycle.status,409); assertEquals(cycle.body.code,"OPERATIONAL_LINK_MISMATCH"); assertEquals(state.stores.CicloMensal[0].cliente_id,"client-1");
+});
+
+Deno.test("nexo operacional bloqueia tarefa ligada a entregável de outro ciclo", async () => {
+  const state = setup({ role:"admin" });
+  state.stores.CicloMensal.push({ ...state.stores.CicloMensal[0], id:"cycle-2" });
+  state.stores.PecaConteudo.push({ id:"piece-2",empresa_id:"empresa-a",cliente_id:"client-1",ciclo_mensal_id:"cycle-2" });
+  const response = await result(await handleRequest(request({ operation:"command", resource:"Tarefa", action:"create", data:{ titulo:"Inválida",tipo:"edicao",status:"pendente",prioridade:"normal",prazo:"2027-01-11",cliente_id:"client-1",ciclo_mensal_id:"cycle-1",peca_conteudo_id:"piece-2",responsavel_id:"access-1" } }),state.deps));
+  assertEquals(response.status,409); assertEquals(response.body.code,"OPERATIONAL_LINK_MISMATCH"); assertEquals(state.stores.Tarefa.length,0);
+});
+
+Deno.test("nexo operacional bloqueia ciclo duplicado e contrato avulso em ciclo", async () => {
+  const state = setup({ role:"admin" });
+  const payload = { operation:"command",resource:"CicloMensal",action:"create",data:{nome_ciclo:"Duplicado",contrato_id:"contract-1",cliente_id:"client-1",mes_referencia:"2027-01",responsavel_id:"access-1"} };
+  const duplicate = await result(await handleRequest(request(payload),state.deps));
+  assertEquals(duplicate.status,409); assertEquals(duplicate.body.code,"OPERATIONAL_DUPLICATE");
+  state.stores.Contrato[0].tipo_valor="total";
+  const oneOff = await result(await handleRequest(request({...payload,data:{...payload.data,mes_referencia:"2027-02"}}),state.deps));
+  assertEquals(oneOff.status,409); assertEquals(oneOff.body.code,"OPERATIONAL_LINK_MISMATCH"); assertEquals(state.stores.CicloMensal.length,1);
+});
+
+Deno.test("nexo operacional não reconcilia cronograma pós-pago com data diferente do contrato", async () => {
+  const state = setup({role:"admin"});
+  Object.assign(state.stores.Contrato[0],{tipo_valor:"total",valor_mensal:1000,verba_anuncio:0,data_inicio:"2027-01-10",data_fim:"2027-02-15",numero_parcelas:1,condicoes_pagamento:"Pagamento integral no vencimento ao final do contrato."});
+  const input = {operation:"reconcile_contract_financial",contractId:"contract-1",installments:[contractInstallment({data_vencimento:"2027-02-14"})]};
+  const wrong = await result(await handleRequest(request(input),state.deps));
+  assertEquals(wrong.status,409);assertEquals(wrong.body.code,"CONTRACT_POSTPAID_DATE_MISMATCH");assertEquals(state.stores.Financeiro.length,0);
+  const correct = await result(await handleRequest(request({...input,installments:[contractInstallment({data_vencimento:"2027-02-15"})]}),state.deps));
+  assertEquals(correct.status,200);assertEquals(state.stores.Financeiro[0].data_vencimento,"2027-02-15");
+});
+
+Deno.test("nexo operacional impede reescrever cobranças após falha na leitura financeira", async () => {
+  const state = setup({role:"admin"});
+  Object.assign(state.stores.Contrato[0],{tipo_valor:"total",valor_mensal:1000,verba_anuncio:0});
+  state.stores.Financeiro.push(storedContractInstallment({id:"existing"}));
+  const deps = {...state.deps,createClient:()=>{const client=state.deps.createClient();client.asServiceRole.entities.Financeiro.filter=async()=>{throw new Error("read failed")};return client;}};
+  const response=await result(await handleRequest(request({operation:"reconcile_contract_financial",contractId:"contract-1",installments:[contractInstallment()]}),deps));
+  assert(response.status>=400);assertEquals(state.stores.Financeiro.map(row=>row.id),["existing"]);
+});
