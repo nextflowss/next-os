@@ -1,6 +1,6 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { canPerform, resolveAccessProfile } from "../../shared/nextos-access.ts";
-import { hasFinalDeliverableFile } from "../../shared/production-final-file.ts";
+import { hasFinalDeliverableFile, hasIncompletePhotoAlbum } from "../../shared/production-final-file.ts";
 import { agendaPatchFromTask } from "../../shared/agenda-task-state.ts";
 
 const READ_LIMIT = 500;
@@ -228,6 +228,7 @@ function calculatePiece(piece: any, tasks: any[], confirmedGate: PieceCalculatio
   const current = pieceStatus(piece);
   const preserveHumanGate = piece.status_override_ativo !== true;
   const preservedGate = preserveHumanGate && ["publicado", "aprovado", "cancelado"].includes(current) ? current : "";
+  const finalPhotoBatchIncomplete = hasIncompletePhotoAlbum(piece);
   const finalFileReady = hasFinalDeliverableFile(piece);
   let status = "producao";
   let reason = "no_linked_tasks";
@@ -241,6 +242,9 @@ function calculatePiece(piece: any, tasks: any[], confirmedGate: PieceCalculatio
   } else if (preserveHumanGate && ["publicado", "aprovado", "cancelado"].includes(current)) {
     status = current;
     reason = "human_gate_preserved";
+  } else if (finalPhotoBatchIncomplete) {
+    status = "producao";
+    reason = "photo_album_incomplete";
   } else if (finalFileReady) {
     // Um arquivo FINAL vinculado habilita o cliente a aprovar mesmo quando o
     // entregável não possui tarefas individuais. Não usar PDF de roteiro/brutos.
@@ -278,6 +282,7 @@ function calculatePiece(piece: any, tasks: any[], confirmedGate: PieceCalculatio
     override: piece.status_override_ativo === true,
     confirmedGate,
     finalFileReady,
+    ...(finalPhotoBatchIncomplete ? { finalPhotoBatchIncomplete } : {}),
     tasks: tasks.map((task) => ({
       id: task.id,
       status: taskStatus(task),

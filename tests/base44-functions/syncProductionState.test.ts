@@ -353,3 +353,19 @@ Deno.test("falha do ciclo apÃ³s escrita da peÃ§a retorna parcial sem dados s
   assert(failureEvent);
   assert(!failureEvent.dados_posteriores.includes("private-token"));
 });
+
+Deno.test("álbum de 7/15 não avança por ter link ou tarefa de edição concluída; 15/15 avança", async () => {
+  const data = seed();
+  Object.assign(data.PecaConteudo[0], { tipo_de_peca: "foto", quantidade_total: 15, quantidade_concluida: 7,
+    link_do_arquivo: "https://drive.google.com/drive/folders/photos", status_da_peca: "producao" });
+  data.Tarefa = [{ id: "edit-photo", peca_conteudo_id: "piece-1", ciclo_mensal_id: "cycle-1", cliente_id: "client-1",
+    tipo: "edicao", status: "concluida", arquivado: false }];
+  const state = setup({ seed: data });
+  const pending = await result(await handleRequest(request("recalculate_piece", { pieceId: "piece-1" }), state.dependencies));
+  assertEquals(pending.status, 200);
+  assertEquals(state.stores.PecaConteudo.get("piece-1").status_da_peca, "producao");
+  state.stores.PecaConteudo.get("piece-1").quantidade_concluida = 15;
+  const complete = await result(await handleRequest(request("recalculate_piece", { pieceId: "piece-1" }), state.dependencies));
+  assertEquals(complete.status, 200);
+  assertEquals(state.stores.PecaConteudo.get("piece-1").status_da_peca, "aguardando_aprovacao");
+});
