@@ -18,6 +18,10 @@ import { CompactActionsMenu } from "@/components/os/CompactActionsMenu";
 import { FilterDisclosure } from "@/components/os/FilterDisclosure";
 import { ProjectLifecycleDialog } from "@/features/os/projetos/ProjectLifecycleDialog";
 import { ProjectStructureDialog } from "@/features/os/projetos/ProjectStructureDialog";
+import { PortalShareDialog } from "@/features/os/ciclos/PortalShareDialog";
+import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
+import { publicUrl } from "@/lib/public-origin";
+import { portalShareErrorMessage } from "@/features/os/ciclos/portalShareNavigation";
 import { upsertConfirmedRecords } from "@/services/access/operational-cache";
 
 const STATUS = ["planejamento", "agendado", "em_andamento", "aprovacao", "concluido", "cancelado"];
@@ -60,6 +64,21 @@ export default function OSProjetos() {
   const [projectView, setProjectView] = useState("active");
   const [lifecycleDialog, setLifecycleDialog] = useState(null);
   const [structureDialog, setStructureDialog] = useState(null);
+  const [portalShare, setPortalShare] = useState(null);
+  const [sharingId, setSharingId] = useState("");
+  const shareProject = async (project, cliente) => {
+    if (sharingId || !project.contrato_id) return;
+    const phone = String(cliente?.telefone_whatsapp || "").replace(/\D/g, "");
+    if (!phone) { toast.error("Cadastre o WhatsApp do cliente antes de compartilhar."); return; }
+    setSharingId(project.id);
+    try {
+      const cycleId = "project:" + project.id;
+      const result = await invokeNextOSBackendFunction("cycleShare", { operation: "get_or_create", cycleId, sendWhatsApp: true, shareRequestId: globalThis.crypto.randomUUID() });
+      if (!result?.token) throw new Error("Link não confirmado.");
+      setPortalShare({ cliente, phone: phone.length <= 11 ? "55" + phone : phone, url: publicUrl("/portal?c=" + encodeURIComponent(cycleId)), initialPin: result.initialPin || "", automaticWhatsAppStatus: result.whatsappDeliveryStatus, kind: "project" });
+    } catch (error) { toast.error(portalShareErrorMessage(error)); }
+    finally { setSharingId(""); }
+  };
 
   const load = async () => {
     if (!projetos.length) setLoading(true);
@@ -209,6 +228,7 @@ export default function OSProjetos() {
               { key: "separator-delete", separator: true, hidden: !isAdmin },
               { key: "delete", label: "Excluir permanentemente", icon: Trash2, danger: true, hidden: !isAdmin, onSelect: () => setLifecycleDialog({ action: "purge", projeto }) },
             ] : [
+              { key: "portal", label: sharingId === projeto.id ? "Preparando portal..." : "Compartilhar portal", icon: FileCheck2, hidden: !isAdmin || !projeto.contrato_id, disabled: Boolean(sharingId), onSelect: () => void shareProject(projeto, cliente) },
               { key: "edit", label: "Editar projeto", icon: Pencil, onSelect: () => setModal(projeto) },
               { key: "structure", label: progress.projectTasks.length ? "Revisar estrutura" : "Gerar estrutura do projeto", icon: Layers3, onSelect: () => setStructureDialog({ projeto, produto }) },
               { key: "tasks", label: "Abrir tarefas", icon: ListChecks, onSelect: () => { window.location.href = `/os/tarefas?projeto=${encodeURIComponent(projeto.id)}`; } },
@@ -255,6 +275,7 @@ export default function OSProjetos() {
 
     {modal ? <ProjetoModal projeto={modal.id ? modal : null} initial={modal} clientes={clientes} catalogo={catalogo} canSave={isAdmin || canPerform("update", "Projeto")} isAdmin={isAdmin} onClose={() => setModal(null)} onSave={load} onFailure={() => setModal(modal)} /> : null}
     {lifecycleDialog ? <ProjectLifecycleDialog action={lifecycleDialog.action} projeto={lifecycleDialog.projeto} open onOpenChange={(open) => { if (!open) setLifecycleDialog(null); }} onSuccess={load} /> : null}
+    {portalShare ? <PortalShareDialog share={portalShare} onClose={() => setPortalShare(null)} /> : null}
     {structureDialog ? <ProjectStructureDialog projeto={structureDialog.projeto} produto={structureDialog.produto} tarefas={tarefas.filter((item) => item.projeto_id === structureDialog.projeto.id)} onClose={() => setStructureDialog(null)} onSuccess={handleProjectStructureSuccess} /> : null}
   </div>;
 }

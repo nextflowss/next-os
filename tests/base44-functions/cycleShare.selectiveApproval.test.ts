@@ -12,7 +12,7 @@ Deno.test("aceite real no Portal encerra Roteiros e sincroniza somente o Reel al
   const secret = "integration-selective-secret";
   Deno.env.set("NEXTOS_PORTAL_PIN_KEY", secret);
   const pinUpdatedAt = "2026-10-01T12:00:00.000Z";
-  const cycle = { id: cycleId, empresa_id: empresaId, cliente_id: clientId,
+  const cycle = { id: cycleId, empresa_id: empresaId, cliente_id: clientId, contrato_id: "contract-1",
     produto_id: "produto", mes_referencia: "2026-10", status_do_ciclo: "em_andamento", arquivado: false };
   const old = [{ num: 1, titulo: "Reel antigo 1", legenda: "Legenda 1", formato: "Reels" },
     { num: 2, titulo: "Reel antigo 2", legenda: "Legenda 2", formato: "Reels" }];
@@ -47,7 +47,9 @@ Deno.test("aceite real no Portal encerra Roteiros e sincroniza somente o Reel al
     CycleShare: { filter: async () => [{
       id: "share", empresa_id: empresaId, client_id: clientId, cycle_id: cycleId, token, enabled: true,
     }] },
-    CicloMensal: { get: async () => cycle },
+    Cliente: { get: async () => ({ id: clientId, empresa_id: empresaId }) },
+    Contrato: { get: async () => ({ id: "contract-1", empresa_id: empresaId, cliente_id: clientId, status_contrato: "ativo", tipo_valor: "mensal" }) },
+    CicloMensal: { get: async () => cycle, filter: async () => [cycle] },
     ClientPortalCredential: { filter: async () => [credential] },
     Tarefa: {
       filter: async () => [scriptTask, recordingTask, editingTask],
@@ -116,7 +118,7 @@ Deno.test("primeira leva aprovada mantém tarefa de roteiros em andamento enquan
   Deno.env.set("NEXTOS_PORTAL_PIN_KEY", secret);
   const pinUpdatedAt = "2026-10-01T12:00:00.000Z";
   const cycle = {
-    id: cycleId, empresa_id: empresaId, cliente_id: clientId,
+    id: cycleId, empresa_id: empresaId, cliente_id: clientId, contrato_id: "contract-1",
     mes_referencia: "2026-10", status_do_ciclo: "em_andamento", arquivado: false,
   };
   const scriptTask = {
@@ -136,7 +138,9 @@ Deno.test("primeira leva aprovada mantém tarefa de roteiros em andamento enquan
     CycleShare: { filter: async () => [{
       id: "share", empresa_id: empresaId, client_id: clientId, cycle_id: cycleId, token, enabled: true,
     }] },
-    CicloMensal: { get: async () => cycle },
+    Cliente: { get: async () => ({ id: clientId, empresa_id: empresaId }) },
+    Contrato: { get: async () => ({ id: "contract-1", empresa_id: empresaId, cliente_id: clientId, status_contrato: "ativo", tipo_valor: "mensal" }) },
+    CicloMensal: { get: async () => cycle, filter: async () => [cycle] },
     ClientPortalCredential: { filter: async () => [credential] },
     Tarefa: {
       filter: async () => [scriptTask],

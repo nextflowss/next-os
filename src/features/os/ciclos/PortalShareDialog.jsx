@@ -97,7 +97,7 @@ export function PortalShareDialog({ share, onClose }) {
         ) : null}
 
         <p className="mt-3 text-[11px] leading-5 text-muted-foreground">
-          O link abre o Portal global e leva o cliente diretamente para este ciclo depois da autenticação.
+          O link abre o Portal global e leva o cliente diretamente para este acompanhamento depois da autenticação.
         </p>
       </section>
     </div>

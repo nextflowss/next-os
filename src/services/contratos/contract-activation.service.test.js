@@ -46,7 +46,7 @@ describe("ativação do contrato", () => {
       if ("arquivado" in data) throw new Error("Campo não permitido: arquivado.");
       if (failProjectOnce) { failProjectOnce = false; throw new Error("Falha transitória"); }
       project = { id: "project-1", ...data };
-      return { success: true, data: project };
+      return project;
     });
     deps.financial.mockImplementation(async () => {
       charge ||= writeCharge();

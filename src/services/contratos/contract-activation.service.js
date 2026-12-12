@@ -70,7 +70,8 @@ async function ensureProjectFromContract({ contract, client, product, responsave
     custo_interno: Number(contract.custo_interno || product?.custo_interno || 0),
   };
 
-  const project = unwrapCommandResult(await authorizedDataService.command("Projeto", "create", { data: payload }));
+  const project = await authorizedDataService.command("Projeto", "create", { data: payload });
+  if (!project?.id) throw new Error("O servidor não confirmou a criação do projeto.");
   return { project, existed: false };
 }
 

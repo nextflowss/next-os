@@ -59,7 +59,7 @@ Deno.test("portal soma pendencias antigas de todos os contratos, desconta baixas
       filter: async () => cycles,
     },
     Cliente: { get: async (id: string) => ({ id, empresa_id: empresaId, nome: "Cliente" }) },
-    Contrato: { get: async (id: string) => ({ id, empresa_id: empresaId, nome_contrato: "Contrato" }) },
+    Contrato: { get: async (id: string) => ({ id, empresa_id: empresaId, cliente_id: clienteId, nome_contrato: "Contrato", status_contrato: "ativo", tipo_valor: "mensal" }) },
     ClientPortalCredential: { filter: async () => [credential] },
     Financeiro: {
       filter: async (query: Record<string, unknown>) => {

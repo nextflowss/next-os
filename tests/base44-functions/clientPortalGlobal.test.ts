@@ -32,6 +32,7 @@ async function setup(options: { withDuplicateCredential?: boolean } = {}) {
     id: cycleId,
     empresa_id: empresaId,
     cliente_id: clientId,
+    contrato_id: "contract-1",
     mes_referencia: "2026-10",
     prazo_do_mes: "2026-11-18",
     status_do_ciclo: "em_andamento",
@@ -110,6 +111,7 @@ async function setup(options: { withDuplicateCredential?: boolean } = {}) {
       update: async (_id: string, patch: Record<string, unknown>) => Object.assign(share, patch),
       create: async (data: Record<string, unknown>) => ({ id: "share-created", ...data }),
     },
+    Contrato: { get: async (id: string) => ({ id, empresa_id: empresaId, cliente_id: clientId, status_contrato: "ativo", tipo_valor: "mensal" }) },
     CicloMensal: {
       get: async (id: string) => id === cycleId ? cycle : null,
       filter: async (query: Record<string, unknown>) =>

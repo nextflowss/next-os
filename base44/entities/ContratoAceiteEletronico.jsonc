@@ -22,6 +22,10 @@
       "type": "string",
       "title": "Ciclo mensal ID"
     },
+    "projeto_id": {
+      "type": "string",
+      "title": "Projeto ID"
+    },
     "cycle_share_id": {
       "type": "string",
       "title": "Compartilhamento do portal ID"
