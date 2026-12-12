@@ -195,6 +195,14 @@ async function discoverPhotoAlbum(options: { entities: any; peca: any; empresaId
     if (current && contextMatches(current, peca, empresaId) && current.tipo_de_peca === "foto"
         && current.arquivado !== true && current.status_da_peca !== "cancelado"
         && String(current.link_do_arquivo || "").trim() === previousUrl) {
+      // A URL do álbum permanece igual quando outro envio confirma mais fotos.
+      // Descartar a leitura iniciada antes da mudança; nova leitura pode refletir remoções reais.
+      if (Number(current.quantidade_concluida || 0) !== Number(peca.quantidade_concluida || 0)
+          || Number(current.quantidade_total || 1) !== Number(peca.quantidade_total || 1)
+          || String(current.updated_date || "") !== String(peca.updated_date || "")) {
+        return { ok: true, found: true, state: "stale", linked: false, updated: false,
+          itemKind: "folder", fileId: String(folder.id), webViewLink };
+      }
       const total = Math.max(1, Math.trunc(Number(current.quantidade_total) || 1));
       completedCount = Math.min(total, imageCount);
       const patch: Record<string, unknown> = {};

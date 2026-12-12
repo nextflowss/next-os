@@ -9,7 +9,7 @@ const folderMime = "application/vnd.google-apps.folder";
 const album = (id: string, name = "Imagens", props = {}) => ({ id, name, mimeType: folderMime, parents: ["final-root"], appProperties: props });
 const photo = { id: "photo-1", name: "foto.jpg", mimeType: "image/jpeg", parents: ["album-1"] };
 
-async function setup(options: { folders?: any[]; files?: any[]; nextPageFiles?: any[]; legacyInRoot?: boolean; initialCount?: number; anotherPhoto?: boolean; wrongTenant?: boolean; existingUrl?: string; changedLink?: string } = {}) {
+async function setup(options: { folders?: any[]; files?: any[]; nextPageFiles?: any[]; legacyInRoot?: boolean; initialCount?: number; confirmedDuringScan?: number; anotherPhoto?: boolean; wrongTenant?: boolean; existingUrl?: string; changedLink?: string } = {}) {
   const secret = "test-external-album-encryption";
   const encryptedAccess = await encryptGoogleSecret("test-access", secret);
   const encryptedRefresh = await encryptGoogleSecret("test-refresh", secret);
@@ -31,7 +31,12 @@ async function setup(options: { folders?: any[]; files?: any[]; nextPageFiles?: 
     Cliente: { get: async () => ({ id: "client-1", empresa_id: "empresa-a" }) },
     Projeto: { get: async () => ({ id: "project-1", empresa_id: options.wrongTenant ? "empresa-b" : "empresa-a", cliente_id: "client-1", driveEntregaveisFolderId: "final-root" }) },
     PecaConteudo: {
-      get: async () => { reads++; return reads > 1 && options.changedLink ? { ...piece, link_do_arquivo: options.changedLink } : { ...piece }; },
+      get: async () => {
+        reads++;
+        if (reads > 1 && options.changedLink) return { ...piece, link_do_arquivo: options.changedLink };
+        if (reads === 2 && options.confirmedDuringScan !== undefined) piece.quantidade_concluida = options.confirmedDuringScan;
+        return { ...piece };
+      },
       filter: async () => options.anotherPhoto ? [piece, { ...piece, id: "piece-2", nome_peca: "Outra galeria" }] : [piece],
       update: async (_id: string, patch: any) => { patches.push(patch); Object.assign(piece, patch); return piece; },
     },
@@ -150,4 +155,20 @@ Deno.test("reconta album ja vinculado inclusive quando fica vazio e nao regrava 
   const unchanged = await setup({ existingUrl: href, initialCount: 1 });
   equal((await unchanged.run()).body.updated, false);
   equal(unchanged.patches.length, 0);
+});
+
+Deno.test("recontagem iniciada antes de um upload não regride 15/15 na mesma URL; remoção posterior é contabilizada", async () => {
+  const href = "https://drive.google.com/drive/folders/album-1";
+  const images = (count: number) => Array.from({ length: count }, (_, i) => ({ ...photo, id: "sample-" + i }));
+  const late = await setup({ existingUrl: href, initialCount: 7, confirmedDuringScan: 15, files: images(7) });
+  const skipped = await late.run();
+  equal(skipped.body.state, "stale");
+  equal(skipped.body.imageCount, undefined);
+  equal(late.patches.length, 0);
+  equal(late.piece.quantidade_concluida, 15);
+
+  const later = await setup({ existingUrl: href, initialCount: 15, files: images(14) });
+  const recounted = await later.run();
+  equal(recounted.body.completedCount, 14);
+  equal(later.piece.quantidade_concluida, 14);
 });

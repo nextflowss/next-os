@@ -41,24 +41,33 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("envio de álbum fotográfico", () => {
-  it("envia as 15 fotos selecionadas juntas e apresenta o link do álbum", async () => {
+  it("acrescenta dois lotes ao mesmo álbum e confirma o progresso de 7/15 a 15/15", async () => {
     const url = "https://drive.google.com/drive/folders/album-teste";
     const photos = Array.from({ length: 15 }, (_, index) =>
       new File(["photo"], "foto-" + (index + 1) + ".jpg", { type: "image/jpeg" }));
-    mocks.uploadFiles.mockResolvedValue({ fileName: "Galeria fotográfica", webViewLink: url, fileCount: 15, itemKind: "folder" });
+    const firstBatch = photos.slice(0, 7);
+    const secondBatch = photos.slice(7);
+    mocks.uploadFiles
+      .mockResolvedValueOnce({ fileName: "Galeria fotográfica", webViewLink: url, fileCount: 7, itemKind: "folder", completedCount: 7, plannedCount: 15 })
+      .mockResolvedValueOnce({ fileName: "Galeria fotográfica", webViewLink: url, fileCount: 15, itemKind: "folder", completedCount: 15, plannedCount: 15 });
     const saved = vi.fn();
     const { container } = render(<DriveUploadButton clienteId="cliente-1" projetoId="projeto-1" pecaId="album-1" target="project_deliverables" multiple album label="Selecionar e enviar fotos" onUploaded={saved} />);
     const picker = container.querySelector('input[type="file"]');
     expect(picker.multiple).toBe(true);
     expect(picker.accept).toBe("image/*");
-    fireEvent.change(picker, { target: { files: photos } });
+    fireEvent.change(picker, { target: { files: firstBatch } });
     await waitFor(() => expect(mocks.uploadFiles).toHaveBeenCalledTimes(1));
-    expect(mocks.uploadFiles).toHaveBeenCalledWith(expect.objectContaining({ files: photos, bundle: true, pecaId: "album-1", projetoId: "projeto-1" }));
+    expect(mocks.uploadFiles).toHaveBeenCalledWith(expect.objectContaining({ files: firstBatch, bundle: true, pecaId: "album-1", projetoId: "projeto-1" }));
     await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
     expect(mocks.upload).not.toHaveBeenCalled();
     expect(screen.getByRole("link", { name: "Abrir álbum" }).getAttribute("href")).toBe(url);
-    expect(screen.getByText(/15 fotos/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Substituir álbum" })).toBeTruthy();
+    expect(screen.getByText("7/15 fotos concluídas · 47%")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Adicionar fotos" })).toBeTruthy();
+    fireEvent.change(picker, { target: { files: secondBatch } });
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(2));
+    expect(mocks.uploadFiles).toHaveBeenNthCalledWith(2, expect.objectContaining({ files: secondBatch, bundle: true, pecaId: "album-1", projetoId: "projeto-1" }));
+    expect(screen.getByRole("link", { name: "Abrir álbum" }).getAttribute("href")).toBe(url);
+    expect(screen.getByText("15/15 fotos concluídas · 100%")).toBeTruthy();
   });
 
   it("mantém o seletor de vídeos individual e a ação de abertura existente", () => {
