@@ -13,6 +13,7 @@ import { useDeletePecaMutation, useResponsibleDirectory, useResumePieceAutomatic
 import { GerarConteudoIAModal } from "@/features/os/pecas/GerarConteudoIAModal";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { DriveUploadButton } from "@/components/os/DriveUploadButton";
+import { PhotoAlbumLink, photoAlbumHref } from "@/features/os/pecas/PhotoAlbumLink";
 import { useEnsureDriveStructureMutation } from "@/hooks/next-os/useNextOS";
 import { getClientFixedAssetsFolder, getCycleDeliverableDestinationFolder, getCycleSelectionFolder, getProjectDeliverablesFolder, getProjectMaterialsFolder, getProjectRawVideoFolder, getProjectRawImagesFolder, resolveDriveUploadTarget, sameDriveFolder } from "@/services/drive/driveFolders";
 import { useAuth } from "@/lib/AuthContext";
@@ -89,7 +90,7 @@ function taskResponsibleNames(task, directory = []) {
 }
 
 export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], clientes, contratos = [], catalogo = [], tarefas = [] }) {
-    const { canPerform } = useAuth();
+    const { canPerform, empresaId } = useAuth();
     const activePieceRef = useRef(peca?.id);
     activePieceRef.current = peca?.id;
     const queryClient = useQueryClient();
@@ -185,6 +186,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
     const typeLabel = pieceFormatLabel(currentPieceType);
     const multiFileDelivery = isMultiFilePieceFormat(currentPieceType);
     const isPhotoDelivery = currentPieceType === "foto";
+    const linkedDeliveryUrl = watch("link_do_arquivo") || peca?.link_do_arquivo || "";
     const handleEnsureDrive = async ({ silentError = false } = {}) => {
         if (!selectedCliente?.id || (!selectedCycle?.id && !selectedProject?.id)) return;
         const result = await ensureDrive.mutateAsync({
@@ -591,9 +593,18 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
               <div className="order-1 space-y-3 rounded-2xl border border-next-cyan/20 bg-next-cyan/[0.04] p-3">
                 <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                   <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Entrega final</p>
-                  {String(watch("link_do_arquivo") || peca?.link_do_arquivo || "").trim() ? (
+                  {isPhotoDelivery ? (
+                    <PhotoAlbumLink pieceId={peca.id} linkedUrl={linkedDeliveryUrl} empresaId={empresaId} canDiscover={peca?.status_da_peca !== "cancelado"} enabled={open}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-next-pink/25 bg-next-pink/10 px-2.5 py-1.5 text-[11px] font-semibold text-next-pink disabled:opacity-50"
+                      onLinked={(url) => {
+                        if (activePieceRef.current !== peca.id) return;
+                        setValue("link_do_arquivo", url, { shouldDirty: false });
+                        queryClient.setQueryData(nextOsKeys.pecas(), (current) => Array.isArray(current) ? current.map((item) => item.id === peca.id ? { ...item, link_do_arquivo: url } : item) : current);
+                        void queryClient.invalidateQueries({ queryKey: nextOsKeys.pecas() });
+                      }} />
+                  ) : String(linkedDeliveryUrl).trim() ? (
                     <a href={watch("link_do_arquivo") || peca?.link_do_arquivo} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-next-pink/25 bg-next-pink/10 px-2.5 py-1.5 text-[11px] font-semibold text-next-pink">
-                      <ExternalLink className="h-3.5 w-3.5" /> {isPhotoDelivery ? "Abrir álbum" : "Assistir entregável"}
+                      <ExternalLink className="h-3.5 w-3.5" /> Assistir entregável
                     </a>
                   ) : null}
                 </div>
@@ -608,7 +619,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                   displayName={watch("nome_peca") || peca?.nome_peca || "Entregável"}
                   multiple={multiFileDelivery}
                   album={isPhotoDelivery}
-                  existingUrl={watch("link_do_arquivo") || peca?.link_do_arquivo || ""}
+                  existingUrl={isPhotoDelivery ? photoAlbumHref(linkedDeliveryUrl) : linkedDeliveryUrl}
                   existingLabel={isPhotoDelivery ? "Álbum de fotos" : multiFileDelivery ? "Pasta do carrossel" : "Arquivo final"}
                   onUploaded={async (result) => {
                     const webViewLink = String(result?.webViewLink || "").trim();

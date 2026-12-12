@@ -3,7 +3,7 @@ import { canPerform, normalizeRole, resolveAccessProfile } from "../../shared/ne
 import { GoogleWorkspaceError, getCompanyGoogleAccess, googleText } from "../../shared/google-workspace.ts";
 
 const DRIVE_FILES_API = "https://www.googleapis.com/drive/v3/files";
-const OPERATIONS = new Set(["reconcile", "remove"]);
+const OPERATIONS = new Set(["reconcile", "remove", "discover_album"]);
 
 type ManageDriveLinkedFileDependencies = {
   createClient: (request: Request) => any;
@@ -33,10 +33,10 @@ function driveItemIdFromUrl(value: unknown) {
   if (!raw) return "";
   try {
     const url = new URL(raw);
-    if (!url.hostname.endsWith("drive.google.com")) return "";
+    if (url.protocol !== "https:" || url.hostname !== "drive.google.com") return "";
     const fileMatch = url.pathname.match(/\/file\/d\/([^/]+)/);
     if (fileMatch?.[1]) return decodeURIComponent(fileMatch[1]);
-    const folderMatch = url.pathname.match(/\/drive\/folders\/([^/]+)/);
+    const folderMatch = url.pathname.match(/\/drive\/(?:u\/\d+\/)?folders\/([^/]+)/);
     if (folderMatch?.[1]) return decodeURIComponent(folderMatch[1]);
     return String(url.searchParams.get("id") || "").trim();
   } catch {
@@ -62,6 +62,134 @@ function managedByNextOS(metadata: any, peca: any) {
     && String(props.nextos_client_id || "") === String(peca?.cliente_id || "")
     && String(props.nextos_cycle_id || "") === String(peca?.ciclo_mensal_id || "")
     && String(props.nextos_project_id || "") === String(peca?.projeto_id || "");
+}
+
+
+const FOLDER_MIME = "application/vnd.google-apps.folder";
+const normalizeAlbumName = (value: unknown) => String(value || "").normalize("NFD")
+  .replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g, " ").toLowerCase();
+const escapeQuery = (value: string) => value.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+const folderUrl = (id: string) => `https://drive.google.com/drive/folders/${encodeURIComponent(id)}`;
+function contextMatches(row: any, peca: any, empresaId: string) {
+  return String(row?.empresa_id || "") === empresaId
+    && String(row?.cliente_id || "") === String(peca.cliente_id || "")
+    && String(row?.projeto_id || "") === String(peca.projeto_id || "")
+    && String(row?.ciclo_mensal_id || "") === String(peca.ciclo_mensal_id || "");
+}
+
+async function listAlbumItems(accessToken: string, fetchImpl: typeof fetch, q: string, onlyFirst = false) {
+  const items: any[] = [];
+  let pageToken = "";
+  for (let page = 0; page < 10; page++) {
+    const params = new URLSearchParams({
+      q, fields: "nextPageToken,files(id,name,mimeType,trashed,parents,appProperties)",
+      pageSize: onlyFirst ? "1" : "100", spaces: "drive",
+      supportsAllDrives: "true", includeItemsFromAllDrives: "true",
+      ...(pageToken ? { pageToken } : {}),
+    });
+    const response = await fetchImpl(`${DRIVE_FILES_API}?${params}`, { headers: { authorization: `Bearer ${accessToken}` } });
+    const data = await readJson(response);
+    if (!response.ok || !Array.isArray(data?.files)) throw new SafeFunctionError(503, "Não foi possível verificar as pastas no Google Drive.", "DRIVE_ALBUM_CHECK_FAILED");
+    items.push(...data.files);
+    if ((onlyFirst && items.length) || !data.nextPageToken) return items;
+    pageToken = String(data.nextPageToken);
+  }
+  throw new SafeFunctionError(409, "Há muitas pastas para identificar o álbum com segurança.", "DRIVE_ALBUM_AMBIGUOUS");
+}
+
+async function discoverPhotoAlbum(options: { entities: any; peca: any; empresaId: string; fetchImpl: typeof fetch }) {
+  const { entities, peca, empresaId, fetchImpl } = options;
+  if (peca.tipo_de_peca !== "foto" || peca.status_da_peca === "cancelado") {
+    throw new SafeFunctionError(400, "Este entregável não é um álbum de fotos ativo.", "INVALID_ALBUM");
+  }
+  const clienteId = String(peca.cliente_id || "");
+  const projetoId = String(peca.projeto_id || "");
+  const cicloId = String(peca.ciclo_mensal_id || "");
+  if (!clienteId || Boolean(projetoId) === Boolean(cicloId)) throw new SafeFunctionError(400, "Contexto do álbum inválido.", "INVALID_CONTEXT");
+  const [cliente, context] = await Promise.all([
+    entities.Cliente.get(clienteId).catch(() => null),
+    projetoId ? entities.Projeto.get(projetoId).catch(() => null) : entities.CicloMensal.get(cicloId).catch(() => null),
+  ]);
+  if (!cliente || String(cliente.empresa_id || "") !== empresaId || !context ||
+      String(context.empresa_id || "") !== empresaId || String(context.cliente_id || "") !== clienteId) {
+    throw new SafeFunctionError(404, "Contexto do álbum não encontrado.", "CONTEXT_NOT_FOUND");
+  }
+  const root = String(context.driveEntregaveisFolderId || "");
+  if (!root) return { ok: true, found: false, state: "structure_required" };
+  const google = await getCompanyGoogleAccess({ entities, empresaId, requireService: "drive", fetchImpl });
+  const accessToken = googleText(google.accessToken, 5000);
+  const previousUrl = String(peca.link_do_arquivo || "").trim();
+  const previousId = driveItemIdFromUrl(previousUrl);
+  const folders = await listAlbumItems(accessToken, fetchImpl, [
+    "'"+escapeQuery(root)+"' in parents", "trashed = false", "mimeType = '"+FOLDER_MIME+"'",
+  ].join(" and "));
+  const eligible = folders.filter((folder: any) => {
+    const props = folder?.appProperties || {};
+    return folder?.id && folder.mimeType === FOLDER_MIME && folder.trashed !== true
+      && Array.isArray(folder.parents) && folder.parents.map(String).includes(root)
+      && props.nextos_bundle_state !== "pending"
+      && (!props.nextos_piece_id || managedByNextOS(folder, peca))
+      && (!props.nextos_client_id || String(props.nextos_client_id) === clienteId)
+      && (!props.nextos_project_id || String(props.nextos_project_id) === projetoId)
+      && (!props.nextos_cycle_id || String(props.nextos_cycle_id) === cicloId);
+  });
+  const rows = await entities.PecaConteudo.filter({
+    empresa_id: empresaId, cliente_id: clienteId,
+    ...(projetoId ? { projeto_id: projetoId } : { ciclo_mensal_id: cicloId }),
+  }, "ordem_da_peca", 500);
+  const photos = Array.isArray(rows) && rows.length < 500 ? rows.filter((row: any) =>
+    contextMatches(row, peca, empresaId) && row.tipo_de_peca === "foto"
+      && row.arquivado !== true && row.status_da_peca !== "cancelado") : [];
+  const names = (row: any) => [normalizeAlbumName(row.nome_peca), normalizeAlbumName([row.nome_peca, row.tema_titulo].filter(Boolean).join(" - "))].filter(Boolean);
+  const ownNames = names(peca);
+  const otherNames = new Set(photos.filter((row: any) => String(row.id) !== String(peca.id)).flatMap(names));
+  const contextComplete = photos.some((row: any) => String(row.id) === String(peca.id));
+  const singleProjectAlbum = Boolean(projetoId && contextComplete && photos.length === 1);
+  const ranked = eligible.map((folder: any) => {
+    const name = normalizeAlbumName(folder.name);
+    const rank = String(folder.id) === previousId ? 4
+      : managedByNextOS(folder, peca) ? 3
+      : contextComplete && ownNames.includes(name) && !otherNames.has(name) ? 2
+      : singleProjectAlbum && ["imagens", "fotos", "galeria fotografica"].includes(name) ? 1 : 0;
+    return { folder, rank };
+  }).filter((entry: any) => entry.rank > 0);
+  if (!ranked.length) return { ok: true, found: false, state: "empty" };
+  const maxRank = Math.max(...ranked.map((entry: any) => entry.rank));
+  const best = ranked.filter((entry: any) => entry.rank === maxRank);
+  // If the canonical name and a custom name are both plausible, the explicit
+  // link or Next OS ownership wins; otherwise do not guess between albums.
+  if (best.length !== 1 || (maxRank <= 2 && ranked.length !== 1)) return { ok: true, found: false, state: "ambiguous" };
+  const folder = best[0].folder;
+  const images = await listAlbumItems(accessToken, fetchImpl, [
+    "'"+escapeQuery(String(folder.id))+"' in parents", "trashed = false", "mimeType contains 'image/'",
+  ].join(" and "), true);
+  if (!images.some((item: any) => item?.id && item.trashed !== true && String(item.mimeType || "").startsWith("image/")
+      && Array.isArray(item.parents) && item.parents.map(String).includes(String(folder.id)))) {
+    return { ok: true, found: false, state: "empty" };
+  }
+  const webViewLink = folderUrl(String(folder.id));
+  // Do not overwrite explicit external links or a delivery changed while scanning.
+  // A legacy link to a photo inside this album can safely be upgraded to its folder.
+  let canReplace = !previousUrl || previousId === String(folder.id);
+  if (!canReplace && previousId) {
+    const response = await fetchImpl(`${DRIVE_FILES_API}/${encodeURIComponent(previousId)}?fields=id,mimeType,trashed,parents&supportsAllDrives=true`, {
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    const old = await readJson(response);
+    canReplace = response.ok && old?.trashed !== true && String(old?.mimeType || "").startsWith("image/")
+      && Array.isArray(old.parents) && old.parents.map(String).includes(String(folder.id));
+  }
+  let linked = previousUrl === webViewLink;
+  if (!linked && canReplace) {
+    const current = await entities.PecaConteudo.get(String(peca.id)).catch(() => null);
+    if (current && contextMatches(current, peca, empresaId) && current.tipo_de_peca === "foto"
+        && current.arquivado !== true && current.status_da_peca !== "cancelado"
+        && String(current.link_do_arquivo || "").trim() === previousUrl) {
+      await entities.PecaConteudo.update(String(peca.id), { link_do_arquivo: webViewLink });
+      linked = true;
+    }
+  }
+  return { ok: true, found: true, state: "found", linked, itemKind: "folder", fileId: String(folder.id), webViewLink };
 }
 
 function clearFinalFilePatch(peca: any, timestamp: Date, reason: string) {
@@ -127,6 +255,14 @@ export async function handleRequest(request: Request, dependencies: ManageDriveL
     const peca = await entities.PecaConteudo.get(pecaId).catch(() => null);
     if (!peca || String(peca.empresa_id || "") !== empresaId || peca.arquivado === true) {
       throw new SafeFunctionError(404, "Entregável não encontrado.", "PIECE_NOT_FOUND");
+    }
+
+    if (operation === "discover_album") {
+      try { return Response.json(await discoverPhotoAlbum({ entities, peca, empresaId, fetchImpl })); }
+      catch (error) {
+        if (error instanceof GoogleWorkspaceError) throw new SafeFunctionError(error.status, error.message, error.code);
+        throw error;
+      }
     }
 
     const currentUrl = String(peca.link_do_arquivo || "").trim();
