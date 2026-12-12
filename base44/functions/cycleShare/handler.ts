@@ -552,7 +552,8 @@ async function ensurePortalFolderReaderBestEffort(base44: any, empresaId: string
     if (!listResponse.ok) return false;
 
     const data = await listResponse.json().catch(() => ({}));
-    const permissions = Array.isArray(data?.permissions) ? data.permissions : [];
+    if (!Array.isArray(data?.permissions)) return false;
+    const permissions = data.permissions;
     const existing = permissions.find((permission: any) => permission?.type === "anyone");
     let writeResponse: Response | null = null;
 
@@ -578,8 +579,18 @@ async function ensurePortalFolderReaderBestEffort(base44: any, empresaId: string
       );
     }
 
-    if (writeResponse && !writeResponse.ok) return false;
-    portalReaderSyncCache.set(cacheKey, now + 6 * 60 * 60 * 1000);
+    if (writeResponse) {
+      if (!writeResponse.ok) return false;
+      // A successful write alone is not evidence of effective access.
+      const check = await fetch(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}/permissions?${permissionParams}`,
+        { headers: { authorization: `Bearer ${accessToken}` } },
+      );
+      if (!check.ok) return false;
+      const verified = await check.json();
+      if (!Array.isArray(verified?.permissions) || !verified.permissions.some((p:any)=>p.type==="anyone"&&p.role==="reader"&&p.allowFileDiscovery!==true)) return false;
+    }
+    portalReaderSyncCache.set(cacheKey, now + 5 * 60 * 1000);
     return true;
   } catch (error: any) {
     console.warn("[portal-reader-sync]", safeText(error?.code || error?.message || "unknown", 240));
@@ -587,8 +598,11 @@ async function ensurePortalFolderReaderBestEffort(base44: any, empresaId: string
   }
 }
 
-async function projectPortalMedia(base44:any, empresaId:string, cycle:any) {
+async function projectPortalMedia(base44:any, empresaId:string, cycle:any, includeRaw = true) {
   try {
+    if(!cycle.driveFolderId)return {deliverablesId:"",rawFolders:[]};
+    const client=await base44.asServiceRole.entities.Cliente.get(String(cycle.cliente_id||""));
+    if(!samePortalOwner({...client,cliente_id:client?.id},empresaId,String(cycle.cliente_id||""))||client?.arquivado===true||!client?.driveFolderId)return {deliverablesId:"",rawFolders:[]};
     const {accessToken}=await getCompanyGoogleAccess({entities:base44.asServiceRole.entities,empresaId,requireService:"drive"});
     const headers={authorization:"Bearer "+accessToken};
     const fields="id,name,mimeType,parents,trashed,appProperties";
@@ -614,7 +628,7 @@ async function projectPortalMedia(base44:any, empresaId:string, cycle:any) {
       }
       throw Error("DRIVE_LIST_INCOMPLETE");
     };
-    return await resolveProjectPortalFolders(cycle,{getFolder,listChildren,ensureReader:(id)=>ensurePortalFolderReaderBestEffort(base44,empresaId,id)});
+    return await resolveProjectPortalFolders({...cycle,clientDriveFolderId:client.driveFolderId},{getFolder,listChildren,ensureReader:(id)=>ensurePortalFolderReaderBestEffort(base44,empresaId,id)},includeRaw);
   }catch{
     return {deliverablesId:"",rawFolders:[]};
   }
@@ -1515,7 +1529,7 @@ async function handlePortalRequest(
       const access = await requirePortalSession(entities, body, share, cycle);
       if (!access.ok) return access.response;
 
-      const projectMedia = cycle.portal_kind === "project" ? await projectPortalMedia(base44, empresaId, cycle) : null;
+      const projectMedia = cycle.portal_kind === "project" ? await projectPortalMedia(base44, empresaId, cycle, false) : null;
       const folderId = projectMedia ? projectMedia.deliverablesId : cycle.driveEntregaveisFolderId;
       const files = await listDeliverableFiles(base44, empresaId, folderId);
       return Response.json({

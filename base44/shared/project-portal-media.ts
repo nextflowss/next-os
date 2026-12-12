@@ -15,14 +15,15 @@ function owned(folder:Folder|null, scope:any, parent?:string, name?:string) {
   return (!props.nextos_project_id || props.nextos_project_id===clean(scope.portal_project_id))
     && (!props.nextos_client_id || props.nextos_client_id===clean(scope.cliente_id));
 }
-export async function resolveProjectPortalFolders(scope:any, deps:Dependencies) {
+export async function resolveProjectPortalFolders(scope:any, deps:Dependencies, includeRaw = true) {
   const result={deliverablesId:"",rawFolders:[] as {id:string;label:string}[]};
-  if(scope?.portal_kind!=="project"||!validId(scope.driveFolderId))return result;
+  if(scope?.portal_kind!=="project"||!validId(scope.driveFolderId)||!validId(scope.clientDriveFolderId))return result;
   const root=await deps.getFolder(scope.driveFolderId);
-  if(!owned(root,scope)||root!.id!==scope.driveFolderId)return result;
+  if(!owned(root,scope,scope.clientDriveFolderId)||root!.id!==scope.driveFolderId)return result;
   // Explicit project folder IDs are server-side only and never taken from request.
   const final=validId(scope.driveEntregaveisFolderId)?await deps.getFolder(scope.driveEntregaveisFolderId):null;
   if(owned(final,scope,root!.id,"02_ENTREGAVEIS")&&final!.id===scope.driveEntregaveisFolderId&&await deps.ensureReader(final!.id))result.deliverablesId=final!.id;
+  if(!includeRaw)return result;
   const materials=validId(scope.driveMateriaisFolderId)?await deps.getFolder(scope.driveMateriaisFolderId):null;
   if(!owned(materials,scope,root!.id,"01_MATERIAIS")||materials!.id!==scope.driveMateriaisFolderId)return result;
   const children=await deps.listChildren(materials!.id);

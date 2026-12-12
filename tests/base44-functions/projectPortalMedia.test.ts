@@ -2,7 +2,7 @@ import { resolveProjectPortalFolders } from "../../base44/shared/project-portal-
 function eq(a:unknown,b:unknown){if(JSON.stringify(a)!==JSON.stringify(b))throw Error(JSON.stringify({a,b}));}
 const folder=(id:string,name:string,parent:string)=>({id,name,mimeType:"application/vnd.google-apps.folder",parents:[parent]});
 function fixture(){
-  const scope={portal_kind:"project",portal_project_id:"p",cliente_id:"c",driveFolderId:"root",driveMateriaisFolderId:"materials",driveEntregaveisFolderId:"final"};
+  const scope={portal_kind:"project",portal_project_id:"p",cliente_id:"c",driveFolderId:"root",clientDriveFolderId:"client",driveMateriaisFolderId:"materials",driveEntregaveisFolderId:"final"};
   const root=folder("root","PROJETO - teste","client");
   const materials=folder("materials","01_MATERIAIS","root");
   const final=folder("final","02_ENTREGAVEIS","root");
@@ -34,4 +34,16 @@ Deno.test("publica o destino moderno somente após confirmação de permissão, 
   eq(r.rawFolders,[{id:"modern",label:"Takes brutos"}]);eq(writes,["final","modern"]);
   const denied=await resolveProjectPortalFolders({...scope,driveBrutosVideosFolderId:"modern"},{...deps,ensureReader:async()=>false});
   eq(denied,{deliverablesId:"",rawFolders:[]});
+});
+
+Deno.test("raiz de outro cliente não é compartilhada mesmo quando a referência é conhecida",async()=>{
+  const {scope,deps,rows,writes}=fixture();
+  rows.find(f=>f.id==="root").parents=["other-client"];
+  eq(await resolveProjectPortalFolders(scope,deps),{deliverablesId:"",rawFolders:[]});
+  eq(writes,[]);
+});
+Deno.test("listagem dos finais não percorre ou libera os brutos novamente",async()=>{
+  const {scope,deps,writes}=fixture();
+  eq(await resolveProjectPortalFolders(scope,deps,false),{deliverablesId:"final",rawFolders:[]});
+  eq(writes,["final"]);
 });
