@@ -71,6 +71,27 @@ describe("OSHoje", () => {
     expect(screen.getByText("Peça para aprovar")).toBeTruthy();
   });
 
+  it("abre o registro específico da fila e da agenda", () => {
+    renderPage();
+    expect(screen.getAllByRole("link", { name: "Abrir" }).some(link => link.getAttribute("href") === "/os/tarefas?tarefa=late")).toBe(true);
+    expect(screen.getAllByRole("link", { name: "Abrir ciclo" })[0].getAttribute("href")).toBe("/os/ciclos?ciclo=cycle-1");
+    expect(screen.getByRole("link", { name: /Gravação Cliente Um/ }).getAttribute("href")).toBe("/os/tarefas?view=agenda&agenda=agenda-1");
+    expect(screen.getAllByRole("link", { name: /Peça para aprovar/ }).some(link => link.getAttribute("href") === "/os/pecas?peca=piece-1")).toBe(true);
+  });
+
+  it("abre o projeto associado à tarefa sem depender de ciclo", () => {
+    mocks.state = baseState({ projetos: [{id:"project-1",nome_projeto:"Site"}], tarefas:[{id:"project-task",titulo:"Validar site",status:"pendente",prazo:today,cliente_id:"client-1",projeto_id:"project-1"}] });
+    renderPage();
+    expect(screen.getByRole("link",{name:"Abrir projeto"}).getAttribute("href")).toBe("/os/projetos?projeto=project-1");
+    expect(screen.queryByRole("link",{name:"Abrir ciclo"})).toBeNull();
+  });
+
+  it("não declara tudo em dia com dados incompletos", () => {
+    mocks.state = baseState({ tarefas: [], pecas: [], agenda: [], partialError: true });
+    renderPage();
+    expect(screen.queryByText("Tudo em dia")).toBeNull();
+  });
+
   it("filtra minhas tarefas, cliente e usa os KPIs como atalhos de foco", () => {
     const { container } = renderPage();
     expect(screen.getByRole("combobox", { name: "Exibir tarefas" })).toBeTruthy();

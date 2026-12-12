@@ -1639,6 +1639,36 @@ Deno.test("baixa oficial de conta a receber cria entrada de caixa parcial, compl
   assertEquals(final.body.record.data_pagamento, "2027-01-15");
   assertEquals(final.body.settlement.baixa_tipo, "total");
   assertEquals(state.stores.Financeiro.filter((row: any) => row.financeiro_origem_id === "fin-topfit").length, 2);
+
+  const finalReplay = await result(await handleRequest(request({
+    operation: "settle_financial", id: "fin-topfit", commandId: "settle-topfit-002",
+    data: { valor: 195, data_pagamento: "2027-01-15", metodo_pagamento: "pix", comprovante_url: "base44-private:private/empresa-a/topfit-2.pdf" },
+  }), state.deps));
+  assertEquals(finalReplay.status, 200);
+  assertEquals(finalReplay.body.idempotentReplay, true);
+  assertEquals(state.stores.Financeiro.filter((row: any) => row.financeiro_origem_id === "fin-topfit").length, 2);
+
+  const conflict = await result(await handleRequest(request({
+    ...partialPayload, data: { ...partialPayload.data, valor: 194 },
+  }), state.deps));
+  assertEquals(conflict.status, 409);
+  assertEquals(conflict.body.code, "FINANCIAL_SETTLEMENT_CONFLICT");
+  assertEquals(state.stores.Financeiro.filter((row: any) => row.financeiro_origem_id === "fin-topfit").length, 2);
+});
+
+Deno.test("baixa lote impede gravar movimento em outra empresa e em saldo legado sem histórico", async () => {
+  const state = setup({ role: "admin" });
+  state.stores.Financeiro.push(
+    { ...storedContractInstallment({ id: "foreign-batch", empresa_id: "empresa-b", saldo_aberto: 1000 }), empresa_id: "empresa-b" },
+    storedContractInstallment({ id: "legacy-batch", status_pagamento: "parcial", total_baixado: 200, saldo_aberto: 800 }),
+  );
+  const payload = { operation: "settle_financial", commandId: "lot-test-0001", data: { valor: 100, data_pagamento: "2027-01-10", metodo_pagamento: "dinheiro" } };
+  const foreign = await result(await handleRequest(request({ ...payload, id: "foreign-batch" }), state.deps));
+  assert(foreign.status === 403 || foreign.status === 404);
+  const legacy = await result(await handleRequest(request({ ...payload, id: "legacy-batch" }), state.deps));
+  assertEquals(legacy.status, 409);
+  assertEquals(legacy.body.code, "FINANCIAL_HISTORY_INCOMPLETE");
+  assertEquals(state.stores.Financeiro.length, 2);
 });
 
 Deno.test("baixa financeira rejeita valor maior que saldo em aberto", async () => {
@@ -1778,4 +1808,150 @@ Deno.test("retentativa de contrato avulso preserva a mesma parcela Pix de R$ 350
   assertEquals(afterPayment.body.summary.settledAmount, 350);
   assertEquals(state.stores.Financeiro.map((row) => row.id), [source.id]);
   assertEquals(state.stores.Financeiro[0].status_pagamento, "pago");
+});
+
+Deno.test("nexo operacional bloqueia cliente divergente em projeto e ciclo antes da gravação", async () => {
+  const state = setup({ role: "admin" });
+  state.stores.Cliente.push({ id: "client-2", empresa_id: "empresa-a", nome: "Outro cliente" });
+  const project = await result(await handleRequest(request({ operation:"command", resource:"Projeto", action:"create", data:{ nome_projeto:"Inválido", cliente_id:"client-2", contrato_id:"contract-1", responsavel_id:"access-1" } }),state.deps));
+  assertEquals(project.status,409); assertEquals(project.body.code,"OPERATIONAL_LINK_MISMATCH"); assertEquals(state.stores.Projeto.length,0);
+  const cycle = await result(await handleRequest(request({ operation:"command", resource:"CicloMensal", action:"update", id:"cycle-1", data:{ cliente_id:"client-2" } }),state.deps));
+  assertEquals(cycle.status,409); assertEquals(cycle.body.code,"OPERATIONAL_LINK_MISMATCH"); assertEquals(state.stores.CicloMensal[0].cliente_id,"client-1");
+});
+
+Deno.test("nexo operacional bloqueia tarefa ligada a entregável de outro ciclo", async () => {
+  const state = setup({ role:"admin" });
+  state.stores.CicloMensal.push({ ...state.stores.CicloMensal[0], id:"cycle-2" });
+  state.stores.PecaConteudo.push({ id:"piece-2",empresa_id:"empresa-a",cliente_id:"client-1",ciclo_mensal_id:"cycle-2" });
+  const response = await result(await handleRequest(request({ operation:"command", resource:"Tarefa", action:"create", data:{ titulo:"Inválida",tipo:"edicao",status:"pendente",prioridade:"normal",prazo:"2027-01-11",cliente_id:"client-1",ciclo_mensal_id:"cycle-1",peca_conteudo_id:"piece-2",responsavel_id:"access-1" } }),state.deps));
+  assertEquals(response.status,409); assertEquals(response.body.code,"OPERATIONAL_LINK_MISMATCH"); assertEquals(state.stores.Tarefa.length,0);
+});
+
+Deno.test("nexo operacional bloqueia ciclo duplicado e contrato avulso em ciclo", async () => {
+  const state = setup({ role:"admin" });
+  const payload = { operation:"command",resource:"CicloMensal",action:"create",data:{nome_ciclo:"Duplicado",contrato_id:"contract-1",cliente_id:"client-1",mes_referencia:"2027-01",responsavel_id:"access-1"} };
+  const duplicate = await result(await handleRequest(request(payload),state.deps));
+  assertEquals(duplicate.status,409); assertEquals(duplicate.body.code,"OPERATIONAL_DUPLICATE");
+  state.stores.Contrato[0].tipo_valor="total";
+  const oneOff = await result(await handleRequest(request({...payload,data:{...payload.data,mes_referencia:"2027-02"}}),state.deps));
+  assertEquals(oneOff.status,409); assertEquals(oneOff.body.code,"OPERATIONAL_LINK_MISMATCH"); assertEquals(state.stores.CicloMensal.length,1);
+});
+
+Deno.test("nexo operacional não reconcilia cronograma pós-pago com data diferente do contrato", async () => {
+  const state = setup({role:"admin"});
+  Object.assign(state.stores.Contrato[0],{tipo_valor:"total",valor_mensal:1000,verba_anuncio:0,data_inicio:"2027-01-10",data_fim:"2027-02-15",numero_parcelas:1,condicoes_pagamento:"Pagamento integral no vencimento ao final do contrato."});
+  const input = {operation:"reconcile_contract_financial",contractId:"contract-1",installments:[contractInstallment({data_vencimento:"2027-02-14"})]};
+  const wrong = await result(await handleRequest(request(input),state.deps));
+  assertEquals(wrong.status,409);assertEquals(wrong.body.code,"CONTRACT_POSTPAID_DATE_MISMATCH");assertEquals(state.stores.Financeiro.length,0);
+  const correct = await result(await handleRequest(request({...input,installments:[contractInstallment({data_vencimento:"2027-02-15"})]}),state.deps));
+  assertEquals(correct.status,200);assertEquals(state.stores.Financeiro[0].data_vencimento,"2027-02-15");
+});
+
+Deno.test("nexo operacional impede reescrever cobranças após falha na leitura financeira", async () => {
+  const state = setup({role:"admin"});
+  Object.assign(state.stores.Contrato[0],{tipo_valor:"total",valor_mensal:1000,verba_anuncio:0});
+  state.stores.Financeiro.push(storedContractInstallment({id:"existing"}));
+  const deps = {...state.deps,createClient:()=>{const client=state.deps.createClient();client.asServiceRole.entities.Financeiro.filter=async()=>{throw new Error("read failed")};return client;}};
+  const response=await result(await handleRequest(request({operation:"reconcile_contract_financial",contractId:"contract-1",installments:[contractInstallment()]}),deps));
+  assert(response.status>=400);assertEquals(state.stores.Financeiro.map(row=>row.id),["existing"]);
+});
+
+function seedCommercialProposal(state: ReturnType<typeof setup>, overrides: Record<string, unknown> = {}) {
+  state.stores.ConversaIA.push({ id:"proposal-1", empresa_id:"empresa-a", tipo:"proposta", status:"ativa", possui_relatorio:true, codigo_proposta:"PROP-TEST-1", cliente_id:"client-1", nextos_owner_user_id:"user-1", ...overrides });
+}
+function proposedContract(overrides: Record<string, unknown> = {}) {
+  return { operation:"command", resource:"Contrato", action:"create", data:{nome_contrato:"Serviço da proposta",cliente_id:"client-1",status_contrato:"proposta",proposta_conversa_id:"proposal-1", ...overrides} };
+}
+Deno.test("handoff comercial vincula proposta confirmada sem criar cobrança nem projeto", async () => {
+  const state=setup({role:"admin"});seedCommercialProposal(state);
+  const created=await result(await handleRequest(request(proposedContract()),state.deps));
+  assertEquals(created.status,200);assertEquals(created.body.record.proposta_conversa_id,"proposal-1");assertEquals(created.body.record.codigo_proposta_origem,"PROP-TEST-1");assertEquals(created.body.record.status_contrato,"proposta");
+  assertEquals(state.stores.Financeiro.length,0);assertEquals(state.stores.Projeto.length,0);assertEquals(state.stores.CicloMensal.length,1);
+  const retry=await result(await handleRequest(request(proposedContract()),state.deps));
+  assertEquals(retry.status,409);assertEquals(retry.body.code,"PROPOSAL_CONTRACT_DUPLICATE");assertEquals(state.stores.Contrato.length,2);
+});
+Deno.test("handoff comercial rejeita outro cliente e não permite ativação na criação", async () => {
+  const state=setup({role:"admin"});seedCommercialProposal(state);
+  state.stores.Cliente.push({id:"client-2",empresa_id:"empresa-a",nome:"Outro cliente"});
+  const mismatch=await result(await handleRequest(request(proposedContract({cliente_id:"client-2"})),state.deps));
+  assertEquals(mismatch.status,409);assertEquals(mismatch.body.code,"PROPOSAL_CLIENT_MISMATCH");
+  const active=await result(await handleRequest(request(proposedContract({status_contrato:"ativo"})),state.deps));
+  assertEquals(active.status,409);assertEquals(active.body.code,"PROPOSAL_DRAFT_REQUIRED");assertEquals(state.stores.Contrato.length,1);
+});
+Deno.test("handoff comercial protege proposta de outro usuário ou empresa", async () => {
+  const state=setup({role:"admin"});seedCommercialProposal(state,{nextos_owner_user_id:"other"});
+  const foreign=await result(await handleRequest(request(proposedContract()),state.deps));assertEquals(foreign.status,404);
+  Object.assign(state.stores.ConversaIA.at(-1),{nextos_owner_user_id:"user-1",empresa_id:"empresa-b"});
+  assertEquals((await result(await handleRequest(request(proposedContract()),state.deps))).status,404);
+  assertEquals(state.stores.Contrato.length,1);
+});
+Deno.test("handoff comercial rejeita alteração de vínculo persistido e proposta não finalizada", async () => {
+  const state=setup({role:"admin"});seedCommercialProposal(state,{possui_relatorio:false});
+  const pending=await result(await handleRequest(request(proposedContract()),state.deps));
+  assertEquals(pending.status,409);assertEquals(pending.body.code,"PROPOSAL_NOT_READY");
+  state.stores.ConversaIA.at(-1).possui_relatorio=true;
+  const created=await result(await handleRequest(request(proposedContract()),state.deps));assertEquals(created.status,200);
+  const patch=await result(await handleRequest(request({operation:"command",resource:"Contrato",action:"update",id:created.body.record.id,data:{proposta_conversa_id:""}}),state.deps));
+  assertEquals(patch.status,409);assertEquals(patch.body.code,"PROPOSAL_CONTRACT_LINK_IMMUTABLE");
+  const proposalPatch=await result(await handleRequest(request({operation:"command",resource:"ConversaIA",action:"update",id:"proposal-1",data:{cliente_id:""}}),state.deps));
+  assertEquals(proposalPatch.status,409);assertEquals(proposalPatch.body.code,"PROPOSAL_IDENTITY_IMMUTABLE");
+});
+
+Deno.test("seguranca v6 rejeita resultados fora do tenant sem vazar dados", async () => {
+  const state = setup({role:"admin"});
+  const e = state.deps.createClient().asServiceRole.entities;
+  e.Tarefa.filter = async () => [{id:"foreign",empresa_id:"empresa-b",ciclo_mensal_id:"cycle-1",titulo:"CONFIDENCIAL"}];
+  const list = await result(await handleRequest(request({operation:"list_resources",resources:["Tarefa","Cliente"],allow_partial:true}),state.deps));
+  assertEquals(list.status,200);assertEquals(list.body.errors.Tarefa.code,"DATA_SCOPE_MISMATCH");assert(!JSON.stringify(list.body).includes("CONFIDENCIAL"));assertEquals(list.body.resources.Cliente.length,1);
+  const related = await result(await handleRequest(request({operation:"list_related_records",resource:"Tarefa",field:"ciclo_mensal_id",value:"cycle-1"}),state.deps));
+  assertEquals(related.status,503);assertEquals(related.body.code,"DATA_SCOPE_MISMATCH");
+  e.AppConfig.filter=async()=>[{id:"wrong",empresa_id:"empresa-b",config_key:"next_legal_contracting_party",razao_social:"CONFIDENCIAL"}];
+  const branding=await result(await handleRequest(request({operation:"get_company_branding"}),state.deps));
+  assertEquals(branding.status,503);assert(!JSON.stringify(branding.body).includes("CONFIDENCIAL"));
+});
+Deno.test("seguranca v6 limita historico financeiro antes da projecao",async()=>{
+  const state=setup({role:"admin"});
+  state.stores.Financeiro.push({id:"source",empresa_id:"empresa-a",natureza:"conta_receber"});
+  for(let i=0;i<500;i++) state.stores.Financeiro.push({id:"mov-"+i,empresa_id:"empresa-a",financeiro_origem_id:"source",baixa_tipo:"estorno",arquivado:true});
+  const reply=await result(await handleRequest(request({operation:"list_financial_settlements",id:"source"}),state.deps));
+  assertEquals(reply.status,409);assertEquals(reply.body.code,"DATA_SCOPE_INCOMPLETE");
+});
+Deno.test("seguranca v6 bloqueia replay de outro ator",async()=>{
+  const state=setup({role:"admin"});
+  state.stores.EventoSistema.push({id:"event-private",empresa_id:"empresa-a",entidade:"ConversaIA",comando:"nextos_update_ConversaIA",correlation_id:"private-command-123",usuario_id:"user-2",registro_id:"other"});
+  const replay=await result(await handleRequest(request({operation:"command",resource:"ConversaIA",action:"update",id:"other",commandId:"private-command-123",data:{titulo:"A"}}),state.deps));
+  assertEquals(replay.status,409);assertEquals(replay.body.code,"COMMAND_REPLAY_CONFLICT");assert(!replay.body.record);
+});
+Deno.test("seguranca v6 falha fechada quando a consulta de replay falha",async()=>{
+  const state=setup({role:"admin"});
+  state.deps.createClient().asServiceRole.entities.EventoSistema.filter=async()=>{throw Error("read failed")};
+  const reply=await result(await handleRequest(request({operation:"command",resource:"Cliente",action:"create",commandId:"retry-proof-123",data:{nome:"Novo"}}),state.deps));
+  assert(reply.status>=400);assertEquals(state.stores.Cliente.length,1);
+});
+
+Deno.test("seguranca v6 titular explicito prevalece sobre email legado",async()=>{
+  const state=setup({role:"admin"});
+  state.stores.ConversaIA[1].nextos_owner_email="user@next.test";
+  const list=await result(await handleRequest(request({operation:"list_resources",resources:["ConversaIA"]}),state.deps));
+  assertEquals(list.status,200);assertEquals(list.body.resources.ConversaIA.map((row:any)=>row.id),["own"]);
+  const direct=await result(await handleRequest(request({operation:"get_record",resource:"ConversaIA",id:"other"}),state.deps));
+  assertEquals(direct.status,403);
+});
+Deno.test("seguranca v6 bloqueia baixas concorrentes no mesmo runtime",async()=>{
+  const state=setup({role:"admin"});const e=state.deps.createClient().asServiceRole.entities;
+  state.stores.Financeiro.push(storedContractInstallment({id:"source",total_previsto:1000,saldo_aberto:1000,total_baixado:0}));
+  const original=e.Financeiro.create;
+  let enter!:()=>void;let release!:()=>void;
+  const entered=new Promise<void>(resolve=>{enter=resolve});const gate=new Promise<void>(resolve=>{release=resolve});
+  e.Financeiro.create=async(data:any)=>{enter();await gate;return original(data);};
+  const input={operation:"settle_financial",id:"source",commandId:"local-lock-first",data:{valor:700,data_pagamento:"2027-01-10",metodo_pagamento:"pix"}};
+  const first=handleRequest(request(input),state.deps);
+  await Promise.race([entered,first.then(r=>{throw Error("first completed before reaching the gate: "+r.status)})]);
+  try {
+    const concurrent=await result(await handleRequest(request({...input,commandId:"local-lock-second"}),state.deps));
+    assertEquals(concurrent.status,409);assertEquals(concurrent.body.code,"CRITICAL_WRITE_BUSY");
+  } finally {release();}
+  assertEquals((await result(await first)).status,200);
+  const retry=await result(await handleRequest(request({...input,commandId:"local-lock-second"}),state.deps));
+  assertEquals(retry.body.code,"FINANCIAL_SETTLEMENT_EXCEEDS_BALANCE");assertEquals(state.stores.Financeiro.length,2);
 });

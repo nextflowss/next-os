@@ -9,6 +9,7 @@ import {
   FORTNIGHT_PAYMENT_CONDITION,
   MONTHLY_PAYMENT_CONDITION,
   UPFRONT_PAYMENT_CONDITION,
+  POSTPAID_PAYMENT_CONDITION,
 } from "@/services/contratos/contract-financial-schedule";
 
 function contract(overrides = {}) {
@@ -61,6 +62,14 @@ describe("buildContractFinancialSchedule", () => {
     expect(result.automatic).toBe(true);
     expect(result.installments).toHaveLength(1);
     expect(result.installments[0].valor_mensal).toBe(2500);
+  });
+
+  it("gera cobrança única pós-paga no vencimento final registrado, sem inferir data", () => {
+    const input = contract({tipo_valor:"total", numero_parcelas:1, condicoes_pagamento:POSTPAID_PAYMENT_CONDITION, data_fim:"2027-02-15",verba_anuncio:0});
+    expect(buildContractFinancialSchedule({contract:input}).installments.map(item=>item.data_vencimento)).toEqual(["2027-02-15"]);
+    expect(buildContractFinancialSchedule({contract:{...input,data_fim:"2027-02-30"}}).automatic).toBe(false);
+    expect(buildContractFinancialSchedule({contract:{...input,data_fim:""}}).automatic).toBe(false);
+    expect(contractFinancialScheduleChanged(input,{...input,data_fim:"2027-02-16"})).toBe(true);
   });
 
   it("divide cada mensalidade em 50% no ato e 50% após 15 dias", () => {

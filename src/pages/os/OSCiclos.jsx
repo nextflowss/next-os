@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { ListToolbar } from "@/components/os/ListToolbar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 import { toast } from "sonner";
@@ -93,6 +93,13 @@ function normalizeWhatsAppNumber(value) {
 
 export default function OSCiclos() {
   const { canPerform, papel } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const focusedCycleId = searchParams.get("ciclo") || "";
+  const clearCycleFocus = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete("ciclo");
+    setSearchParams(next);
+  };
   const responsibleDirectory = useResponsibleDirectory("CicloMensal").data || [];
   const queryClient = useQueryClient();
   const cached = (resource, options) => queryClient.getQueryData(operationalKey(resource, options));
@@ -347,6 +354,7 @@ export default function OSCiclos() {
   }), [activeCycles, getSummary]);
 
   const filtered = useMemo(() => ciclos.filter((c) => {
+    if (focusedCycleId) return String(c.id) === focusedCycleId;
     const matchArchive = cycleView === "archived"
       ? c.arquivado === true
       : cycleView === "completed"
@@ -362,7 +370,7 @@ export default function OSCiclos() {
     const matchSaude = saudeFilter === "todos" || getSummary(c).health === saudeFilter;
     const matchResponsible = responsavelFilter === "todos" || responsibleIds.includes(responsavelFilter);
     return matchArchive && matchSearch && matchCliente && matchStatus && matchSaude && matchResponsible;
-  }), [ciclos, cycleView, search, clienteFilter, statusFilter, saudeFilter, responsavelFilter, clientes, getSummary, responsibleDirectory]);
+  }), [ciclos, cycleView, search, clienteFilter, statusFilter, saudeFilter, responsavelFilter, clientes, getSummary, responsibleDirectory, focusedCycleId]);
 
   const cycleOwners = useMemo(() => {
     const ids = [...new Set(ciclos.flatMap((cycle) => (
@@ -528,15 +536,19 @@ export default function OSCiclos() {
         </FilterDisclosure>)}
       />
 
+      {focusedCycleId ? <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3 text-sm">
+        <span>Mostrando o ciclo solicitado. Os filtros gerais ficam suspensos nesta visualização.</span>
+        <button type="button" onClick={clearCycleFocus} className="font-semibold text-next-pink">Ver todos os ciclos</button>
+      </div> : null}
       {/* Stats */}
       {loadError && <LoadingIssueNotice message={loadError + (hasLoadedCycles ? " Os últimos ciclos confirmados foram preservados." : " Os ciclos não foram apagados.")} loading={loading} onRetry={() => void load()} />}
       {partialLoadErrors.length > 0 && <LoadingIssueNotice message={`Ciclos carregados; dados auxiliares indisponíveis: ${partialLoadErrors.join(", ")}.`} loading={loading} onRetry={() => void load()} />}
-      <MetricGrid className="sm:grid-cols-4" items={[
+      {!focusedCycleId && <MetricGrid className="sm:grid-cols-4" items={[
           { label: "Ativos", value: hasLoadedCycles ? stats.ativos : "—", color: "text-foreground" },
           { label: "Em atenção / risco", value: hasLoadedCycles ? stats.risco : "—", color: "text-yellow-400" },
           { label: "Com prazo vencido", value: hasLoadedCycles ? stats.atrasados : "—", color: "text-red-400" },
           { label: "Concluídos", value: hasLoadedCycles ? stats.concluidos : "—", color: "text-green-400" },
-        ]} />
+        ]} />}
 
       {/* Busca principal + filtros avançados recolhíveis */}
 
@@ -548,7 +560,7 @@ export default function OSCiclos() {
       ) : !hasLoadedCycles ? (
         <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">Não foi possível consultar a lista. Tente novamente acima; nenhum ciclo foi removido.</div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">Nenhum ciclo de produção encontrado.</div>
+        <div className="rounded-2xl border border-border bg-card p-10 text-center text-muted-foreground">{focusedCycleId ? "Ciclo solicitado não encontrado ou indisponível." : "Nenhum ciclo de produção encontrado."}</div>
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {filtered.map((ciclo) => {
@@ -830,7 +842,7 @@ function CicloModal({ modal, contratos, clientes, catalogo, papel, onClose, onSa
   );
 
   const contractOptions = contratos
-    .filter((item) => item.arquivado !== true && item.status_contrato !== "encerrado")
+    .filter((item) => item.arquivado !== true && item.status_contrato === "ativo" && item.tipo_valor !== "total")
     .sort((a, b) => a.nome_contrato.localeCompare(b.nome_contrato))
     .map((contrato) => ({
       value: contrato.id,

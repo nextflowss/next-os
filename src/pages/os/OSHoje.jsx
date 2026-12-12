@@ -41,6 +41,7 @@ export default function OSHoje() {
   const {
     clientes,
     ciclos,
+    projetos = [],
     tarefas,
     pecas,
     agenda = [],
@@ -62,6 +63,7 @@ export default function OSHoje() {
   const filteredQueue = useMemo(() => filterTodayQueue(operations.queue, filters, identityValues), [operations.queue, filters, identityValues]);
   const clientsById = useMemo(() => new Map(clientes.map((client) => [client.id, client])), [clientes]);
   const cyclesById = useMemo(() => new Map(ciclos.map((cycle) => [cycle.id, cycle])), [ciclos]);
+  const projectsById = useMemo(() => new Map(projetos.map(project => [project.id, project])), [projetos]);
   const piecesById = useMemo(() => new Map(pecas.map((piece) => [piece.id, piece])), [pecas]);
   const owners = useMemo(() => [...new Map(tarefas.map((task) => {
     const identity = responsibleIdentity(task, responsibleDirectory);
@@ -71,7 +73,8 @@ export default function OSHoje() {
   const partialTasks = scope.truncated.includes("tarefas");
   const partialPieces = scope.truncated.includes("pecas");
   const hasTodayAgenda = agenda.some((item) => item.data === today && item.status !== "cancelado" && item.arquivado !== true);
-  const allClear = operations.summary.dueToday === 0
+  const allClear = !partialError && !partialLoading && !scope.potentiallyTruncated && !scope.truncated.length
+    && operations.summary.dueToday === 0
     && operations.summary.overdue === 0
     && operations.summary.blocked === 0
     && operations.summary.approvals === 0
@@ -145,6 +148,7 @@ export default function OSHoje() {
                 items={filteredQueue}
                 clientsById={clientsById}
                 cyclesById={cyclesById}
+                projectsById={projectsById}
                 piecesById={piecesById}
                 onStart={canPerform("update", "Tarefa") ? (task) => void runTaskAction(task, "start") : undefined}
                 onComplete={canPerform("update", "Tarefa") ? (task) => void runTaskAction(task, "complete") : undefined}

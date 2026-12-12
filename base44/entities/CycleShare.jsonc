@@ -14,6 +14,10 @@
       "type": "string",
       "title": "Ciclo ID de origem do link"
     },
+    "project_id": {
+      "type": "string",
+      "title": "Projeto de origem do link"
+    },
     "token": {
       "type": "string",
       "title": "Token p\u00fablico"
@@ -39,7 +43,6 @@
     }
   },
   "required": [
-    "cycle_id",
     "token"
   ],
   "rls": {

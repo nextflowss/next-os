@@ -67,6 +67,13 @@ describe("cabecalho piloto de Entregaveis", () => {
     expect(ui.onClearFilters).toHaveBeenCalledTimes(1);
   });
 
+  it("compartilha o cabeçalho e permite limpar a pesquisa sem redefinir o período", () => {
+    const ui=mount({search:"reel"});
+    expect(ui.container.querySelector("header.os-list-toolbar")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button",{name:"Limpar busca"}));
+    expect(ui.onSearchChange).toHaveBeenCalledWith("");
+    expect(ui.onMonthChange).not.toHaveBeenCalled();
+  });
   it("permite informar inicio e fim de periodo personalizado", () => {
     const onDateFromChange = vi.fn();
     const onDateToChange = vi.fn();

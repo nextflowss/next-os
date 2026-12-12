@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { ListToolbar } from "@/components/os/ListToolbar";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { businessDateKey, validDateKey } from "@/features/os/shared/operational-date-range";
 import { Link, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { authorizedDataService } from "@/services/access/access.service";
@@ -25,6 +26,7 @@ import { exportDrePDF } from "@/features/os/financeiro/exportDrePDF";
 import { previewPaymentReceipt, sharePaymentReceipt } from "@/features/os/financeiro/paymentReceipt";
 import { presentConfirmedReceipt } from "@/features/os/financeiro/receiptFlow";
 import { CashDashboard } from "@/features/os/financeiro/CashDashboard";
+import { BatchSettlementDialog } from "@/features/os/financeiro/BatchSettlementDialog";
 import { ProfitabilityReport } from "@/features/os/financeiro/ProfitabilityReport";
 import { BalanceSheetReport } from "@/features/os/financeiro/BalanceSheetReport";
 import {
@@ -104,18 +106,10 @@ function getView(pathname) {
   return "caixa";
 }
 
-function normalizeDate(date) {
-  if (!date) return null;
-  const parsed = new Date(`${date}T00:00:00`);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
-}
-
 function daysUntilDue(date) {
-  const due = normalizeDate(date);
+  const due = validDateKey(date);
   if (!due) return 999999;
-  const today = new Date();
-  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  return Math.round((due.getTime() - start.getTime()) / 86400000);
+  return Math.round((Date.parse(due + "T00:00:00Z") - Date.parse(businessDateKey() + "T00:00:00Z")) / 86400000);
 }
 
 function formatDateBR(date) {
@@ -215,7 +209,7 @@ function sortFinancialItems(list) {
 }
 
 function initialForView(view) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = businessDateKey();
   if (view === "caixa") {
     return {
       tipo_movimento: "entrada",
@@ -266,6 +260,10 @@ export default function OSFinanceiro() {
   const [patrimonios, setPatrimonios] = useState([]);
   const [companyBranding, setCompanyBranding] = useState({});
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const scopeKey = `${accessProfile?.empresa_id || ""}:${view}`;
+  const [confirmedScope, setConfirmedScope] = useState("");
+  const readVersion = useRef(0);
   const [modal, setModal] = useState(null);
   const [statusFilter, setStatusFilter] = useState("abertos");
   const [clientSearch, setClientSearch] = useState("");
@@ -277,8 +275,10 @@ export default function OSFinanceiro() {
   const [batchBusy, setBatchBusy] = useState("");
   const [selectedCashSession, setSelectedCashSession] = useState(null);
   const [settlementModal, setSettlementModal] = useState(null);
+  const [batchSettlement, setBatchSettlement] = useState(null);
 
   const load = async () => {
+    const version = ++readVersion.current;
     setLoading(true);
     try {
       const resources = ["Financeiro", "Cliente", "Contrato", "Catalogo", "Projeto", "CicloMensal", ...(hasBalanceAccess ? ["Patrimonio"] : [])];
@@ -286,6 +286,8 @@ export default function OSFinanceiro() {
         authorizedDataService.listResources(resources),
         authorizedDataService.getCompanyBranding().catch(() => ({})),
       ]);
+      if (version !== readVersion.current) return;
+      if (!Array.isArray(data?.Financeiro)) throw new Error("Leitura financeira incompleta.");
       setCompanyBranding(branding || {});
       setItems(sortFinancialItems((data.Financeiro || []).filter((item) => item.arquivado !== true)));
       setClientes((data.Cliente || []).filter((item) => item.arquivado !== true));
@@ -294,8 +296,12 @@ export default function OSFinanceiro() {
       setProjetos((data.Projeto || []).filter((item) => item.arquivado !== true));
       setCiclos((data.CicloMensal || []).filter((item) => item.arquivado !== true));
       setPatrimonios(hasBalanceAccess ? (data.Patrimonio || []).filter((item) => item.arquivado !== true) : []);
+      setConfirmedScope(scopeKey);
+      setLoadError(false);
+    } catch {
+      if (version === readVersion.current) setLoadError(true);
     } finally {
-      setLoading(false);
+      if (version === readVersion.current) setLoading(false);
     }
   };
 
@@ -303,7 +309,12 @@ export default function OSFinanceiro() {
     if (["receber", "pagar"].includes(view)) setStatusFilter("abertos");
     setClientSearch("");
     setSelectedIds([]);
+    setModal(null);
+    setSettlementModal(null);
+    setBatchSettlement(null);
+    setSelectedCashSession(null);
     void load();
+    return () => { readVersion.current += 1; };
   }, [view, accessProfile?.empresa_id]);
 
   const totals = useMemo(() => {
@@ -398,7 +409,7 @@ export default function OSFinanceiro() {
     setReopeningId(item.id);
     try {
       await ensureReopenAllowed(item);
-      const today = new Date().toISOString().slice(0, 10);
+      const today = businessDateKey();
       const updated = unwrapCommandResult(await reabrirRegistroFinanceiro(item.id, today));
       setItems((current) => current.map((record) => record.id === item.id ? { ...record, ...updated } : record));
       toast.success("Conta reaberta com sucesso.");
@@ -414,7 +425,7 @@ export default function OSFinanceiro() {
     if (!window.confirm(`Reabrir ${selectedCancelledItems.length} conta(s) cancelada(s)? Os mesmos registros serão preservados, sem criar novas cobranças.`)) return;
     setBatchBusy("reopen");
     try {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = businessDateKey();
       const results = await Promise.allSettled(selectedCancelledItems.map(async (item) => {
         await ensureReopenAllowed(item);
         return unwrapCommandResult(await reabrirRegistroFinanceiro(item.id, today));
@@ -446,7 +457,8 @@ export default function OSFinanceiro() {
     if (!window.confirm(`Cancelar ${selectedOpenItems.length} conta(s) em aberto, totalizando ${formatCurrencyBRL(total)}? Os registros serão preservados como cancelados e não irão para o caixa.`)) return;
     setBatchBusy("cancel");
     try {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = businessDateKey();
+      const cancelOperationId = `manual-lote:${globalThis.crypto.randomUUID()}`;
       const ids = new Set(selectedOpenItems.map((item) => item.id));
       const results = await Promise.allSettled(selectedOpenItems.map((item) => {
         const observations = String(item.observacoes || "");
@@ -454,7 +466,7 @@ export default function OSFinanceiro() {
           status_pagamento: "cancelado",
           data_pagamento: "",
           cancelamento_origem: "manual",
-          cancelamento_operacao_id: `manual-lote:${today}`,
+          cancelamento_operacao_id: cancelOperationId,
           cancelamento_reversivel: false,
           status_antes_cancelamento: item.status_pagamento === "parcial" ? "parcial" : item.status_pagamento === "atrasado" ? "atrasado" : "pendente",
           cancelado_em: new Date().toISOString(),
@@ -482,6 +494,17 @@ export default function OSFinanceiro() {
 
   return (
     <div className="os-page">
+      {loadError || loading || confirmedScope !== scopeKey ? (
+        <>
+          <ListToolbar title={config.title} />
+          {loadError ? <div role="alert" className="rounded-xl border border-border bg-card p-5">
+            <p className="text-sm font-semibold">Não foi possível carregar o financeiro.</p>
+            <p className="mt-1 text-xs text-muted-foreground">Os valores não foram confirmados. Nenhum lançamento foi alterado por esta leitura.</p>
+            <button type="button" disabled={loading} onClick={() => void load()} className="mt-3 rounded-lg border border-border px-3 py-2 text-sm font-semibold">{loading ? "Consultando..." : "Tentar novamente"}</button>
+          </div> : <Loading />}
+        </>
+      ) : (
+        <>
       <ListToolbar title={config.title}
         search={clientSearch}
         onSearchChange={view === "receber" ? (value) => {
@@ -581,7 +604,7 @@ export default function OSFinanceiro() {
           ) : null}
 
           {selectedIds.length > 0 && ["receber", "pagar"].includes(view) ? (
-            <div className="fixed bottom-4 left-4 right-4 z-40 rounded-2xl border border-next-pink/25 bg-card/95 p-3 shadow-2xl backdrop-blur md:static md:mb-4 md:shadow-xl">
+            <div role="region" aria-label="Ações dos lançamentos selecionados" className="os-finance-selection fixed bottom-4 left-4 right-4 z-40 mb-3 rounded-xl border border-next-pink/35 bg-card p-3 shadow-lg md:static md:shadow-none">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-foreground">{selectedIds.length} selecionada(s) · {formatCurrencyBRL(selectedTotal)}</p>
@@ -593,8 +616,9 @@ export default function OSFinanceiro() {
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  {selectedCancelledItems.length ? <button type="button" onClick={() => void handleBatchReopen()} disabled={Boolean(batchBusy)} className="rounded-xl border border-next-cyan/20 bg-next-cyan/10 px-3 py-2 text-xs font-semibold text-next-cyan disabled:opacity-40">{batchBusy === "reopen" ? "Reabrindo..." : `Reabrir ${selectedCancelledItems.length}`}</button> : null}
-                  {selectedOpenItems.length ? <button type="button" onClick={() => void handleBatchCancel()} disabled={Boolean(batchBusy)} className="rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-400 disabled:opacity-40">{batchBusy === "cancel" ? "Cancelando..." : `Cancelar ${selectedOpenItems.length}`}</button> : null}
+                  {canPerform("update", "Financeiro") && selectedItems.length === selectedOpenItems.length && selectedOpenItems.length > 0 && selectedOpenItems.every(item => openBalance(item) > 0.009) ? <button type="button" onClick={() => setBatchSettlement(selectedOpenItems.map(item => ({ ...item, saldo_aberto: openBalance(item) })))} disabled={Boolean(batchBusy)} className="rounded-xl bg-next-pink px-4 py-2 text-xs font-bold text-white disabled:opacity-40">{view === "receber" ? "Receber em lote" : "Pagar em lote"}</button> : null}
+                  {canPerform("update", "Financeiro") && selectedCancelledItems.length ? <button type="button" onClick={() => void handleBatchReopen()} disabled={Boolean(batchBusy)} className="rounded-xl border border-next-cyan/20 bg-next-cyan/10 px-3 py-2 text-xs font-semibold text-next-cyan disabled:opacity-40">{batchBusy === "reopen" ? "Reabrindo..." : `Reabrir ${selectedCancelledItems.length}`}</button> : null}
+                  {canPerform("update", "Financeiro") && selectedOpenItems.length ? <button type="button" onClick={() => void handleBatchCancel()} disabled={Boolean(batchBusy)} className="rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-400 disabled:opacity-40">{batchBusy === "cancel" ? "Cancelando..." : `Cancelar ${selectedOpenItems.length}`}</button> : null}
                   <button type="button" onClick={() => setSelectedIds([])} className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border text-muted-foreground hover:text-foreground" aria-label="Fechar ações em lote"><X className="h-4 w-4" /></button>
                 </div>
               </div>
@@ -699,6 +723,12 @@ export default function OSFinanceiro() {
         </div>
       ) : null}
 
+        </>
+      )}
+
+      {batchSettlement ? <BatchSettlementDialog accounts={batchSettlement} view={view} empresaId={accessProfile?.empresa_id || ""} clients={clientes} company={{ ...companyBranding, nome: accessProfile?.empresa_nome || "" }} onRefresh={() => void load()} onClose={() => { setBatchSettlement(null); setSelectedIds([]); void load(); }} /> : null}
+
+      {/* O histórico e o recibo confirmado não são desmontados durante uma recarga da lista. */}
       {settlementModal ? (
         <FinancialSettlementModal
           item={settlementModal}
@@ -791,7 +821,7 @@ function FinancialTable({ items, view, clientes, contratos, catalogo = [], proje
             <article
               key={item.id}
               onClick={() => onOpen(item)}
-              className={`rounded-2xl border bg-card p-4 ${selectedIds.includes(item.id) ? "border-next-pink/40 bg-next-pink/[0.04]" : "border-border"}`}
+              className={`os-finance-entry rounded-xl border bg-card p-3 ${selectedIds.includes(item.id) ? "border-next-pink/40 bg-next-pink/[0.04]" : "border-border"}`}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
@@ -799,7 +829,7 @@ function FinancialTable({ items, view, clientes, contratos, catalogo = [], proje
                     {entrada ? <ArrowDownLeft className="h-4 w-4" /> : <ArrowUpRight className="h-4 w-4" />}
                     {entrada ? "Entrada" : "Saída"}
                   </span>
-                  <p className="mt-2 break-words text-base font-black leading-snug text-foreground">{display.title || "Lançamento"}</p>
+                  <button type="button" onClick={(event) => {event.stopPropagation(); onOpen(item);}} className="mt-1 block min-h-11 w-full break-words text-left text-sm font-semibold leading-snug text-foreground">{display.title || "Lançamento"}</button>
                   {display.detail ? <p className="mt-1 break-words text-sm font-medium leading-snug text-foreground/90">{display.detail}</p> : null}
                   {display.contractCode ? <p className="mt-1 truncate text-[11px] text-muted-foreground">Contrato {display.contractCode}</p> : null}
                 </div>
@@ -819,7 +849,7 @@ function FinancialTable({ items, view, clientes, contratos, catalogo = [], proje
                 </div>
               </div>
 
-              <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+              <div className="os-finance-entry-details mt-2 grid grid-cols-2 gap-2 text-xs">
                 <div className="rounded-xl border border-border bg-secondary/35 p-3">
                   <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Valor</p>
                   <p className="mt-1 font-black text-foreground">{formatCurrencyBRL(item.total_previsto)}</p>
@@ -919,7 +949,7 @@ function FinancialTable({ items, view, clientes, contratos, catalogo = [], proje
 function Relatorios({ items, totals, hasCashAccess, hasAdvancedReportsAccess, hasBalanceAccess, clientes, projetos, ciclos, patrimonios, company = {}, canManageAssets, onAssetsChanged }) {
   const [dreMode, setDreMode] = useState("realizado");
   const [periodPreset, setPeriodPreset] = useState("mes");
-  const [referenceMonth, setReferenceMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [referenceMonth, setReferenceMonth] = useState(businessDateKey().slice(0, 7));
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
   const byRevenueOrigin = useMemo(() => groupValues(
@@ -1119,7 +1149,7 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
   const settled = settledAmount(item);
   const balance = openBalance(item);
   const [amount, setAmount] = useState(balance > 0 ? balance.toFixed(2) : "");
-  const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0, 10));
+  const [paymentDate, setPaymentDate] = useState(businessDateKey());
   const [method, setMethod] = useState("");
   const [note, setNote] = useState("");
   const [proofUrl, setProofUrl] = useState("");
@@ -1186,14 +1216,14 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
     setSaving(true);
     try {
       const baixaId = globalThis.crypto?.randomUUID?.() || `baixa-${Date.now()}`;
-      await registrarBaixaFinanceira(item.id, {
+      unwrapCommandResult(await registrarBaixaFinanceira(item.id, {
         valor: parsedAmount,
         dataPagamento: paymentDate,
         metodoPagamento: method,
         observacao: note,
         comprovanteUrl: proofUrl,
         baixaId,
-      });
+      }));
       setHasConfirmedAction(true);
       toast.success(isTotalSettlement
         ? (isReceivable ? "Recebimento total registrado." : "Pagamento total registrado.")
@@ -1252,7 +1282,7 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
     if (!window.confirm(`Estornar este ${actionLabel} de ${formatCurrencyBRL(entry.total_previsto)}? O caixa receberá a contrapartida e o saldo da conta será reaberto.`)) return;
     setReversingId(entry.id);
     try {
-      await estornarBaixaFinanceira(item.id, entry.id, new Date().toISOString().slice(0, 10));
+      await estornarBaixaFinanceira(item.id, entry.id, businessDateKey());
       setHasConfirmedAction(true);
       toast.success("Baixa estornada e saldo recalculado.");
       await onChanged();
@@ -1269,7 +1299,7 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
     if (!window.confirm(`Estornar a baixa total de ${formatCurrencyBRL(total)}? O sistema preservará o histórico e reabrirá a conta.`)) return;
     setReversingId("legacy");
     try {
-      await estornarRegistroFinanceiro(item, new Date().toISOString().slice(0, 10));
+      await estornarRegistroFinanceiro(item, businessDateKey());
       setHasConfirmedAction(true);
       toast.success("Baixa estornada e conta reaberta.");
       await onChanged();
@@ -1512,7 +1542,7 @@ function FinanceiroModal({ item, initial, view, clientes, contratos, projetos, i
             : form.natureza || (movimento === "entrada" ? "conta_receber" : "conta_pagar"),
           origem_lancamento: form.origem_lancamento || "manual",
           status_pagamento: isCash ? "pago" : (form.status_pagamento || "pendente"),
-          data_pagamento: isCash ? (form.data_pagamento || new Date().toISOString().slice(0, 10)) : form.data_pagamento,
+          data_pagamento: isCash ? (form.data_pagamento || businessDateKey()) : form.data_pagamento,
           total_previsto: Number(form.total_previsto || 0),
           valor_mensal: Number(form.valor_mensal || 0),
           verba_anuncio: Number(form.verba_anuncio || 0),
@@ -1726,7 +1756,7 @@ function FinanceiroModal({ item, initial, view, clientes, contratos, projetos, i
 function Metric({ label, value, onClick, active = false }) {
   const className = `os-finance-metric min-w-0 rounded-2xl border bg-card p-3 text-left transition sm:p-4 ${active ? "border-next-cyan/35 ring-1 ring-next-cyan/10" : "border-border"} ${onClick ? "cursor-pointer hover:border-next-cyan/25 hover:bg-foreground/[0.02]" : ""}`;
   const content = <><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 break-words text-lg font-black sm:text-xl">{value}</p></>;
-  return onClick ? <button type="button" onClick={onClick} className={className}>{content}</button> : <div className={className}>{content}</div>;
+  return onClick ? <button type="button" aria-pressed={active} onClick={onClick} className={className}>{content}</button> : <div className={className}>{content}</div>;
 }
 
 function Loading() {
@@ -1734,7 +1764,7 @@ function Loading() {
 }
 
 function Field({ label, children }) {
-  return <label className="block"><span className="mb-1 block text-xs uppercase tracking-widest text-muted-foreground">{label}</span>{children}</label>;
+  return <label className="block"><span className="os-field-label mb-1 block text-xs font-semibold text-foreground">{label}</span>{children}</label>;
 }
 
-const inputClass = "w-full rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground focus:border-next-pink/50 focus:outline-none";
+const inputClass = "os-form-control w-full rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground focus:border-next-pink/50 focus:outline-none";

@@ -6,6 +6,7 @@ import { ensureCycleDeliverablesOnServer, isRecordingHandoffTask } from "../../s
 import { syncSelectiveApprovedRoteiros } from "../../shared/selective-script-sync.ts";
 import { nextOSPublicOrigin, sendPortalAccessOnce } from "../../shared/whatsapp-notification-delivery.ts";
 import { contractPeriodAtIndex } from "../../shared/contract-period.ts";
+import { eligiblePortalTarget, portalDateKey, portalScopeRecord, portalScopeReference, portalShareAnchor, rawPortalTarget, samePortalOwner } from "../../shared/client-portal-scope.ts";
 
 function safeText(value: unknown, max = 500) {
   return String(value ?? "").trim().slice(0, max);
@@ -193,7 +194,8 @@ async function portalFilterStrict(
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       const rows = await entity.filter(query, sort, limit);
-      return Array.isArray(rows) ? rows : [];
+      if (!Array.isArray(rows) || rows.length >= limit) throw new Error("PORTAL_READ_INCOMPLETE");
+      return rows;
     } catch (error) {
       lastError = error;
       if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 80));
@@ -209,6 +211,7 @@ async function portalCredentials(entities: any, empresaId: string, clientId: str
     "-pin_updated_at",
     100,
   );
+  if (rows.some((item: any) => !item?.id || String(item.empresa_id || "") !== empresaId || String(item.cliente_id || "") !== clientId)) throw new Error("PORTAL_CREDENTIAL_SCOPE_MISMATCH");
   return [...rows].sort((a: any, b: any) => {
     const aLastLogin = safeText(a?.last_login_at, 80);
     const bLastLogin = safeText(b?.last_login_at, 80);
@@ -293,32 +296,53 @@ async function findPortalClientsByIdentifier(entities: any, identifier: string) 
   return [...found.values()];
 }
 
+async function portalCompanyActive(entities: any, empresaId: string) {
+  const company = await entities.Empresa.get(empresaId);
+  return Boolean(company && String(company.id) === empresaId && company.status === "ativa" && company.arquivado !== true);
+}
+
+async function availablePortalTargets(entities: any, empresaId: string, clientId: string) {
+  if (!await portalCompanyActive(entities, empresaId)) return null;
+  const today = portalDateKey();
+  const currentMonthRef = today.slice(0, 7);
+  const client = await entities.Cliente.get(clientId);
+  if (!client || String(client.id) !== clientId || String(client.empresa_id) !== empresaId || client.arquivado === true) return null;
+  const [cycleRows, projectRows] = await Promise.all([
+    portalFilterStrict(entities.CicloMensal, { empresa_id: empresaId, cliente_id: clientId }, "-mes_referencia", 500),
+    entities.Projeto?.filter ? portalFilterStrict(entities.Projeto, { empresa_id: empresaId, cliente_id: clientId }, "-data_inicio", 500) : Promise.resolve([]),
+  ]);
+  const allCycles = cycleRows.filter((item: any) => samePortalOwner(item, empresaId, clientId)).sort((a: any,b: any) => String(b.mes_referencia || "").localeCompare(String(a.mes_referencia || "")));
+  const contracts = new Map<string, any>();
+  const eligibleCycles: any[] = [];
+  for (const row of allCycles) {
+    const target = await eligiblePortalTarget(entities, String(row.id), empresaId, clientId, today, contracts, row);
+    if (target) eligibleCycles.push(target);
+  }
+  const projects: any[] = [];
+  for (const row of projectRows.filter((item: any) => samePortalOwner(item, empresaId, clientId))) {
+    const target = await eligiblePortalTarget(entities, "project:" + row.id, empresaId, clientId, today, contracts, row);
+    if (target) projects.push(target);
+  }
+  const currentCycle = eligibleCycles.find(item => item.arquivado !== true && item.mes_referencia === currentMonthRef)
+    || eligibleCycles.find(item => item.arquivado !== true && item.mes_referencia <= currentMonthRef)
+    || projects[0]
+    || [...eligibleCycles].reverse().find(item => item.arquivado !== true && ["em_andamento","revisao","aprovacao"].includes(item.status_do_ciclo))
+    || eligibleCycles.find(item => item.arquivado === true && item.mes_referencia <= currentMonthRef);
+  const cycles = [...eligibleCycles.filter(item => item.mes_referencia <= currentMonthRef || String(item.id) === String(currentCycle?.id)), ...projects];
+  return { cycles, allCycles, eligibleCycles, currentCycle, currentMonthRef };
+}
+
 async function ensurePortalShareForClient(entities: any, empresaId: string, clientId: string) {
-  const shares = await portalFilterStrict(
-    entities.CycleShare,
-    { empresa_id: empresaId, client_id: clientId, enabled: true },
-    "created_at",
-    20,
-  );
-  const existing = shares[0] || null;
+  const targets = await availablePortalTargets(entities, empresaId, clientId);
+  if (!targets?.currentCycle) return null;
+  const shares = await portalFilterStrict(entities.CycleShare, { empresa_id: empresaId, client_id: clientId, enabled: true }, "created_at", 20);
+  const existing = shares.find((item: any) => String(item.empresa_id) === empresaId && String(item.client_id) === clientId && item.enabled === true && portalShareAnchor(item));
   if (existing) return existing;
-  const cycles = await portalFilterStrict(
-    entities.CicloMensal,
-    { empresa_id: empresaId, cliente_id: clientId },
-    "-mes_referencia",
-    500,
-  );
-  const anchor = cycles.find((item: any) => item?.arquivado !== true && item?.status_do_ciclo !== "cancelado")
-    || cycles[0];
-  if (!anchor?.id) return null;
+  const anchor = targets.currentCycle;
   return entities.CycleShare.create({
-    empresa_id: empresaId,
-    client_id: clientId,
-    cycle_id: String(anchor.id),
-    token: randomToken(),
-    enabled: true,
-    created_at: new Date().toISOString(),
-    created_by_user_id: "portal_global",
+    empresa_id: empresaId, client_id: clientId,
+    ...(anchor.portal_kind === "project" ? { project_id: anchor.portal_project_id } : { cycle_id: String(anchor.id) }),
+    token: randomToken(), enabled: true, created_at: new Date().toISOString(), created_by_user_id: "portal_global",
   });
 }
 
@@ -329,75 +353,47 @@ async function portalLoginCandidateFromHandle(entities: any, handle: string, sec
     entities.Cliente.get(decoded.clientId).catch(() => null),
     portalCredential(entities, decoded.empresaId, decoded.clientId),
   ]);
-  if (!client || String(client.empresa_id || "") !== decoded.empresaId || !credential?.pin_hash) return null;
+  if (!client || String(client.id) !== decoded.clientId || String(client.empresa_id || "") !== decoded.empresaId || client.arquivado === true || !credential?.pin_hash || !await portalCompanyActive(entities, decoded.empresaId)) return null;
   if (safeText(credential.pin_updated_at, 80) !== decoded.pinUpdatedAt) return null;
   return { client, credential, empresaId: decoded.empresaId, clientId: decoded.clientId };
 }
 
 async function resolvePortalContext(entities: any, token: string) {
-  const shares = await entities.CycleShare.filter({ token, enabled: true }, "created_at", 20).catch(() => []);
-  const share = Array.isArray(shares) ? shares[0] || null : null;
-  if (!share) return null;
+  const shares = await portalFilterStrict(entities.CycleShare, { token, enabled: true }, "created_at", 20);
+  const matches = shares.filter((item: any) => item.token === token && item.enabled === true);
+  if (matches.length !== 1) return null;
+  const share = matches[0];
   const empresaId = safeText(share.empresa_id, 120);
-  const anchorCycle = await entities.CicloMensal.get(String(share.cycle_id || "")).catch(() => null);
-  const clientId = safeText(share.client_id || anchorCycle?.cliente_id, 120);
-  if (!empresaId || !clientId || !anchorCycle || String(anchorCycle.empresa_id || "") !== empresaId) return null;
-  if (!share.client_id) await entities.CycleShare.update(share.id, { client_id: clientId }).catch(() => undefined);
-  const rows = await entities.CicloMensal.filter({ empresa_id: empresaId, cliente_id: clientId }, "-mes_referencia", 500).catch(() => []);
-  const cycles = (Array.isArray(rows) ? rows : [])
-    .filter((item: any) => String(item.empresa_id || "") === empresaId && String(item.cliente_id || "") === clientId)
-    .sort((a: any, b: any) => String(b.mes_referencia || "").localeCompare(String(a.mes_referencia || "")));
-  const currentMonthRef = new Date().toISOString().slice(0, 7);
-  const currentCycle = cycles.find((item: any) => item.arquivado !== true && item.status_do_ciclo !== "cancelado" && safeText(item.mes_referencia, 20) === currentMonthRef)
-    || cycles.find((item: any) => item.arquivado !== true && item.status_do_ciclo !== "cancelado" && safeText(item.mes_referencia, 20) <= currentMonthRef)
-    || [...cycles].reverse().find((item: any) => item.arquivado !== true && item.status_do_ciclo !== "cancelado")
-    || cycles.find((item: any) => item.arquivado !== true)
-    || cycles[0]
-    || anchorCycle;
-  const visibleCycles = cycles.filter((item: any) => safeText(item.mes_referencia, 20) <= currentMonthRef || String(item.id || "") === String(currentCycle?.id || ""));
-  // Mantem ciclos futuros somente no contexto interno, para filtrar parcelas.
-  return { share, empresaId, clientId, anchorCycle, cycles: visibleCycles, allCycles: cycles, currentCycle, currentMonthRef };
+  const anchorId = portalShareAnchor(share);
+  if (!empresaId || !anchorId || (share.project_id && share.cycle_id)) return null;
+  const anchor = await rawPortalTarget(entities, anchorId);
+  const clientId = safeText(share.client_id || anchor?.cliente_id, 120);
+  if (!clientId || (anchor && !samePortalOwner(anchor, empresaId, clientId)) || (!anchor && !share.client_id)) return null;
+  if (!share.client_id) {
+    await entities.CycleShare.update(share.id, { client_id: clientId });
+    share.client_id = clientId;
+  }
+  const targets = await availablePortalTargets(entities, empresaId, clientId);
+  if (!targets?.currentCycle) return null;
+  return { share, empresaId, clientId, anchorCycle: targets.currentCycle, ...targets };
 }
 
 function selectedPortalCycle(context: any, body: any) {
   const requested = safeText(body?.cycleId, 120);
-  if (requested) {
-    const match = (Array.isArray(context?.cycles) ? context.cycles : []).find((item: any) => String(item.id || "") === requested);
-    if (match) return match;
-  }
-  return context?.currentCycle || context?.anchorCycle || null;
+  if (requested) return (Array.isArray(context?.cycles) ? context.cycles : []).find((item: any) => String(item.id || "") === requested) || null;
+  return context?.currentCycle || null;
 }
 
 async function resolvePortalActionContext(entities: any, token: string, requestedCycleId: string) {
-  const shares = await entities.CycleShare.filter({ token, enabled: true }, "created_at", 20).catch(() => []);
-  const share = Array.isArray(shares) ? shares[0] || null : null;
-  if (!share) return null;
-
-  const empresaId = safeText(share.empresa_id, 120);
-  const cycleId = safeText(requestedCycleId || share.cycle_id, 120);
-  if (!empresaId || !cycleId) return null;
-
-  const cycle = await entities.CicloMensal.get(cycleId).catch(() => null);
-  if (!cycle || String(cycle.empresa_id || "") !== empresaId) return null;
-
-  let clientId = safeText(share.client_id, 120);
-  if (!clientId) {
-    const anchorCycle = cycleId === String(share.cycle_id || "")
-      ? cycle
-      : await entities.CicloMensal.get(String(share.cycle_id || "")).catch(() => null);
-    clientId = safeText(anchorCycle?.cliente_id, 120);
-    if (!clientId || String(anchorCycle?.empresa_id || "") !== empresaId) return null;
-    await entities.CycleShare.update(share.id, { client_id: clientId }).catch(() => undefined);
-  }
-
-  if (String(cycle.cliente_id || "") !== clientId) return null;
-  return { share, empresaId, clientId, cycle };
+  const context = await resolvePortalContext(entities, token);
+  const cycle = context && selectedPortalCycle(context, { cycleId: requestedCycleId });
+  return cycle ? { ...context, cycle } : null;
 }
 
 async function requirePortalSession(entities: any, body: any, share: any, cycle: any) {
   const token = safeText(body?.token, 200);
   const clientId = safeText(share?.client_id || cycle?.cliente_id, 120);
-  const cycleId = safeText(share?.cycle_id, 120);
+  const cycleId = safeText(portalShareAnchor(share), 120);
   const empresaId = safeText(share?.empresa_id, 120);
   const credential = await portalCredential(entities, empresaId, clientId);
   if (!credential?.pin_hash || !credential?.pin_updated_at) return { ok: false, response: Response.json({ error: "O acesso por PIN ainda não foi configurado para este cliente.", code: "PORTAL_PIN_NOT_CONFIGURED" }, { status: 423 }) };
@@ -704,8 +700,8 @@ function referencedFinancialId(item: any) {
 }
 
 function portalFinanceCutoff(context: any) {
-  const todayMonth = new Date().toISOString().slice(0, 7);
-  const cycles = (Array.isArray(context?.allCycles) ? context.allCycles : [])
+  const todayMonth = portalDateKey().slice(0, 7);
+  const cycles = (Array.isArray(context?.eligibleCycles) ? context.eligibleCycles : [])
     .filter((item: any) => item.arquivado !== true && item.status_do_ciclo !== "cancelado"
       && /^\d{4}-\d{2}$/.test(safeText(item.mes_referencia, 20)));
   const active = cycles.filter((item: any) => ["em_andamento", "revisao", "aprovacao"].includes(safeText(item.status_do_ciclo, 30)));
@@ -749,7 +745,7 @@ function financialCompetency(item: any, byId: Map<string, any>, cycleMonth: stri
   return cycleMonth;
 }
 
-export async function handleRequest(
+async function handlePortalRequest(
   request: Request,
   createClient: (request: Request) => any = createClientFromRequest,
 ) {
@@ -781,7 +777,7 @@ export async function handleRequest(
         for (const client of clients) {
           const empresaId = safeText(client?.empresa_id, 120);
           const clientId = safeText(client?.id, 120);
-          if (!empresaId || !clientId) continue;
+          if (!empresaId || !clientId || client.arquivado === true || !await portalCompanyActive(entities, empresaId)) continue;
           const credential = await portalCredential(entities, empresaId, clientId);
           if (credential?.pin_hash) candidates.push({ client, credential, empresaId, clientId });
         }
@@ -820,7 +816,7 @@ export async function handleRequest(
 
       const requestedCycleId = safeText(body?.cycleId, 120);
       if (requestedCycleId) {
-        const requestedCycle = await entities.CicloMensal.get(requestedCycleId).catch(() => null);
+        const requestedCycle = await rawPortalTarget(entities, requestedCycleId);
         if (!requestedCycle) {
           return Response.json({
             error: "Este link não está disponível para este acesso.",
@@ -853,9 +849,11 @@ export async function handleRequest(
       const chosen = verified[0];
       await consolidatePortalCredentials(entities, chosen.empresaId, chosen.clientId, safeText(chosen.credential?.id, 120));
       const share = await ensurePortalShareForClient(entities, chosen.empresaId, chosen.clientId);
-      if (!share?.token || !share?.cycle_id) {
-        return Response.json({ error: "Seu Portal ainda não possui um ciclo disponível.", code: "PORTAL_NO_CYCLE" }, { status: 404 });
+      if (!share?.token || !portalShareAnchor(share)) {
+        return Response.json({ error: "Seu Portal não possui acompanhamento com acesso vigente.", code: "PORTAL_NO_CYCLE" }, { status: 404 });
       }
+      const loginContext = await resolvePortalContext(entities, share.token);
+      if (!loginContext || (requestedCycleId && !selectedPortalCycle(loginContext, { cycleId: requestedCycleId }))) return Response.json({ error: "Este acompanhamento não está disponível para este acesso.", code: "PORTAL_CYCLE_ACCOUNT_MISMATCH" }, { status: 409 });
 
       const timestamp = new Date().toISOString();
       await entities.ClientPortalCredential.update(chosen.credential.id, {
@@ -869,7 +867,7 @@ export async function handleRequest(
       const session = await issuePortalSession({
         token: share.token,
         clientId: chosen.clientId,
-        cycleId: safeText(share.cycle_id, 120),
+        cycleId: safeText(portalShareAnchor(share), 120),
         pinUpdatedAt: chosen.credential.pin_updated_at,
         secret,
         ttlSeconds: 604800,
@@ -903,10 +901,7 @@ export async function handleRequest(
       const requestedCycleId = safeText(body?.cycleId, 120);
       let cycleAllowed = true;
       if (requestedCycleId) {
-        const requestedCycle = await entities.CicloMensal.get(requestedCycleId).catch(() => null);
-        cycleAllowed = Boolean(requestedCycle)
-          && safeText(requestedCycle?.empresa_id, 120) === context.empresaId
-          && safeText(requestedCycle?.cliente_id, 120) === context.clientId;
+        cycleAllowed = Boolean(selectedPortalCycle(context, { cycleId: requestedCycleId }));
       }
       return Response.json({
         ok: true,
@@ -937,7 +932,7 @@ export async function handleRequest(
         return Response.json({ error: attempts >= 5 ? "Muitas tentativas. Aguarde 10 minutos." : "PIN incorreto.", code: attempts >= 5 ? "PORTAL_PIN_LOCKED" : "PORTAL_PIN_INCORRECT", attemptsRemaining: Math.max(0, 5 - attempts) }, { status: attempts >= 5 ? 429 : 401 });
       }
       await entities.ClientPortalCredential.update(credential.id, { failed_attempts: 0, last_failed_at: "", locked_until: "" });
-      const session = await issuePortalSession({ token, clientId, cycleId: safeText(share.cycle_id, 120), pinUpdatedAt: credential.pin_updated_at, secret });
+      const session = await issuePortalSession({ token, clientId, cycleId: safeText(portalShareAnchor(share), 120), pinUpdatedAt: credential.pin_updated_at, secret });
       return Response.json({ ok: true, session, expiresIn: 43200 }, { headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" } });
     }
 
@@ -1049,7 +1044,7 @@ export async function handleRequest(
         contrato_id: safeText(document.contrato_id, 120),
         contrato_documento_id: safeText(document.id, 120),
         cliente_id: clientId,
-        ciclo_mensal_id: safeText(cycle.id, 120),
+        ...portalScopeReference(cycle),
         numero_contrato: safeText(document.numero_contrato, 180),
         document_version: safeText(document.document_version, 180),
         document_hash: safeText(document.document_hash, 120),
@@ -1084,7 +1079,7 @@ export async function handleRequest(
           contrato_documento_id: safeText(document.id, 120),
           contrato_id: safeText(document.contrato_id, 120),
           cliente_id: clientId,
-          ciclo_mensal_id: safeText(cycle.id, 120),
+          ...portalScopeReference(cycle),
           numero_contrato: safeText(document.numero_contrato, 180),
           item_title: safeText(document.nome_contrato || document.numero_contrato || "Contrato", 240),
           document_hash: safeText(document.document_hash, 120),
@@ -1125,7 +1120,7 @@ export async function handleRequest(
       }
       const access = await requirePortalSession(entities, body, share, cycle);
       if (!access.ok) return access.response;
-      if (!generation || String(generation.empresa_id || "") !== empresaId || String(generation.ciclo_mensal_id || "") !== cycleId || !scriptClientPdfUrl(generation)) {
+      if (cycle.portal_kind === "project" || !portalScopeRecord(generation, cycle) || !scriptClientPdfUrl(generation)) {
         return Response.json({ error: "Roteiro não encontrado neste ciclo." }, { status: 404 });
       }
 
@@ -1345,7 +1340,7 @@ export async function handleRequest(
       }
       const access = await requirePortalSession(entities, body, share, cycle);
       if (!access.ok) return access.response;
-      if (!piece || piece.arquivado === true || String(piece.empresa_id || "") !== empresaId || String(piece.ciclo_mensal_id || "") !== cycleId) {
+      if (!portalScopeRecord(piece, cycle) || piece.arquivado === true) {
         return Response.json({ error: "Entregável não encontrado neste ciclo." }, { status: 404 });
       }
 
@@ -1376,7 +1371,7 @@ export async function handleRequest(
             status_da_peca: "aprovado",
             origem: "portal_cliente",
             cliente_id: safeText(piece.cliente_id || cycle.cliente_id, 120),
-            ciclo_mensal_id: cycleId,
+            ...portalScopeReference(cycle),
             item_title: safeText(piece.tema_titulo || piece.nome_peca || "Entregável", 240),
           }),
           usuario_id: "portal_cliente",
@@ -1409,14 +1404,14 @@ export async function handleRequest(
         status_override_em: timestamp,
       });
       const relatedTasks = await entities.Tarefa.filter({ peca_conteudo_id: pieceId, empresa_id: empresaId }, "-created_date", 100).catch(() => []);
-      const existingAdjustment = (Array.isArray(relatedTasks) ? relatedTasks : []).find((task: any) => task.arquivado !== true && task.tipo === "revisao" && !["concluida", "cancelada"].includes(String(task.status || "")));
+      const existingAdjustment = (Array.isArray(relatedTasks) ? relatedTasks : []).find((task: any) => portalScopeRecord(task, cycle) && task.arquivado !== true && task.tipo === "revisao" && !["concluida", "cancelada"].includes(String(task.status || "")));
       let taskCreated = false;
       const adjustmentOwner = safeText(piece.responsavel_id || cycle.responsavel_id, 120);
       if (!existingAdjustment) {
         await entities.Tarefa.create({
           empresa_id: empresaId,
           titulo: `Ajustar ${safeText(piece.tema_titulo || piece.nome_peca || "entregável", 180)}`,
-          ciclo_mensal_id: cycleId,
+          ...portalScopeReference(cycle),
           cliente_id: safeText(piece.cliente_id || cycle.cliente_id, 120),
           peca_conteudo_id: pieceId,
           concluida: false,
@@ -1441,7 +1436,7 @@ export async function handleRequest(
           status_da_peca: "producao",
           ajuste_solicitado: true,
           cliente_id: safeText(piece.cliente_id || cycle.cliente_id, 120),
-          ciclo_mensal_id: cycleId,
+          ...portalScopeReference(cycle),
           item_title: safeText(piece.tema_titulo || piece.nome_peca || "Entregável", 240),
           comentario_cliente: comment,
         }),
@@ -1512,12 +1507,12 @@ export async function handleRequest(
       }
 
       const [pieces, scripts, agendaRows, financialRows, reads] = await Promise.all([
-        entities.PecaConteudo.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "ordem_da_peca", 500).catch(() => []),
-        entities.RoteiroGeracao.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "-gerado_em", 200).catch(() => []),
-        entities.Agenda.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "data", 500).catch(() => []),
+        entities.PecaConteudo.filter({ ...portalScopeReference(cycle), empresa_id: empresaId }, "ordem_da_peca", 500).catch(() => []),
+        cycle.portal_kind === "project" ? Promise.resolve([]) : entities.RoteiroGeracao.filter({ ...portalScopeReference(cycle), empresa_id: empresaId }, "-gerado_em", 200).catch(() => []),
+        entities.Agenda.filter({ ...portalScopeReference(cycle), empresa_id: empresaId }, "data", 500).catch(() => []),
         cycle.contrato_id
           ? entities.Financeiro.filter({ contrato_id: String(cycle.contrato_id), empresa_id: empresaId }, "data_vencimento", 500).catch(() => [])
-          : entities.Financeiro.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "data_vencimento", 500).catch(() => []),
+          : entities.Financeiro.filter({ ...portalScopeReference(cycle), empresa_id: empresaId }, "data_vencimento", 500).catch(() => []),
         entities.NotificacaoLeitura.filter({ empresa_id: empresaId, usuario_id: portalUserId }, "-lida_em", 500).catch(() => []),
       ]);
 
@@ -1525,8 +1520,8 @@ export async function handleRequest(
       const portalClient = await entities.Cliente.get(clientId).catch(() => null);
       const portalCompanyName = safeText(portalClient?.nome_fantasia || portalClient?.nome || portalClient?.razao_social, 180);
       const items: any[] = [];
-      const activePieces = (Array.isArray(pieces) ? pieces : []).filter((item: any) => item.arquivado !== true && item.status_da_peca !== "cancelado");
-      const activeScripts = (Array.isArray(scripts) ? scripts : []).filter((item: any) => Boolean(scriptClientPdfUrl(item)));
+      const activePieces = (Array.isArray(pieces) ? pieces : []).filter((item: any) => portalScopeRecord(item, cycle) && item.arquivado !== true && item.status_da_peca !== "cancelado");
+      const activeScripts = (Array.isArray(scripts) ? scripts : []).filter((item: any) => portalScopeRecord(item, cycle) && Boolean(scriptClientPdfUrl(item)));
 
       for (const script of activeScripts) {
         if (scriptApprovalStatus(script.aprovacao_cliente_status) !== "aguardando_cliente") continue;
@@ -1578,7 +1573,7 @@ export async function handleRequest(
       }
 
       for (const item of (Array.isArray(agendaRows) ? agendaRows : [])) {
-        if (item.arquivado === true || ["realizado", "cancelado"].includes(String(item.status || "")) || !item.data) continue;
+        if (!portalScopeRecord(item, cycle) || item.arquivado === true || ["realizado", "cancelado"].includes(String(item.status || "")) || !item.data) continue;
         const date = String(item.data);
         const time = safeText(item.hora_inicio, 20);
         const label = item.tipo === "gravacao" ? "Gravação" : item.tipo === "publicacao" ? "Publicação" : item.tipo === "reuniao" ? "Reunião" : "Compromisso";
@@ -1617,7 +1612,7 @@ export async function handleRequest(
       }
 
       for (const item of (Array.isArray(financialRows) ? financialRows : [])) {
-        if (item.arquivado === true || String(item.natureza || "") !== "conta_receber" || ["pago", "cancelado"].includes(String(item.status_pagamento || ""))) continue;
+        if (String(item.empresa_id || "") !== empresaId || (item.cliente_id && String(item.cliente_id) !== clientId) || (cycle.contrato_id && String(item.contrato_id || "") !== String(cycle.contrato_id)) || item.arquivado === true || String(item.natureza || "") !== "conta_receber" || ["pago", "cancelado"].includes(String(item.status_pagamento || ""))) continue;
         const due = safeText(item.data_vencimento, 20);
         if (!due) continue;
         const reminder = portalNotificationFinanceStage(due, now);
@@ -1678,16 +1673,16 @@ export async function handleRequest(
         cycle.produto_id ? entities.Catalogo.get(String(cycle.produto_id)).catch(() => null) : Promise.resolve(null),
         entities.AppConfig.filter({ config_key: "next_legal_contracting_party", empresa_id: empresaId }, "-updated_date", 2).catch(() => []),
         entities.Empresa.get(empresaId).catch(() => null),
-        entities.Tarefa.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "ordem", 500),
-        entities.PecaConteudo.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "ordem_da_peca", 500),
-        entities.Agenda.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "data", 500),
+        entities.Tarefa.filter({ ...portalScopeReference(cycle), empresa_id: empresaId }, "ordem", 500),
+        entities.PecaConteudo.filter({ ...portalScopeReference(cycle), empresa_id: empresaId }, "ordem_da_peca", 500),
+        entities.Agenda.filter({ ...portalScopeReference(cycle), empresa_id: empresaId }, "data", 500),
         cycle.contrato_id
           ? entities.Financeiro.filter({ contrato_id: String(cycle.contrato_id), empresa_id: empresaId }, "data_vencimento", 500)
-          : entities.Financeiro.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "data_vencimento", 500),
+          : entities.Financeiro.filter({ ...portalScopeReference(cycle), empresa_id: empresaId }, "data_vencimento", 500),
         entities.Financeiro.filter({ cliente_id: String(cycle.cliente_id), empresa_id: empresaId }, "data_vencimento", 500),
-        entities.RoteiroGeracao.filter({ ciclo_mensal_id: String(cycle.id), empresa_id: empresaId }, "-gerado_em", 200).catch(() => []),
+        cycle.portal_kind === "project" ? Promise.resolve([]) : entities.RoteiroGeracao.filter({ ...portalScopeReference(cycle), empresa_id: empresaId }, "-gerado_em", 200).catch(() => []),
       ]);
-      const selectedMediaAccessReady = String(client?.status || "").toLowerCase() === "ativo"
+      const selectedMediaAccessReady = cycle.portal_kind !== "project" && String(client?.status || "").toLowerCase() === "ativo"
         && Boolean(cycle.driveProjetosFolderId)
         && await ensurePortalFolderReaderBestEffort(base44, empresaId, cycle.driveProjetosFolderId);
 
@@ -1697,11 +1692,11 @@ export async function handleRequest(
         ? await activeContractAcceptance(entities, empresaId, safeText(contractDocument.id, 120))
         : null;
       const historicalMode = cycle.arquivado === true;
-      const activeTasks = (Array.isArray(tasks) ? tasks : []).filter((item: any) => historicalMode || item.arquivado !== true);
-      const activePieces = (Array.isArray(pieces) ? pieces : []).filter((item: any) => (historicalMode || item.arquivado !== true) && item.status_da_peca !== "cancelado");
+      const activeTasks = (Array.isArray(tasks) ? tasks : []).filter((item: any) => portalScopeRecord(item, cycle) && (historicalMode || item.arquivado !== true));
+      const activePieces = (Array.isArray(pieces) ? pieces : []).filter((item: any) => portalScopeRecord(item, cycle) && (historicalMode || item.arquivado !== true) && item.status_da_peca !== "cancelado");
       const tasksById = new Map(activeTasks.map((item: any) => [String(item.id || ""), item]));
       const agendaItems = (Array.isArray(agendaRows) ? agendaRows : [])
-        .filter((item: any) => (historicalMode || item.arquivado !== true) && safeText(item.data, 30))
+        .filter((item: any) => portalScopeRecord(item, cycle) && (historicalMode || item.arquivado !== true) && safeText(item.data, 30))
         .map((item: any) => {
           const linkedTask = tasksById.get(String(item.tarefa_id || ""));
           const linkedTaskStatus = safeText(linkedTask?.status, 40);
@@ -1754,7 +1749,9 @@ export async function handleRequest(
       const pieceDone = activePieces.filter((item: any) => ["aprovado", "publicado"].includes(String(item.status_da_peca || ""))).length;
       const taskPct = publicStages.length ? taskDone / publicStages.length : 1;
       const piecePct = activePieces.length ? pieceDone / activePieces.length : 1;
-      const progress = Math.round(((taskPct + piecePct) / 2) * 100);
+      const progress = cycle.portal_kind === "project"
+        ? (publicStages.length + activePieces.length ? Math.min(cycle.status_do_ciclo === "concluido" ? 100 : 99, Math.round((taskDone + pieceDone) / (publicStages.length + activePieces.length) * 100)) : 0)
+        : Math.round(((taskPct + piecePct) / 2) * 100);
       const monthRef = safeText(cycle.mes_referencia, 20);
       // O link público é vinculado a um único cliente/tenant: nunca expor cobranças de outros clientes.
       // Inclui todos os contratos e meses do cliente, preservando registros legados sem cliente_id
@@ -1771,6 +1768,7 @@ export async function handleRequest(
           ))
         ));
       const allFinancial = [...new Map(financialRowsForClient.map((item: any) => [String(item.id || ""), item])).values()]
+        .filter((item: any) => cycle.portal_kind !== "project" || (!item.ciclo_mensal_id && String(item.contrato_id || "") === String(cycle.contrato_id) && (!item.projeto_id || String(item.projeto_id) === String(cycle.portal_project_id))))
         .filter((item: any) => item.arquivado !== true && (
           item.status_pagamento !== "cancelado"
           || (historicalMode && item.cancelamento_origem === "arquivamento_ciclo")
@@ -1782,7 +1780,7 @@ export async function handleRequest(
             : effectiveFinancialStatus(item),
         }));
       const cycleMonths = new Map(allClientCycles.map((item: any) => [String(item.id || ""), safeText(item.mes_referencia, 20)]));
-      const visibleThroughMonth = portalFinanceCutoff(context);
+      const visibleThroughMonth = cycle.portal_kind === "project" ? monthRef : portalFinanceCutoff(context);
       const financialById = new Map(allFinancial.map((item: any) => [String(item.id || ""), item]));
       const billingItems = allFinancial
         .filter((item: any) =>
@@ -1791,6 +1789,7 @@ export async function handleRequest(
           && ["pendente", "parcial", "atrasado", "pago"].includes(String(item.status_pagamento || ""))
         );
       const belongsToSelectedCycle = (item: any) => {
+        if (cycle.portal_kind === "project") return String(item.contrato_id || "") === String(cycle.contrato_id);
         const sameCycle = String(item.ciclo_mensal_id || "") === String(cycle.id || "");
         const sameContractMonth = !item.ciclo_mensal_id
           && Boolean(cycle.contrato_id)
@@ -1804,6 +1803,7 @@ export async function handleRequest(
       // Apenas meses do ciclo ativo ou anteriores no Portal do Cliente.
       // A cobranca futura permanece registrada no Financeiro administrativo.
       const isVisibleMonth = (item: any) => {
+        if (cycle.portal_kind === "project") return belongsToSelectedCycle(item);
         const competency = financialCompetency(item, financialById, monthRef, cycleMonths, contract);
         const linkedMonth = cycleMonths.get(String(item.ciclo_mensal_id || "")) || "";
         const dueMonth = safeText(item.data_vencimento, 30).slice(0, 7);
@@ -1851,7 +1851,7 @@ export async function handleRequest(
 
       const validPieceIds = new Set(activePieces.map((item: any) => String(item.id || "")));
       const scriptRows = (Array.isArray(roteiroRows) ? roteiroRows : [])
-        .filter((item: any) => String(item.ciclo_mensal_id || "") === String(cycle.id || ""))
+        .filter((item: any) => portalScopeRecord(item, cycle))
         .filter((item: any) => !item.peca_conteudo_id || validPieceIds.has(String(item.peca_conteudo_id || "")))
         .filter((item: any) => Boolean(scriptClientPdfUrl(item)));
       const scriptItems = scriptRows.map((item: any) => {
@@ -1884,6 +1884,8 @@ export async function handleRequest(
           selectedCycleId: safeText(cycle.id, 120),
           cycles: (Array.isArray(cycles) ? cycles : []).map((item: any) => ({
             id: safeText(item.id, 120),
+            kind: item.portal_kind || "cycle",
+            accessUntil: safeText(item.portal_expires_at, 30),
             month: safeText(item.mes_referencia, 20),
             dueDate: safeText(item.prazo_do_mes, 30),
             name: safeText(item.nome_ciclo, 240),
@@ -1896,6 +1898,8 @@ export async function handleRequest(
         cycle: {
           id: safeText(cycle.id, 120),
           archived: cycle.arquivado === true,
+          kind: cycle.portal_kind || "cycle",
+          accessUntil: safeText(cycle.portal_expires_at, 30),
           name: safeText(cycle.nome_ciclo, 240),
           month: safeText(cycle.mes_referencia, 20),
           dueDate: safeText(cycle.prazo_do_mes, 30),
@@ -1930,7 +1934,7 @@ export async function handleRequest(
             openBalance: openAmountFor(item),
             dueDate: safeText(item.data_vencimento, 30),
             paidDate: safeText(item.data_pagamento, 30),
-            competency: financialCompetency(item, financialById, monthRef, cycleMonths, contract),
+            competency: cycle.portal_kind === "project" ? monthRef : financialCompetency(item, financialById, monthRef, cycleMonths, contract),
             statusKey: safeText(item.status_pagamento, 40),
             status: financialStatus(item.status_pagamento),
           })),
@@ -1961,7 +1965,8 @@ export async function handleRequest(
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: "Autenticação necessária." }, { status: 401 });
     const access = await resolveAccessProfile(user, entities, { now: () => new Date(), allowBootstrap: true, touchLastAccess: false, empresaId: String(body?.empresaId || "") });
-    if (!access.allowed || !access.rawProfile || !canAccessModule(access.rawProfile, "ciclos")) {
+    const requestedProject = safeText(body?.cycleId, 120).startsWith("project:");
+    if (!access.allowed || !access.rawProfile || !canAccessModule(access.rawProfile, requestedProject ? "projetos" : "ciclos")) {
       return Response.json({ error: "Acesso negado." }, { status: 403 });
     }
 
@@ -2044,8 +2049,11 @@ export async function handleRequest(
 
     const cycleId = safeText(body?.cycleId, 120);
     if (!cycleId) return Response.json({ error: "Ciclo não informado." }, { status: 400 });
-    const cycle = await entities.CicloMensal.get(cycleId).catch(() => null);
-    if (!cycle || String(cycle.empresa_id || "") !== empresaId) return Response.json({ error: "Ciclo não encontrado." }, { status: 404 });
+    const rawTarget = await rawPortalTarget(entities, cycleId);
+    if (!rawTarget || String(rawTarget.empresa_id || "") !== empresaId) return Response.json({ error: "Acompanhamento não encontrado." }, { status: 404 });
+    const cycle = operation === "get_or_create" ? await eligiblePortalTarget(entities, cycleId, empresaId, String(rawTarget.cliente_id || "")) : rawTarget;
+    if (!cycle || (operation === "get_or_create" && cycle.arquivado === true)) return Response.json({ error: "Este acompanhamento não possui acesso vigente." }, { status: 409 });
+    const shareAnchorFields = requestedProject ? { project_id: cycleId.slice(8) } : { cycle_id: cycleId };
 
     if (operation === "get_or_create") {
       const clientId = safeText(cycle.cliente_id, 120);
@@ -2069,7 +2077,7 @@ export async function handleRequest(
       );
       const cycleShares = await portalFilterStrict(
         entities.CycleShare,
-        { cycle_id: cycleId, empresa_id: empresaId, enabled: true },
+        { ...shareAnchorFields, empresa_id: empresaId, enabled: true },
         "created_at",
         20,
       );
@@ -2079,7 +2087,7 @@ export async function handleRequest(
         share = await entities.CycleShare.create({
           empresa_id: empresaId,
           client_id: clientId,
-          cycle_id: cycleId,
+          ...shareAnchorFields,
           token: randomToken(),
           enabled: true,
           created_at: new Date().toISOString(),
@@ -2133,7 +2141,7 @@ export async function handleRequest(
     }
 
     if (operation === "revoke") {
-      const existing = await entities.CycleShare.filter({ cycle_id: cycleId, empresa_id: empresaId, enabled: true }, "-created_date", 20);
+      const existing = await entities.CycleShare.filter({ ...shareAnchorFields, empresa_id: empresaId, enabled: true }, "-created_date", 20);
       await Promise.all((Array.isArray(existing) ? existing : []).map((share: any) => entities.CycleShare.update(share.id, {
         enabled: false,
         revoked_at: new Date().toISOString(),
@@ -2147,6 +2155,14 @@ export async function handleRequest(
   } finally {
     base44.cleanup?.();
   }
+}
+
+export async function handleRequest(request: Request, createClient: (request: Request) => any = createClientFromRequest) {
+  const response = await handlePortalRequest(request, createClient);
+  // Never cache authenticated portal data, documents, or PIN failure responses.
+  response.headers.set("Cache-Control", "no-store, private");
+  response.headers.set("X-Content-Type-Options", "nosniff");
+  return response;
 }
 
 export default async function handler(request: Request) {

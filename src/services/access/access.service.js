@@ -176,7 +176,17 @@ export const authorizedDataService = {
     const result = await invoke("nextosAuthorizedData", {
       operation: "list_financial_settlements", id,
     });
-    return result?.settlements || [];
+    return requireRecords(result?.settlements);
+  },
+  /** @param {{id:string, empresaId:string, commandId:string, data:Record<string,any>}} input */
+  async settleFinancial({ id, empresaId, commandId, data }) {
+    const scope = getOperationalAccessScope();
+    const result = await invoke("nextosAuthorizedData", { operation: "settle_financial", id, empresaId, commandId, data });
+    if (String(result?.record?.id || "") !== id || !result?.settlement?.id || String(result.settlement.baixa_id || "") !== commandId) {
+      throw new Base44FunctionError("A baixa não foi confirmada. Repita somente com a mesma referência.", { status: 503, code: "MUTATION_UNCONFIRMED" });
+    }
+    await reconcileOperationalCache("Financeiro", result.record, undefined, scope).catch(() => undefined);
+    return result;
   },
   async listTimeEntries({ taskId = "", month = "" } = {}) {
     const result = await invoke("nextosAuthorizedData", {

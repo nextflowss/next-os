@@ -143,10 +143,10 @@ export function useSaveContratoMutation() {
                     });
                     return { ...updated, __financialReconciliation: reconciliation };
                 } catch (error) {
-                    await atualizarContrato(id, contractFinancialSchedulePatch(previous)).catch(() => undefined);
-                    throw new Error(
-                        `Não foi possível atualizar as cobranças do contrato. Os dados financeiros do contrato foram restaurados. ${getErrorMessage(error)}`,
-                    );
+                    let restored = false;
+                    try { unwrapCommandResult(await atualizarContrato(id, contractFinancialSchedulePatch(previous))); restored = true; } catch { /* report uncertainty */ }
+                    void invalidate(queryClient, [nextOsKeys.contratos(), nextOsKeys.financeiro(), nextOsKeys.clientes()]);
+                    throw new Error(`Não foi possível confirmar a reconciliação das cobranças. ${restored ? "Campos do contrato restaurados; confira o Financeiro antes de repetir." : "Restauração do contrato não confirmada; confira contrato e Financeiro antes de repetir."} ${getErrorMessage(error)}`);
                 }
             }
             const codigo_contrato = data.codigo_contrato || (await getNextContractCode());
@@ -239,8 +239,9 @@ export function useActivateContractMutation() {
                 nextOsKeys.financeiro(),
             ]);
             toast.success(result?.kind === "ciclo"
-                ? "Contrato ativado. Financeiro, ciclo e Drive preparados."
-                : "Contrato ativado. Financeiro, projeto e Drive preparados.");
+                ? "Contrato ativado. Financeiro e ciclo preparados."
+                : "Contrato ativado. Financeiro e projeto preparados.");
+            if (result?.clientSyncWarning) toast.warning(result.clientSyncWarning);
             if (result?.driveWarning?.message) toast.warning(result.driveWarning.message);
         },
         onError: (error) => toast.error(getErrorMessage(error)),

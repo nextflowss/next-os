@@ -1,5 +1,6 @@
 import { ListToolbar, CompactFilterSelect } from "@/components/os/ListToolbar";
 import { useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { AlertTriangle, Plus, RefreshCw } from "lucide-react";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/shared/PageState";
@@ -25,7 +26,10 @@ const VIEW_PRESETS = [
     { id: "cadastro_manual", label: "Manual" },
 ];
 export default function OSClientes() {
-    const { canPerform } = useAuth();
+    const { canPerform, canAccessModule } = useAuth();
+    const [params, setParams] = useSearchParams();
+    const focusedClient = params.get("cliente") || "";
+    const clearFocus = () => { const next = new URLSearchParams(params); next.delete("cliente"); setParams(next); };
     const [search, setSearch] = useState("");
     const [view, setView] = useState("ativo");
     const [selectedCliente, setSelectedCliente] = useState(null);
@@ -33,6 +37,7 @@ export default function OSClientes() {
     const { clientes, stats, isLoading, isFetching, error, refetchAll, getContractCount } = useClientesPageData();
     const filtered = useMemo(() => {
         return clientes.filter((cliente) => {
+            if (focusedClient) return String(cliente.id) === focusedClient;
             const searchValue = search.toLowerCase();
             const searchableAddress = [cliente.cidade, cliente.estado].filter(Boolean).join(" ").toLowerCase();
             const matchSearch = !search ||
@@ -51,7 +56,7 @@ export default function OSClientes() {
             }
             return matchSearch && matchView;
         });
-    }, [clientes, view, search]);
+    }, [clientes, view, search, focusedClient]);
     const handleCreate = () => {
         setSelectedCliente(null);
         setModalOpen(true);
@@ -74,6 +79,7 @@ export default function OSClientes() {
         controls={<CompactFilterSelect label="Filtrar clientes" value={view} onChange={setView} options={VIEW_PRESETS} />}
       />
 
+      {focusedClient ? <div className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-border bg-card p-3 text-sm"><span>Cliente solicitado</span><button type="button" onClick={clearFocus} className="font-semibold text-next-pink">Ver todos os clientes</button></div> : null}
       <MetricGrid className="sm:grid-cols-3" items={[
             { label: "Total", value: stats.total },
             { label: "Leads", value: stats.leads },
@@ -85,7 +91,7 @@ export default function OSClientes() {
 
       {isLoading ? (<LoadingBlock heightClassName="h-40"/>) : error ? (<ErrorBlock message="Não foi possível carregar os clientes." onRetry={() => void refetchAll()}/>) : filtered.length === 0 ? (<EmptyBlock message="Nenhum resultado encontrado."/>) : (<div className="os-crm-table overflow-hidden rounded-2xl border border-border bg-card">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[480px]">
+            <table aria-label="Clientes" className="os-crm-list w-full">
               <thead>
                 <tr className="border-b border-border">
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-widest text-foreground/40">Nome</th>
@@ -95,7 +101,7 @@ export default function OSClientes() {
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-widest text-foreground/40">Status</th>
                   <th className="hidden lg:table-cell px-4 py-3 text-left text-xs font-semibold uppercase tracking-widest text-foreground/40">Origem</th>
                   <th className="hidden xl:table-cell px-4 py-3 text-left text-xs font-semibold uppercase tracking-widest text-foreground/40">Contratos</th>
-                  <th className="px-4 py-3"></th>
+                  <th scope="col" className="px-4 py-3 text-right text-xs font-semibold text-muted-foreground">Ações</th>
                 </tr>
               </thead>
               <tbody>
@@ -114,18 +120,18 @@ export default function OSClientes() {
                       style={{ cursor: "pointer" }}
                     >
                       <td className="px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-next-pink/15 text-xs font-bold text-next-pink">
+                        <button type="button" aria-label={`Abrir cliente ${clientDisplayName(cliente)}`} onClick={(event) => { event.stopPropagation(); handleEdit(cliente); }} className="flex min-h-11 min-w-0 w-full items-center gap-2 text-left">
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-next-pink/15 text-xs font-bold text-next-pink">
                             {cliente.nome?.charAt(0)}
                           </div>
-                          <div>
-                            <p className="flex items-center gap-1 text-sm font-medium text-foreground">
+                          <div className="min-w-0">
+                            <p className="break-words text-sm font-semibold text-foreground">
                               {clientDisplayName(cliente)}
                               {cliente.duplicidade_sinalizada ? <AlertTriangle {...{ className: "h-3 w-3 text-yellow-400", title: "Possível duplicidade" }}/> : null}
                             </p>
                             <p className="text-xs text-muted-foreground">{cliente.tipo_pessoa === "pj" ? "Pessoa Jurídica" : cliente.nome_fantasia ? "Pessoa Física · empresa vinculada" : "Pessoa Física"}</p>
                           </div>
-                        </div>
+                        </button>
                       </td>
 
                       <td className="hidden md:table-cell px-4 py-3 text-xs text-foreground/50">{documento || "—"}</td>
@@ -147,8 +153,7 @@ export default function OSClientes() {
 
                       <td className="hidden xl:table-cell px-4 py-3 text-xs text-foreground/50">{getContractCount(cliente.id)}</td>
 
-                      {/* Coluna de ações removida. Agora, clique em qualquer linha para editar. */}
-                      <td className="px-4 py-3"></td>
+                      <td className="px-4 py-3"><div className="flex flex-wrap items-center justify-end gap-2">{canAccessModule?.("propostas_ia") && canPerform("create", "ConversaIA") ? <Link to={`/os/propostas?cliente=${encodeURIComponent(cliente.id)}`} onClick={event => event.stopPropagation()} className="inline-flex min-h-11 items-center px-1 text-xs font-semibold text-next-cyan" aria-label={`Nova proposta para ${clientDisplayName(cliente)}`}>Proposta</Link> : null}{canPerform("create", "Contrato") ? <Link to={`/os/contratos?novo=1&cliente=${encodeURIComponent(cliente.id)}`} onClick={event => event.stopPropagation()} className="inline-flex min-h-11 items-center px-1 text-xs font-semibold text-next-cyan" aria-label={`Novo contrato para ${clientDisplayName(cliente)}`}>Contrato</Link> : null}</div></td>
                     </motion.tr>);
             })}
               </tbody>

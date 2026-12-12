@@ -21,6 +21,11 @@ describe("Indicadores responsivos por quantidade e largura do valor", () => {
     expect(screen.getByTestId("os-metric-grid").className).toContain("grid-cols-3");
     expect(screen.getByTitle("Com contratos")).toBeTruthy();
   });
+  it("seis valores longos mantêm duas colunas e rótulos sem truncamento", () => {
+    render(<MetricGrid items={Array.from({length:6},(_,i)=>({label:"Indicador "+i,value:"R$ 1.234.567,89"}))} />);
+    expect(screen.getByTestId("os-metric-grid").className).toContain("grid-cols-2");
+    expect(screen.getByText("Indicador 0").className).not.toContain("line-clamp");
+  });
   it("quatro valores monetarios longos nao sao espremidos", () => {
     render(<MetricGrid items={[
       { label: "Receita", value: "R$ 125.890,00" },

@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import { ArrowLeft, Calculator, Check, ChevronDown, CircleHelp, ClipboardList, Plus, Save, Trash2, Wallet } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, CircleHelp, ClipboardList, Plus, Save, Trash2, Wallet } from "lucide-react";
 import { accessService, authorizedDataService } from "@/services/access/access.service";
 import { findUniqueSplitPayee, selectableSplitPayees } from "@/features/os/financeiro/splitPayeeUsers";
 import { percentAsText, normalizePercentDraft, isPercentDraft, onPercentBlur, numericFinancialSplit, percentageDraftError } from "@/features/os/financeiro/splitPercentEditor";
@@ -275,7 +275,7 @@ export default function OSSimuladorDivisao() {
   return <div className="os-page space-y-5 pb-12">
     <div className="os-page-header flex flex-wrap items-start justify-between gap-3">
       <div className="flex items-start gap-3">
-        <div className="rounded-xl border border-next-pink/20 bg-next-pink/10 p-2 text-next-pink"><Calculator className="h-5 w-5" /></div>
+        
         <div><h1 className="text-xl font-black sm:text-2xl">Simulador de divisão</h1>
           <p className="mt-1 text-xs leading-5 text-muted-foreground sm:text-sm">Planeje remunerações, confira a margem da empresa e vincule despesas a ciclos ou projetos.</p>
         </div>
@@ -288,7 +288,7 @@ export default function OSSimuladorDivisao() {
 
     {loading ? <div className="rounded-2xl border border-border bg-card p-5 text-sm text-muted-foreground">Carregando catálogo, ciclos e simulações...</div> : null}
     {!canWrite ? <p className="rounded-xl border border-yellow-500/30 p-4 text-sm text-yellow-400">Sua conta permite consultar, mas não gerar novos lançamentos financeiros.</p> : null}
-    <section className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section className="os-surface rounded-xl border border-border bg-card p-3 sm:p-4">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-bold">Dados do serviço</h2>
         <span className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${recordStatus === "lancada" ? "border-green-500/30 text-green-400" : recordStatus === "parcial" ? "border-amber-500/30 text-amber-400" : "border-border text-muted-foreground"}`}>
@@ -333,7 +333,7 @@ export default function OSSimuladorDivisao() {
       </div>
     </section>
 
-    <section className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section className="os-surface rounded-xl border border-border bg-card p-3 sm:p-4">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div><h2 className="font-bold">Base de cálculo</h2><p className="mt-1 text-xs text-muted-foreground">Todos os percentuais são calculados diretamente sobre o valor bruto do contrato.</p></div>
         <div className="inline-flex items-center gap-1 text-xs text-muted-foreground"><CircleHelp className="h-4 w-4" /> Imposto calculado sobre o bruto</div>
@@ -363,7 +363,7 @@ export default function OSSimuladorDivisao() {
       </div>
     </section>
 
-    <section className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section className="os-surface rounded-xl border border-border bg-card p-3 sm:p-4">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div><h2 className="font-bold">Profissionais e participações</h2><p className="mt-1 text-xs text-muted-foreground">Cada função remunerada gera uma conta a pagar. O mesmo profissional pode assumir mais de uma função.</p></div>
         <button type="button" disabled={!editingAllowed} onClick={() => setForm(c => ({ ...c, linhas: [...c.linhas, { id: newId(), cargo: "Outro", percentual: 0, profissional: "" }] }))}
@@ -459,7 +459,7 @@ export default function OSSimuladorDivisao() {
       </div>
     </section>
 
-    <section className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section className="os-surface rounded-xl border border-border bg-card p-3 sm:p-4">
       <h2 className="font-bold">Resultado da simulação</h2>
       <p className="mt-1 text-xs text-muted-foreground">Distribuição do bruto entre impostos, reserva e profissionais. Custos gerais da empresa são controlados separadamente; o saldo não representa lucro líquido.</p>
       <div className="mt-4 grid gap-3 grid-cols-2 lg:grid-cols-4">
@@ -489,7 +489,7 @@ export default function OSSimuladorDivisao() {
       </div>
     </section>
 
-    <section className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section className="os-surface rounded-xl border border-border bg-card p-3 sm:p-4">
       <button type="button" className="flex w-full items-center justify-between gap-3 text-left" onClick={() => setShowHistory(!showHistory)}>
         <span className="inline-flex items-center gap-2 font-bold"><ClipboardList className="h-4 w-4 text-next-cyan" /> Simulações salvas ({rows.SimulacaoDivisao.length})</span>
         <ChevronDown className={`h-4 w-4 transition-transform ${showHistory ? "rotate-180" : ""}`} />

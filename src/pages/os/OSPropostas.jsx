@@ -1,5 +1,7 @@
 // @ts-nocheck
 import { useEffect, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { useAuth } from "@/lib/AuthContext";
 import { useQuery } from "@tanstack/react-query";
 import { authorizedDataService } from "@/services/access/access.service";
 import { invokeNextosAI } from "@/services/ai/nextosAIClient";
@@ -14,7 +16,7 @@ import { MobileChatDrawer } from "@/components/os/MobileChatDrawer";
 import { AudioTranscriptionButton } from "@/components/os/AudioTranscriptionButton";
 import { useAutoResizeChatTextarea } from "@/hooks/useAutoResizeChatTextarea";
 import {
-  createNewConversa, downloadConversationText, ensureProposalCode, getConversaById,
+  associateConversaContext, createNewConversa, downloadConversationText, ensureProposalCode, getConversaById,
   loadMessages, makeConversationTitle, saveMessage, updateConversa,
 } from "@/features/os/roteiros/conversaIAService";
 import {
@@ -308,7 +310,16 @@ function mapSavedProposalMessages(messages) {
   })) : [WELCOME_MSG];
 }
 
-function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading, conversationPending = false }) {
+function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading, initialClientId = "", conversationPending = false }) {
+  const navigate = useNavigate();
+  const { canPerform } = useAuth();
+  const [boundClient, setBoundClient] = useState("");
+  const [chosenClient, setChosenClient] = useState(activeConversaId ? "" : initialClientId);
+  const [handoffBusy, setHandoffBusy] = useState(false);
+  const [handoffError, setHandoffError] = useState("");
+  const handoffRunning = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [messages, setMessages] = useState(() => mapSavedProposalMessages(getCachedAIMessages(activeConversaId)));
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -327,7 +338,10 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading, co
   const bottomRef = useRef(null);
   const textareaRef = useAutoResizeChatTextarea(input);
   const companyIdentityReady = hasCompleteProposalCompanyIdentity(ctx?.companyIdentity);
-  const interactionDisabled = ctxLoading || !companyIdentityReady || conversationPending || loadingHistory || Boolean(historyError);
+  const selectableClients = (ctx?.clientes || []).filter(client => client.arquivado !== true);
+  const confirmedClient = selectableClients.find(client => String(client.id) === chosenClient);
+  const clientUnavailable = Boolean(chosenClient && !confirmedClient && !ctxLoading);
+  const interactionDisabled = ctxLoading || !companyIdentityReady || conversationPending || loadingHistory || Boolean(historyError) || clientUnavailable || handoffBusy;
 
   useEffect(() => {
     let active = true;
@@ -355,6 +369,8 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading, co
         cacheAIValue("conversation", conversation.id, conversation);
         setConversaId(conversation.id);
         setProposalCode(conversation.codigo_proposta || "");
+        setBoundClient(conversation.cliente_id || "");
+        setChosenClient(conversation.cliente_id || "");
         setMessages(mapSavedProposalMessages(msgs));
         setMsgOrder(msgs.length ? Math.max(msgs.length, ...msgs.map((message) => Number(message.ordem) || 0)) : 0);
         searchCtxRef.current = getCachedAIValue("proposal-search", conversation.id) || { done: false, text: "" };
@@ -391,12 +407,20 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading, co
 
     try {
       if (!workingConversaId) {
-        const created = await ensureProposalCode(await createNewConversa("proposta"));
+        const created = await ensureProposalCode(await createNewConversa("proposta", confirmedClient ? { clienteId: confirmedClient.id } : {}));
+        if (confirmedClient && created.cliente_id !== confirmedClient.id) throw new Error("O cliente da proposta não foi confirmado pelo servidor.");
+        setBoundClient(created.cliente_id || "");
         workingConversaId = created.id;
         setConversaId(created.id);
         setProposalCode(created.codigo_proposta || "");
         onConversaChange?.(created.id);
       }
+      if (confirmedClient && !boundClient && conversaId) {
+        const linked = await associateConversaContext(workingConversaId, { clienteId: confirmedClient.id });
+        if (linked?.cliente_id !== confirmedClient.id) throw new Error("O vínculo do cliente não foi confirmado.");
+        setBoundClient(linked.cliente_id);
+      }
+      if (originScope !== getAISessionScope() || !mounted.current) return;
       await Promise.all([
         saveMessage(workingConversaId, "user", userText, userOrder),
         updateConversa(workingConversaId, userText, { titulo: makeConversationTitle(userText, "Nova proposta") }),
@@ -405,7 +429,9 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading, co
       // Enquanto nenhum cliente for localizado, cada nova mensagem pode ser uma nova tentativa de busca.
       // Isso é importante porque os atalhos de proposta (ex.: "Criar proposta de agente de IA...")
       // vêm antes do nome do cliente e não devem encerrar a busca da conversa.
-      if (!searchCtxRef.current.done) {
+      if (confirmedClient) {
+        searchCtxRef.current = {done:true,text:`=== CLIENTE CONFIRMADO NO CRM ===\n${formatClienteBlock(confirmedClient)}\nINSTRUÇÃO: Use exclusivamente este cliente. Não altere a identificação sem nova proposta.`};
+      } else if (!searchCtxRef.current.done) {
         const resultados = await searchClientesNaBase(userText, ctx?.clientes || []);
 
         if (resultados.length === 1) {
@@ -474,6 +500,24 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading, co
   ));
   const lastProposalMessage = proposalMessages.at(-1) || null;
   const lastProposalContent = lastProposalMessage ? normalizeAIContent(lastProposalMessage.content) : "";
+
+  const openContractDraft = async () => {
+    if (!conversaId || !lastProposalMessage || !confirmedClient || handoffRunning.current || interactionDisabled || loading || savingRevision || !canPerform("create", "Contrato")) return;
+    const originScope = getAISessionScope();
+    const current = () => mounted.current && originScope === getAISessionScope();
+    handoffRunning.current = true; setHandoffBusy(true); setHandoffError("");
+    try {
+      // A manual choice is explicit; never infer the contract customer from AI text.
+      const confirmed = await associateConversaContext(conversaId, { clienteId: confirmedClient.id });
+      if (!current()) return;
+      if (confirmed?.cliente_id !== confirmedClient.id || confirmed?.id !== conversaId) throw new Error("O vínculo da proposta não foi confirmado.");
+      setBoundClient(confirmed.cliente_id);
+      if (confirmed.possui_relatorio !== true || !confirmed.codigo_proposta || confirmed.tipo !== "proposta" || !["ativa","finalizada"].includes(confirmed.status) || confirmed.arquivado === true) throw new Error("A versão final ainda não foi confirmada. Salve a proposta revisada antes de criar o contrato.");
+      const query = new URLSearchParams({novo:"1",cliente:confirmed.cliente_id,proposta:confirmed.id});
+      navigate("/os/contratos?" + query.toString());
+    } catch(error) { if (current()) setHandoffError(error?.message || "Não foi possível confirmar o cliente da proposta."); }
+    finally { handoffRunning.current = false; if (current()) setHandoffBusy(false); }
+  };
 
   const openProposalEditor = (content = lastProposalContent) => {
     setProposalDraft(normalizeAIContent(content) || "");
@@ -563,6 +607,13 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading, co
           </button>
         </div>
       )}
+      <div className="flex flex-wrap items-center gap-2 border-b border-border bg-secondary/40 px-3 py-2 text-xs">
+        <label className="flex min-w-0 flex-1 items-center gap-2">Cliente <select aria-label="Cliente da proposta" value={chosenClient} disabled={Boolean(boundClient) || handoffBusy || loading || loadingHistory || savingRevision || ctxLoading} onChange={event => {setChosenClient(event.target.value);setHandoffError("");}} className="min-w-0 flex-1 rounded-lg border border-border bg-card p-2 text-foreground"><option value="">Selecione ou crie proposta avulsa</option>{clientUnavailable ? <option value={chosenClient}>Cliente indisponível</option> : null}{selectableClients.map(client => <option key={client.id} value={client.id}>{client.nome_fantasia || client.nome}</option>)}</select></label>
+        {lastProposalMessage && conversaId && canPerform("create", "Contrato") ? <button type="button" disabled={!confirmedClient || interactionDisabled || loading || savingRevision} onClick={() => void openContractDraft()} className="rounded-lg border border-next-cyan/30 px-3 py-2 font-semibold text-next-cyan disabled:opacity-40">Preparar contrato</button> : null}
+        {lastProposalMessage && conversaId && canPerform("create", "Contrato") ? <p className="w-full text-muted-foreground">Confirme o cliente e revise a proposta antes de preparar o contrato. Nenhuma cobrança será criada aqui.</p> : null}
+        {clientUnavailable ? <p role="alert" className="w-full text-red-400">O cliente selecionado não está disponível. Confira o CRM.</p> : null}
+        {handoffError ? <p role="alert" className="w-full text-red-400">{handoffError}</p> : null}
+      </div>
       {/* Messages */}
       <div className="os-ai-chat-messages min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden space-y-3 px-3 py-4 sm:px-5">
         {loadingHistory && (
@@ -689,6 +740,9 @@ function PropostasChat({ activeConversaId, onConversaChange, ctx, ctxLoading, co
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function OSPropostas() {
+  const [params, setParams] = useSearchParams();
+  const initialClientId = params.get("cliente") || "";
+  const clearClientContext = () => { if (!initialClientId) return; const next = new URLSearchParams(params); next.delete("cliente"); setParams(next, {replace:true}); };
   const [activeConversaId, setActiveConversaId] = useState(null);
   const [chatKey, setChatKey] = useState(0);
   const [sidebarRefresh, setSidebarRefresh] = useState(0);
@@ -710,12 +764,14 @@ export default function OSPropostas() {
   };
 
   const handleSelectConversa = (id) => {
+    clearClientContext();
     setActiveConversaId(id);
     setChatKey((k) => k + 1);
     setMobileSidebarOpen(false);
   };
 
   const handleNewChat = () => {
+    clearClientContext();
     setCreatingChat(false);
     setNewChatError("");
     setActiveConversaId(null);
@@ -762,6 +818,7 @@ export default function OSPropostas() {
           onConversaChange={handleConversaChange}
           ctx={ctx}
           ctxLoading={ctxLoading}
+          initialClientId={initialClientId}
           conversationPending={creatingChat}
         />
       </div>

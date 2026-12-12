@@ -153,6 +153,12 @@ describe("OSSaaSDashboard", () => {
     await waitFor(() => expect(mocks.dashboard).toHaveBeenCalledWith("2026-09"));
   });
 
+  it("não exibe números parciais como indicadores confirmados", async () => {
+    mocks.dashboard.mockResolvedValue({dashboard:{...fixture(),scopePartial:true}});
+    renderPage();
+    expect(await screen.findByText("A consulta está incompleta. Os indicadores não estão confirmados.")).toBeTruthy();
+    expect(screen.queryByText("MRR ativo")).toBeNull();
+  });
   it("não consulta métricas fora do workspace principal", () => {
     mocks.isPlatformAdmin = false;
     renderPage();

@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { useEffect, useState } from "react";
 import { authorizedDataService } from "@/services/access/access.service";
-import { CheckCircle2, Settings, TriangleAlert, Key, Activity } from "lucide-react";
+import { CheckCircle2, TriangleAlert, Key } from "lucide-react";
 import { getNextosAIHealth, getNextosAIUsageSummary } from "@/services/ai/nextosAIClient";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/lib/AuthContext";
@@ -38,7 +38,7 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
       setDiagnostics({
         contractsWithoutProduct: contratos.filter((item) => !item.produto_catalogo_id).length,
         cyclesWithoutContract: ciclos.filter((item) => !item.contrato_id).length,
-        tasksWithoutCycle: tarefas.filter((item) => !item.ciclo_mensal_id).length,
+        tasksWithoutCycle: tarefas.filter((item) => !item.ciclo_mensal_id && !item.projeto_id).length,
         financialWithoutContract: financeiro.filter((item) => !item.contrato_id).length,
       });
     }).catch(() => setDiagnostics(null));
@@ -74,7 +74,7 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
   const items = diagnostics ? [
     { label: "Contratos sem produto", value: diagnostics.contractsWithoutProduct },
     { label: "Ciclos sem contrato", value: diagnostics.cyclesWithoutContract },
-    { label: "Tarefas sem ciclo", value: diagnostics.tasksWithoutCycle },
+    { label: "Tarefas sem projeto ou ciclo", value: diagnostics.tasksWithoutCycle },
     { label: "Financeiro sem contrato", value: diagnostics.financialWithoutContract },
   ] : [];
   const creditPercent = aiUsage?.creditQuotaConfigured && !aiUsage?.creditUnlimited
@@ -107,56 +107,26 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
         <p className="text-muted-foreground text-sm mt-1">{empresaNome ? `${empresaNome} · ` : ""}Verificação rápida da integridade do fluxo no Next OS</p>
       </div>
 
-      {isPlatformAdmin ? (
-        <Link to="/os/config/empresas" className="mb-3 flex items-center justify-between rounded-2xl border border-next-cyan/20 bg-next-cyan/5 p-5 hover:border-next-cyan/40">
-          <div><p className="font-bold text-foreground">Empresas da plataforma</p><p className="mt-1 text-xs text-muted-foreground">Criar, acompanhar e suspender workspaces independentes.</p></div>
-          <span className="text-sm font-semibold text-next-cyan">Abrir</span>
-        </Link>
-      ) : null}
-
-      {isAdmin ? (
-        <Link to="/os/onboarding" className="mb-3 flex items-center justify-between rounded-2xl border border-next-pink/20 bg-next-pink/5 p-5 hover:border-next-pink/40">
-          <div><p className="font-bold text-foreground">Configuração inicial</p><p className="mt-1 text-xs text-muted-foreground">Revisar o checklist de ativação da empresa e integrações.</p></div>
-          <span className="text-sm font-semibold text-next-pink">Abrir</span>
-        </Link>
-      ) : null}
-
-      {isAdmin ? (
-        <Link to="/os/config/assinatura" className="mb-3 flex items-center justify-between rounded-2xl border border-next-cyan/20 bg-next-cyan/5 p-5 hover:border-next-cyan/40">
-          <div><p className="font-bold text-foreground">Minha assinatura</p><p className="mt-1 text-xs text-muted-foreground">Consultar plano, próxima cobrança e gerenciar pagamento no Stripe.</p></div>
-          <span className="text-sm font-semibold text-next-cyan">Abrir</span>
-        </Link>
-      ) : null}
-
-      {canAccessModule("usuarios") ? (
-        <Link to="/os/config/usuarios" className="mb-6 flex items-center justify-between rounded-2xl border border-next-pink/20 bg-next-pink/5 p-5 hover:border-next-pink/40">
-          <div><p className="font-bold text-foreground">Usuários e acessos</p><p className="mt-1 text-xs text-muted-foreground">Administrar autorizações, papéis, módulos e status.</p></div>
-          <span className="text-sm font-semibold text-next-pink">Abrir</span>
-        </Link>
-      ) : null}
-
-      {isAdmin ? (
-        <Link to="/os/config/eventos" className="mb-6 flex items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 transition hover:border-next-cyan/40 sm:p-5">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-next-cyan/10 text-next-cyan"><Activity className="h-5 w-5" /></div>
-            <div>
-              <p className="font-bold text-foreground">Central de Eventos</p>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">Erros registrados, histórico, tentativas, códigos e acompanhamento das correções.</p>
-            </div>
-          </div>
-          <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
-        </Link>
-      ) : null}
+      <section aria-label="Acesso rápido às configurações" className="mb-4 divide-y divide-border rounded-xl border border-border bg-card px-3">
+        {[
+          {to:"/os/config/empresas", title:"Empresas da plataforma", description:"Gerenciar workspaces", visible:isPlatformAdmin},
+          {to:"/os/onboarding",title:"Configuração inicial",description:"Checklist de ativação",visible:isAdmin},
+          {to:"/os/config/assinatura",title:"Minha assinatura",description:"Plano e pagamentos",visible:isAdmin},
+          {to:"/os/config/usuarios",title:"Usuários e acessos",description:"Papéis e permissões",visible:canAccessModule("usuarios")},
+          {to:"/os/config/eventos",title:"Central de Eventos",description:"Falhas e histórico de correções",visible:isAdmin},
+        ].filter(item=>item.visible).map(item=><Link key={item.to} to={item.to} className="flex min-h-14 items-center justify-between gap-3 py-3 text-foreground hover:bg-secondary/40"><div className="min-w-0"><p className="text-sm font-semibold">{item.title}</p><p className="mt-0.5 text-xs text-muted-foreground">{item.description}</p></div><ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground"/></Link>)}
+      </section>
 
       {/* Diagnóstico */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+      {diagnostics === null ? <p role="status" className="mb-3 rounded-xl border border-border bg-card p-3 text-xs text-muted-foreground">Diagnóstico de vínculos ainda não confirmado.</p> : null}
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
         {items.map((item) => {
           const healthy = item.value === 0;
           return (
-            <div key={item.label} className="os-config-card bg-card border border-border rounded-2xl p-5">
+            <div key={item.label} className="os-config-card min-w-0 bg-card border border-border rounded-xl p-3">
               <div className="flex items-center justify-between mb-3">
                 {healthy ? <CheckCircle2 className="w-5 h-5 text-green-400" /> : <TriangleAlert className="w-5 h-5 text-yellow-400" />}
-                <Settings className="w-4 h-4 text-foreground/20" />
+
               </div>
               <p className="text-muted-foreground text-xs mb-1">{item.label}</p>
               <p className="text-2xl font-black text-foreground">{item.value}</p>
@@ -165,15 +135,15 @@ export default function OSConfig({ initialSection = "diagnostico" }) {
         })}
       </div>
 
-      <div className="os-config-card bg-card border border-border rounded-2xl p-6 mt-6">
-        <h2 className="text-lg font-bold text-foreground mb-3">Como interpretar</h2>
-        <div className="space-y-2 text-sm text-foreground/50">
+      <details className="os-config-card bg-card border border-border rounded-xl p-3 mt-3">
+        <summary className="min-h-10 cursor-pointer text-sm font-semibold text-foreground">Como interpretar os indicadores</summary>
+        <div className="space-y-2 text-sm text-muted-foreground">
           <p>• Contratos sem produto dificultam abrir ciclos automáticos.</p>
           <p>• Ciclos sem contrato quebram o vínculo operacional e financeiro.</p>
-          <p>• Tarefas sem ciclo deixam o progresso do mês sem atualização.</p>
+          <p>• Tarefas sem projeto ou ciclo precisam de revisão quando fazem parte de um acompanhamento.</p>
           <p>• Registros financeiros podem existir antes do ciclo, mas devem permanecer vinculados ao contrato comercial.</p>
         </div>
-      </div>
+      </details>
 
       {isAdmin ? <WorkspaceDataSupportPanel /> : null}
 

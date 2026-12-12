@@ -5,13 +5,16 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 const layoutAuthState = vi.hoisted(() => ({
   isPlatformAdmin: false,
   empresaIsPlataforma: false,
+  allowedModules: null,
+  billingRecoveryOnly: false,
   getCompanyBranding: vi.fn(),
 }));
 
 vi.mock("@/lib/AuthContext", () => ({
   useAuth: () => ({
     user: { full_name: "Pessoa Teste", role: "admin" },
-    canAccessModule: () => true,
+    canAccessModule: (module) => !layoutAuthState.allowedModules || layoutAuthState.allowedModules.includes(module),
+    billingRecoveryOnly: layoutAuthState.billingRecoveryOnly,
     isPlatformAdmin: layoutAuthState.isPlatformAdmin,
     empresaIsPlataforma: layoutAuthState.empresaIsPlataforma,
     empresaId: "empresa-teste",
@@ -32,6 +35,8 @@ function setup(path = "/os/tarefas") { return render(<MemoryRouter initialEntrie
 afterEach(() => {
   layoutAuthState.isPlatformAdmin = false;
   layoutAuthState.empresaIsPlataforma = false;
+  layoutAuthState.allowedModules = null;
+  layoutAuthState.billingRecoveryOnly = false;
   layoutAuthState.getCompanyBranding.mockReset().mockResolvedValue({});
   cleanup();
 });
@@ -55,94 +60,77 @@ describe("menu de navegacao compacto", () => {
     expect(PRODUCTION_NAV_ITEMS.map(item => item.to)).toEqual(productionRoutes);
   });
 
-  it("mantem tarefas e entregaveis no trabalho diario", () => {
+  it("agrupa módulos por finalidade sem esconder a rota ativa", () => {
     const { container } = setup();
     const nav = within(container.querySelector("aside")).getByRole("navigation");
-    for (const name of ["Hoje", "Tarefas", "Entregáveis", "Clientes", "Nex"]) expect(within(nav).getByRole("link", {name})).toBeTruthy();
-    expect(within(nav).getAllByRole("button")).toHaveLength(5);
-    for (const name of ["Comercial","Produção","Financeiro","Catálogos","Sistema"]) expect(within(nav).getByRole("button",{name}).getAttribute("aria-expanded")).toBe("false");
-    expect(within(nav).queryByRole("link",{name:"Roteiros IA"})).toBeNull();
+    for (const name of ["Hoje", "Nex"]) expect(within(nav).getByRole("link", { name })).toBeTruthy();
+    expect(within(nav).getAllByRole("button")).toHaveLength(4);
+    for (const name of ["Comercial", "Financeiro", "Mais"]) expect(within(nav).getByRole("button", { name }).getAttribute("aria-expanded")).toBe("false");
+    expect(within(nav).getByRole("button", { name: "Operação" }).getAttribute("aria-expanded")).toBe("true");
+    expect(within(nav).getByRole("link", { name: "Tarefas" }).getAttribute("aria-current")).toBe("page");
+    expect(within(nav).getByRole("link", { name: "Entregáveis" }).getAttribute("href")).toBe("/os/pecas");
+    expect(within(nav).getByRole("link", { name: "Roteiros IA" }).getAttribute("href")).toBe("/os/roteiros");
+    fireEvent.click(within(nav).getByRole("button", { name: "Comercial" }));
+    expect(within(nav).getByRole("link", { name: "Clientes" }).getAttribute("href")).toBe("/os/clientes");
+    expect(within(nav).getByRole("button", { name: "Operação" }).getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("mostra o atalho SaaS somente para Super Admin da plataforma", () => {
-    let view = setup("/os");
-    let nav = within(view.container.querySelector("aside")).getByRole("navigation");
-    expect(within(nav).queryByRole("link", { name: "SaaS" })).toBeNull();
-    cleanup();
-
-    layoutAuthState.isPlatformAdmin = true;
-    view = setup("/os/saas");
-    nav = within(view.container.querySelector("aside")).getByRole("navigation");
-    const saas = within(nav).getByRole("link", { name: "SaaS" });
-    expect(saas.getAttribute("href")).toBe("/os/saas");
-    expect(saas.getAttribute("aria-current")).toBe("page");
-  });
-
-  it("abre Producao e mostra Roteiros e Mensuracao", () => {
-    const {container} = setup();
+  it("preserva o acesso a Visão Geral, Mensuração e catálogo sem expor administração", () => {
+    const { container } = setup("/os");
     const nav = within(container.querySelector("aside")).getByRole("navigation");
-    fireEvent.click(within(nav).getByRole("button",{name:"Produção"}));
-    expect(within(nav).getByRole("link",{name:"Roteiros IA"}).getAttribute("href")).toBe("/os/roteiros");
-    expect(within(nav).getByRole("link",{name:"Mensuração"}).getAttribute("href")).toBe("/os/mensuracao");
-    expect(within(nav).getByRole("link",{name:"Tarefas"}).getAttribute("aria-current")).toBe("page");
+    expect(within(nav).getByRole("link", { name: "Visão Geral" }).getAttribute("aria-current")).toBe("page");
+    for (const name of ["Serviços", "Produtos", "Mensuração", "Configurações"]) expect(within(nav).getByRole("link", { name })).toBeTruthy();
+    expect(within(nav).queryByRole("link", { name: "Portfólio" })).toBeNull();
+    expect(within(nav).queryByRole("link", { name: "SaaS" })).toBeNull();
   });
 
-  it("mantem grupos compactos e rolagem no desktop e mobile", () => {
-    const {container} = setup();
-    const desktop = within(container.querySelector("aside")).getByRole("navigation");
-    expect(desktop.className).toContain("overflow-y-auto");
-    for (const name of ["Comercial", "Produção", "Financeiro", "Catálogos", "Sistema"]) {
-      const button = within(desktop).getByRole("button", {name});
-      expect(button.className).toContain("text-sm");
-      expect(button.className).toContain("justify-between");
-    }
-    fireEvent.click(screen.getByRole("button", {name:"Abrir menu"}));
+  it("mostra SaaS e Portfólio apenas ao administrador da plataforma", () => {
+    layoutAuthState.isPlatformAdmin = true;
+    const { container } = setup("/os/saas");
+    const nav = within(container.querySelector("aside")).getByRole("navigation");
+    expect(within(nav).getByRole("link", { name: "SaaS" }).getAttribute("aria-current")).toBe("page");
+    expect(within(nav).getByRole("link", { name: "Portfólio" }).getAttribute("href")).toBe("/os/trabalhos");
+  });
+
+  it("não oferece módulos não autorizados", () => {
+    layoutAuthState.allowedModules = ["hoje", "tarefas"];
+    const { container } = setup("/os/tarefas");
+    const nav = within(container.querySelector("aside")).getByRole("navigation");
+    expect(within(nav).getByRole("link", { name: "Tarefas" })).toBeTruthy();
+    expect(within(nav).queryByRole("link", { name: "Entregáveis" })).toBeNull();
+    expect(within(nav).queryByRole("button", { name: "Financeiro" })).toBeNull();
+    expect(within(nav).queryByRole("button", { name: "Mais" })).toBeNull();
+    expect(within(nav).queryByRole("link", { name: "Nex" })).toBeNull();
+  });
+
+  it("mantém recuperação de assinatura sem atalhos operacionais", () => {
+    layoutAuthState.billingRecoveryOnly = true;
+    const { container } = setup("/os/config/assinatura");
+    const nav = within(container.querySelector("aside")).getByRole("navigation");
+    expect(within(nav).getByRole("link", { name: "Minha assinatura" }).getAttribute("aria-current")).toBe("page");
+    expect(within(nav).getAllByRole("link")).toHaveLength(1);
+    expect(within(nav).queryByRole("button", { name: "Financeiro" })).toBeNull();
+  });
+
+  it("abre a área financeira da rota atual e conserva acesso mobile", () => {
+    const { container } = setup("/os/financeiro/simulador");
+    const nav = within(container.querySelector("aside")).getByRole("navigation");
+    expect(within(nav).getByRole("link", { name: "Simulador" }).getAttribute("aria-current")).toBe("page");
+    fireEvent.click(screen.getByRole("button", { name: "Abrir menu" }));
     const mobile = within(container.querySelectorAll("aside")[1]).getByRole("navigation");
     expect(mobile.className).toContain("overflow-y-auto");
-    fireEvent.click(within(mobile).getByRole("button", {name:"Financeiro"}));
-    expect(within(mobile).getByRole("link",{name:"Relatório financeiro"})).toBeTruthy();
-  });
-
-  it("separa servicos e produtos e restringe portfolio ao Super Admin", () => {
-    let view = setup("/os/catalogo/servicos");
-    let nav = within(view.container.querySelector("aside")).getByRole("navigation");
-    fireEvent.click(within(nav).getByRole("button",{name:"Catálogos"}));
-    expect(within(nav).getByRole("link",{name:"Serviços"}).getAttribute("href")).toBe("/os/catalogo/servicos");
-    expect(within(nav).getByRole("link",{name:"Produtos"}).getAttribute("href")).toBe("/os/catalogo/produtos");
-    fireEvent.click(within(nav).getByRole("button",{name:"Sistema"}));
-    expect(within(nav).queryByRole("link",{name:"Portfólio"})).toBeNull();
-    cleanup();
-
-    layoutAuthState.isPlatformAdmin = true;
-    view = setup("/os/trabalhos");
-    nav = within(view.container.querySelector("aside")).getByRole("navigation");
-    fireEvent.click(within(nav).getByRole("button",{name:"Sistema"}));
-    expect(within(nav).getByRole("link",{name:"Portfólio"}).getAttribute("href")).toBe("/os/trabalhos");
-  });
-
-  it("mantem Simulador dentro de Financeiro", () => {
-    const {container} = setup("/os/financeiro/simulador");
-    const nav = within(container.querySelector("aside")).getByRole("navigation");
-    fireEvent.click(within(nav).getByRole("button",{name:"Financeiro"}));
-    expect(within(nav).getByRole("link",{name:"Simulador"}).getAttribute("href")).toBe("/os/financeiro/simulador");
-    expect(within(nav).getByRole("link",{name:"Simulador"}).getAttribute("aria-current")).toBe("page");
-  });
-
-  it("abre Entregaveis diretamente no mobile", () => {
-    const {container} = setup("/os/tarefas");
-    fireEvent.click(screen.getByRole("button",{name:"Abrir menu"}));
-    const mobile = within(container.querySelectorAll("aside")[1]).getByRole("navigation");
-    fireEvent.click(within(mobile).getByRole("link",{name:"Entregáveis"}));
+    fireEvent.click(within(mobile).getByRole("button", { name: "Operação" }));
+    fireEvent.click(within(mobile).getByRole("link", { name: "Entregáveis" }));
     expect(screen.getByTestId("pathname").textContent).toBe("/os/pecas");
   });
 
-  it("desktop estreito conserva acesso as categorias", () => {
-    const {container} = setup();
+  it("desktop recolhido conserva acesso às categorias", () => {
+    const { container } = setup();
     const sidebar = container.querySelector("aside");
-    fireEvent.click(within(sidebar).getByRole("button",{name:"Recolher menu lateral"}));
+    fireEvent.click(within(sidebar).getByRole("button", { name: "Recolher menu lateral" }));
     expect(sidebar.className).toContain("w-16");
-    fireEvent.click(within(sidebar).getByRole("button",{name:"Produção"}));
+    fireEvent.click(within(sidebar).getByRole("button", { name: "Operação" }));
     expect(sidebar.className).toContain("w-56");
-    expect(within(sidebar).getByRole("link",{name:"Roteiros IA"})).toBeTruthy();
+    expect(within(sidebar).getByRole("link", { name: "Roteiros IA" })).toBeTruthy();
   });
 });

@@ -53,10 +53,12 @@ Deno.test("Portal: cada clique explícito pode reenviar WhatsApp, mas retry da m
       cpf: "",
       cnpj: "",
     }]),
+    Contrato: memoryEntity([{ id: "contract-1", empresa_id: empresaId, cliente_id: clientId, status_contrato: "ativo", tipo_valor: "mensal" }]),
     CicloMensal: memoryEntity([{
       id: cycleId,
       empresa_id: empresaId,
       cliente_id: clientId,
+      contrato_id: "contract-1",
       mes_referencia: "2026-10",
       status_do_ciclo: "em_andamento",
     }]),

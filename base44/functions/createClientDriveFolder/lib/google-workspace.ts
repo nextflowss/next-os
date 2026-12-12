@@ -207,15 +207,25 @@ export async function getCompanyGoogleAccess(options: { entities: any; empresaId
       const refreshToken = await decryptGoogleSecret(googleText(connection.refresh_token_ciphertext, 6000), googleText(connection.refresh_token_iv, 600), secret);
       const refreshed = await refreshGoogleToken(fetchImpl, refreshToken, clientId, clientSecret);
       accessToken = refreshed.accessToken;
-      const encrypted = await encryptGoogleSecret(accessToken, secret);
-      await options.entities.GoogleConnection.update(connection.id, {
-        access_token_ciphertext: encrypted.ciphertext,
-        access_token_iv: encrypted.iv,
-        token_expires_at: new Date(Date.now() + refreshed.expiresIn * 1000).toISOString(),
-        last_checked_at: new Date().toISOString(),
-        error_message: "",
-        status: "active",
-      });
+
+      // O token renovado já é válido para a requisição atual. Persisti-lo é
+      // importante para as próximas chamadas, mas uma falha transitória do
+      // armazenamento não pode derrubar uma operação do Drive que já possui
+      // autorização Google válida.
+      try {
+        const encrypted = await encryptGoogleSecret(accessToken, secret);
+        await options.entities.GoogleConnection.update(connection.id, {
+          access_token_ciphertext: encrypted.ciphertext,
+          access_token_iv: encrypted.iv,
+          token_expires_at: new Date(Date.now() + refreshed.expiresIn * 1000).toISOString(),
+          last_checked_at: new Date().toISOString(),
+          error_message: "",
+          status: "active",
+        });
+      } catch {
+        // Mantém o token fresco somente em memória nesta requisição.
+        // A próxima chamada poderá renovar e tentar persistir novamente.
+      }
     } catch (error) {
       const code = error instanceof GoogleWorkspaceError ? error.code : "";
       const requiresReconnect = ["GOOGLE_REFRESH_REVOKED", "GOOGLE_CREDENTIAL_INVALID", "GOOGLE_CREDENTIAL_MISSING"].includes(code);

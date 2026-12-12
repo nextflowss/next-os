@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "@/lib/AuthContext";
 import {
   BarChart3,
+  LayoutGrid,
   Calculator,
   BookMarked,
   BookOpen,
@@ -83,26 +84,23 @@ function pageTitleForPath(pathname) {
 }
 
 const quickNavItems = [
-  { icon: BarChart3, label: "SaaS", to: "/os/saas", platformAdmin: true },
   { icon: Sun, label: "Hoje", to: "/os/hoje", module: "hoje" },
-  { icon: CheckSquare, label: "Tarefas", to: "/os/tarefas", module: "tarefas" },
-  { icon: Film, label: "Entregáveis", to: "/os/pecas", module: "pecas" },
-  { icon: Users, label: "Clientes", to: "/os/clientes", module: "clientes" },
   { icon: Bot, label: "Nex", to: "/os/central-ia", anyModule: ["central_ia_producao", "central_ia_comercial"] },
 ];
 
-// O menu expõe o trabalho diário e empacota o restante por finalidade.
-// Rotas e permissões permanecem independentes da organização visual.
+// Uma entrada por área. As proteções de rota permanecem intactas.
 const navGroups = [
-  { label: "Comercial", icon: FileSignature, items: [
+  { label: "Comercial", icon: Users, items: [
+    { icon: Users, label: "Clientes", to: "/os/clientes", module: "clientes" },
     { icon: FileSignature, label: "Propostas", to: "/os/propostas", module: "propostas_ia" },
     { icon: FileText, label: "Contratos", to: "/os/contratos", module: "contratos" },
   ] },
-  { label: "Produção", icon: Film, items: [
-    { icon: RefreshCw, label: "Ciclos", to: "/os/ciclos", module: "ciclos" },
+  { label: "Operação", icon: Briefcase, items: [
     { icon: Briefcase, label: "Projetos", to: "/os/projetos", module: "projetos" },
+    { icon: RefreshCw, label: "Ciclos", to: "/os/ciclos", module: "ciclos" },
+    { icon: CheckSquare, label: "Tarefas", to: "/os/tarefas", module: "tarefas" },
+    { icon: Film, label: "Entregáveis", to: "/os/pecas", module: "pecas" },
     { icon: Sparkles, label: "Roteiros IA", to: "/os/roteiros", module: "roteiros_ia" },
-    { icon: BarChart3, label: "Mensuração", to: "/os/mensuracao", module: "pecas" },
   ] },
   { label: "Financeiro", icon: WalletCards, items: [
     { icon: WalletCards, label: "Caixa", to: "/os/financeiro/caixa", module: "financeiro_caixa" },
@@ -111,14 +109,15 @@ const navGroups = [
     { icon: BarChart3, label: "Relatório financeiro", to: "/os/financeiro/relatorios", module: "financeiro" },
     { icon: Calculator, label: "Simulador", to: "/os/financeiro/simulador", module: "financeiro" },
   ] },
-  { label: "Catálogos", icon: BookOpen, items: [
+  { label: "Mais", icon: LayoutGrid, items: [
+    { icon: BarChart3, label: "Visão Geral", to: "/os", module: "visao_geral" },
+    { icon: BarChart3, label: "Mensuração", to: "/os/mensuracao", module: "pecas" },
     { icon: BookOpen, label: "Serviços", to: "/os/catalogo/servicos", module: "catalogo" },
     { icon: Package, label: "Produtos", to: "/os/catalogo/produtos", module: "catalogo" },
-  ] },
-  { label: "Sistema", icon: Settings, items: [
     { icon: Users, label: "Usuários", to: "/os/config/usuarios", module: "usuarios" },
     { icon: BookMarked, label: "Manual", to: "/os/docs", module: "documentacao" },
     { icon: Settings, label: "Configurações", to: "/os/config", module: "configuracoes" },
+    { icon: BarChart3, label: "SaaS", to: "/os/saas", platformAdmin: true },
     { icon: Briefcase, label: "Portfólio", to: "/os/trabalhos", module: "trabalhos", platformAdmin: true },
   ] },
 ];
@@ -128,7 +127,7 @@ export default function OSLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [companyBranding, setCompanyBranding] = useState({});
   const [companyLogoFailed, setCompanyLogoFailed] = useState(false);
-  // Apenas um grupo fica aberto, e todos iniciam recolhidos.
+  // Apenas um grupo fica aberto; o da rota atual abre automaticamente.
   const [openGroup, setOpenGroup] = useState(null);
   const { pathname } = useLocation();
   const { user, papel = user?.role, canAccessModule = () => true, logout = () => {}, refreshAccess = async () => null, billingRecoveryOnly = false, isPlatformAdmin = false, empresaIsPlataforma = false, empresaId = "", empresaNome = "", workspaces = [], switchWorkspace = async () => null, switchingWorkspace = false } = useAuth();
@@ -139,6 +138,7 @@ export default function OSLayout() {
   useEffect(() => {
     let active = true;
     setCompanyLogoFailed(false);
+    setCompanyBranding({});
     if (!empresaId) {
       setCompanyBranding({});
       return () => { active = false; };
@@ -178,22 +178,17 @@ export default function OSLayout() {
       window.clearInterval(intervalId);
     };
   }, [refreshAccess]);
-  const visibleQuickItems = quickNavItems.filter((item) => {
-    if (item.platformAdmin) return isPlatformAdmin;
-    return item.module
-      ? canAccessModule(item.module)
-      : item.anyModule?.some((module) => canAccessModule(module));
-  });
-  const visibleGroups = navGroups
-    .map((group) => ({
-      ...group,
-      items: group.items.filter((item) => {
-        if (item.platformAdmin && !isPlatformAdmin) return false;
-        return item.module
-          ? canAccessModule(item.module)
-          : item.anyModule?.some((module) => canAccessModule(module));
-      }),
-    }))
+  const isItemVisible = (item) => {
+    if (item.platformAdmin && !isPlatformAdmin) return false;
+    if (item.module) return canAccessModule(item.module);
+    if (item.anyModule) return item.anyModule.some((module) => canAccessModule(module));
+    return Boolean(item.platformAdmin && isPlatformAdmin);
+  };
+  const visibleQuickItems = billingRecoveryOnly
+    ? [{ icon: WalletCards, label: "Minha assinatura", to: "/os/config/assinatura" }]
+    : quickNavItems.filter(isItemVisible);
+  const visibleGroups = billingRecoveryOnly ? [] : navGroups
+    .map((group) => ({ ...group, items: group.items.filter(isItemVisible) }))
     .filter((group) => group.items.length > 0);
 
   const activeNavTarget = [...visibleQuickItems, ...visibleGroups.flatMap((group) => group.items || [])]
@@ -205,6 +200,9 @@ export default function OSLayout() {
 
   const isGroupActive = (group) =>
     group.items?.some((item) => isNavItemActive(item.to));
+
+  const activeGroupLabel = visibleGroups.find(isGroupActive)?.label || null;
+  useEffect(() => { setOpenGroup(activeGroupLabel); }, [activeGroupLabel, pathname]);
 
   const toggleGroup = (label) =>
     setOpenGroup((previous) => previous === label ? null : label);
@@ -245,7 +243,7 @@ export default function OSLayout() {
               const active = isNavItemActive(to);
               return (
                 <Link key={to} to={to}
-                  onClick={() => { setMobileOpen(false); if (mobileNotifications) setOpenGroup(null); }}
+                  onClick={() => setMobileOpen(false)}
                   aria-current={active ? "page" : undefined}
                   title={isCollapsed ? label : undefined}
                   className={`flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-pink/60 ${isCollapsed ? "justify-center" : ""} ${active ? "border border-next-pink/20 bg-next-pink/15 font-semibold text-next-pink" : "text-foreground/70 hover:bg-foreground/5 hover:text-foreground"}`}>
@@ -283,7 +281,7 @@ export default function OSLayout() {
                     const active = isNavItemActive(to);
                     return (
                       <Link key={to} to={to}
-                        onClick={() => { setMobileOpen(false); if (mobileNotifications) setOpenGroup(null); }}
+                        onClick={() => setMobileOpen(false)}
                         aria-current={active ? "page" : undefined}
                         className={`flex min-h-10 min-w-0 items-center gap-3 rounded-xl py-2 pl-8 pr-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-next-pink/60 ${active ? "border border-next-pink/20 bg-next-pink/15 font-semibold text-next-pink" : "text-foreground/65 hover:bg-foreground/5 hover:text-foreground"}`}>
                         <Icon className="h-4 w-4 shrink-0" />
@@ -355,7 +353,7 @@ export default function OSLayout() {
         </div>
 
         <main className={`os-main-content flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-6 ${isAIWorkspace ? "os-main-content--chat" : ""}`}>
-          <Outlet />
+          <Outlet key={`${empresaId}:${user?.id || ""}`} />
         </main>
         {!billingRecoveryOnly ? <UploadStatusPanel /> : null}
       </div>

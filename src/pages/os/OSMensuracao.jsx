@@ -356,9 +356,9 @@ export default function OSMensuracao() {
 
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <div className="os-segment-strip inline-flex rounded-xl border border-border bg-secondary p-1">
-          {TABS.map((tab) => <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)} className={`rounded-lg px-3 py-2 text-sm font-semibold transition-colors sm:px-4 ${activeTab === tab.id ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"}`}>{tab.label}</button>)}
+          {TABS.map((tab) => <button key={tab.id} type="button" aria-pressed={activeTab === tab.id} onClick={() => setActiveTab(tab.id)} className={`rounded-lg px-3 py-2 text-sm font-semibold transition-colors sm:px-4 ${activeTab === tab.id ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"}`}>{tab.label}</button>)}
         </div>
-        <select value={clienteFilter} onChange={(event) => setClienteFilter(event.target.value)} className="min-w-48 rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground outline-none focus:border-next-pink/50">
+        <select aria-label="Filtrar mensuração por cliente" value={clienteFilter} onChange={(event) => setClienteFilter(event.target.value)} className="min-w-48 rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground outline-none focus:border-next-pink/50">
           <option value="">Clientes</option>
           {clientes.map((cliente) => <option key={cliente.id} value={cliente.id}>{clientDisplayName(cliente)}</option>)}
         </select>
@@ -471,7 +471,7 @@ function ScoreBadge({ score, compact = false }) {
 }
 
 function Kpi({ icon: Icon, label, value }) {
-  return <div className="rounded-2xl border border-border bg-card p-4"><Icon className="mb-3 h-4 w-4 text-next-pink" /><strong className="block text-xl font-black text-foreground">{value}</strong><span className="mt-1 block text-[11px] text-muted-foreground">{label}</span></div>;
+  return <div className="min-w-0 rounded-xl border border-border bg-card p-3"><div className="flex items-center justify-between gap-2"><span className="text-xs text-muted-foreground">{label}</span><Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-next-pink" /></div><strong className="mt-1 block break-words text-xl font-bold tabular-nums text-foreground">{value}</strong></div>;
 }
 
 function MiniMetric({ label, value }) {
