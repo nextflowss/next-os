@@ -1,13 +1,13 @@
 import { Search, X } from "lucide-react";
 
 /** Layout compartilhado; filtros, consultas e permissoes continuam na pagina.
- * @param {{title: import('react').ReactNode, actions?: import('react').ReactNode, search?: string, onSearchChange?: (value:string)=>void, searchLabel?:string, controls?:import('react').ReactNode, onClearSearch?:()=>void, clearSearchLabel?:string}} props
+ * @param {{title: import('react').ReactNode, actions?: import('react').ReactNode, search?: string, onSearchChange?: (value:string)=>void, searchLabel?:string, controls?:import('react').ReactNode, onClearSearch?:()=>void, clearSearchLabel?:string, className?:string}} props
  */
-export function ListToolbar({ title, actions = null, search = "", onSearchChange, searchLabel = "Buscar", controls = null, onClearSearch, clearSearchLabel = "Limpar busca" }) {
+export function ListToolbar({ title, actions = null, search = "", onSearchChange, searchLabel = "Buscar", controls = null, onClearSearch, clearSearchLabel = "Limpar busca", className = "" }) {
   const canClear = Boolean(onClearSearch || (onSearchChange && search));
   const clearSearch = onClearSearch || (() => onSearchChange?.(""));
   return (
-    <header className="os-list-toolbar mb-3 rounded-xl border border-border bg-card p-2.5 sm:p-3">
+    <header className={`os-list-toolbar mb-3 rounded-xl border border-border bg-card p-2.5 sm:p-3 ${className}`}>
       <div className="os-list-toolbar-heading flex min-w-0 items-center justify-between gap-2">
         <h1 className="min-w-0 text-lg font-black leading-tight text-foreground sm:text-xl">{title}</h1>
         {actions ? <div className="os-list-toolbar-actions flex shrink-0 items-center gap-1.5">{actions}</div> : null}
