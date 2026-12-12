@@ -71,7 +71,8 @@ export default function OSHoje() {
   const partialTasks = scope.truncated.includes("tarefas");
   const partialPieces = scope.truncated.includes("pecas");
   const hasTodayAgenda = agenda.some((item) => item.data === today && item.status !== "cancelado" && item.arquivado !== true);
-  const allClear = operations.summary.dueToday === 0
+  const allClear = !partialError && !partialLoading && !scope.potentiallyTruncated && !scope.truncated.length
+    && operations.summary.dueToday === 0
     && operations.summary.overdue === 0
     && operations.summary.blocked === 0
     && operations.summary.approvals === 0

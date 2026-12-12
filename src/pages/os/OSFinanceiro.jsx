@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { ListToolbar } from "@/components/os/ListToolbar";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { businessDateKey } from "@/features/os/shared/operational-date-range";
 import { Link, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { authorizedDataService } from "@/services/access/access.service";
@@ -215,7 +216,7 @@ function sortFinancialItems(list) {
 }
 
 function initialForView(view) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = businessDateKey();
   if (view === "caixa") {
     return {
       tipo_movimento: "entrada",
@@ -266,6 +267,8 @@ export default function OSFinanceiro() {
   const [patrimonios, setPatrimonios] = useState([]);
   const [companyBranding, setCompanyBranding] = useState({});
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const readVersion = useRef(0);
   const [modal, setModal] = useState(null);
   const [statusFilter, setStatusFilter] = useState("abertos");
   const [clientSearch, setClientSearch] = useState("");
@@ -279,6 +282,7 @@ export default function OSFinanceiro() {
   const [settlementModal, setSettlementModal] = useState(null);
 
   const load = async () => {
+    const version = ++readVersion.current;
     setLoading(true);
     try {
       const resources = ["Financeiro", "Cliente", "Contrato", "Catalogo", "Projeto", "CicloMensal", ...(hasBalanceAccess ? ["Patrimonio"] : [])];
@@ -286,6 +290,7 @@ export default function OSFinanceiro() {
         authorizedDataService.listResources(resources),
         authorizedDataService.getCompanyBranding().catch(() => ({})),
       ]);
+      if (version !== readVersion.current) return;
       setCompanyBranding(branding || {});
       setItems(sortFinancialItems((data.Financeiro || []).filter((item) => item.arquivado !== true)));
       setClientes((data.Cliente || []).filter((item) => item.arquivado !== true));
@@ -294,8 +299,11 @@ export default function OSFinanceiro() {
       setProjetos((data.Projeto || []).filter((item) => item.arquivado !== true));
       setCiclos((data.CicloMensal || []).filter((item) => item.arquivado !== true));
       setPatrimonios(hasBalanceAccess ? (data.Patrimonio || []).filter((item) => item.arquivado !== true) : []);
+      setLoadError(false);
+    } catch {
+      if (version === readVersion.current) setLoadError(true);
     } finally {
-      setLoading(false);
+      if (version === readVersion.current) setLoading(false);
     }
   };
 
@@ -303,7 +311,11 @@ export default function OSFinanceiro() {
     if (["receber", "pagar"].includes(view)) setStatusFilter("abertos");
     setClientSearch("");
     setSelectedIds([]);
+    setModal(null);
+    setSettlementModal(null);
+    setSelectedCashSession(null);
     void load();
+    return () => { readVersion.current += 1; };
   }, [view, accessProfile?.empresa_id]);
 
   const totals = useMemo(() => {
@@ -398,7 +410,7 @@ export default function OSFinanceiro() {
     setReopeningId(item.id);
     try {
       await ensureReopenAllowed(item);
-      const today = new Date().toISOString().slice(0, 10);
+      const today = businessDateKey();
       const updated = unwrapCommandResult(await reabrirRegistroFinanceiro(item.id, today));
       setItems((current) => current.map((record) => record.id === item.id ? { ...record, ...updated } : record));
       toast.success("Conta reaberta com sucesso.");
@@ -414,7 +426,7 @@ export default function OSFinanceiro() {
     if (!window.confirm(`Reabrir ${selectedCancelledItems.length} conta(s) cancelada(s)? Os mesmos registros serão preservados, sem criar novas cobranças.`)) return;
     setBatchBusy("reopen");
     try {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = businessDateKey();
       const results = await Promise.allSettled(selectedCancelledItems.map(async (item) => {
         await ensureReopenAllowed(item);
         return unwrapCommandResult(await reabrirRegistroFinanceiro(item.id, today));
@@ -446,7 +458,7 @@ export default function OSFinanceiro() {
     if (!window.confirm(`Cancelar ${selectedOpenItems.length} conta(s) em aberto, totalizando ${formatCurrencyBRL(total)}? Os registros serão preservados como cancelados e não irão para o caixa.`)) return;
     setBatchBusy("cancel");
     try {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = businessDateKey();
       const ids = new Set(selectedOpenItems.map((item) => item.id));
       const results = await Promise.allSettled(selectedOpenItems.map((item) => {
         const observations = String(item.observacoes || "");
@@ -479,6 +491,17 @@ export default function OSFinanceiro() {
       setBatchBusy("");
     }
   };
+
+  if (loadError || loading) return (
+    <div className="os-page">
+      <ListToolbar title={config.title} />
+      {loadError ? <div role="alert" className="rounded-xl border border-border bg-card p-5">
+        <p className="text-sm font-semibold">Não foi possível carregar o financeiro.</p>
+        <p className="mt-1 text-xs text-muted-foreground">Os valores não foram confirmados. Nenhum lançamento foi alterado por esta leitura.</p>
+        <button type="button" disabled={loading} onClick={() => void load()} className="mt-3 rounded-lg border border-border px-3 py-2 text-sm font-semibold">{loading ? "Consultando..." : "Tentar novamente"}</button>
+      </div> : <Loading />}
+    </div>
+  );
 
   return (
     <div className="os-page">
@@ -919,7 +942,7 @@ function FinancialTable({ items, view, clientes, contratos, catalogo = [], proje
 function Relatorios({ items, totals, hasCashAccess, hasAdvancedReportsAccess, hasBalanceAccess, clientes, projetos, ciclos, patrimonios, company = {}, canManageAssets, onAssetsChanged }) {
   const [dreMode, setDreMode] = useState("realizado");
   const [periodPreset, setPeriodPreset] = useState("mes");
-  const [referenceMonth, setReferenceMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [referenceMonth, setReferenceMonth] = useState(businessDateKey().slice(0, 7));
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
   const byRevenueOrigin = useMemo(() => groupValues(
@@ -1119,7 +1142,7 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
   const settled = settledAmount(item);
   const balance = openBalance(item);
   const [amount, setAmount] = useState(balance > 0 ? balance.toFixed(2) : "");
-  const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0, 10));
+  const [paymentDate, setPaymentDate] = useState(businessDateKey());
   const [method, setMethod] = useState("");
   const [note, setNote] = useState("");
   const [proofUrl, setProofUrl] = useState("");
@@ -1252,7 +1275,7 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
     if (!window.confirm(`Estornar este ${actionLabel} de ${formatCurrencyBRL(entry.total_previsto)}? O caixa receberá a contrapartida e o saldo da conta será reaberto.`)) return;
     setReversingId(entry.id);
     try {
-      await estornarBaixaFinanceira(item.id, entry.id, new Date().toISOString().slice(0, 10));
+      await estornarBaixaFinanceira(item.id, entry.id, businessDateKey());
       setHasConfirmedAction(true);
       toast.success("Baixa estornada e saldo recalculado.");
       await onChanged();
@@ -1269,7 +1292,7 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
     if (!window.confirm(`Estornar a baixa total de ${formatCurrencyBRL(total)}? O sistema preservará o histórico e reabrirá a conta.`)) return;
     setReversingId("legacy");
     try {
-      await estornarRegistroFinanceiro(item, new Date().toISOString().slice(0, 10));
+      await estornarRegistroFinanceiro(item, businessDateKey());
       setHasConfirmedAction(true);
       toast.success("Baixa estornada e conta reaberta.");
       await onChanged();
@@ -1512,7 +1535,7 @@ function FinanceiroModal({ item, initial, view, clientes, contratos, projetos, i
             : form.natureza || (movimento === "entrada" ? "conta_receber" : "conta_pagar"),
           origem_lancamento: form.origem_lancamento || "manual",
           status_pagamento: isCash ? "pago" : (form.status_pagamento || "pendente"),
-          data_pagamento: isCash ? (form.data_pagamento || new Date().toISOString().slice(0, 10)) : form.data_pagamento,
+          data_pagamento: isCash ? (form.data_pagamento || businessDateKey()) : form.data_pagamento,
           total_previsto: Number(form.total_previsto || 0),
           valor_mensal: Number(form.valor_mensal || 0),
           verba_anuncio: Number(form.verba_anuncio || 0),

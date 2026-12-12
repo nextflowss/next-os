@@ -99,10 +99,10 @@ export function TodayAgenda({ agenda = [], today, clientsById }) {
     .sort((a, b) => String(a.hora_inicio || "").localeCompare(String(b.hora_inicio || "")));
   if (!events.length) return null;
   return (
-    <DashboardSection title="Agenda de hoje" description={`${events.length} compromisso(s) agendado(s)`} action={<Link to="/os/tarefas" className="text-xs font-semibold text-next-pink">Abrir agenda →</Link>}>
+    <DashboardSection title="Agenda de hoje" description={`${events.length} compromisso(s) agendado(s)`} action={<Link to="/os/tarefas?view=agenda" className="text-xs font-semibold text-next-pink">Abrir agenda →</Link>}>
       <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
         {events.slice(0, 6).map((event) => (
-          <Link key={event.id} to="/os/tarefas" className="flex items-center gap-3 rounded-xl border border-border bg-secondary/40 p-3 transition hover:border-next-cyan/30">
+          <Link key={event.id} to={`/os/tarefas?view=agenda&agenda=${encodeURIComponent(event.id)}`} className="flex items-center gap-3 rounded-xl border border-border bg-secondary/40 p-3 transition hover:border-next-cyan/30">
             <div className="flex h-10 min-w-[64px] items-center justify-center rounded-lg bg-next-cyan/10 text-sm font-black text-next-cyan">{event.hora_inicio || "—"}</div>
             <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-foreground">{event.titulo}</p><p className="mt-0.5 truncate text-xs text-muted-foreground">{clientsById.get(event.cliente_id)?.nome || "Sem cliente"}{event.local ? ` · ${event.local}` : ""}</p></div>
             <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -164,9 +164,9 @@ export function TodayTaskQueue({ items, clientsById, cyclesById, piecesById, onS
                   <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap lg:shrink-0 lg:justify-end">
                     {onStart && task.status === "pendente" && !item.isBlocked ? <ActionButton disabled={busy} onClick={() => onStart(task)} icon={CirclePlay} label="Iniciar" /> : null}
                     {onComplete && !item.isBlocked && !["concluida", "cancelada"].includes(task.status) ? <ActionButton disabled={busy} onClick={() => onComplete(task)} icon={Check} label="Concluir" primary /> : null}
-                    <RouteButton to="/os/tarefas" label="Abrir" />
-                    {piece ? <RouteButton to="/os/pecas" label="Abrir entregável" compact /> : null}
-                    {cycle ? <RouteButton to="/os/ciclos" label="Abrir ciclo" compact /> : null}
+                    <RouteButton to={`/os/tarefas?tarefa=${encodeURIComponent(task.id)}`} label="Abrir" />
+                    {piece ? <RouteButton to={`/os/pecas?peca=${encodeURIComponent(piece.id)}`} label="Abrir entregável" compact /> : null}
+                    {cycle ? <RouteButton to={`/os/ciclos?ciclo=${encodeURIComponent(cycle.id)}`} label="Abrir ciclo" compact /> : null}
                   </div>
                 </div>
               </article>
@@ -191,23 +191,23 @@ export function TodayOperationalGrid({ operations, clientsById, cyclesById, resp
   const cards = [];
   if (operations.overduePieces.length) cards.push({
     key: "overdue-pieces", title: "Entregáveis atrasados", icon: AlertTriangle, tone: "text-red-400",
-    content: operations.overduePieces.slice(0, 6).map((piece) => ({ id: piece.id, title: piece.nome_peca, detail: `${clientsById.get(piece.cliente_id)?.nome || "Sem cliente"} · ${responsibleIdentity(piece, responsibleDirectory).name}`, deadline: `Prazo: ${formatDate(piece.prazo)}`, to: "/os/pecas" })),
+    content: operations.overduePieces.slice(0, 6).map((piece) => ({ id: piece.id, title: piece.nome_peca, detail: `${clientsById.get(piece.cliente_id)?.nome || "Sem cliente"} · ${responsibleIdentity(piece, responsibleDirectory).name}`, deadline: `Prazo: ${formatDate(piece.prazo)}`, to: `/os/pecas?peca=${encodeURIComponent(piece.id)}` })),
   });
   if (operations.recordings.length) cards.push({
     key: "recordings", title: "Gravações de hoje", icon: Video, tone: "text-next-cyan",
-    content: operations.recordings.slice(0, 6).map(({ task }) => ({ id: task.id, title: task.titulo, detail: `${clientsById.get(task.cliente_id)?.nome || "Sem cliente"} · ${responsibleIdentity(task, responsibleDirectory).name}`, deadline: "Hoje", to: "/os/tarefas" })),
+    content: operations.recordings.slice(0, 6).map(({ task }) => ({ id: task.id, title: task.titulo, detail: `${clientsById.get(task.cliente_id)?.nome || "Sem cliente"} · ${responsibleIdentity(task, responsibleDirectory).name}`, deadline: "Hoje", to: `/os/tarefas?tarefa=${encodeURIComponent(task.id)}` })),
   });
   if (operations.approvals.length) cards.push({
     key: "approvals", title: "Aprovações pendentes", icon: Check, tone: "text-next-purple",
-    content: operations.approvals.slice(0, 6).map((piece) => ({ id: piece.id, title: piece.nome_peca, detail: `${clientsById.get(piece.cliente_id)?.nome || "Sem cliente"} · ${responsibleIdentity(piece, responsibleDirectory).name}`, deadline: formatDate(piece.prazo), to: "/os/pecas" })),
+    content: operations.approvals.slice(0, 6).map((piece) => ({ id: piece.id, title: piece.nome_peca, detail: `${clientsById.get(piece.cliente_id)?.nome || "Sem cliente"} · ${responsibleIdentity(piece, responsibleDirectory).name}`, deadline: formatDate(piece.prazo), to: `/os/pecas?peca=${encodeURIComponent(piece.id)}` })),
   });
   if (operations.deliveries.length) cards.push({
     key: "deliveries", title: "Entregas próximas", icon: CalendarClock, tone: "text-yellow-400",
-    content: operations.deliveries.slice(0, 6).map((delivery) => ({ id: `${delivery.kind}-${delivery.id}`, title: delivery.title, detail: delivery.kind === "piece" ? clientDisplayName(clientsById.get(delivery.record.cliente_id), "Sem cliente") : compactCycleLabel(cyclesById.get(delivery.record.ciclo_mensal_id)), deadline: formatDate(delivery.deadline), to: delivery.kind === "piece" ? "/os/pecas" : "/os/tarefas" })),
+    content: operations.deliveries.slice(0, 6).map((delivery) => ({ id: `${delivery.kind}-${delivery.id}`, title: delivery.title, detail: delivery.kind === "piece" ? clientDisplayName(clientsById.get(delivery.record.cliente_id), "Sem cliente") : compactCycleLabel(cyclesById.get(delivery.record.ciclo_mensal_id)), deadline: formatDate(delivery.deadline), to: delivery.kind === "piece" ? `/os/pecas?peca=${encodeURIComponent(delivery.id)}` : `/os/tarefas?tarefa=${encodeURIComponent(delivery.id)}` })),
   });
   if (operations.blocked.length) cards.push({
     key: "blocked", title: "Bloqueios", icon: AlertTriangle, tone: "text-orange-400",
-    content: operations.blocked.slice(0, 6).map(({ task, blockers }) => ({ id: task.id, title: task.titulo, detail: blockers.length ? `${blockers.length} dependência(s) pendente(s)` : "Bloqueio registrado na tarefa", deadline: responsibleIdentity(task, responsibleDirectory).name, to: "/os/tarefas" })),
+    content: operations.blocked.slice(0, 6).map(({ task, blockers }) => ({ id: task.id, title: task.titulo, detail: blockers.length ? `${blockers.length} dependência(s) pendente(s)` : "Bloqueio registrado na tarefa", deadline: responsibleIdentity(task, responsibleDirectory).name, to: `/os/tarefas?tarefa=${encodeURIComponent(task.id)}` })),
   });
 
   if (!cards.length) return null;

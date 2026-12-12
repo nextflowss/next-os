@@ -347,7 +347,8 @@ async function resolvePortalContext(entities: any, token: string) {
   const cycles = (Array.isArray(rows) ? rows : [])
     .filter((item: any) => String(item.empresa_id || "") === empresaId && String(item.cliente_id || "") === clientId)
     .sort((a: any, b: any) => String(b.mes_referencia || "").localeCompare(String(a.mes_referencia || "")));
-  const currentMonthRef = new Date().toISOString().slice(0, 7);
+  const businessMonthParts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza", year: "numeric", month: "2-digit" }).formatToParts(new Date());
+  const currentMonthRef = `${businessMonthParts.find(part => part.type === "year")?.value}-${businessMonthParts.find(part => part.type === "month")?.value}`;
   const currentCycle = cycles.find((item: any) => item.arquivado !== true && item.status_do_ciclo !== "cancelado" && safeText(item.mes_referencia, 20) === currentMonthRef)
     || cycles.find((item: any) => item.arquivado !== true && item.status_do_ciclo !== "cancelado" && safeText(item.mes_referencia, 20) <= currentMonthRef)
     || [...cycles].reverse().find((item: any) => item.arquivado !== true && item.status_do_ciclo !== "cancelado")
