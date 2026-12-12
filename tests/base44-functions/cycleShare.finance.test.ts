@@ -24,6 +24,7 @@ Deno.test("portal soma pendencias antigas de todos os contratos, desconta baixas
   const share = { id: "share-1", empresa_id: empresaId, client_id: clienteId, cycle_id: "cycle-current", token, enabled: true };
   const pinUpdatedAt = "2026-10-01T12:00:00.000Z";
   const credential = {
+    id:"credential-1", empresa_id:empresaId, cliente_id:clienteId,
     pin_hash: await hashPortalPin("2468", clienteId, secret),
     pin_updated_at: pinUpdatedAt,
   };

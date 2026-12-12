@@ -42,8 +42,9 @@ Deno.test("aceite real no Portal encerra Roteiros e sincroniza somente o Reel al
     drive_producao_pdf_file_id: "producao",
     drive_producao_pdf_saved_at: "2026-10-16T12:00:00.000Z",
   };
-  const credential = { pin_hash: await hashPortalPin("2468", clientId, secret), pin_updated_at: pinUpdatedAt };
+  const credential = { id:"credential-1", empresa_id:empresaId, cliente_id:clientId, pin_hash: await hashPortalPin("2468", clientId, secret), pin_updated_at: pinUpdatedAt };
   const entities = withAccessEntities({
+    Empresa: {get: async (id:string) => id === empresaId ? {id, status:"ativa"} : null},
     CycleShare: { filter: async () => [{
       id: "share", empresa_id: empresaId, client_id: clientId, cycle_id: cycleId, token, enabled: true,
     }] },
@@ -133,8 +134,9 @@ Deno.test("primeira leva aprovada mantém tarefa de roteiros em andamento enquan
     aprovacao_cliente_status: "aguardando_cliente",
     drive_cliente_pdf_url: "https://drive.google.com/file/d/lote-1/view",
   };
-  const credential = { pin_hash: await hashPortalPin("2468", clientId, secret), pin_updated_at: pinUpdatedAt };
+  const credential = { id:"credential-1", empresa_id:empresaId, cliente_id:clientId, pin_hash: await hashPortalPin("2468", clientId, secret), pin_updated_at: pinUpdatedAt };
   const entities = withAccessEntities({
+    Empresa: {get: async (id:string) => id === empresaId ? {id, status:"ativa"} : null},
     CycleShare: { filter: async () => [{
       id: "share", empresa_id: empresaId, client_id: clientId, cycle_id: cycleId, token, enabled: true,
     }] },

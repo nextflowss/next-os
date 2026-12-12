@@ -25,7 +25,7 @@ Deno.test("portal avulso autentica sem ciclo, exibe apenas entregáveis reais e 
   const foreign = { ...own,id:"foreign",cliente_id:"other" };
   const credential = {id:"credential", empresa_id, cliente_id, pin_hash:await hashPortalPin("2468",cliente_id,secret),pin_updated_at:new Date().toISOString()};
   const e:any = { Cliente:mem([{id:cliente_id,empresa_id,email:"client@test.invalid",nome:"Cliente"}]), Contrato:mem([contract]), Projeto:mem([project]), CicloMensal:mem(), CycleShare:mem(), ClientPortalCredential:mem([credential]),
-    Empresa:mem([{id:empresa_id,nome:"Empresa"}]), Catalogo:mem(), AppConfig:mem(), Tarefa:mem(), PecaConteudo:mem([own,foreign]), Agenda:mem(), Financeiro:mem(), RoteiroGeracao:mem(), ContratoDocumento:mem(), ContratoAceiteEletronico:mem(), EventoSistema:mem(), NotificacaoLeitura:mem() };
+    Empresa:mem([{id:empresa_id,nome:"Empresa",status:"ativa"}]), Catalogo:mem(), AppConfig:mem(), Tarefa:mem(), PecaConteudo:mem([own,foreign]), Agenda:mem(), Financeiro:mem(), RoteiroGeracao:mem(), ContratoDocumento:mem(), ContratoAceiteEletronico:mem(), EventoSistema:mem(), NotificacaoLeitura:mem() };
   const invoke = async (data:any) => {const res = await handleRequest(new Request("https://portal.test",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(data)}),()=>({auth:{me:async()=>null},asServiceRole:{entities:e}}));return {status:res.status,body:await res.json()};};
   const login=await invoke({operation:"portal_login",identifier:"client@test.invalid",pin:"2468"});
   eq(login.status,200);eq(e.CicloMensal.rows.length,0);eq(e.CycleShare.rows[0].project_id,"project");

@@ -194,7 +194,8 @@ async function portalFilterStrict(
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       const rows = await entity.filter(query, sort, limit);
-      return Array.isArray(rows) ? rows : [];
+      if (!Array.isArray(rows) || rows.length >= limit) throw new Error("PORTAL_READ_INCOMPLETE");
+      return rows;
     } catch (error) {
       lastError = error;
       if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 80));
@@ -210,6 +211,7 @@ async function portalCredentials(entities: any, empresaId: string, clientId: str
     "-pin_updated_at",
     100,
   );
+  if (rows.some((item: any) => !item?.id || String(item.empresa_id || "") !== empresaId || String(item.cliente_id || "") !== clientId)) throw new Error("PORTAL_CREDENTIAL_SCOPE_MISMATCH");
   return [...rows].sort((a: any, b: any) => {
     const aLastLogin = safeText(a?.last_login_at, 80);
     const bLastLogin = safeText(b?.last_login_at, 80);
@@ -294,7 +296,13 @@ async function findPortalClientsByIdentifier(entities: any, identifier: string) 
   return [...found.values()];
 }
 
+async function portalCompanyActive(entities: any, empresaId: string) {
+  const company = await entities.Empresa.get(empresaId);
+  return Boolean(company && String(company.id) === empresaId && company.status === "ativa" && company.arquivado !== true);
+}
+
 async function availablePortalTargets(entities: any, empresaId: string, clientId: string) {
+  if (!await portalCompanyActive(entities, empresaId)) return null;
   const today = portalDateKey();
   const currentMonthRef = today.slice(0, 7);
   const client = await entities.Cliente.get(clientId);
@@ -345,7 +353,7 @@ async function portalLoginCandidateFromHandle(entities: any, handle: string, sec
     entities.Cliente.get(decoded.clientId).catch(() => null),
     portalCredential(entities, decoded.empresaId, decoded.clientId),
   ]);
-  if (!client || String(client.empresa_id || "") !== decoded.empresaId || !credential?.pin_hash) return null;
+  if (!client || String(client.id) !== decoded.clientId || String(client.empresa_id || "") !== decoded.empresaId || client.arquivado === true || !credential?.pin_hash || !await portalCompanyActive(entities, decoded.empresaId)) return null;
   if (safeText(credential.pin_updated_at, 80) !== decoded.pinUpdatedAt) return null;
   return { client, credential, empresaId: decoded.empresaId, clientId: decoded.clientId };
 }
@@ -737,7 +745,7 @@ function financialCompetency(item: any, byId: Map<string, any>, cycleMonth: stri
   return cycleMonth;
 }
 
-export async function handleRequest(
+async function handlePortalRequest(
   request: Request,
   createClient: (request: Request) => any = createClientFromRequest,
 ) {
@@ -769,7 +777,7 @@ export async function handleRequest(
         for (const client of clients) {
           const empresaId = safeText(client?.empresa_id, 120);
           const clientId = safeText(client?.id, 120);
-          if (!empresaId || !clientId) continue;
+          if (!empresaId || !clientId || client.arquivado === true || !await portalCompanyActive(entities, empresaId)) continue;
           const credential = await portalCredential(entities, empresaId, clientId);
           if (credential?.pin_hash) candidates.push({ client, credential, empresaId, clientId });
         }
@@ -2147,6 +2155,14 @@ export async function handleRequest(
   } finally {
     base44.cleanup?.();
   }
+}
+
+export async function handleRequest(request: Request, createClient: (request: Request) => any = createClientFromRequest) {
+  const response = await handlePortalRequest(request, createClient);
+  // Never cache authenticated portal data, documents, or PIN failure responses.
+  response.headers.set("Cache-Control", "no-store, private");
+  response.headers.set("X-Content-Type-Options", "nosniff");
+  return response;
 }
 
 export default async function handler(request: Request) {
