@@ -158,6 +158,7 @@ Deno.test("shared helpers remain canonical and the registered host copies stay s
     ["lib/diagnostic-events.ts", "diagnostic-events.ts"],
     ["lib/financial-split.ts", "financial-split.ts"],
     ["lib/google-workspace.ts", "google-workspace.ts"],
+    ["lib/project-portal-media.ts", "project-portal-media.ts"],
     ["lib/recording-deliverables.ts", "recording-deliverables.ts"],
     ["lib/script-approval.ts", "script-approval.ts"],
     ["lib/weekly-script-milestones.ts", "weekly-script-milestones.ts"],

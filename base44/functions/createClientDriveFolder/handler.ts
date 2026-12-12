@@ -1,6 +1,7 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { canPerform, resolveAccessProfile } from "./lib/nextos-access.ts";
 import { GoogleWorkspaceError, getCompanyGoogleAccess, googleText } from "./lib/google-workspace.ts";
+import { resolveProjectPortalFolders } from "./lib/project-portal-media.ts";
 
 const DRIVE_API = "https://www.googleapis.com/drive/v3";
 const FOLDER_MIME = "application/vnd.google-apps.folder";
@@ -520,6 +521,133 @@ function safeLog(dependencies: DriveStructureDependencies, event: Record<string,
   else console.error("[createClientDriveFolder]", event);
 }
 
+
+type PublicContextKind = "cycle" | "project";
+type PublicSyncResult = { label: string; state: "confirmed" | "released" | "review" | "error"; reason?: string };
+function activeDriveContext(row:any,empresaId:string,kind:PublicContextKind){
+  return Boolean(row?.id && row.cliente_id && String(row.empresa_id||"")===empresaId && row.arquivado!==true && String(kind==="cycle"?row.status_do_ciclo:row.status)!=="cancelado" && row.driveFolderId);
+}
+async function completeScopedRows(entity:any,query:Record<string,string>){
+  const rows:any[]=[]; const ids=new Set<string>();
+  for(let skip=0;skip<2000;skip+=100){
+    const page=await entity.filter(query,"id",100,skip);
+    if(!Array.isArray(page)||page.length>100)throw new SafeFunctionError(503,"Não foi possível confirmar a lista completa.","DRIVE_SYNC_LIST_INVALID");
+    for(const row of page){
+      if(!row?.id||ids.has(String(row.id)))throw new SafeFunctionError(503,"A paginação não pôde ser confirmada.","DRIVE_SYNC_LIST_INVALID");
+      ids.add(String(row.id));rows.push(row);
+    }
+    if(page.length<100)return rows;
+  }
+  throw new SafeFunctionError(409,"Há mais registros do que o limite de sincronização. Revise o lote.","DRIVE_SYNC_LIST_LIMIT");
+}
+async function syncPublicDrivePermissions(options:{base44:any;user:any;empresaId:string;body:any;dependencies:DriveStructureDependencies;fetchImpl:typeof fetch;envGet:(key:string)=>string|undefined;now:()=>Date}):Promise<Response>{
+  const {base44,user,empresaId,body,dependencies,fetchImpl,envGet,now}=options;
+  if(user.nextos_profile?.papel!=="admin" || !canPerform(user.nextos_profile,"update","CicloMensal"))throw new SafeFunctionError(403,"Somente o administrador pode sincronizar permissões em lote.","FORBIDDEN");
+  const entities=base44.asServiceRole.entities;
+  const phase=String(body.phase||"");
+  if(phase==="list"){
+    const [cycles,projects]=await Promise.all([completeScopedRows(entities.CicloMensal,{empresa_id:empresaId}),completeScopedRows(entities.Projeto,{empresa_id:empresaId})]);
+    const contexts=[...cycles.filter(r=>activeDriveContext(r,empresaId,"cycle")).map(r=>({kind:"cycle",id:String(r.id),label:String(r.nome_ciclo||r.mes_referencia||"Ciclo").slice(0,180)})),...projects.filter(r=>activeDriveContext(r,empresaId,"project")).map(r=>({kind:"project",id:String(r.id),label:String(r.nome_projeto||"Projeto").slice(0,180)}))];
+    return Response.json({ok:true,empresaId,contexts,withoutStructure:cycles.filter(r=>r.empresa_id===empresaId&&r.arquivado!==true&&r.status_do_ciclo!=="cancelado"&&!r.driveFolderId).length+projects.filter(r=>r.empresa_id===empresaId&&r.arquivado!==true&&r.status!=="cancelado"&&!r.driveFolderId).length});
+  }
+  if(phase!=="apply"||!["cycle","project"].includes(String(body.kind))||!body.contextId||body.confirmed!==true)throw new SafeFunctionError(400,"Confirme a sincronização de um contexto válido.","INVALID_DRIVE_SYNC");
+  const kind=body.kind as PublicContextKind;
+  const entity=kind==="cycle"?entities.CicloMensal:entities.Projeto;
+  const context=await entity.get(String(body.contextId)).catch(()=>null);
+  if(!activeDriveContext(context,empresaId,kind)||String(context.id)!==String(body.contextId))throw new SafeFunctionError(404,"Contexto não encontrado ou sem estrutura válida.","DRIVE_SYNC_CONTEXT_NOT_FOUND");
+  const client=await entities.Cliente.get(String(context.cliente_id)).catch(()=>null);
+  if(!client||String(client.id)!==String(context.cliente_id)||String(client.empresa_id||"")!==empresaId||client.arquivado===true||!client.driveFolderId)throw new SafeFunctionError(404,"Cadastro do cliente sem pasta válida.","DRIVE_SYNC_CLIENT_NOT_FOUND");
+  const google=await (dependencies.getGoogleAccess||getCompanyGoogleAccess)({entities,empresaId,requireService:"drive",fetchImpl,envGet});
+  const accessToken=googleText(google.accessToken,5000);
+  const companyRootId=googleText(google.connection?.drive_parent_folder_id,300);
+  if(!accessToken||!companyRootId)throw new SafeFunctionError(503,"Drive não configurado.","DRIVE_PARENT_NOT_CONFIGURED");
+  const clientId=String(client.id),contextId=String(context.id);
+  const results:PublicSyncResult[]=[];
+  const norm=(v:unknown)=>String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+  const folderMatches=(f:DriveFile|null,parent:string,name?:string,role?:string,scoped=true)=>{
+    if(!f||f.trashed||f.mimeType!==FOLDER_MIME||!Array.isArray(f.parents)||f.parents.length!==1||f.parents[0]!==parent||(name&&norm(f.name)!==norm(name)))return false;
+    const p=f.appProperties||{};
+    return (!p.nextos_client_id||p.nextos_client_id===clientId)&&(!role||!p.nextos_folder_role||p.nextos_folder_role===role)&&(!scoped||((!p.nextos_cycle_id||kind==="cycle"&&p.nextos_cycle_id===contextId)&&(!p.nextos_project_id||kind==="project"&&p.nextos_project_id===contextId)));
+  };
+  const root=await getFolder(String(client.driveFolderId),accessToken,fetchImpl);
+  if(!folderMatches(root,companyRootId,undefined,"client_root",false))throw new SafeFunctionError(409,"A pasta do cliente não pertence à raiz Google configurada.","DRIVE_CLIENT_ROOT_MISMATCH");
+  const listChildren=async(id:string):Promise<any[]>=>{
+    const params=new URLSearchParams({q:"'"+escapeDriveQuery(id)+"' in parents and trashed = false",fields:"nextPageToken,incompleteSearch,files(id,name,mimeType,parents,trashed,appProperties)",pageSize:"100",spaces:"drive",supportsAllDrives:"true",includeItemsFromAllDrives:"true"});
+    const rows:any[]=[];
+    for(let page=0;page<30;page++){
+      const data=await driveJson(DRIVE_API+"/files?"+params,{method:"GET"},accessToken,fetchImpl);
+      if(data?.incompleteSearch===true||!Array.isArray(data?.files))throw new SafeFunctionError(503,"Listagem incompleta.","DRIVE_SYNC_LIST_INVALID");
+      if(data.files.some((f:any)=>!f?.id||f.trashed===true||!Array.isArray(f.parents)||f.parents.length!==1||f.parents[0]!==id))throw new SafeFunctionError(409,"Vínculo de arquivo não confirmado.","DRIVE_SYNC_CONTENT_MISMATCH");
+      rows.push(...data.files);
+      if(!data.nextPageToken)return rows;
+      params.set("pageToken",String(data.nextPageToken));
+    }
+    throw new SafeFunctionError(409,"Listagem extensa demais.","DRIVE_SYNC_LIST_LIMIT");
+  };
+  const release=async(id:string,label:string)=>{
+    try{
+      const before=await listPermissions(id,accessToken,fetchImpl);
+      if(before.some(p=>p.type==="anyone"&&p.role==="reader"&&p.allowFileDiscovery!==true)){results.push({label,state:"confirmed"});return true;}
+      await ensureAnyoneReader(id,accessToken,fetchImpl);
+      results.push({label,state:"released"});return true;
+    }catch{results.push({label,state:"error",reason:"O Drive não confirmou a permissão."});return false;}
+  };
+  const review=(label:string,reason:string)=>results.push({label,state:"review",reason});
+  if(kind==="project"){
+    const labels=new Map<string,string>();
+    labels.set(String(context.driveEntregaveisFolderId||""),"Entregáveis");
+    if(context.driveBrutosVideosFolderId)labels.set(String(context.driveBrutosVideosFolderId),"Takes brutos");
+    const media=await resolveProjectPortalFolders({...context,portal_kind:"project",portal_project_id:contextId,clientDriveFolderId:root!.id},{
+      getFolder:async id=>await getFolder(id,accessToken,fetchImpl) as any,
+      listChildren:async id=>{const rows=await listChildren(id);for(const f of rows)if(f.mimeType===FOLDER_MIME)labels.set(f.id,String(f.name||"Pasta"));return rows;},
+      ensureReader:async id=>release(id,labels.get(id)||"Takes brutos")
+    });
+    if(!media.deliverablesId&&!results.some(r=>r.label==="Entregáveis"))review("Entregáveis","Pasta final não identificada.");
+    if(!media.rawFolders.length&&!results.some(r=>r.label.startsWith("Takes")||r.label==="BRUTOS_VIDEOS"||r.label.startsWith("Videos ")))review("Takes brutos","Sem pasta dedicada de vídeos confirmada ou sem vídeos.");
+  }else{
+    const cycleRoot=await getFolder(String(context.driveFolderId),accessToken,fetchImpl);
+    const yearId=Array.isArray(cycleRoot?.parents)&&cycleRoot!.parents!.length===1?cycleRoot!.parents![0]:"";
+    const year=yearId?await getFolder(yearId,accessToken,fetchImpl):null;
+    const month=String(context.mes_referencia||"");
+    if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||!folderMatches(year,root!.id,month.slice(0,4),undefined,false)||!folderMatches(cycleRoot,yearId,month,undefined))throw new SafeFunctionError(409,"Hierarquia do ciclo não confirmada.","DRIVE_SYNC_CONTEXT_MISMATCH");
+    for(const spec of [{id:context.driveEntregaveisFolderId,name:"04_ENTREGAVEIS",role:"cycle_deliverables",label:"Entregáveis"},{id:context.driveProjetosFolderId,name:"03_SELECIONADOS",role:"cycle_projects",label:"Selecionados"}]){
+      const folder=spec.id?await getFolder(String(spec.id),accessToken,fetchImpl):null;
+      if(folderMatches(folder,cycleRoot!.id,spec.name,spec.role))await release(folder!.id,spec.label);
+      else review(spec.label,"Pasta canônica não confirmada.");
+    }
+    const scripts=context.driveRoteirosFolderId?await getFolder(String(context.driveRoteirosFolderId),accessToken,fetchImpl):null;
+    if(!folderMatches(scripts,cycleRoot!.id,"01_ROTEIROS","cycle_scripts"))review("Roteiros cliente","Pasta não confirmada.");
+    else{
+      // Não ampliar acesso a um PDF de produção ou um arquivo de finalidade incerta.
+      const rows=await completeScopedRows(entities.RoteiroGeracao,{empresa_id:empresaId,ciclo_mensal_id:contextId});
+      const owned=rows.filter(r=>r.empresa_id===empresaId&&String(r.ciclo_mensal_id||"")===contextId);
+      const production=new Set(owned.map(r=>String(r.drive_producao_pdf_file_id||"")).filter(Boolean));
+      const approved=new Set(owned.map(r=>String(r.drive_cliente_pdf_file_id||(!r.drive_producao_pdf_file_id?r.drive_pdf_file_id:"")||"")).filter(id=>id&&!production.has(id)));
+      const isCustomerPdf=(f:any)=>f.mimeType==="application/pdf"&&!production.has(String(f.id))&&(!f.appProperties?.nextos_client_id||f.appProperties.nextos_client_id===clientId)&&(!f.appProperties?.nextos_cycle_id||f.appProperties.nextos_cycle_id===contextId)&&(!f.appProperties?.nextos_file_role||f.appProperties.nextos_file_role==="roteiro_cliente_pdf")&&(approved.has(String(f.id))||(f.appProperties?.nextos_file_role==="roteiro_cliente_pdf"&&f.appProperties?.nextos_client_id===clientId));
+      const direct=await listChildren(scripts!.id);
+      const customerFolders=direct.filter(f=>folderMatches(f,scripts!.id,"Cliente","cycle_scripts_cliente"));
+      const unknown=direct.filter(f=>!isCustomerPdf(f)&&!customerFolders.some(c=>c.id===f.id));
+      let allSafe=unknown.length===0&&customerFolders.length<=1;
+      for(const sub of customerFolders){
+        const files=await listChildren(sub.id);
+        if(files.every(isCustomerPdf)){if(customerFolders.length===1)await release(sub.id,"Roteiros / Cliente");}
+        else{allSafe=false;for(const file of files.filter(isCustomerPdf))await release(file.id,"PDF Cliente");review("Roteiros / Cliente","Há arquivos de finalidade não confirmada.");}
+      }
+      if(allSafe)await release(scripts!.id,"Roteiros cliente");
+      else{
+        for(const file of direct.filter(isCustomerPdf))await release(file.id,"PDF Cliente");
+        review("Roteiros cliente","Pasta contém arquivos não identificados ou internos; somente PDFs confirmados podem ser liberados.");
+      }
+    }
+  }
+  let auditRecorded=false;
+  try{
+    await entities.EventoSistema.create({empresa_id:empresaId,entidade:kind==="cycle"?"CicloMensal":"Projeto",registro_id:contextId,acao:"update",dados_anteriores:"{}",dados_posteriores:JSON.stringify({drive_public_permissions:results}),usuario_id:String(user.id||""),origem:"funcao_backend",comando:"SincronizarPermissoesDrive",correlation_id:crypto.randomUUID(),status_processamento:"nao_aplicavel",processado_pelo_agente:false,data_evento:now().toISOString()});
+    auditRecorded=true;
+  }catch{ /* O resultado distingue acesso confirmado de falha de auditoria. */ }
+  return Response.json({ok:true,contextId,results,auditRecorded});
+}
+
 export async function ensureClientDriveStructure(
   request: Request,
   dependencies: DriveStructureDependencies = defaultDependencies,
@@ -545,6 +673,7 @@ export async function ensureClientDriveStructure(
     if (!access.allowed || !user.nextos_profile || !access.company) throw new SafeFunctionError(403, "Acesso negado.", "FORBIDDEN");
     const empresaId = String(user.nextos_profile.empresa_id || "");
     const empresa = access.company;
+    if(body.operation==="sync_public_permissions")return await syncPublicDrivePermissions({base44,user,empresaId,body,dependencies,fetchImpl,envGet,now});
 
     clienteId = String(body?.clienteId || body?.event?.entity_id || "").trim();
     cicloId = String(body?.cicloId || "").trim();
