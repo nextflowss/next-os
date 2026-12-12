@@ -290,6 +290,7 @@ async function uploadOneFile(options: {
   tarefaId?: string;
   uploadId?: string;
   storedName?: string;
+  photoHash?: string;
 }) {
   const fileName = sanitizeFileName(options.storedName || options.file.name);
   const metadata = {
@@ -304,6 +305,7 @@ async function uploadOneFile(options: {
       ...(options.pecaId ? { nextos_piece_id: options.pecaId } : {}),
       ...(options.tarefaId ? { nextos_task_id: options.tarefaId } : {}),
       ...(options.uploadId ? { nextos_upload_id: options.uploadId } : {}),
+      ...(options.photoHash ? { nextos_photo_hash: options.photoHash } : {}),
     },
   };
   const multipart = multipartRelated(metadata, options.file);
@@ -319,6 +321,169 @@ async function uploadOneFile(options: {
       "Não foi possível enviar o arquivo ao Google Drive.", "DRIVE_UPLOAD_FAILED");
   }
   return uploaded;
+}
+
+const PHOTO_FOLDER_MIME = "application/vnd.google-apps.folder";
+const activePhotoUploads = new Set<string>();
+
+function linkedPhotoFolderId(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname === "drive.google.com"
+      ? url.pathname.match(/^\/drive\/(?:u\/\d+\/)?folders\/([a-zA-Z0-9_-]+)\/?$/)?.[1] || "" : "";
+  } catch { return ""; }
+}
+
+type PhotoUploadOptions = {
+  base44: any; user: any; empresaId: string; clienteId: string; cicloId: string; projetoId: string;
+  target: string; folderId: string; accessToken: string; uploadId: string;
+  peca: any; files: File[]; fetchImpl: typeof fetch; now: () => Date;
+};
+
+async function listPhotoChildren(options: PhotoUploadOptions, parentId: string, folders = false) {
+  const items: any[] = [];
+  let pageToken = "";
+  let pageCount = 0;
+  do {
+    if (++pageCount > 50) throw new SafeFunctionError(409, "A listagem da pasta não terminou.", "DRIVE_PHOTO_LIST_INCOMPLETE");
+    const query = [`'${escapeDriveQueryValue(parentId)}' in parents`, "trashed = false",
+      folders ? `mimeType = '${PHOTO_FOLDER_MIME}'` : "mimeType contains 'image/'"].join(" and ");
+    const params = new URLSearchParams({
+      q: query, fields: "nextPageToken,incompleteSearch,files(id,name,mimeType,parents,trashed,appProperties)",
+      pageSize: "100", supportsAllDrives: "true", includeItemsFromAllDrives: "true",
+      ...(pageToken ? { pageToken } : {}),
+    });
+    const response = await options.fetchImpl(`${DRIVE_FILES_API}?${params}`, {
+      headers: { authorization: `Bearer ${options.accessToken}` },
+    });
+    const body = await readJson(response);
+    if (!response.ok || body?.incompleteSearch || !Array.isArray(body?.files)) {
+      throw new SafeFunctionError(503, "Não foi possível conferir a pasta de fotos no Drive.", "DRIVE_PHOTO_LIST_FAILED");
+    }
+    items.push(...body.files.filter((item: any) => item?.id && item.trashed !== true
+      && item.parents?.includes(parentId) && (folders ? item.mimeType === PHOTO_FOLDER_MIME : String(item.mimeType || "").startsWith("image/"))));
+    const next = String(body.nextPageToken || "");
+    if (next && (pageToken === next || items.length > 5000)) {
+      throw new SafeFunctionError(409, "A pasta é grande demais para conferir o álbum com segurança.", "DRIVE_PHOTO_LIST_INCOMPLETE");
+    }
+    pageToken = next;
+  } while (pageToken);
+  return items;
+}
+
+async function appendPhotoDelivery(options: PhotoUploadOptions) {
+  const { base44, user, empresaId, clienteId, cicloId, projetoId, target, folderId, accessToken, uploadId,
+    peca, files, fetchImpl, now } = options;
+  const pecaId = String(peca.id);
+  const lockKey = JSON.stringify([empresaId, pecaId]);
+  if (activePhotoUploads.has(lockKey)) {
+    throw new SafeFunctionError(409, "Já há fotos sendo enviadas para este álbum. Aguarde antes de reenviar.", "DRIVE_PHOTO_BUSY");
+  }
+  activePhotoUploads.add(lockKey);
+  try {
+    if (files.some(file => !file.type.startsWith("image/"))) {
+      throw new SafeFunctionError(400, "Selecione somente imagens para este álbum.", "INVALID_PHOTO_FILE");
+    }
+    const entities = base44.asServiceRole.entities;
+    const activePiece = async () => {
+      const current = await entities.PecaConteudo.get(pecaId).catch(() => null);
+      if (!current || [current.empresa_id, current.cliente_id, current.ciclo_mensal_id, current.projeto_id].map(v => String(v || "")).join("\u001f")
+        !== [empresaId, clienteId, cicloId, projetoId].join("\u001f") || current.tipo_de_peca !== "foto"
+        || current.arquivado === true || current.status_da_peca === "cancelado") {
+        throw new SafeFunctionError(409, "O entregável não está disponível para receber fotos.", "DRIVE_PHOTO_DELIVERY_UNAVAILABLE");
+      }
+      return current;
+    };
+    const startingPiece = await activePiece();
+    const previousUrl = String(startingPiece.link_do_arquivo || "").trim();
+    const albumName = projetoId && (startingPiece.controle_entregavel === "lote" || Number(startingPiece.quantidade_total || 0) > 1)
+      ? "Imagens" : [String(startingPiece.nome_peca || "Entregável").trim(), String(startingPiece.tema_titulo || "").trim()].filter(Boolean).join(" - ");
+    const storedAlbumName = sanitizeFileName(albumName);
+    let album;
+    if (previousUrl) {
+      const previousId = linkedPhotoFolderId(previousUrl);
+      if (!previousId) throw new SafeFunctionError(409, "O vínculo atual não aponta para um álbum. Confira o vínculo antes de acrescentar fotos.", "DRIVE_PHOTO_LINK_CHECK");
+      const response = await fetchImpl(`${DRIVE_FILES_API}/${encodeURIComponent(previousId)}?fields=id,name,mimeType,parents,trashed,appProperties&supportsAllDrives=true`,
+        { headers: { authorization: `Bearer ${accessToken}` } });
+      album = await readJson(response);
+      const props = album?.appProperties || {};
+      if (!response.ok || album?.id !== previousId || album.trashed === true || album.mimeType !== PHOTO_FOLDER_MIME
+        || !album.parents?.includes(folderId)
+        || [[props.nextos_piece_id, pecaId], [props.nextos_client_id, clienteId], [props.nextos_cycle_id, cicloId],
+          [props.nextos_project_id, projetoId], [props.nextos_target, target]].some(([tag, expected]) => tag && tag !== expected)) {
+        throw new SafeFunctionError(409, "O álbum vinculado não pôde ser confirmado na pasta final deste entregável. Nenhum arquivo foi substituído.", "DRIVE_PHOTO_LINK_CHECK");
+      }
+    } else {
+      const folders = await listPhotoChildren(options, folderId, true);
+      const owned = folders.filter(item => {
+        const props = item.appProperties || {};
+        return props.nextos_piece_id === pecaId && props.nextos_client_id === clienteId
+          && String(props.nextos_cycle_id || "") === cicloId && String(props.nextos_project_id || "") === projetoId
+          && props.nextos_target === target;
+      });
+      if (owned.length > 1 || (!owned.length && folders.some(folder => folder.name === storedAlbumName))) {
+        throw new SafeFunctionError(409, "Já existe uma pasta de fotos possível. Confirme o vínculo antes de acrescentar arquivos.", "DRIVE_PHOTO_ALBUM_AMBIGUOUS");
+      }
+      album = owned[0] || await createPieceBundleFolder({
+        fetchImpl, accessToken, parentId: folderId, name: storedAlbumName, clienteId, cicloId, projetoId, pecaId, uploadId, target,
+      });
+    }
+    const fileId = String(album.id);
+    const webViewLink = `https://drive.google.com/drive/folders/${encodeURIComponent(fileId)}`;
+    const currentLink = async () => String((await activePiece()).link_do_arquivo || "").trim();
+    const verifyUnchanged = (link: string) => {
+      if (link !== previousUrl && linkedPhotoFolderId(link) !== fileId) {
+        throw new SafeFunctionError(409, "O vínculo mudou durante o envio. Confira o álbum atual antes de reenviar.", "DRIVE_PHOTO_LINK_CHANGED");
+      }
+    };
+    verifyUnchanged(await currentLink());
+    const existing = await listPhotoChildren(options, fileId);
+    const knownHashes = new Set(existing.map(item => String(item.appProperties?.nextos_photo_hash || "")).filter(Boolean));
+    const saved: any[] = [];
+    for (const file of files) {
+      const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+      const photoHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+      if (knownHashes.has(photoHash)) continue;
+      saved.push(await uploadOneFile({ fetchImpl, accessToken, file, parentId: fileId, clienteId, cicloId,
+        projetoId, target, pecaId, uploadId, photoHash }));
+      knownHashes.add(photoHash);
+    }
+
+    const providerItems = await listPhotoChildren(options, fileId);
+    const distinctIds = new Set([...providerItems, ...saved].map(item => String(item.id)));
+    const latest = await activePiece();
+    verifyUnchanged(String(latest.link_do_arquivo || "").trim());
+    const planned = Math.max(1, Math.trunc(Number(latest.quantidade_total) || 1));
+    const completed = Math.min(planned, distinctIds.size);
+    const currentStatus = String(latest.status_da_peca || "producao");
+    const statusAdvanced = completed === planned && latest.status_override_ativo !== true
+      && !["aguardando_aprovacao", "aprovado", "publicado", "cancelado"].includes(currentStatus);
+    if (album.appProperties?.nextos_bundle_state === "pending") {
+      const confirmed = await fetchImpl(`${DRIVE_FILES_API}/${encodeURIComponent(fileId)}?supportsAllDrives=true`, {
+        method: "PATCH",
+        headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
+        body: JSON.stringify({ appProperties: { ...album.appProperties, nextos_bundle_state: "complete" } }),
+      });
+      if (!confirmed.ok) throw new SafeFunctionError(503, "As fotos foram preservadas, mas o álbum ainda não foi confirmado. Tente sincronizar novamente.", "DRIVE_BUNDLE_CONFIRM_FAILED");
+    }
+    await entities.PecaConteudo.update(pecaId, {
+      link_do_arquivo: webViewLink,
+      quantidade_concluida: completed,
+      ...(statusAdvanced ? { status_da_peca: "aguardando_aprovacao", publicado: false, status_source: "automatico",
+        status_override_ativo: false, status_override_por: "", status_override_em: "",
+        status_automatico_calculado: "aguardando_aprovacao", status_recalculado_em: now().toISOString(),
+        status_recalculo_motivo: "final_file_uploaded" } : {}),
+    });
+    if (saved.length || statusAdvanced) await appendAudit(base44, user, empresaId, "PecaConteudo", pecaId, target, fileId, now(), false,
+      statusAdvanced ? { from: currentStatus, to: "aguardando_aprovacao" } : null).catch(() => undefined);
+    return { ok: true, fileId, fileName: String(album.name || storedAlbumName), mimeType: PHOTO_FOLDER_MIME,
+      size: files.reduce((total, file) => total + file.size, 0),
+      fileCount: saved.length, itemKind: "folder", webViewLink, thumbnailLink: "", folderId, target, uploadId, statusAdvanced,
+      albumImageCount: distinctIds.size, completedCount: completed, plannedCount: planned,
+      deduplicated: saved.length !== files.length, previousFileTrashed: false, replacementWarning: "" };
+  } finally {
+    activePhotoUploads.delete(lockKey);
+  }
 }
 
 function folderForTarget(target: string, cliente: any, ciclo: any, projeto: any) {
@@ -415,6 +580,9 @@ async function initiateResumableUpload(options: {
   }
   const entities = base44.asServiceRole.entities;
   const { cliente, ciclo, projeto, peca } = await resolveUploadContext({ entities, empresaId, clienteId, cicloId, projetoId, pecaId, tarefaId });
+  if (peca?.tipo_de_peca === "foto" && isFinalTarget(target)) {
+    throw new SafeFunctionError(400, "Envie o álbum pela tela do entregável de fotos.", "DRIVE_PHOTO_DELIVERY_REQUIRED");
+  }
   const folderId = folderForTarget(target, cliente, ciclo, projeto);
   if (!folderId) throw new SafeFunctionError(409, "Sincronize a estrutura do Drive antes de enviar o arquivo.", "DRIVE_STRUCTURE_REQUIRED");
   const accessToken = await driveAccessToken(entities, empresaId, fetchImpl);
@@ -501,6 +669,9 @@ async function finalizeResumableUpload(options: {
   }
   const entities = base44.asServiceRole.entities;
   const { cliente, ciclo, projeto, peca, tarefa } = await resolveUploadContext({ entities, empresaId, clienteId, cicloId, projetoId, pecaId, tarefaId });
+  if (peca?.tipo_de_peca === "foto" && isFinalTarget(target)) {
+    throw new SafeFunctionError(400, "Envie o álbum pela tela do entregável de fotos.", "DRIVE_PHOTO_DELIVERY_REQUIRED");
+  }
   const folderId = folderForTarget(target, cliente, ciclo, projeto);
   if (!folderId) throw new SafeFunctionError(409, "Sincronize a estrutura do Drive antes de enviar o arquivo.", "DRIVE_STRUCTURE_REQUIRED");
   const accessToken = await driveAccessToken(entities, empresaId, fetchImpl);
@@ -916,7 +1087,13 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
 
     const finalTarget = ["deliverables", "deliverables_flyer", "deliverables_video", "project_deliverables"].includes(target);
     const isPhoto = String(peca?.tipo_de_peca || "") === "foto";
-    const useBundle = Boolean(peca && finalTarget && (bundleRequested || files.length > 1 || isPhoto || String(peca.tipo_de_peca || "") === "carrossel"));
+    if (isPhoto && finalTarget) {
+      if (tarefa) throw new SafeFunctionError(400, "Envie o álbum pela tela do entregável de fotos.", "DRIVE_PHOTO_DELIVERY_REQUIRED");
+      if (!canPerform(user.nextos_profile, "update", "PecaConteudo")) throw new SafeFunctionError(403, "Você não tem permissão para atualizar este entregável.", "FORBIDDEN");
+      return Response.json(await appendPhotoDelivery({ base44, user, empresaId, clienteId, cicloId, projetoId,
+        target, folderId, accessToken, uploadId, peca, files, fetchImpl, now }));
+    }
+    const useBundle = Boolean(peca && finalTarget && (bundleRequested || files.length > 1 || String(peca.tipo_de_peca || "") === "carrossel"));
     let uploaded: any = null;
     let fileId = "";
     let webViewLink = "";
@@ -950,9 +1127,7 @@ export async function handleRequest(request: Request, dependencies: UploadDriveF
       uploadedFiles = itemKind === "file" ? [existing] : [];
       deduplicated = true;
     } else if (useBundle) {
-      const bundleName = projetoId && isPhoto && (peca?.controle_entregavel === "lote" || Number(peca?.quantidade_total || 0) > 1)
-        ? "Imagens"
-        : [String(peca?.nome_peca || "Entregável").trim(), String(peca?.tema_titulo || "").trim()].filter(Boolean).join(" - ");
+      const bundleName = [String(peca?.nome_peca || "Entregável").trim(), String(peca?.tema_titulo || "").trim()].filter(Boolean).join(" - ");
       const bundleFolder = await createPieceBundleFolder({
         fetchImpl,
         accessToken,

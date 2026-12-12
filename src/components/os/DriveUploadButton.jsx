@@ -131,7 +131,7 @@ export function DriveUploadButton({
 
     pendingRecoveryRef.current = null;
     setRecoveryAvailable(false);
-    setUploadedFile({ name: result?.fileName || (multiple ? `${files.length} arquivos` : files[0].name), url: result?.webViewLink || "", replaced: Boolean(result?.previousFileTrashed), fileCount: Number(result?.fileCount || files.length), itemKind: result?.itemKind || "file" });
+    setUploadedFile({ name: result?.fileName || (multiple ? `${files.length} arquivos` : files[0].name), url: result?.webViewLink || "", replaced: Boolean(result?.previousFileTrashed), fileCount: Number(result?.fileCount || files.length), itemKind: result?.itemKind || "file", completedCount: result?.completedCount, plannedCount: result?.plannedCount });
     setProgress({ phase: "done", percent: 100, loaded: totalBytes, total: totalBytes });
     setUploading(false);
     if (inputRef.current) inputRef.current.value = "";
@@ -154,7 +154,9 @@ export function DriveUploadButton({
 
     if (scope) finishTrackedUpload(uploadKey, result, result?.replacementWarning || "");
     if (result?.replacementWarning) toast.warning(result.replacementWarning);
-    else toast.success(result?.previousFileTrashed ? "Entregável substituído no Google Drive." : multiple ? "Arquivos do entregável enviados ao Google Drive." : "Arquivo enviado ao Google Drive.");
+    else if (album && Number.isInteger(result?.completedCount) && Number.isInteger(result?.plannedCount)) {
+      toast.success(`${result.completedCount}/${result.plannedCount} fotos confirmadas no álbum.`);
+    } else toast.success(result?.previousFileTrashed ? "Entregável substituído no Google Drive." : multiple ? "Arquivos do entregável enviados ao Google Drive." : "Arquivo enviado ao Google Drive.");
   };
 
   const handleVerifyPreviousUpload = async () => {
@@ -285,7 +287,11 @@ export function DriveUploadButton({
               <p className="mt-1 truncate text-xs text-foreground/70">{visibleFile.name}{uploadedFile?.fileCount > 1 ? ` · ${uploadedFile.fileCount} ${album ? (uploadedFile.fileCount === 1 ? "foto" : "fotos") : "arquivos"}` : ""}</p>
             </div>
           </div>
-          {album ? <p className="text-xs text-muted-foreground">Para substituir o álbum, selecione todas as fotos da nova entrega. O envio não adiciona fotos à pasta anterior.</p> : null}
+          {album ? <p className="text-xs text-muted-foreground">
+            {Number.isInteger(uploadedFile?.completedCount) && Number.isInteger(uploadedFile?.plannedCount)
+              ? `${uploadedFile.completedCount}/${uploadedFile.plannedCount} fotos concluídas · ${Math.min(uploadedFile.completedCount === uploadedFile.plannedCount ? 100 : 99, Math.round(uploadedFile.completedCount / uploadedFile.plannedCount * 100))}%`
+              : "Selecione mais fotos para acrescentar ao álbum, sem substituir as anteriores."}
+          </p> : null}
           <div className="grid grid-cols-2 gap-2">
             {visibleFile.url ? (
               <a
@@ -303,7 +309,7 @@ export function DriveUploadButton({
               disabled={disabled || removing || !clienteId || (!cicloId && !projetoId) || !target}
               className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-border bg-secondary/40 px-3 py-2 text-xs font-semibold text-foreground/80 transition hover:bg-secondary/60 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/[0.07]"
             >
-              <UploadCloud className="h-4 w-4" /> {album ? "Substituir álbum" : "Substituir"}
+              <UploadCloud className="h-4 w-4" /> {album ? "Adicionar fotos" : "Substituir"}
             </button>
             <button
               type="button"
