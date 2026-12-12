@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { ListToolbar } from "@/components/os/ListToolbar";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { businessDateKey } from "@/features/os/shared/operational-date-range";
+import { businessDateKey, validDateKey } from "@/features/os/shared/operational-date-range";
 import { Link, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { authorizedDataService } from "@/services/access/access.service";
@@ -105,18 +105,10 @@ function getView(pathname) {
   return "caixa";
 }
 
-function normalizeDate(date) {
-  if (!date) return null;
-  const parsed = new Date(`${date}T00:00:00`);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
-}
-
 function daysUntilDue(date) {
-  const due = normalizeDate(date);
+  const due = validDateKey(date);
   if (!due) return 999999;
-  const today = new Date();
-  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  return Math.round((due.getTime() - start.getTime()) / 86400000);
+  return Math.round((Date.parse(due + "T00:00:00Z") - Date.parse(businessDateKey() + "T00:00:00Z")) / 86400000);
 }
 
 function formatDateBR(date) {
@@ -268,6 +260,8 @@ export default function OSFinanceiro() {
   const [companyBranding, setCompanyBranding] = useState({});
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const scopeKey = `${accessProfile?.empresa_id || ""}:${view}`;
+  const [confirmedScope, setConfirmedScope] = useState("");
   const readVersion = useRef(0);
   const [modal, setModal] = useState(null);
   const [statusFilter, setStatusFilter] = useState("abertos");
@@ -291,6 +285,7 @@ export default function OSFinanceiro() {
         authorizedDataService.getCompanyBranding().catch(() => ({})),
       ]);
       if (version !== readVersion.current) return;
+      if (!Array.isArray(data?.Financeiro)) throw new Error("Leitura financeira incompleta.");
       setCompanyBranding(branding || {});
       setItems(sortFinancialItems((data.Financeiro || []).filter((item) => item.arquivado !== true)));
       setClientes((data.Cliente || []).filter((item) => item.arquivado !== true));
@@ -299,6 +294,7 @@ export default function OSFinanceiro() {
       setProjetos((data.Projeto || []).filter((item) => item.arquivado !== true));
       setCiclos((data.CicloMensal || []).filter((item) => item.arquivado !== true));
       setPatrimonios(hasBalanceAccess ? (data.Patrimonio || []).filter((item) => item.arquivado !== true) : []);
+      setConfirmedScope(scopeKey);
       setLoadError(false);
     } catch {
       if (version === readVersion.current) setLoadError(true);
@@ -492,19 +488,19 @@ export default function OSFinanceiro() {
     }
   };
 
-  if (loadError || loading) return (
-    <div className="os-page">
-      <ListToolbar title={config.title} />
-      {loadError ? <div role="alert" className="rounded-xl border border-border bg-card p-5">
-        <p className="text-sm font-semibold">Não foi possível carregar o financeiro.</p>
-        <p className="mt-1 text-xs text-muted-foreground">Os valores não foram confirmados. Nenhum lançamento foi alterado por esta leitura.</p>
-        <button type="button" disabled={loading} onClick={() => void load()} className="mt-3 rounded-lg border border-border px-3 py-2 text-sm font-semibold">{loading ? "Consultando..." : "Tentar novamente"}</button>
-      </div> : <Loading />}
-    </div>
-  );
-
   return (
     <div className="os-page">
+      {loadError || loading || confirmedScope !== scopeKey ? (
+        <>
+          <ListToolbar title={config.title} />
+          {loadError ? <div role="alert" className="rounded-xl border border-border bg-card p-5">
+            <p className="text-sm font-semibold">Não foi possível carregar o financeiro.</p>
+            <p className="mt-1 text-xs text-muted-foreground">Os valores não foram confirmados. Nenhum lançamento foi alterado por esta leitura.</p>
+            <button type="button" disabled={loading} onClick={() => void load()} className="mt-3 rounded-lg border border-border px-3 py-2 text-sm font-semibold">{loading ? "Consultando..." : "Tentar novamente"}</button>
+          </div> : <Loading />}
+        </>
+      ) : (
+        <>
       <ListToolbar title={config.title}
         search={clientSearch}
         onSearchChange={view === "receber" ? (value) => {
@@ -722,6 +718,10 @@ export default function OSFinanceiro() {
         </div>
       ) : null}
 
+        </>
+      )}
+
+      {/* O histórico e o recibo confirmado não são desmontados durante uma recarga da lista. */}
       {settlementModal ? (
         <FinancialSettlementModal
           item={settlementModal}

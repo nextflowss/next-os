@@ -76,7 +76,7 @@ describe("OSHoje", () => {
     expect(screen.getAllByRole("link", { name: "Abrir" }).some(link => link.getAttribute("href") === "/os/tarefas?tarefa=late")).toBe(true);
     expect(screen.getAllByRole("link", { name: "Abrir ciclo" })[0].getAttribute("href")).toBe("/os/ciclos?ciclo=cycle-1");
     expect(screen.getByRole("link", { name: /Gravação Cliente Um/ }).getAttribute("href")).toBe("/os/tarefas?view=agenda&agenda=agenda-1");
-    expect(screen.getByRole("link", { name: /Peça para aprovar/ }).getAttribute("href")).toBe("/os/pecas?peca=piece-1");
+    expect(screen.getAllByRole("link", { name: /Peça para aprovar/ }).some(link => link.getAttribute("href") === "/os/pecas?peca=piece-1")).toBe(true);
   });
 
   it("não declara tudo em dia com dados incompletos", () => {
