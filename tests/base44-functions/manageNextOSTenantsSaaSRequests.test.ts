@@ -68,3 +68,10 @@ Deno.test("Super Admin resolve protocolo e registra resposta", async () => {
   if (!state.requests[0].resolvido_em) throw new Error("resolvido_em não registrado");
   assertEquals(state.events.length, 1);
 });
+
+Deno.test("lista de protocolos não mascara o limite ao filtrar arquivados",async()=>{
+  const state=setup();
+  for(let i=1;i<500;i++)state.requests.push({id:"r-"+i,empresa_id:"empresa-1",status:"resolvido",arquivado:true});
+  const result=await body(await handleRequest(req("list_saas_requests",{status:"aberto"}),state.deps));
+  assertEquals(result.status,409);assertEquals(result.body.code,"SAAS_SCOPE_INCOMPLETE");
+});

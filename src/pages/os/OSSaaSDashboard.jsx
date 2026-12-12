@@ -118,8 +118,10 @@ export default function OSSaaSDashboard() {
     setError("");
     try {
       const result = await tenantService.dashboard(month);
-      setData(result?.dashboard || null);
+      if (!result?.dashboard || result.dashboard.scopePartial) throw new Error("A consulta está incompleta. Os indicadores não estão confirmados.");
+      setData(result.dashboard);
     } catch (caught) {
+      setData(null);
       setError(caught?.message || "Não foi possível carregar o dashboard SaaS.");
     } finally {
       setLoading(false);

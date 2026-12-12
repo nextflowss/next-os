@@ -194,3 +194,12 @@ Deno.test("falha de leitura nao vira dashboard zerado", async () => {
   assertEquals(response.status, 500);
   assertEquals(response.body.code, "TENANT_MANAGEMENT_FAILED");
 });
+
+Deno.test("dashboard SaaS não divulga totais de uma leitura truncada, mesmo com registros arquivados",async()=>{
+  const state=setup();
+  const e=state.dependencies.createClient().asServiceRole.entities;
+  e.AssinaturaSaaS.list=async()=>Array.from({length:500},(_,i)=>({id:"s-"+i,arquivado:i!==0,status:"ativa",valor_mensal_centavos:100}));
+  const res=await handleRequest(request(),state.dependencies);
+  const body=await res.json();
+  assertEquals(res.status,409);assertEquals(body.code,"SAAS_SCOPE_INCOMPLETE");assertEquals(body.dashboard,undefined);
+});
