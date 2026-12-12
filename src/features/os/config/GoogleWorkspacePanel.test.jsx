@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   isAdmin: true,
   isPlatformAdmin: true,
   disconnect: vi.fn(),
+  listPublicDriveContexts:vi.fn(),
+  syncPublicDriveContext:vi.fn(),
 }));
 
 vi.mock("@/lib/AuthContext", () => ({
@@ -20,9 +22,11 @@ vi.mock("@/services/google/google-workspace.service", () => ({
     startConnection: vi.fn(),
     disconnect: mocks.disconnect,
     updateSettings: vi.fn(),
+    listPublicDriveContexts:mocks.listPublicDriveContexts,
+    syncPublicDriveContext:mocks.syncPublicDriveContext,
   },
 }));
-vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), warning:vi.fn() } }));
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -119,5 +123,39 @@ describe("configuração Google multiempresa", () => {
     expect(screen.queryByRole("button", { name: "Conectar Google" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Sair do Google" })).toBeNull();
     expect(screen.getByText(/Somente o administrador da empresa/)).toBeTruthy();
+  });
+});
+
+describe("regularização administrativa das permissões",()=>{
+  it("processa inventário do tenant sequencialmente e distingue confirmado, liberado e revisão",async()=>{
+    mocks.status.mockResolvedValue({googleAppConfigured:true,connection:{status:"active",driveEnabled:true}});
+    mocks.listPublicDriveContexts.mockResolvedValue({empresaId:"tenant-a",contexts:[{kind:"cycle",id:"c1",label:"Ciclo teste"},{kind:"project",id:"p1",label:"Projeto teste"}],withoutStructure:1});
+    mocks.syncPublicDriveContext.mockResolvedValueOnce({ok:true,auditRecorded:true,results:[{state:"confirmed",label:"Entregáveis"},{state:"review",label:"Roteiros",reason:"Pasta mista"}]}).mockResolvedValueOnce({ok:true,auditRecorded:true,results:[{state:"released",label:"Takes"}]});
+    const confirm=vi.spyOn(window,"confirm").mockReturnValue(true);
+    try{
+      render(<GoogleWorkspacePanel/>);
+      fireEvent.click(await screen.findByRole("button",{name:"Sincronizar permissões do Drive"}));
+      await waitFor(()=>expect(screen.getByText("2/2 contextos consultados · 1 já liberados · 1 regularizados · 1 revisões · 0 erros")).toBeTruthy());
+      expect(mocks.syncPublicDriveContext.mock.calls).toEqual([["tenant-a","cycle","c1"],["tenant-a","project","p1"]]);
+      expect(screen.getByText("Ciclo teste · Roteiros: Pasta mista")).toBeTruthy();
+      expect(screen.getByText("1 contextos sem estrutura cadastrada.")).toBeTruthy();
+    }finally{confirm.mockRestore();}
+  });
+  it("não inicia alterações quando a confirmação é cancelada",async()=>{
+    mocks.status.mockResolvedValue({googleAppConfigured:true,connection:{status:"active"}});
+    const confirm=vi.spyOn(window,"confirm").mockReturnValue(false);
+    try{
+      render(<GoogleWorkspacePanel/>);
+      fireEvent.click(await screen.findByRole("button",{name:"Sincronizar permissões do Drive"}));
+      expect(mocks.listPublicDriveContexts).not.toHaveBeenCalled();
+      expect(mocks.syncPublicDriveContext).not.toHaveBeenCalled();
+    }finally{confirm.mockRestore();}
+  });
+  it("não oferece sincronização para perfil não administrativo",async()=>{
+    mocks.isAdmin=false;
+    mocks.status.mockResolvedValue({googleAppConfigured:true,connection:{status:"active"}});
+    render(<GoogleWorkspacePanel/>);
+    await screen.findByText("Conectado");
+    expect(screen.queryByRole("button",{name:"Sincronizar permissões do Drive"})).toBeNull();
   });
 });

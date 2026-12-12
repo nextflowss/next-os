@@ -19,7 +19,7 @@ function assertEquals(actual: unknown, expected: unknown, message?: string) {
   }
 }
 
-type Folder = { id: string; name: string; parentId: string; appProperties: Record<string, string>; trashed?: boolean };
+type Folder = { id: string; name: string; parentId: string; appProperties: Record<string, string>; trashed?: boolean; mimeType?: string };
 type MockPermission = { id: string; type: string; role: string; emailAddress?: string; allowFileDiscovery?: boolean };
 
 function driveMock(seed: Folder[] = [], failOnceForName = "") {
@@ -59,7 +59,7 @@ function driveMock(seed: Folder[] = [], failOnceForName = "") {
     if (fileMatch && method === "GET") {
       const folder = folders.get(decodeURIComponent(fileMatch[1]));
       return folder
-        ? Response.json({ ...folder, mimeType: "application/vnd.google-apps.folder", parents: [folder.parentId] })
+        ? Response.json({ ...folder, mimeType: folder.mimeType || "application/vnd.google-apps.folder", parents: [folder.parentId] })
         : Response.json({ error: "not found" }, { status: 404 });
     }
     if (fileMatch && method === "PATCH") {
@@ -82,6 +82,7 @@ function driveMock(seed: Folder[] = [], failOnceForName = "") {
         && (!name || folder.name === name)
         && properties.every((match) => folder.appProperties?.[match[1]] === match[2])
       ));
+      if(!query.includes("mimeType =")&&!name&&!properties.length)return Response.json({files:[...folders.values()].filter(f=>!f.trashed&&f.parentId===parent).map(f=>({...f,mimeType:f.mimeType||"application/vnd.google-apps.folder",parents:[f.parentId]}))});
       return Response.json({ files: found ? [found] : [] });
     }
     if (url.pathname.endsWith("/drive/v3/files") && method === "POST") {
@@ -155,10 +156,12 @@ function setup(options: {
           update: async (_id: string, patch: Record<string, unknown>) => Object.assign(cliente, patch),
         },
         CicloMensal: {
+          filter: async (_query: any, _sort: any, _limit: any, skip=0) => skip ? [] : [ciclo],
           get: async (id: string) => id === ciclo.id ? ciclo : null,
           update: async (_id: string, patch: Record<string, unknown>) => Object.assign(ciclo, patch),
         },
         Projeto: {
+          filter: async (_query: any, _sort: any, _limit: any, skip=0) => skip ? [] : [projeto],
           get: async (id: string) => id === projeto.id ? projeto : null,
           update: async (_id: string, patch: Record<string, unknown>) => Object.assign(projeto, patch),
         },
@@ -170,6 +173,7 @@ function setup(options: {
             !query.ciclo_mensal_id || String(piece.ciclo_mensal_id || "") === String(query.ciclo_mensal_id)
           )),
         },
+        EventoSistema: { create: async (row:any) => ({...row,id:"audit"}) },
         RoteiroGeracao: {
           filter: async (query: Record<string, unknown>) => (options.roteiros || []).filter((row) => (
             (!query.empresa_id || String(row.empresa_id || "") === String(query.empresa_id))
@@ -604,4 +608,71 @@ Deno.test("não altera pasta cadastrada que pertence a outro cliente",async()=>{
   assertEquals(response.status,409);
   assertEquals(drive.permissionCalls.length,0);
   assertEquals(drive.patches.length,0);
+});
+
+Deno.test("lote administrativo regulariza apenas destinos canônicos sem recriar estrutura",async()=>{
+  const state=setup();
+  await handleRequest(request(),state.dependencies);
+  const final=String(state.ciclo.driveEntregaveisFolderId);
+  const selected=String(state.ciclo.driveProjetosFolderId);
+  const scripts=String(state.ciclo.driveRoteirosFolderId);
+  state.drive.permissionsByFile.set(final,[]);
+  state.drive.permissionsByFile.set(selected,[]);
+  state.drive.permissionsByFile.set(scripts,[]);
+  const initialCreates=state.drive.creates.length;
+  const list=await result(await handleRequest(request({operation:"sync_public_permissions",phase:"list"}),state.dependencies));
+  assertEquals(list.status,200);
+  assertEquals(list.body.contexts.map((r:any)=>r.id),["ciclo-1"]);
+  const body={operation:"sync_public_permissions",phase:"apply",kind:"cycle",contextId:"ciclo-1",confirmed:true};
+  const synced=await result(await handleRequest(request(body),state.dependencies));
+  assertEquals(synced.status,200);
+  assertEquals(synced.body.results.map((r:any)=>r.state),["released","released","released"]);
+  assertEquals(synced.body.auditRecorded,true);
+  assertEquals(state.drive.creates.length,initialCreates);
+  assertEquals((await result(await handleRequest(request(body),state.dependencies))).body.results.map((r:any)=>r.state),["confirmed","confirmed","confirmed"]);
+  assert(!(state.drive.permissionsByFile.get(String(state.cliente.driveFolderId))||[]).some(p=>p.type==="anyone"));
+});
+Deno.test("lote não libera PDF interno ou ambíguo em roteiros privados",async()=>{
+  const state=setup({roteiros:[{id:"g",empresa_id:"empresa-teste",ciclo_mensal_id:"ciclo-1",drive_cliente_pdf_file_id:"customer",drive_producao_pdf_file_id:"internal"}]});
+  await handleRequest(request(),state.dependencies);
+  const scripts=String(state.ciclo.driveRoteirosFolderId);
+  state.drive.permissionsByFile.set(scripts,[]);
+  state.drive.permissionsByFile.set("customer",[]);
+  state.drive.folders.set("customer",{id:"customer",name:"Cliente.pdf",parentId:scripts,mimeType:"application/pdf",appProperties:{}});
+  state.drive.folders.set("internal",{id:"internal",name:"Produção.pdf",parentId:scripts,mimeType:"application/pdf",appProperties:{nextos_file_role:"roteiro_producao_pdf"}});
+  const response=await result(await handleRequest(request({operation:"sync_public_permissions",phase:"apply",kind:"cycle",contextId:"ciclo-1",confirmed:true}),state.dependencies));
+  assertEquals(response.status,200);
+  assert(response.body.results.some((r:any)=>r.label==="Roteiros cliente"&&r.state==="review"));
+  assert((state.drive.permissionsByFile.get("customer")||[]).some(p=>p.type==="anyone"&&p.role==="reader"));
+  assert(!(state.drive.permissionsByFile.get(scripts)||[]).some(p=>p.type==="anyone"));
+  assert(!(state.drive.permissionsByFile.get("internal")||[]).some(p=>p.type==="anyone"));
+});
+Deno.test("lote nega usuário de produção e contexto de outro tenant",async()=>{
+  const body={operation:"sync_public_permissions",phase:"apply",kind:"cycle",contextId:"ciclo-1",confirmed:true};
+  const worker=setup({accessRole:"producao",user:{id:"prod",email:"prod@next.test",role:"user"}});
+  assertEquals((await result(await handleRequest(request(body),worker.dependencies))).status,403);
+  assertEquals(worker.drive.permissionCalls.length,0);
+  const admin=setup({ciclo:{empresa_id:"empresa-outra",driveFolderId:"other"}});
+  assertEquals((await result(await handleRequest(request(body),admin.dependencies))).status,404);
+  assertEquals(admin.drive.permissionCalls.length,0);
+});
+
+Deno.test("lote de projeto legado libera os dois diretórios de vídeo, mas não a pasta de materiais",async()=>{
+  const state=setup({projeto:{produto_catalogo_id:"produto-1"},product:{id:"produto-1",empresa_id:"empresa-teste",entregaveis:[{tipo:"video_institucional",quantidade:1}]}});
+  const body={clienteId:"cliente-1",projetoId:"projeto-1"};
+  await handleRequest(request(body),state.dependencies);
+  const material=String(state.projeto.driveMateriaisFolderId),final=String(state.projeto.driveEntregaveisFolderId),modern=String(state.projeto.driveBrutosVideosFolderId);
+  state.drive.folders.delete(modern);
+  state.drive.permissionsByFile.delete(modern);
+  state.drive.permissionsByFile.set(final,[]);
+  state.drive.folders.set("legacy-raw",{id:"legacy-raw",name:"BRUTOS",parentId:material,appProperties:{}});
+  state.drive.folders.set("horizontal",{id:"horizontal",name:"Videos 16x9",parentId:"legacy-raw",appProperties:{}});
+  state.drive.folders.set("vertical",{id:"vertical",name:"Videos 9x16",parentId:"legacy-raw",appProperties:{}});
+  state.drive.folders.set("take-h",{id:"take-h",name:"clip.mp4",parentId:"horizontal",mimeType:"video/mp4",appProperties:{}});
+  state.drive.folders.set("take-v",{id:"take-v",name:"clip.mov",parentId:"vertical",mimeType:"video/quicktime",appProperties:{}});
+  const response=await result(await handleRequest(request({operation:"sync_public_permissions",phase:"apply",kind:"project",contextId:"projeto-1",confirmed:true}),state.dependencies));
+  assertEquals(response.status,200);
+  assertEquals(response.body.results.map((r:any)=>r.state),["released","released","released"]);
+  for(const id of [final,"horizontal","vertical"])assert((state.drive.permissionsByFile.get(id)||[]).some(p=>p.type==="anyone"&&p.role==="reader"));
+  for(const id of [material,"legacy-raw",String(state.projeto.driveFolderId)])assert(!(state.drive.permissionsByFile.get(id)||[]).some(p=>p.type==="anyone"));
 });
