@@ -280,6 +280,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
         const { id: _id, ...data } = payload;
         // Salvar uma legenda ou um responsável com o modal antigo aberto
         // nunca deve reverter o status mais recente confirmado pelo backend.
+        if (isEditing && peca?.tipo_de_peca === "foto") delete data.quantidade_concluida;
         if (isEditing && dirtyFields.status_da_peca !== true) {
             delete data.status_da_peca;
             delete data.publicado;
@@ -596,10 +597,14 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                   {isPhotoDelivery ? (
                     <PhotoAlbumLink pieceId={peca.id} linkedUrl={linkedDeliveryUrl} empresaId={empresaId} canDiscover={peca?.status_da_peca !== "cancelado"} enabled={open}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-next-pink/25 bg-next-pink/10 px-2.5 py-1.5 text-[11px] font-semibold text-next-pink disabled:opacity-50"
-                      onLinked={(url) => {
+                      onLinked={(url, result) => {
                         if (activePieceRef.current !== peca.id) return;
+                        const count = result?.completedCount;
                         setValue("link_do_arquivo", url, { shouldDirty: false });
-                        queryClient.setQueryData(nextOsKeys.pecas(), (current) => Array.isArray(current) ? current.map((item) => item.id === peca.id ? { ...item, link_do_arquivo: url } : item) : current);
+                        if (Number.isInteger(count)) setValue("quantidade_concluida", count, { shouldDirty: false });
+                        if (url === peca.link_do_arquivo && (!Number.isInteger(count) || Number(peca.quantidade_concluida || 0) === count) && !result?.updated) return;
+                        const patch = { link_do_arquivo: url, ...(Number.isInteger(count) ? { quantidade_concluida: count } : {}) };
+                        queryClient.setQueryData(nextOsKeys.pecas(), (current) => Array.isArray(current) ? current.map((item) => item.id === peca.id ? { ...item, ...patch } : item) : current);
                         void queryClient.invalidateQueries({ queryKey: nextOsKeys.pecas() });
                       }} />
                   ) : String(linkedDeliveryUrl).trim() ? (
@@ -658,7 +663,10 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                     void queryClient.invalidateQueries({ queryKey: nextOsKeys.pecas() });
                   }}
                   onRemoved={(result) => {
-                    if (activePieceRef.current === peca.id) setValue("link_do_arquivo", "", { shouldDirty: false });
+                    if (activePieceRef.current === peca.id) {
+                      setValue("link_do_arquivo", "", { shouldDirty: false });
+                      if (isPhotoDelivery) setValue("quantidade_concluida", 0, { shouldDirty: false });
+                    }
                     if (result?.statusReverted) {
                       if (activePieceRef.current === peca.id) setValue("status_da_peca", "producao", { shouldDirty: false });
                       toast.info("Arquivo final removido. O entregável voltou para Produção.");
@@ -668,6 +676,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                         ? {
                             ...item,
                             link_do_arquivo: "",
+                            ...(isPhotoDelivery ? { quantidade_concluida: 0 } : {}),
                             ...(result?.statusReverted ? {
                               status_da_peca: "producao",
                               status_source: "automatico",

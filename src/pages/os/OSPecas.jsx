@@ -674,8 +674,11 @@ export default function OSPecas() {
                         {isPhoto ? (
                           <PhotoAlbumLink pieceId={peca.id} linkedUrl={finalMaterialUrl} empresaId={empresaId} canDiscover={canDiscoverAlbum}
                             className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-next-pink/35 bg-next-pink/10 px-2.5 text-[11px] font-bold text-next-pink transition hover:border-next-pink/55 hover:bg-next-pink/15 disabled:opacity-50"
-                            onLinked={(url) => {
-                              queryClient.setQueryData(nextOsKeys.pecas(), (current) => Array.isArray(current) ? current.map((item) => item.id === peca.id ? { ...item, link_do_arquivo: url } : item) : current);
+                            onLinked={(url, result) => {
+                              const count = result?.completedCount;
+                              const patch = { link_do_arquivo: url, ...(Number.isInteger(count) ? { quantidade_concluida: count } : {}) };
+                              if (url === peca.link_do_arquivo && (!Number.isInteger(count) || Number(peca.quantidade_concluida || 0) === count) && !result?.updated) return;
+                              queryClient.setQueryData(nextOsKeys.pecas(), (current) => Array.isArray(current) ? current.map((item) => item.id === peca.id ? { ...item, ...patch } : item) : current);
                               void queryClient.invalidateQueries({ queryKey: nextOsKeys.pecas() });
                             }} />
                         ) : finalMaterialUrl ? (
