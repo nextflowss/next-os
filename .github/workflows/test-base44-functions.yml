@@ -2,29 +2,67 @@ name: Test Base44 Functions
 
 on:
   push:
+    branches:
+      - main
   pull_request:
     branches:
       - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   deno-test:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout
         uses: actions/checkout@v5
-
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: Setup Deno
         uses: denoland/setup-deno@v2
         with:
           deno-version: "2.9.4"
+      - name: Backend typechecked suite
+        run: npm run test:functions
+      - name: All backend runtime regressions
+        if: ${{ success() || failure() }}
+        # Mantém o check estrito acima; testes adicionais com imports legados
+        # rodam sem typecheck, mas falhas de execução continuam bloqueantes.
+        run: npm run test:functions:all
 
-      - name: Test Base44 Functions
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Frontend regressions
+        run: npm run test:frontend
+      - name: Build
+        run: npm run build
+      - name: MCP and agent verification
         run: |
-          deno test --allow-env --no-lock --node-modules-dir=none tests/base44-functions/nextosAI.test.ts
-          deno test --allow-env --no-lock --node-modules-dir=none tests/base44-functions/transcribeAudio.test.ts
-          deno test --no-check --allow-env --allow-read --no-lock --node-modules-dir=none \
-            tests/base44-functions/processWhatsAppNotifications.publication.test.ts \
-            tests/base44-functions/processWhatsAppNotifications.policy.test.ts \
-            tests/base44-functions/notificationsOperationalDigest.test.ts \
-            tests/base44-functions/processWhatsAppNotifications.test.ts
+          npm --prefix mcp/next-os-mcp run typecheck
+          npm --prefix mcp/next-os-mcp run lint
+          npm --prefix mcp/next-os-mcp test
+          npm --prefix mcp/next-os-agent run typecheck
+          npm --prefix mcp/next-os-agent run lint
+          npm --prefix mcp/next-os-agent test

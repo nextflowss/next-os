@@ -12,21 +12,22 @@ class TestResponse {
     this.headers = new Map(Object.entries(options.headers || {}));
   }
   async json() { return JSON.parse(this.body); }
+  static error() { return { type: "error", status: 0 }; }
 }
 
-function createWorker() {
+function createWorker({ cacheStorage = {}, network = vi.fn(), claim = () => undefined } = {}) {
   const callbacks = {};
   runInNewContext(source, {
     self: {
       location: { origin: "http://localhost" },
       addEventListener: (name, handler) => { callbacks[name] = handler; },
       skipWaiting: () => undefined,
-      clients: { claim: () => undefined },
+      clients: { claim },
     },
     URL,
     Response: TestResponse,
-    caches: {},
-    fetch: vi.fn(),
+    caches: cacheStorage,
+    fetch: network,
   });
   return callbacks;
 }
@@ -62,5 +63,60 @@ describe("manifesto global do Portal do Cliente via Service Worker", () => {
     const response = await reply;
     expect(response.status).toBe(200);
     expect((await response.json()).start_url).toBe("/portal");
+  });
+});
+
+describe("isolamento do cache offline do Next OS", () => {
+  const fetchEvent = (worker, url, method = "GET") => {
+    let reply;
+    worker.fetch({ request: { url, method }, respondWith: (value) => { reply = value; } });
+    return reply;
+  };
+
+  it("remove somente caches versionados antigos do Next OS e aguarda a ativação", async () => {
+    const remove = vi.fn(async () => true);
+    const claim = vi.fn();
+    const worker = createWorker({ claim, cacheStorage: {
+      keys: async () => ["next-os-shell-v7", "next-os-shell-v8", "next-os-shell-v9", "other-app", "next-os-shell-custom"],
+      delete: remove,
+    } });
+    let activation;
+    worker.activate({ waitUntil: (value) => { activation = value; } });
+    expect(claim).not.toHaveBeenCalled();
+    await activation;
+    expect(remove.mock.calls.map(([name]) => name)).toEqual(["next-os-shell-v7", "next-os-shell-v8"]);
+    expect(claim).toHaveBeenCalledTimes(1);
+  });
+
+  it("usa a rede primeiro e somente o cache próprio para o shell offline", async () => {
+    const cached = { body: "shell" };
+    const live = { body: "live" };
+    const match = vi.fn(async () => cached);
+    const network = vi.fn().mockResolvedValueOnce(live).mockRejectedValueOnce(new Error("offline"));
+    const worker = createWorker({ cacheStorage: { match }, network });
+    const url = "http://localhost/portal";
+    expect(await fetchEvent(worker, url)).toBe(live);
+    expect(match).not.toHaveBeenCalled();
+    expect(await fetchEvent(worker, url)).toBe(cached);
+    expect(match).toHaveBeenCalledWith({ url, method: "GET" }, { cacheName: "next-os-shell-v9" });
+  });
+
+  it("não intercepta API, token, origem externa nem gravações", () => {
+    const match = vi.fn();
+    const network = vi.fn();
+    const worker = createWorker({ cacheStorage: { match }, network });
+    expect(fetchEvent(worker, "http://localhost/api/private")).toBeUndefined();
+    expect(fetchEvent(worker, "http://localhost/portal?token=fixture")).toBeUndefined();
+    expect(fetchEvent(worker, "https://external.example/portal")).toBeUndefined();
+    expect(fetchEvent(worker, "http://localhost/portal", "POST")).toBeUndefined();
+    expect(match).not.toHaveBeenCalled();
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  it("retorna um erro de rede válido quando o shell não está disponível ou o cache falha", async () => {
+    const match = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("cache unavailable"));
+    const worker = createWorker({ cacheStorage: { match }, network: vi.fn().mockRejectedValue(new Error("offline")) });
+    expect(await fetchEvent(worker, "http://localhost/portal")).toMatchObject({ type: "error", status: 0 });
+    expect(await fetchEvent(worker, "http://localhost/portal")).toMatchObject({ type: "error", status: 0 });
   });
 });
