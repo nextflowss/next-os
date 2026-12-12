@@ -10,6 +10,7 @@ on:
       - "src/pages/os/OSCiclos.jsx"
       - "src/pages/os/OSTarefas*"
       - "src/pages/os/OSPecas.jsx"
+      - "src/components/os/OSLayout*"
       - "src/features/os/pecas/EntregaveisToolbar*"
       - "src/features/os/pecas/deliverablesFilters*"
       - "src/features/os/shared/operational-date-range*"
@@ -39,6 +40,7 @@ jobs:
       - name: Targeted regressions
         run: |
           npx vitest run \
+            src/components/os/OSLayout.test.jsx \
             src/features/os/shared/operational-date-range.test.js \
             src/features/os/contratos/GerarCicloDialog.test.jsx \
             src/features/os/pecas/EntregaveisToolbar.test.jsx \
