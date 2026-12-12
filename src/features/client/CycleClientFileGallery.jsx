@@ -325,12 +325,13 @@ export function CycleClientFileGallery({ files = [], deliverables = [], folderUr
         </div>
         {visible ? <div className="space-y-4">
           {groups.map(([groupLabel, items]) => {
-            const completed = items.filter((item) => ["aprovado", "publicado"].includes(item.statusKey)).length;
+            const completed = items.reduce((sum,item)=>sum+(photoBatch(item)&&Number(item.quantityTotal)>0 ? Math.max(0,Math.min(Number(item.quantityTotal),Number(item.quantityCompleted)||0)) : ["aprovado","publicado"].includes(item.statusKey)?1:0),0);
+            const total = items.reduce((sum,item)=>sum+(photoBatch(item)&&Number(item.quantityTotal)>0 ? Number(item.quantityTotal) : 1),0);
             return (
               <div key={groupLabel} className="rounded-2xl border border-border/70 bg-card/[0.58] p-3 sm:p-4">
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <h3 className="text-sm font-black">{groupLabel}</h3>
-                  <span className="text-[10px] font-semibold text-muted-foreground">{completed}/{items.length}</span>
+                  <span className="text-[10px] font-semibold text-muted-foreground">{completed}/{total}{groupLabel==="Fotos"?" fotos":""}</span>
                 </div>
 
                 <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
@@ -355,7 +356,7 @@ export function CycleClientFileGallery({ files = [], deliverables = [], folderUr
 
                             {photoBatch(piece) ? (
                               <div className="mt-2 text-xs text-muted-foreground">
-                                {Number(piece.quantityTotal)>0 ? <span>{Math.min(Number(piece.quantityTotal),Number(piece.quantityCompleted)||0)}/{piece.quantityTotal} fotos contratadas</span> : null}
+                                {Number(piece.quantityTotal)>0 ? <span>{Math.max(0,Math.min(Number(piece.quantityTotal),Number(piece.quantityCompleted)||0))}/{piece.quantityTotal} fotos contratadas</span> : null}
                                 {albumUrl ? <a href={albumUrl} target="_blank" rel="noopener noreferrer" className="mt-2 flex items-center gap-1.5 font-bold text-next-cyan">Abrir álbum completo <ExternalLink className="h-3 w-3"/></a> : <p className="mt-1">Álbum ainda não vinculado.</p>}
                               </div>
                             ) : null}

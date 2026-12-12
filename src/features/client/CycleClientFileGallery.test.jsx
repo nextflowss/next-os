@@ -80,6 +80,7 @@ describe("álbum e brutos do projeto",()=>{
     const rootPng={id:"png",name:"Galeria fotográfica.png",mimeType:"image/png",pieceId:"album",url:"https://drive.google.com/file/d/png/view"};
     const {container}=render(<CycleClientFileGallery deliverables={[album]} files={[rootPng]} />);
     expect(screen.getByText("15/15 fotos contratadas")).toBeTruthy();
+    expect(screen.getByText("15/15 fotos")).toBeTruthy();
     expect(screen.getByRole("link",{name:"Abrir álbum Galeria fotográfica"}).getAttribute("href")).toBe(album.finalUrl);
     expect(screen.getByRole("link",{name:"Abrir álbum completo"}).getAttribute("href")).toBe(album.finalUrl);
     expect(container.querySelector('a[href*="/file/d/png"]')).toBeNull();

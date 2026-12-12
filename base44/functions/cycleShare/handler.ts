@@ -602,7 +602,7 @@ async function projectPortalMedia(base44:any, empresaId:string, cycle:any, inclu
   try {
     if(!cycle.driveFolderId)return {deliverablesId:"",rawFolders:[]};
     const client=await base44.asServiceRole.entities.Cliente.get(String(cycle.cliente_id||""));
-    if(!samePortalOwner({...client,cliente_id:client?.id},empresaId,String(cycle.cliente_id||""))||client?.arquivado===true||!client?.driveFolderId)return {deliverablesId:"",rawFolders:[]};
+    if(!client?.id||String(client.id)!==String(cycle.cliente_id||"")||String(client.empresa_id||"")!==empresaId||client.arquivado===true||!client.driveFolderId)return {deliverablesId:"",rawFolders:[]};
     const {accessToken}=await getCompanyGoogleAccess({entities:base44.asServiceRole.entities,empresaId,requireService:"drive"});
     const headers={authorization:"Bearer "+accessToken};
     const fields="id,name,mimeType,parents,trashed,appProperties";
@@ -1750,6 +1750,7 @@ async function handlePortalRequest(
         cycle.portal_kind === "project" ? Promise.resolve([]) : entities.RoteiroGeracao.filter({ ...portalScopeReference(cycle), empresa_id: empresaId }, "-gerado_em", 200).catch(() => []),
       ]);
       const projectMedia = cycle.portal_kind === "project" ? await projectPortalMedia(base44, empresaId, cycle) : null;
+      const deliverablesAccessReady = projectMedia ? Boolean(projectMedia.deliverablesId) : Boolean(cycle.driveEntregaveisFolderId) && await ensurePortalFolderReaderBestEffort(base44, empresaId, cycle.driveEntregaveisFolderId);
       const selectedMediaAccessReady = !projectMedia && String(client?.status || "").toLowerCase() === "ativo"
         && Boolean(cycle.driveProjetosFolderId)
         && await ensurePortalFolderReaderBestEffort(base44, empresaId, cycle.driveProjetosFolderId);
@@ -1975,7 +1976,7 @@ async function handlePortalRequest(
           progress: Number.isFinite(progress) ? Math.max(0, Math.min(100, progress)) : 0,
           clientName: safeText(client?.nome_fantasia && client?.nome && String(client.nome_fantasia).trim().toLocaleLowerCase("pt-BR") !== String(client.nome).trim().toLocaleLowerCase("pt-BR") ? `${String(client.nome_fantasia).trim()} · ${String(client.nome).trim()}` : client?.nome_fantasia || client?.nome, 240),
           planName: safeText(product?.nome_produto || contract?.nome_contrato, 240),
-          deliverablesFolderUrl: driveUrl(projectMedia ? projectMedia.deliverablesId : cycle.driveEntregaveisFolderId),
+          deliverablesFolderUrl: deliverablesAccessReady ? driveUrl(projectMedia ? projectMedia.deliverablesId : cycle.driveEntregaveisFolderId) : "",
           selectedMediaFolderUrl: selectedMediaAccessReady ? driveUrl(cycle.driveProjetosFolderId) : "",
           rawMediaFolders: projectMedia?.rawFolders.map(folder=>({label:folder.label,url:driveUrl(folder.id)})) || [],
           scriptsFolderUrl: scriptItems.length ? driveUrl(cycle.driveRoteirosFolderId) : "",
