@@ -19,6 +19,18 @@ const OPERATIONS = new Set([
   "get_mcp_access_context", "get_record", "command", "settle_financial", "create_recurring_tasks",
   "list_time_entries", "save_time_entry", "archive_time_entry", "reconcile_contract_financial", "commit_financial_split",
 ]);
+// Runtime-local exclusion only; not a distributed transaction.
+const criticalWrites = new Set<string>();
+function criticalWriteKey(operation: string, body: any, empresaId: string) {
+  return ["settle_financial","reconcile_contract_financial","commit_financial_split"].includes(operation)
+    || (operation === "command" && ["Financeiro","SimulacaoDivisao","Contrato","Projeto","CicloMensal"].includes(String(body?.resource))) ? empresaId : "";
+}
+function scopedReadRows(rows: any, query: Record<string, unknown>, cap?: number): any[] {
+  if (!Array.isArray(rows)) throw new SafeDataError(503,"A consulta não foi confirmada.","DATA_READ_UNAVAILABLE");
+  if (cap && rows.length >= cap) throw new SafeDataError(409,"Conjunto de dados incompleto. Restrinja a consulta.","DATA_SCOPE_INCOMPLETE");
+  if (rows.some((row: any) => !row?.id || Object.entries(query).some(([k,v]) => String(row[k] ?? "") !== String(v ?? "")))) throw new SafeDataError(503,"Escopo da consulta não confirmado.","DATA_SCOPE_MISMATCH");
+  return rows;
+}
 const RESOURCE_NAMES = [
   "Cliente", "Contrato", "Catalogo", "Trabalho", "MidiaPortfolio", "Patrimonio", "Projeto", "CicloMensal", "Tarefa", "Agenda",
   "PecaConteudo", "Financeiro", "SimulacaoDivisao", "ConversaIA", "MensagemIA", "RoteiroGeracao",
@@ -1532,6 +1544,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
   let body: any = null;
   let requestedResource = "";
   let access: any = null;
+  let acquiredKey = "";
   try {
     user = await base44.auth.me();
     if (!user) throw new SafeDataError(401, "Sua sessão expirou. Entre novamente.", "UNAUTHENTICATED");
@@ -1543,6 +1556,11 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     if (!access.allowed || !access.rawProfile) throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
     const profile = access.rawProfile;
     const empresaId = tenantId(profile);
+    const criticalKey = criticalWriteKey(operation, body, empresaId);
+    if (criticalKey) {
+      if (criticalWrites.has(criticalKey)) throw new SafeDataError(409,"Outra operação está em execução. Tente novamente com a mesma referência.","CRITICAL_WRITE_BUSY");
+      criticalWrites.add(criticalKey); acquiredKey = criticalKey;
+    }
 
     if (operation === "get_mcp_access_context") {
       const plan = String(profile?.empresa_plano || "business").trim().toLowerCase();
@@ -1556,7 +1574,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
       }
       const rows = await entities.AppConfig.filter({ config_key: COMPANY_CONFIG_KEY, empresa_id: empresaId }, "-updated_date", 10);
-      const settings = Array.isArray(rows) ? rows : [];
+      const settings = scopedReadRows(rows, {config_key: COMPANY_CONFIG_KEY, empresa_id: empresaId});
       if (settings.length > 1) {
         throw new SafeDataError(409, "Há configurações jurídicas duplicadas.", "DUPLICATE_COMPANY_SETTINGS");
       }
@@ -1590,7 +1608,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         query.usuario_acesso_id = String(profile?.id || "");
       }
       const rows = await entities.ApontamentoHora.filter(query, "-inicio_em", 1000);
-      const allRows = Array.isArray(rows) ? rows : [];
+      const allRows = scopedReadRows(rows, query);
       const activeRows = allRows.filter((record: any) => record?.arquivado !== true);
       return Response.json({
         records: activeRows.map((record: any) => projectRecord("ApontamentoHora", record, profile)),
@@ -1875,12 +1893,11 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
           const rows = OWNED_READ_RESOURCES.has(resource)
             ? await listVisibleAIResource(entities, resource, user, empresaId, sort, read)
             : await read(() => entities[resource].filter(query, sort, 500));
-          const scopedRows = resource === "Financeiro"
-            ? visibleFinancialRows(profile, Array.isArray(rows) ? rows : [])
-            : (Array.isArray(rows) ? rows : []);
+          const checkedRows = scopedReadRows(rows, query);
+          const scopedRows = resource === "Financeiro" ? visibleFinancialRows(profile, checkedRows) : checkedRows;
           // Nao permitir que um lote cortado em 500 registros seja interpretado
           // como um ciclo completo para efeitos de automacao ou aprovacao.
-          if (scopedCycleId && scopedRows.length >= 500) {
+          if (scopedCycleId && checkedRows.length >= 500) {
             throw new SafeDataError(409, "O ciclo possui muitos registros para esta consulta. Consulte o historico completo.", "OPERATIONAL_SCOPE_LIMIT");
           }
           return [resource, scopedRows.map((record: any) => projectRecord(resource, record, profile))] as const;
@@ -1916,7 +1933,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         throw new SafeDataError(400, "A origem informada não é uma conta a receber ou a pagar.", "INVALID_FINANCIAL_SOURCE");
       }
       const rows = await entities.Financeiro.filter({ financeiro_origem_id: sourceId, empresa_id: empresaId }, "created_date", 500);
-      const settlements = (Array.isArray(rows) ? rows : [])
+      const settlements = scopedReadRows(rows, {financeiro_origem_id:sourceId, empresa_id:empresaId}, 500)
         .filter((item: any) => ["parcial", "total", "estorno"].includes(String(item.baixa_tipo || "")))
         .map((item: any) => pick(item, [
           "id", "financeiro_origem_id", "baixa_id", "baixa_tipo", "baixa_estorno_de_id",
@@ -1938,14 +1955,15 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       if (!value) throw new SafeDataError(400, "Valor relacionado não informado.", "RELATED_VALUE_REQUIRED");
       const sort = String(body?.sort || "-created_date");
       const rows = await entities[resource].filter({ [field]: value, empresa_id: empresaId }, sort, 500);
-      let records = resource === "Financeiro"
-        ? visibleFinancialRows(profile, Array.isArray(rows) ? rows : [])
-        : (Array.isArray(rows) ? rows : []);
+      const checkedRows = scopedReadRows(rows, {[field]:value,empresa_id:empresaId});
+      if (checkedRows.length >= 500) throw new SafeDataError(409,"Conjunto relacionado incompleto.","RELATED_SCOPE_LIMIT");
+      let records = resource === "Financeiro" ? visibleFinancialRows(profile,checkedRows) : checkedRows;
       if (OWNED_READ_RESOURCES.has(resource)) {
         const conversations = new Map<string, Promise<any>>();
+        const read = createAuthorizedReadLimiter(2);
         const visibility = await Promise.all(records.map(async (record: any) => ({
           record,
-          visible: await canReadSharedAIRecord(entities, resource, user, empresaId, record, conversations),
+          visible: await read(() => canReadSharedAIRecord(entities, resource, user, empresaId, record, conversations)),
         })));
         records = visibility.filter((item) => item.visible).map((item) => item.record);
       }
@@ -1989,631 +2007,16 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       const commandOrigin = normalizeCommandOrigin(body?.origin);
 
       const previousEvents = typeof entities.EventoSistema?.filter === "function"
-        ? await entities.EventoSistema.filter(
-            { empresa_id: empresaId, correlation_id: commandId },
-            "-data_evento",
-            RECURRING_TASK_MAX_OCCURRENCES + 10,
-          ).catch(() => [])
-        : [];
-      const previousTaskIds = [...new Set(
-        (Array.isArray(previousEvents) ? previousEvents : [])
-          .filter((event: any) => (
-            String(event?.entidade || "") === "Tarefa"
-            && String(event?.comando || "") === "nextos_create_Tarefa"
-            && hasText(event?.registro_id)
-          ))
-          .map((event: any) => String(event.registro_id)),
-      )];
-      const replayDetected = previousTaskIds.length > 0;
-
-      const scopeQuery = hasText(sourceTask?.ciclo_mensal_id)
-        ? { empresa_id: empresaId, ciclo_mensal_id: String(sourceTask.ciclo_mensal_id) }
-        : hasText(sourceTask?.projeto_id)
-          ? { empresa_id: empresaId, projeto_id: String(sourceTask.projeto_id) }
-          : hasText(sourceTask?.cliente_id)
-            ? { empresa_id: empresaId, cliente_id: String(sourceTask.cliente_id) }
-            : { empresa_id: empresaId };
-      // Esta leitura é a barreira real contra duplicidade. Falha de rede precisa
-      // interromper a operação; nunca pode ser convertida em lista vazia.
-      const existingRaw = await entities.Tarefa.filter(scopeQuery, "-created_date", 1000);
-      const existingTasks = Array.isArray(existingRaw) ? existingRaw : [];
-      if (existingTasks.length >= 1000) {
-        throw new SafeDataError(
-          409,
-          "Há muitas tarefas neste escopo para confirmar a recorrência sem risco de duplicidade. Refine a tarefa para um cliente, projeto ou ciclo menor.",
-          "TASK_RECURRENCE_SCOPE_LIMIT",
-        );
-      }
-      const matchingExisting = existingTasks.filter((record: any) => (
-        recurrence.dates.some((date) => sameRecurringTaskOccurrence(record, sourceTask, date))
-      ));
-      const missingDates = recurrence.dates.filter((date) => (
-        !matchingExisting.some((record: any) => sameRecurringTaskOccurrence(record, sourceTask, date))
-      ));
-
-      if (!missingDates.length) {
-        return Response.json({
-          records: matchingExisting.map((record: any) => projectRecord("Tarefa", record, profile)),
-          summary: {
-            requested: recurrence.dates.length,
-            created: 0,
-            skipped: recurrence.dates.length,
-            frequency: recurrence.frequency,
-            interval: recurrence.interval,
-            startDate: recurrence.startDate,
-            endDate: recurrence.endDate,
-          },
-          auditRecorded: true,
-          commandId,
-          idempotentReplay: replayDetected,
-        });
-      }
-
-      let baseData: Record<string, any> = {
-        ...normalizePayload(
-          "Tarefa",
-          { ...recurringTaskBase(sourceTask), prazo: missingDates[0] },
-          profile,
-          "create",
-        ),
-        empresa_id: empresaId,
-      };
-      requireCreateFields("Tarefa", baseData);
-      await requireTenantReferences(entities, profile, baseData);
-      baseData = await normalizeResponsible(entities, "Tarefa", "create", baseData, null);
-      await requireProductionManageScope(entities, profile, "Tarefa", baseData);
-
-      const createdRecords: any[] = [];
-      try {
-        for (const date of missingDates) {
-          const created = await entities.Tarefa.create({
-            ...baseData,
-            prazo: date,
-            concluida: false,
-            status: "pendente",
-            data_conclusao: "",
-            link_arquivo: "",
-          });
-          createdRecords.push(created);
-        }
-      } catch (error) {
-        for (const created of createdRecords) {
-          await entities.Tarefa.delete(String(created?.id || "")).catch(() => undefined);
-        }
-        throw error;
-      }
-
-      let auditRecorded = true;
-      for (const created of createdRecords) {
-        try {
-          await Promise.all([
-            appendEvent(entities, {
-              empresaId,
-              resource: "Tarefa",
-              id: String(created.id),
-              action: "create",
-              actor: actorIdentifier(user),
-              commandId,
-              origin: commandOrigin,
-            }, now),
-            appendResponsibleEvent(entities, {
-              empresaId,
-              resource: "Tarefa",
-              id: String(created.id),
-              before: null,
-              after: created,
-              actor: actorIdentifier(user),
-            }, now),
-          ]);
-        } catch {
-          auditRecorded = false;
-          deps.log?.({
-            function: "nextosAuthorizedData",
-            status: 200,
-            code: "RECURRING_TASK_AUDIT_WRITE_FAILED",
-            taskId: String(created?.id || ""),
-          });
-        }
-      }
-
-      return Response.json({
-        records: createdRecords.map((record: any) => projectRecord("Tarefa", record, profile)),
-        summary: {
-          requested: recurrence.dates.length,
-          created: createdRecords.length,
-          skipped: recurrence.dates.length - createdRecords.length,
-          frequency: recurrence.frequency,
-          interval: recurrence.interval,
-          startDate: recurrence.startDate,
-          endDate: recurrence.endDate,
-        },
-        auditRecorded,
-        commandId,
-        idempotentReplay: replayDetected,
-      });
-    }
-
-    if (operation === "reconcile_contract_financial") {
-      requestedResource = "Financeiro";
-      // A reconciliação é um efeito controlado da edição contratual. Ela não amplia
-      // acesso ao Financeiro: o usuário só pode substituir o cronograma derivado
-      // do próprio contrato quando já tem permissão para editar esse contrato.
-      if (!canPerform(profile, "update", "Contrato")) {
-        throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
-      }
-
-      const contractId = String(body?.contractId || body?.contract_id || "").trim();
-      if (!contractId) throw new SafeDataError(400, "Contrato não informado.", "CONTRACT_REQUIRED");
-      const contract = await entities.Contrato.get(contractId).catch(() => null);
-      requireTenantRecord(profile, contract);
-
-      const manualMode = body?.manual === true;
-      const installments = manualMode
-        ? []
-        : normalizeContractScheduleInstallments(body?.installments, profile, contract, empresaId);
-      if (!manualMode && contract.condicoes_pagamento === "Pagamento integral no vencimento ao final do contrato." && (contract.tipo_valor !== "total" || Number(contract.numero_parcelas) !== 1 || !contract.data_fim || String(contract.data_fim) < String(contract.data_inicio) || installments.length !== 1 || installments[0].data_vencimento !== contract.data_fim)) throw new SafeDataError(409, "O vencimento pós-pago deve corresponder à data final registrada no contrato.", "CONTRACT_POSTPAID_DATE_MISMATCH");
-      const expectedTotal = expectedContractScheduleTotal(contract);
-      const requestedTotal = manualMode
-        ? expectedTotal
-        : roundFinancialAmount(installments.reduce(
-            (sum: number, item: any) => sum + Number(item?.total_previsto || 0),
-            0,
-          ));
-      if (expectedTotal === null || (!manualMode && Math.abs(Number(requestedTotal) - expectedTotal) > 0.009)) {
-        throw new SafeDataError(
-          409,
-          "O cronograma não fecha com o valor registrado no contrato.",
-          "CONTRACT_FINANCIAL_TOTAL_MISMATCH",
-        );
-      }
-
-      const existingRaw = await entities.Financeiro.filter(
-        { contrato_id: contractId, empresa_id: empresaId },
-        "created_date",
-        500,
-      );
-      if (!Array.isArray(existingRaw)) throw new SafeDataError(503, "Não foi possível confirmar as cobranças existentes.", "CONTRACT_FINANCIAL_HISTORY_INCOMPLETE");
-      const existingRows = existingRaw.filter((item: any) => String(item.empresa_id || "") === empresaId && String(item.contrato_id || "") === contractId);
-      if (existingRaw.length >= 500) {
-        throw new SafeDataError(
-          409,
-          "O contrato possui muitos lançamentos para uma substituição automática segura.",
-          "CONTRACT_FINANCIAL_SCOPE_LIMIT",
-        );
-      }
-      const scheduleSources = existingRows.filter((item: any) => isContractScheduleSource(item, contractId));
-      if (scheduleSources.some((item: any) => item.cliente_id && String(item.cliente_id) !== String(contract.cliente_id || ""))) throw new SafeDataError(409, "O cronograma contém cobranças de outro cliente. Concilie os vínculos.", "OPERATIONAL_LINK_MISMATCH");
-      const sourceStates = await Promise.all(scheduleSources.map(async (source: any) => ({
-        source,
-        ...(await settlementStateForContractSource(entities, source, empresaId)),
-      })));
-      const settledAmount = roundFinancialAmount(sourceStates.reduce(
-        (sum: number, item: any) => sum + Number(item.settled || 0),
-        0,
-      ));
-      if (settledAmount - expectedTotal > 0.009) {
-        throw new SafeDataError(
-          409,
-          "O valor já recebido é maior que o novo total do contrato. Revise o contrato antes de substituir as cobranças.",
-          "CONTRACT_FINANCIAL_SETTLED_EXCEEDS_TOTAL",
-        );
-      }
-
-      const targetSchedule = manualMode ? [] : remainingScheduleAfterSettlements(installments, settledAmount);
-      const settledSources = sourceStates.filter((item: any) => item.settled > 0.009);
-      const historyOnlySources = sourceStates.filter((item: any) => item.settled <= 0.009 && item.hasHistory === true);
-      const disposableSources = sourceStates
-        .filter((item: any) => item.settled <= 0.009 && item.hasHistory !== true)
-        .map((item: any) => item.source);
-      const keptSourceIds = new Set<string>();
-      const matchedTargetIndexes = new Set<number>();
-
-      for (const source of disposableSources) {
-        const targetIndex = targetSchedule.findIndex((target: any, index: number) => (
-          !matchedTargetIndexes.has(index) && sameOpenContractInstallment(source, target)
-        ));
-        if (targetIndex >= 0) {
-          keptSourceIds.add(String(source.id));
-          matchedTargetIndexes.add(targetIndex);
-        }
-      }
-
-      const staleSources = disposableSources.filter((source: any) => !keptSourceIds.has(String(source.id)));
-      const missingTargets = targetSchedule.filter((_: any, index: number) => !matchedTargetIndexes.has(index));
-      const commandId = String(
-        body?.commandId
-          || `contract-financial-${contractId}-${now().getTime()}`,
-      ).slice(0, 120);
-      const actor = actorIdentifier(user);
-      const createdRows: any[] = [];
-      const partialSnapshots: any[] = [];
-      const historySnapshots: any[] = [];
-      const deletedSnapshots: any[] = [];
-
-      try {
-        for (const target of missingTargets) {
-          const today = now().toISOString().slice(0, 10);
-          const state = financialSettlementStateServer(target, 0, today);
-          const payload = {
-            ...target,
-            empresa_id: empresaId,
-            status_pagamento: state.status,
-            saude_financeira: state.health,
-            dias_para_vencer: state.days,
-            total_baixado: 0,
-            saldo_aberto: state.balance,
-            lancado_por_id: String(profile?.id || actor),
-            lancado_por_nome: String(profile?.nome || user?.full_name || user?.email || "Usuário"),
-          };
-          await requireTenantReferences(entities, profile, payload);
-          const created = await entities.Financeiro.create(payload);
-          createdRows.push(created);
-          await appendEvent(entities, {
-            empresaId,
-            resource: "Financeiro",
-            id: String(created.id),
-            action: "create",
-            actor,
-            commandId: `${commandId}:create:${String(created.id)}`.slice(0, 120),
-            origin: normalizeCommandOrigin(body?.origin),
-          }, now).catch(() => undefined);
-        }
-
-        for (const item of settledSources) {
-          const source = item.source;
-          const sourceTotal = Math.max(0, roundFinancialAmount(source?.total_previsto));
-          if (item.settled >= sourceTotal - 0.009) continue;
-
-          partialSnapshots.push({ ...source });
-          const paidOnly = scaleInstallmentToTotal(source, item.settled);
-          const currentNotes = String(source?.observacoes || "");
-          const marker = "[CRONOGRAMA_RECONCILIADO]";
-          const note = "O saldo em aberto foi transferido para o novo cronograma do contrato.";
-          const updatedNotes = currentNotes.includes(marker)
-            ? currentNotes
-            : `${currentNotes}${currentNotes ? "\n" : ""}${marker} ${note}`;
-          await entities.Financeiro.update(String(source.id), {
-            total_previsto: item.settled,
-            valor_mensal: paidOnly.valor_mensal,
-            verba_anuncio: paidOnly.verba_anuncio,
-            total_baixado: item.settled,
-            saldo_aberto: 0,
-            status_pagamento: "pago",
-            saude_financeira: "em_dia",
-            dias_para_vencer: 0,
-            observacoes: updatedNotes,
-          });
-          await appendEvent(entities, {
-            empresaId,
-            resource: "Financeiro",
-            id: String(source.id),
-            action: "update",
-            actor,
-            commandId: `${commandId}:preserve:${String(source.id)}`.slice(0, 120),
-            origin: normalizeCommandOrigin(body?.origin),
-          }, now).catch(() => undefined);
-        }
-
-        for (const item of historyOnlySources) {
-          const source = item.source;
-          historySnapshots.push({ ...source });
-          const currentNotes = String(source?.observacoes || "");
-          const marker = "[CRONOGRAMA_RECONCILIADO_HISTORICO]";
-          const updatedNotes = currentNotes.includes(marker)
-            ? currentNotes
-            : `${currentNotes}${currentNotes ? "\n" : ""}${marker} A cobrança antiga foi encerrada porque o contrato recebeu um novo cronograma; o histórico de baixa/estorno foi preservado.`;
-          await entities.Financeiro.update(String(source.id), {
-            status_pagamento: "cancelado",
-            saldo_aberto: 0,
-            saude_financeira: "em_dia",
-            dias_para_vencer: 0,
-            observacoes: updatedNotes,
-          });
-          await appendEvent(entities, {
-            empresaId,
-            resource: "Financeiro",
-            id: String(source.id),
-            action: "update",
-            actor,
-            commandId: `${commandId}:history:${String(source.id)}`.slice(0, 120),
-            origin: normalizeCommandOrigin(body?.origin),
-          }, now).catch(() => undefined);
-        }
-
-        for (const source of staleSources) {
-          deletedSnapshots.push({ ...source });
-          await entities.Financeiro.delete(String(source.id));
-          await appendEvent(entities, {
-            empresaId,
-            resource: "Financeiro",
-            id: String(source.id),
-            action: "delete",
-            actor,
-            commandId: `${commandId}:delete:${String(source.id)}`.slice(0, 120),
-            origin: normalizeCommandOrigin(body?.origin),
-          }, now).catch(() => undefined);
-        }
-      } catch (error) {
-        for (const created of createdRows) {
-          await entities.Financeiro.delete(String(created?.id || "")).catch(() => undefined);
-        }
-        for (const snapshot of [...partialSnapshots, ...historySnapshots]) {
-          const restore = Object.fromEntries(
-            WRITE_FIELDS.Financeiro
-              .filter((field) => snapshot[field] !== undefined)
-              .map((field) => [field, snapshot[field]]),
-          );
-          await entities.Financeiro.update(String(snapshot.id), restore).catch(() => undefined);
-        }
-        for (const snapshot of deletedSnapshots) {
-          const restore = Object.fromEntries(
-            WRITE_FIELDS.Financeiro
-              .filter((field) => snapshot[field] !== undefined)
-              .map((field) => [field, snapshot[field]]),
-          );
-          await entities.Financeiro.create({
-            ...restore,
-            empresa_id: empresaId,
-            lancado_por_id: String(snapshot?.lancado_por_id || profile?.id || actor),
-            lancado_por_nome: String(snapshot?.lancado_por_nome || profile?.nome || user?.full_name || user?.email || "Usuário"),
-          }).catch(() => undefined);
-        }
-        throw error;
-      }
-
-      const remainingAmount = manualMode
-        ? roundFinancialAmount(Math.max(0, expectedTotal - settledAmount))
-        : roundFinancialAmount(targetSchedule.reduce(
-            (sum: number, item: any) => sum + Number(item?.total_previsto || 0),
-            0,
-          ));
-      return Response.json({
-        reconciled: true,
-        contractId,
-        summary: {
-          expectedTotal,
-          settledAmount,
-          remainingAmount,
-          preservedPaid: settledSources.length,
-          preservedHistorical: historyOnlySources.length,
-          closedPartial: partialSnapshots.length,
-          kept: keptSourceIds.size,
-          deleted: staleSources.length,
-          created: createdRows.length,
-          manualRequired: manualMode,
-        },
-      });
-    }
-
-    if (operation === "settle_financial") {
-      requestedResource = "Financeiro";
-      if (!canPerform(profile, "update", "Financeiro")) throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
-
-      const sourceId = String(body?.id || "").trim();
-      if (!sourceId) throw new SafeDataError(400, "Conta financeira não informada.", "RECORD_ID_REQUIRED");
-      const source = await entities.Financeiro.get(sourceId).catch(() => null);
-      requireTenantRecord(profile, source);
-      requireFinancialRecordVisible(profile, source);
-      if (!["conta_receber", "conta_pagar"].includes(String(source?.natureza || ""))) {
-        throw new SafeDataError(409, "A baixa só pode ser aplicada em contas a receber ou a pagar.", "FINANCIAL_SETTLEMENT_SOURCE_INVALID");
-      }
-      if (source?.arquivado === true || source?.status_pagamento === "cancelado") {
-        throw new SafeDataError(409, "Esta conta está cancelada ou arquivada.", "FINANCIAL_SETTLEMENT_SOURCE_CLOSED");
-      }
-
-      const settlementData = body?.data && typeof body.data === "object" && !Array.isArray(body.data)
-        ? body.data as Record<string, any>
-        : {};
-      const rawAmount = Number(settlementData.valor ?? settlementData.amount);
-      const settlementAmount = roundFinancialAmount(rawAmount);
-      if (!Number.isFinite(rawAmount) || settlementAmount <= 0 || Math.abs(rawAmount - settlementAmount) > 0.000001) {
-        throw new SafeDataError(400, "Informe um valor de baixa maior que zero.", "FINANCIAL_SETTLEMENT_AMOUNT_INVALID");
-      }
-      const localParts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now());
-      const today = `${localParts.find(p => p.type === "year")?.value}-${localParts.find(p => p.type === "month")?.value}-${localParts.find(p => p.type === "day")?.value}`;
-      const referenceDate = String(settlementData.data_pagamento || settlementData.payment_date || today);
-      const parsedDate = new Date(`${referenceDate}T12:00:00Z`);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(referenceDate) || !Number.isFinite(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== referenceDate) {
-        throw new SafeDataError(400, "Data de pagamento inválida.", "FINANCIAL_SETTLEMENT_DATE_INVALID");
-      }
-      const commandId = normalizeCommandId(body?.commandId);
-      const movementId = commandId;
-      const paymentMethod = String(settlementData.metodo_pagamento || settlementData.payment_method || "").trim().slice(0, 80);
-      const proofUrl = String(settlementData.comprovante_url || settlementData.proof_url || "").trim().slice(0, 5000);
-      const existingRows = await entities.Financeiro.filter(
-        { financeiro_origem_id: sourceId, empresa_id: empresaId },
-        "created_date",
-        500,
-      );
-      if (!Array.isArray(existingRows) || existingRows.length >= 500) throw new SafeDataError(409, "Histórico incompleto. Concilie a conta antes de registrar outra baixa.", "FINANCIAL_HISTORY_INCOMPLETE");
-      const activeBefore = activeFinancialSettlements(Array.isArray(existingRows) ? existingRows : []);
-      const historicalSettled = activeBefore.reduce(
-        (sum: number, item: any) => sum + Math.max(0, Number(item?.total_previsto || 0)),
-        0,
-      );
-      const fallbackSettled = Math.max(
-        0,
-        Number(source?.total_baixado || (String(source?.status_pagamento || "") === "pago" ? source?.total_previsto : 0)),
-      );
-      const hasSettlementHistory = existingRows.some((row: any) => row?.arquivado !== true && ["parcial", "total", "estorno"].includes(String(row?.baixa_tipo || "")));
-      const settledBefore = hasSettlementHistory ? historicalSettled : fallbackSettled;
-      const beforeState = financialSettlementStateServer(source, settledBefore, referenceDate);
-
-      const idempotencyKey = `financeiro:baixa:${sourceId}:${movementId}:movimento`;
-      const duplicateRows = await entities.Financeiro.filter(
-        { chave_idempotencia: idempotencyKey, empresa_id: empresaId },
-        "-created_date",
-        10,
-      );
-      if (!Array.isArray(duplicateRows)) throw new SafeDataError(503, "Não foi possível confirmar o identificador da baixa.", "FINANCIAL_HISTORY_INCOMPLETE");
-      const matches = duplicateRows.filter((item: any) => item?.arquivado !== true);
-      if (matches.length > 1 || (duplicateRows.length > 0 && matches.length === 0)) throw new SafeDataError(409, "Identificador de baixa inconsistente. Concilie antes de repetir.", "FINANCIAL_SETTLEMENT_CONFLICT");
-      let movement = matches[0] || null;
-      const replay = Boolean(movement);
-      if (movement && (!activeBefore.some((row: any) => row.id === movement.id)
-        || String(movement.financeiro_origem_id || "") !== sourceId
-        || roundFinancialAmount(movement.total_previsto) !== settlementAmount
-        || String(movement.data_pagamento || "") !== referenceDate
-        || String(movement.metodo_pagamento || "") !== paymentMethod
-        || String(movement.comprovante_url || "") !== proofUrl)) {
-        throw new SafeDataError(409, "Esta referência já foi usada com outros dados ou estornada.", "FINANCIAL_SETTLEMENT_CONFLICT");
-      }
-      if (!movement && source?.status_pagamento === "pago") throw new SafeDataError(409, "Esta conta já está totalmente baixada.", "FINANCIAL_SETTLEMENT_SOURCE_CLOSED");
-
-      if (!movement && settlementAmount - beforeState.balance > 0.009) {
-        throw new SafeDataError(
-          409,
-          `O valor informado ultrapassa o saldo em aberto de ${beforeState.balance.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}.`,
-          "FINANCIAL_SETTLEMENT_EXCEEDS_BALANCE",
-        );
-      }
-
-      if (!movement && Math.abs(roundFinancialAmount(fallbackSettled) - roundFinancialAmount(historicalSettled)) > 0.009) {
-        throw new SafeDataError(409, "Saldo e histórico divergem. Concilie a conta antes de registrar nova baixa.", "FINANCIAL_HISTORY_INCOMPLETE");
-      }
-      if (!movement && source?.saldo_aberto !== undefined && Math.abs(roundFinancialAmount(source.saldo_aberto) - beforeState.balance) > 0.009) {
-        throw new SafeDataError(409, "O saldo da conta mudou. Concilie antes de registrar nova baixa.", "FINANCIAL_HISTORY_INCOMPLETE");
-      }
-      if (!movement) {
-        const sourceMovement = String(source?.tipo_movimento || "") === "saida" ? "saida" : "entrada";
-        const settlementType = Math.abs(settlementAmount - beforeState.balance) <= 0.009 ? "total" : "parcial";
-        const movementPayload: Record<string, any> = {
-          empresa_id: empresaId,
-          registro_financeiro: `${sourceMovement === "entrada" ? "RECEBIMENTO" : "PAGAMENTO"} | ${sourceId} | ${movementId}`,
-          tipo_movimento: sourceMovement,
-          natureza: sourceMovement === "entrada" ? "entrada_avulsa" : "saida_avulsa",
-          origem_lancamento: source.origem_lancamento || "manual",
-          projeto_id: source.projeto_id || "",
-          ciclo_mensal_id: source.ciclo_mensal_id || "",
-          cliente_id: source.cliente_id || "",
-          contrato_id: source.contrato_id || "",
-          categoria: source.categoria || (sourceMovement === "entrada" ? "Recebimento" : "Pagamento"),
-          favorecido: source.favorecido || "",
-          descricao: `${sourceMovement === "entrada" ? "RECEBIMENTO" : "PAGAMENTO"} de ${source.registro_financeiro || source.id}`,
-          data_pagamento: referenceDate,
-          data_vencimento: referenceDate,
-          dias_para_vencer: 0,
-          observacoes: `Baixa de ${settlementAmount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })} vinculada ao lançamento ${sourceId}.${String(settlementData.observacao || settlementData.observacoes || "").trim() ? ` ${String(settlementData.observacao || settlementData.observacoes).trim().slice(0, 500)}` : ""}`,
-          plano: source.plano || "",
-          renovacao: false,
-          dre_classificacao: source.dre_classificacao || "automatico",
-          saude_financeira: "em_dia",
-          status_pagamento: "pago",
-          financeiro_origem_id: sourceId,
-          baixa_id: movementId,
-          baixa_tipo: settlementType,
-          baixa_estorno_de_id: "",
-          total_previsto: settlementAmount,
-          valor_mensal: 0,
-          verba_anuncio: 0,
-          metodo_pagamento: paymentMethod,
-          comprovante_url: proofUrl,
-          chave_idempotencia: idempotencyKey,
-          lancado_por_id: String(profile?.id || actorIdentifier(user)),
-          lancado_por_nome: String(profile?.nome || user?.full_name || user?.email || "Usuário"),
-        };
-        await requireTenantReferences(entities, profile, movementPayload);
-        await requireGeneratedCashMovement(entities, profile, movementPayload);
-        movement = await entities.Financeiro.create(movementPayload);
-        await appendEvent(entities, {
-          empresaId,
-          resource: "Financeiro",
-          id: String(movement.id),
-          action: "create",
-          actor: actorIdentifier(user),
-          commandId: `${commandId}:cash`.slice(0, 120),
-          origin: normalizeCommandOrigin(body?.origin),
-        }, now).catch(() => undefined);
-      }
-
-      const finalRows = await entities.Financeiro.filter(
-        { financeiro_origem_id: sourceId, empresa_id: empresaId },
-        "created_date",
-        500,
-      );
-      if (!Array.isArray(finalRows) || finalRows.length >= 500) throw new SafeDataError(409, "Histórico incompleto após a baixa. Não repita com outro identificador.", "FINANCIAL_HISTORY_INCOMPLETE");
-      const activeAfter = activeFinancialSettlements(Array.isArray(finalRows) ? finalRows : []);
-      const settledAfter = activeAfter.reduce(
-        (sum: number, item: any) => sum + Math.max(0, Number(item?.total_previsto || 0)),
-        0,
-      );
-      const confirmedMovement = activeAfter.filter((row: any) => String(row?.baixa_id || "") === movementId);
-      if (confirmedMovement.length !== 1 || confirmedMovement[0].id !== movement.id || settledAfter - roundFinancialAmount(source.total_previsto) > 0.009) {
-        throw new SafeDataError(409, "Baixa não conciliada. Verifique o histórico antes de repetir.", "FINANCIAL_SETTLEMENT_CONFLICT");
-      }
-      const finalState = financialSettlementStateServer(source, settledAfter, referenceDate);
-      const currentNotes = String(source?.observacoes || "");
-      const marker = "[CAIXA_BAIXA_SEPARADA]";
-      const updated = await entities.Financeiro.update(sourceId, {
-        status_pagamento: finalState.status,
-        saude_financeira: finalState.health,
-        total_baixado: finalState.settled,
-        saldo_aberto: finalState.balance,
-        ultima_baixa_em: now().toISOString(),
-        data_pagamento: finalState.status === "pago" ? activeAfter.map((row: any) => String(row?.data_pagamento || "")).sort().at(-1) || referenceDate : "",
-        dias_para_vencer: finalState.days,
-        observacoes: currentNotes.includes(marker) ? currentNotes : `${currentNotes}${currentNotes ? "\n" : ""}${marker}`,
-      });
-      await appendEvent(entities, {
-        empresaId,
-        resource: "Financeiro",
-        id: sourceId,
-        action: "update",
-        actor: actorIdentifier(user),
-        commandId,
-        origin: normalizeCommandOrigin(body?.origin),
-      }, now).catch(() => undefined);
-
-      return Response.json({
-        record: projectRecord("Financeiro", updated, profile),
-        settlement: projectRecord("Financeiro", movement, profile),
-        auditRecorded: true,
-        commandId,
-        idempotentReplay: replay,
-      });
-    }
-
-    const resource = requireResource(body?.resource);
-    requestedResource = resource;
-    if (operation === "get_record") {
-      requireRead(profile, resource);
-      const id = String(body?.id || "").trim();
-      if (!id) throw new SafeDataError(400, "Registro não informado.", "RECORD_ID_REQUIRED");
-      const record = await entities[resource].get(id).catch((error: any) => {
-        if (Number(error?.response?.status ?? error?.status) === 404) return null;
-        throw error;
-      });
-      requireTenantRecord(profile, record);
-      if (resource === "Financeiro") requireFinancialRecordVisible(profile, record);
-      if (OWNED_READ_RESOURCES.has(resource) && !(await canReadSharedAIRecord(entities, resource, user, empresaId, record))) {
-        throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
-      }
-      return Response.json({ record: projectRecord(resource, record, profile) });
-    }
-
-    const action = String(body?.action || "");
-    if (!["create", "update", "archive", "restore", "approve", "publish", "delete"].includes(action)) {
-      throw new SafeDataError(400, "Ação não permitida.", "ACTION_NOT_ALLOWED");
-    }
-    if (!canPerform(profile, action, resource)) throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
-    const entity = entities[resource];
-    const commandId = normalizeCommandId(body?.commandId);
-    const commandOrigin = normalizeCommandOrigin(body?.origin);
-    const previousEvents = typeof entities.EventoSistema?.filter === "function"
-      ? await entities.EventoSistema.filter({ empresa_id: empresaId, correlation_id: commandId }, "-data_evento", 10).catch(() => [])
-      : [];
-    const previousEvent = (Array.isArray(previousEvents) ? previousEvents : []).find((item: any) =>
-      String(item?.entidade || "") === resource && String(item?.comando || "") === `nextos_${action}_${resource}` && item?.registro_id);
+      ? scopedReadRows(await entities.EventoSistema.filter({empresa_id:empresaId,correlation_id:commandId},"-data_evento",10),{empresa_id:empresaId,correlation_id:commandId},10) : [];
+    const previousEvent = previousEvents.find((item:any)=>String(item?.entidade || "") === resource && String(item?.comando || "") === `nextos_${action}_${resource}` && item?.registro_id);
     if (previousEvent) {
-      const previousRecord = await entity.get(String(previousEvent.registro_id)).catch(() => null);
-      if (previousRecord && String(previousRecord.empresa_id || "") === empresaId) {
-        return Response.json({
-          record: projectRecord(resource, previousRecord, profile),
-          auditRecorded: true,
-          idempotentReplay: true,
-          commandId,
-        });
-      }
+      if (String(previousEvent.usuario_id || "") !== actorIdentifier(user) || (action !== "create" && String(previousEvent.registro_id) !== String(body?.id || ""))) throw new SafeDataError(409,"Identificador de operação já utilizado.","COMMAND_REPLAY_CONFLICT");
+      const previousRecord = await entity.get(String(previousEvent.registro_id));
+      requireTenantRecord(profile, previousRecord);
+      if (resource === "Financeiro") requireFinancialRecordVisible(profile,previousRecord);
+      await requireProductionManageScope(entities,profile,resource,previousRecord);
+      if (OWNED_MUTATION_RESOURCES.has(resource) && !await canMutateSharedAIRecord(entities,resource,user,empresaId,previousRecord)) throw new SafeDataError(403,"Acesso negado.","FORBIDDEN");
+      return Response.json({record:projectRecord(resource,previousRecord,profile),auditRecorded:true,idempotentReplay:true,commandId});
     }
     let record: any;
     let previousRecord: any = null;
@@ -2865,7 +2268,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       : readFailure ? new SafeDataError(readFailure.status, readFailure.message, readFailure.code)
         : new SafeDataError(500, "Não foi possível concluir a operação.", "AUTHORIZED_DATA_FAILED");
     if (["RESPONSIBLE_REQUIRED", "RESPONSIBLE_INACTIVE"].includes(error.code) && user?.id && requestedResource) {
-      const failureEmpresaId = String(access?.rawProfile?.empresa_id || body?.empresaId || "").trim();
+      const failureEmpresaId = String(access?.rawProfile?.empresa_id || "").trim();
       if (failureEmpresaId) await appendResponsibleValidationEvent(base44.asServiceRole.entities, {
         empresaId: failureEmpresaId,
         resource: requestedResource,
@@ -2876,12 +2279,13 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       }, now).catch(() => undefined);
     }
     if (error.status === 403 && user?.id) {
-      const failureEmpresaId = String(access?.rawProfile?.empresa_id || body?.empresaId || "").trim();
+      const failureEmpresaId = String(access?.rawProfile?.empresa_id || "").trim();
       if (failureEmpresaId) await appendDenied(base44.asServiceRole.entities, user, failureEmpresaId, operation, now).catch(() => undefined);
     }
     if (deps.log) deps.log({ function: "nextosAuthorizedData", status: error.status, code: error.code });
     return errorResponse(error);
   } finally {
+    if (acquiredKey) criticalWrites.delete(acquiredKey);
     base44.cleanup?.();
   }
 }
