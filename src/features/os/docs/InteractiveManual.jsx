@@ -162,7 +162,7 @@ export function InteractiveManual({ guides, quickStart, shortcuts }) {
           <h1 className="text-xl font-black text-foreground sm:text-2xl">Manual de Operação do Next OS</h1>
           <p className="mt-1 text-xs text-muted-foreground">Aprenda, pratique e encontre respostas no seu ritmo.</p>
         </div>
-        
+
       </div>
       <div className="relative mt-3">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
