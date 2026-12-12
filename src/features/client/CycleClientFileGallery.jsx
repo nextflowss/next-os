@@ -27,6 +27,16 @@ function deliverableGroupLabel(item) {
   return "Outros entregáveis";
 }
 
+function albumFolderUrl(piece) {
+  if (piece?.type !== "foto") return "";
+  try {
+    const url=new URL(String(piece.finalUrl||""));
+    if(url.protocol!=="https:"||url.hostname!=="drive.google.com"||url.username||url.password||url.port||!/^\/drive\/folders\/[A-Za-z0-9_-]+\/?$/.test(url.pathname))return "";
+    return url.toString();
+  }catch{return "";}
+}
+function albumFolderId(piece) { return albumFolderUrl(piece).match(/\/folders\/([A-Za-z0-9_-]+)/)?.[1]||""; }
+function photoBatch(piece) { return piece?.type==="foto" && (piece.quantityMode==="lote"||Number(piece.quantityTotal)>1||Boolean(albumFolderId(piece))); }
 function fileKind(file = {}) {
   const mime = String(file?.mimeType || "").toLowerCase();
   const name = String(file?.name || "").toLowerCase();
@@ -79,9 +89,12 @@ function buildFileCollections(files = [], deliverables = []) {
 
   const matchPiece = (file) => {
     const direct = byId.get(String(file?.pieceId || ""));
+    const album = normalized.filter(entry=>photoBatch(entry.piece) && albumFolderId(entry.piece) && albumFolderId(entry.piece)===String(file?.parentFolderId||"") && fileKind(file)==="image");
+    if(album.length===1 && (!direct||direct.piece.id===album[0].piece.id))return album[0];
+    if(direct && photoBatch(direct.piece))return null;
     if (direct) return direct;
     const candidates = [file?.category, fileBaseName(file?.name)].map(normalizeContentName).filter(Boolean);
-    return normalized.find((entry) => entry.key && candidates.some((candidate) => candidate === entry.key || candidate.startsWith(entry.key) || entry.key.startsWith(candidate))) || null;
+    return normalized.find((entry) => !photoBatch(entry.piece) && entry.key && candidates.some((candidate) => candidate === entry.key || candidate.startsWith(entry.key) || entry.key.startsWith(candidate))) || null;
   };
 
   for (const file of Array.isArray(files) ? files : []) {
@@ -104,7 +117,7 @@ function buildFileCollections(files = [], deliverables = []) {
 }
 
 function pieceFallbackFile(piece = {}) {
-  if (!piece?.finalUrl) return null;
+  if (!piece?.finalUrl || photoBatch(piece)) return null;
   const video = ["reels", "video_curto", "storytelling", "video_institucional", "criativo_campanha", "stories"].includes(String(piece.type || ""));
   return {
     id: "piece:" + piece.id,
@@ -116,6 +129,11 @@ function pieceFallbackFile(piece = {}) {
 }
 
 function PreviewThumb({ piece, files = [], loading = false, onOpen, portalToken = "", portalSession = "" }) {
+  if(photoBatch(piece)){
+    const href=albumFolderUrl(piece);
+    return href ? <a href={href} target="_blank" rel="noopener noreferrer" aria-label={"Abrir álbum "+(piece.title||piece.name)} className="flex h-[74px] w-[100px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-next-cyan/30 bg-next-cyan/5 text-next-cyan sm:h-20 sm:w-28"><FolderOpen className="h-6 w-6"/><span className="text-[10px] font-bold">Álbum</span></a>
+      : <div className="flex h-[74px] w-[100px] shrink-0 items-center justify-center rounded-xl border border-border/70 bg-background/45 text-muted-foreground"><FolderOpen className="h-6 w-6"/></div>;
+  }
   const visualFiles = files.filter((file) => ["video", "image"].includes(fileKind(file)));
   const first = visualFiles[0] || files[0] || pieceFallbackFile(piece);
 
@@ -231,7 +249,7 @@ function Viewer({ piece, files = [], portalToken = "", onClose }) {
   );
 }
 
-export function CycleClientFileGallery({ files = [], deliverables = [], folderUrl = "", selectedMediaFolderUrl = "", loading = false, portalToken = "", portalSession = "", onClientAction }) {
+export function CycleClientFileGallery({ files = [], deliverables = [], folderUrl = "", selectedMediaFolderUrl = "", rawMediaFolders = [], loading = false, portalToken = "", portalSession = "", onClientAction }) {
   const [viewerPieceId, setViewerPieceId] = useState("");
   const [feedbackPieceId, setFeedbackPieceId] = useState("");
   const [feedbackText, setFeedbackText] = useState("");
@@ -239,6 +257,7 @@ export function CycleClientFileGallery({ files = [], deliverables = [], folderUr
   const [actionError, setActionError] = useState("");
   const [visible, setVisible] = useState(true);
   const [filesMenuOpen, setFilesMenuOpen] = useState(false);
+  const rawLinks = Array.isArray(rawMediaFolders) && rawMediaFolders.length ? rawMediaFolders : selectedMediaFolderUrl ? [{label:"Takes brutos",url:selectedMediaFolderUrl}] : [];
 
   const collections = useMemo(() => buildFileCollections(files, deliverables), [files, deliverables]);
   const groups = useMemo(() => Object.entries((Array.isArray(deliverables) ? deliverables : []).reduce((acc, piece) => {
@@ -277,7 +296,7 @@ export function CycleClientFileGallery({ files = [], deliverables = [], folderUr
             </div>
             <ChevronDown className={`h-4 w-4 shrink-0 text-muted-foreground transition ${visible ? "rotate-180" : ""}`} />
           </button>
-          {(folderUrl || selectedMediaFolderUrl) ? (
+          {(folderUrl || rawLinks.length > 0) ? (
             <div className="relative shrink-0">
               <button
                 type="button"
@@ -288,17 +307,17 @@ export function CycleClientFileGallery({ files = [], deliverables = [], folderUr
                 Arquivos <ChevronDown className={"h-3 w-3 transition " + (filesMenuOpen ? "rotate-180" : "")} />
               </button>
               {filesMenuOpen ? (
-                <div className="absolute right-0 top-full z-30 mt-2 w-48 overflow-hidden rounded-xl border border-border bg-[#111114] p-1.5 shadow-2xl">
+                <div className="absolute right-0 top-full z-30 mt-2 w-64 max-w-[80vw] overflow-hidden rounded-xl border border-border bg-[#111114] p-1.5 shadow-2xl">
                   {folderUrl ? (
                     <a href={folderUrl} target="_blank" rel="noreferrer" onClick={() => setFilesMenuOpen(false)} className="flex min-h-10 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-bold text-foreground hover:bg-white/[0.05]">
                       <FolderOpen className="h-3.5 w-3.5 text-next-pink" /> Abrir entregáveis <ExternalLink className="ml-auto h-3 w-3 text-muted-foreground" />
                     </a>
                   ) : null}
-                  {selectedMediaFolderUrl ? (
-                    <a href={selectedMediaFolderUrl} target="_blank" rel="noreferrer" onClick={() => setFilesMenuOpen(false)} className="flex min-h-10 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-bold text-foreground hover:bg-white/[0.05]">
-                      <Video className="h-3.5 w-3.5 text-next-pink" /> Abrir takes brutos <ExternalLink className="ml-auto h-3 w-3 text-muted-foreground" />
+                  {rawLinks.map((item) => (
+                    <a key={item.url} href={item.url} target="_blank" rel="noopener noreferrer" onClick={() => setFilesMenuOpen(false)} className="flex min-h-10 items-center gap-2 rounded-lg px-2.5 text-[11px] font-bold text-foreground hover:bg-white/[0.05]">
+                      <Video className="h-3.5 w-3.5 shrink-0 text-next-pink" /> Abrir {item.label.toLowerCase()} <ExternalLink className="ml-auto h-3 w-3 shrink-0 text-muted-foreground" />
                     </a>
-                  ) : null}
+                  ))}
                 </div>
               ) : null}
             </div>
@@ -306,19 +325,21 @@ export function CycleClientFileGallery({ files = [], deliverables = [], folderUr
         </div>
         {visible ? <div className="space-y-4">
           {groups.map(([groupLabel, items]) => {
-            const completed = items.filter((item) => ["aprovado", "publicado"].includes(item.statusKey)).length;
+            const completed = items.reduce((sum,item)=>sum+(photoBatch(item)&&Number(item.quantityTotal)>0 ? Math.max(0,Math.min(Number(item.quantityTotal),Number(item.quantityCompleted)||0)) : ["aprovado","publicado"].includes(item.statusKey)?1:0),0);
+            const total = items.reduce((sum,item)=>sum+(photoBatch(item)&&Number(item.quantityTotal)>0 ? Number(item.quantityTotal) : 1),0);
             return (
               <div key={groupLabel} className="rounded-2xl border border-border/70 bg-card/[0.58] p-3 sm:p-4">
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <h3 className="text-sm font-black">{groupLabel}</h3>
-                  <span className="text-[10px] font-semibold text-muted-foreground">{completed}/{items.length}</span>
+                  <span className="text-[10px] font-semibold text-muted-foreground">{completed}/{total}{groupLabel==="Fotos"?" fotos":""}</span>
                 </div>
 
                 <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
                   {items.map((piece) => {
                     const collection = collections.get(String(piece.id)) || null;
                     const pieceFiles = collection?.files || [];
-                    const hasContent = Boolean(pieceFiles.length || piece.finalUrl);
+                    const albumUrl = albumFolderUrl(piece);
+                    const hasContent = photoBatch(piece) ? Boolean(albumUrl) : Boolean(pieceFiles.length || piece.finalUrl);
                     const waiting = piece.statusKey === "aguardando_aprovacao";
                     const published = piece.statusKey === "publicado";
 
@@ -333,6 +354,12 @@ export function CycleClientFileGallery({ files = [], deliverables = [], folderUr
                               <span className={"shrink-0 rounded-full border px-2 py-1 text-[9px] font-semibold " + (STATUS_CLASS[piece.statusKey] || "border-border text-muted-foreground")}>{piece.status}</span>
                             </div>
 
+                            {photoBatch(piece) ? (
+                              <div className="mt-2 text-xs text-muted-foreground">
+                                {Number(piece.quantityTotal)>0 ? <span>{Math.max(0,Math.min(Number(piece.quantityTotal),Number(piece.quantityCompleted)||0))}/{piece.quantityTotal} fotos contratadas</span> : null}
+                                {albumUrl ? <a href={albumUrl} target="_blank" rel="noopener noreferrer" className="mt-2 flex items-center gap-1.5 font-bold text-next-cyan">Abrir álbum completo <ExternalLink className="h-3 w-3"/></a> : <p className="mt-1">Álbum ainda não vinculado.</p>}
+                              </div>
+                            ) : null}
                             {published ? (
                               <div className="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-[10px] text-muted-foreground">
                                 {piece.channel ? <span>{piece.channel}</span> : null}

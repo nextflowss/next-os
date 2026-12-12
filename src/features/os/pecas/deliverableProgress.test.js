@@ -17,6 +17,10 @@ describe("progresso de entregáveis em lote", () => {
     expect(getDeliverableProgress({ tipo_de_peca: "foto", controle_entregavel: "lote", quantidade_total: 15, quantidade_concluida: 1 }).summary).toBe("15 fotos · 1 concluída");
   });
 
+  it("mantém 100% quando o álbum possui 21 imagens para 15 contratadas", () => {
+    expect(getDeliverableProgress({ tipo_de_peca: "foto", controle_entregavel: "lote", quantidade_total: 15, quantidade_concluida: 21 })).toEqual(expect.objectContaining({ done: 15, remaining: 0, percent: 100, summary: "15 fotos · 15 concluídas" }));
+  });
+
   it("limita progresso inválido ao total", () => {
     expect(getDeliverableProgress({ tipo_de_peca: "reels", quantidade_total: 4, quantidade_concluida: 8 })).toEqual(expect.objectContaining({ done: 4, percent: 100 }));
   });

@@ -90,6 +90,19 @@
       ],
       "default": "pendente"
     },
+    "status_manual_ativo": {
+      "type": "boolean",
+      "title": "Status definido manualmente",
+      "default": false
+    },
+    "status_manual_em": {
+      "type": "string",
+      "title": "Data e hora da alteração manual"
+    },
+    "status_manual_por": {
+      "type": "string",
+      "title": "Usuário da alteração manual"
+    },
     "tipo": {
       "type": "string",
       "title": "Tipo",

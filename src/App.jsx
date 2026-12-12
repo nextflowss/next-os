@@ -218,7 +218,10 @@ function App() {
         <Router>
           <AuthenticatedApp />
         </Router>
-        <Toaster position="top-right" richColors closeButton />
+        <Toaster position="top-right" richColors closeButton
+          offset={{ top: "calc(24px + env(safe-area-inset-top, 0px))", right: "calc(24px + env(safe-area-inset-right, 0px))", left: "calc(24px + env(safe-area-inset-left, 0px))" }}
+          mobileOffset={{ top: "max(64px, calc(16px + env(safe-area-inset-top, 0px)))", right: "calc(16px + env(safe-area-inset-right, 0px))", left: "calc(16px + env(safe-area-inset-left, 0px))" }}
+        />
       </QueryClientProvider>
     </AuthProvider>
   );

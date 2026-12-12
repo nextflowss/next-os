@@ -8,6 +8,7 @@ import { BaseModal } from "@/components/shared/BaseModal";
 import { FormField, formControlClassName } from "@/components/shared/FormField";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/components/ui/alert-dialog";
 import { getPecaDefaultValues, PECA_STATUS_OPTIONS, pecaFormSchema } from "@/features/os/pecas/peca.schema";
+import { newDeliverableQuantityPatch } from "./deliverableQuantityPatch";
 import { claimDriveAutoSetupAttempt } from "@/features/os/pecas/driveAutoSetup";
 import { useDeletePecaMutation, useResponsibleDirectory, useResumePieceAutomaticStatusMutation, useSavePecaMutation } from "@/hooks/next-os/useNextOS";
 import { GerarConteudoIAModal } from "@/features/os/pecas/GerarConteudoIAModal";
@@ -259,11 +260,13 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
             ordem_da_peca: Number(peca?.ordem_da_peca ?? values.ordem_da_peca ?? 0),
             produto: peca?.produto ?? values.produto,
         } : {};
-        const completed = ["aprovado", "publicado"].includes(values.status_da_peca);
-        const projectPhotoTotal = peca?.projeto_id && !peca?.ciclo_mensal_id && peca?.tipo_de_peca === "foto"
-            && peca?.controle_entregavel === "lote" ? Math.max(1, Number(peca.quantidade_total || 1)) : 1;
-        const editableValues = { ...values };
-        delete editableValues.link_do_arquivo;
+        const {
+            link_do_arquivo: _finalLink,
+            controle_entregavel: _deliveryControl,
+            quantidade_total: _deliveryTotal,
+            quantidade_concluida: _deliveryCompleted,
+            ...editableValues
+        } = values;
         const payload = {
             ...editableValues,
             ...structuralValues,
@@ -271,9 +274,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                 ? structuralValues.cliente_id
                 : values.cliente_id || selectedCycle?.cliente_id || selectedProject?.cliente_id || "",
             produto: structuralContextLocked ? structuralValues.produto : values.produto || selectedProduto || "",
-            controle_entregavel: projectPhotoTotal > 1 ? "lote" : "individual",
-            quantidade_total: projectPhotoTotal,
-            quantidade_concluida: completed ? projectPhotoTotal : 0,
+            ...newDeliverableQuantityPatch({ isEditing, status: values.status_da_peca }),
             link_brutos: peca?.link_brutos || values.link_brutos || "",
             publicado: values.status_da_peca === "publicado",
         };
@@ -283,7 +284,6 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
         if (isEditing && dirtyFields.status_da_peca !== true) {
             delete data.status_da_peca;
             delete data.publicado;
-            delete data.quantidade_concluida;
         }
         const saving = savePeca.mutateAsync({ id: peca?.id, data });
         onOpenChange(false);
@@ -596,10 +596,14 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                   {isPhotoDelivery ? (
                     <PhotoAlbumLink pieceId={peca.id} linkedUrl={linkedDeliveryUrl} empresaId={empresaId} canDiscover={peca?.status_da_peca !== "cancelado"} enabled={open}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-next-pink/25 bg-next-pink/10 px-2.5 py-1.5 text-[11px] font-semibold text-next-pink disabled:opacity-50"
-                      onLinked={(url) => {
+                      onLinked={(url, result) => {
                         if (activePieceRef.current !== peca.id) return;
+                        const count = result?.completedCount;
                         setValue("link_do_arquivo", url, { shouldDirty: false });
-                        queryClient.setQueryData(nextOsKeys.pecas(), (current) => Array.isArray(current) ? current.map((item) => item.id === peca.id ? { ...item, link_do_arquivo: url } : item) : current);
+                        if (Number.isInteger(count)) setValue("quantidade_concluida", count, { shouldDirty: false });
+                        if (url === peca.link_do_arquivo && (!Number.isInteger(count) || Number(peca.quantidade_concluida || 0) === count) && !result?.updated) return;
+                        const patch = { link_do_arquivo: url, ...(Number.isInteger(count) ? { quantidade_concluida: count } : {}) };
+                        queryClient.setQueryData(nextOsKeys.pecas(), (current) => Array.isArray(current) ? current.map((item) => item.id === peca.id ? { ...item, ...patch } : item) : current);
                         void queryClient.invalidateQueries({ queryKey: nextOsKeys.pecas() });
                       }} />
                   ) : String(linkedDeliveryUrl).trim() ? (
@@ -658,7 +662,10 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                     void queryClient.invalidateQueries({ queryKey: nextOsKeys.pecas() });
                   }}
                   onRemoved={(result) => {
-                    if (activePieceRef.current === peca.id) setValue("link_do_arquivo", "", { shouldDirty: false });
+                    if (activePieceRef.current === peca.id) {
+                      setValue("link_do_arquivo", "", { shouldDirty: false });
+                      if (isPhotoDelivery) setValue("quantidade_concluida", 0, { shouldDirty: false });
+                    }
                     if (result?.statusReverted) {
                       if (activePieceRef.current === peca.id) setValue("status_da_peca", "producao", { shouldDirty: false });
                       toast.info("Arquivo final removido. O entregável voltou para Produção.");
@@ -668,6 +675,7 @@ export function PecaModal({ open, onOpenChange, peca, ciclos, projetos = [], cli
                         ? {
                             ...item,
                             link_do_arquivo: "",
+                            ...(isPhotoDelivery ? { quantidade_concluida: 0 } : {}),
                             ...(result?.statusReverted ? {
                               status_da_peca: "producao",
                               status_source: "automatico",

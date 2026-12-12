@@ -142,6 +142,7 @@ export function OperationalCycleTaskModal({
   onSaved,
   onOpenAgenda,
   onOpenAdvanced,
+  onManualStatus,
 }) {
   const kind = taskKind(task);
   const [saving, setSaving] = useState(false);
@@ -626,6 +627,7 @@ export function OperationalCycleTaskModal({
           </div>
         ) : null}
 
+        {onManualStatus ? <button type="button" disabled={saving} onClick={onManualStatus} className="mt-5 w-full rounded-xl border border-next-cyan/40 px-4 py-3 text-sm font-bold text-next-cyan">Alterar status manualmente</button> : null}
         <div className="mt-5">
           <TaskTimeTrackingPanel task={task} compact />
         </div>

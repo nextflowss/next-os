@@ -70,3 +70,19 @@ describe("Entregáveis - isolamento mensal", () => {
     expect(visible).toEqual(["a", "b", "c", "f"]);
   });
 });
+
+it("separa link do arquivo final de aprovação, publicação e arquivos brutos", () => {
+  const records = [
+    { id: "uploaded", status_da_peca: "producao", link_do_arquivo: "https://drive.google.com/file/d/abc/view" },
+    { id: "album", status_da_peca: "aprovado", link_do_arquivo: "https://drive.google.com/drive/folders/abc" },
+    { id: "raw", status_da_peca: "producao", link_brutos: "https://drive.google.com/drive/folders/raw" },
+    { id: "invalid", status_da_peca: "producao", link_do_arquivo: "javascript:alert(1)" },
+    { id: "cancelled", status_da_peca: "cancelado", link_do_arquivo: "https://example.com/video" },
+  ];
+  const find = (fileStatus, status = "ativos") => selectVisiblePieces(records, { ...base, month: "todos", fileStatus, status }).map((p) => p.id);
+  expect(find("vinculado")).toEqual(["uploaded", "album"]);
+  expect(find("vinculado", "aprovado")).toEqual(["album"]);
+  expect(find("vinculado", "publicado")).toEqual([]);
+  expect(find("vinculado", "cancelado")).toEqual(["cancelled"]);
+  expect(find("sem_vinculo")).toEqual(["raw", "invalid"]);
+});

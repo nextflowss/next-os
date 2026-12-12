@@ -3,6 +3,7 @@ export function taskProgressState(task, { pending = false, referencesReady = () 
   if (task?.arquivado === true || task?.status === "cancelada") return "excluded";
   if (pending) return "checking";
   if (task?.status !== "concluida") return "open";
+  if (task?.status_manual_ativo === true) return "completed";
   if (!referencesReady()) return "checking";
   return hasEvidence() ? "completed" : "needs-review";
 }

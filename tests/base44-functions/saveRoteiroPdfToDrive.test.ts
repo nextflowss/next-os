@@ -103,6 +103,14 @@ function setup(options: {
       body: init.body,
       authorization: new Headers(init.headers).get("authorization") || "",
     });
+    const driveParams = new URL(url).searchParams;
+    if (method === "POST" && !url.includes("/upload/") && !url.includes("/permissions")
+      && typeof init.body === "string" && JSON.parse(init.body)?.name === "Cliente") {
+      return Response.json({ id: "customer-folder" });
+    }
+    if (method === "GET" && driveParams.get("q")?.includes("name = 'Cliente'") && !options.ciclo?.mockFolderLookup) {
+      return Response.json({ files: [] });
+    }
     if (options.fetch) return options.fetch(input, init);
     if (url.includes("/permissions")) {
       if (method === "GET") return Response.json({ permissions: [] });
@@ -159,7 +167,7 @@ Deno.test("exige que a peça enviada seja a peça vinculada à conversa", async 
   assertEquals(state.calls.length, 0);
 });
 
-Deno.test("upload novo usa exclusivamente a pasta 01_ROTEIROS do backend", async () => {
+Deno.test("upload novo usa Cliente dentro da pasta 01_ROTEIROS do backend", async () => {
   const state = setup();
   const response = await result(await handleRequest(pdfRequest({ folderId: "folder-atacante" }), state.dependencies));
   const uploadCall = state.calls.find((call) => call.method === "POST" && call.url.includes("/upload/drive/v3/files"));
@@ -170,7 +178,9 @@ Deno.test("upload novo usa exclusivamente a pasta 01_ROTEIROS do backend", async
   assertEquals(state.calls.filter((call) => call.url.includes("/upload/drive/v3/files")).map((call) => call.method), ["POST"]);
   assertEquals(permissionCalls.map((call) => call.method), ["GET", "POST"]);
   assertEquals(JSON.parse(String(permissionCalls[1]?.body || "{}")), { type: "anyone", role: "reader", allowFileDiscovery: false });
-  assert(multipartText.includes("folder-backend"));
+  const createdFolder = state.calls.find((call) => call.method === "POST" && typeof call.body === "string" && call.body.includes('"name":"Cliente"'));
+  assertEquals(JSON.parse(String(createdFolder?.body)).parents, ["folder-backend"]);
+  assert(multipartText.includes("customer-folder"));
   assert(!multipartText.includes("folder-atacante"));
   assertEquals(state.updates.conversa.length, 1);
   assertEquals(state.updates.peca.length, 1);
@@ -271,7 +281,7 @@ Deno.test("PDF Cliente converte acesso público writer em reader sem tocar nos e
 });
 
 Deno.test("PDF Produção vai para pasta privada separada e não cria permissão pública", async () => {
-  const state = setup();
+  const state = setup({generation:{drive_pdf_file_id:"existing-client-file",drive_cliente_pdf_file_id:"existing-client-file"}});
   const response = await result(await handleRequest(pdfRequest({ fileRole: "producao" }), state.dependencies));
   const folderCreate = state.calls.find((call) => call.method === "POST" && call.url.includes("/drive/v3/files?") && !call.url.includes("/upload/"));
   const folderBody = folderCreate?.body ? JSON.parse(String(folderCreate.body)) : {};
@@ -285,6 +295,11 @@ Deno.test("PDF Produção vai para pasta privada separada e não cria permissão
   assertEquals(folderBody.name, "02_ROTEIROS_PRODUCAO");
   assertEquals(folderBody.parents, ["cycle-folder"]);
   assertEquals(publicPermissionWrites.length, 0);
+  assertEquals(state.updates.conversa.length, 0);
+  assertEquals(state.updates.peca.length, 0);
+  assertEquals(state.generation.drive_pdf_file_id, "existing-client-file");
+  assertEquals(state.generation.drive_cliente_pdf_file_id, "existing-client-file");
+  assertEquals(state.generation.drive_producao_pdf_file_id, response.body.fileId);
 });
 
 Deno.test("bloqueia usuário sem permissão e conector indisponível sem vazar credenciais", async () => {
@@ -376,3 +391,27 @@ Deno.test("falha ao enviar substituição mantém PDF antigo e não confirma ver
 });
 
 
+
+Deno.test("não salva em subpasta Cliente sem vínculo comprovado", async () => {
+  const state = setup({
+    ciclo: { mockFolderLookup: true },
+    fetch: async (input) => {
+      const query = new URL(String(input)).searchParams.get("q") || "";
+      if (query.includes("name = 'Cliente'")) return Response.json({ files: [{ id: "unverified", parents: ["folder-backend"] }] });
+      return Response.json({ files: [] });
+    },
+  });
+  const response = await result(await handleRequest(pdfRequest(), state.dependencies));
+  assertEquals(response.status, 409);
+  assertEquals(response.body.code, "DRIVE_FOLDER_AMBIGUOUS");
+  assertEquals(state.calls.filter((call) => call.url.includes("/upload/")).length, 0);
+  assertEquals(state.updates.generation.length, 0);
+});
+
+Deno.test("PDF Produção sem geração não pode sobrescrever o vínculo de Cliente", async () => {
+  const state = setup();
+  const response = await result(await handleRequest(pdfRequest({fileRole:"producao"}), state.dependencies));
+  assertEquals(response.status,409);
+  assertEquals(response.body.code,"PRODUCTION_GENERATION_REQUIRED");
+  assertEquals(state.calls.length,0);
+});

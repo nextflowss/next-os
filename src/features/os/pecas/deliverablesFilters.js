@@ -1,3 +1,4 @@
+import { safeExternalHref } from "./deliverableProgress";
 import { normalizePecaStatus } from "./peca.schema";
 import { OPERATIONAL_WINDOW_KEY } from "@/features/os/operational-window";
 import { recordMatchesDateRange } from "@/features/os/shared/operational-date-range";
@@ -43,7 +44,7 @@ export function matchesPieceStatus(piece, selection) {
 export function selectVisiblePieces(pecas, {
   month, status = "ativos", cycleId = "", projectId = "", clientId = "todos",
   ownerId = "todos", search = "", getCycle, getProject, responsibleKey, today = currentLocalDate(),
-  dateFrom = "", dateTo = "",
+  dateFrom = "", dateTo = "", fileStatus = "todos",
 }) {
   const term = String(search).trim().toLocaleLowerCase("pt-BR");
   return pecas.filter((piece) => {
@@ -58,7 +59,10 @@ export function selectVisiblePieces(pecas, {
         : month === "sem_ciclo"
           ? !piece.ciclo_mensal_id
           : pieceMonth(piece, cycle) === month);
-    return monthMatches && matchesPieceStatus(piece, status)
+    const hasFinalFileLink = Boolean(safeExternalHref(piece.link_do_arquivo));
+    const fileMatches = fileStatus === "vinculado" ? hasFinalFileLink
+      : fileStatus === "sem_vinculo" ? !hasFinalFileLink : true;
+    return monthMatches && fileMatches && matchesPieceStatus(piece, status)
       && (!cycleId || piece.ciclo_mensal_id === cycleId)
       && (!projectId || piece.projeto_id === projectId)
       && (clientId === "todos" || client === clientId)

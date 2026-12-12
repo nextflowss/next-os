@@ -77,13 +77,13 @@ function contextMatches(row: any, peca: any, empresaId: string) {
     && String(row?.ciclo_mensal_id || "") === String(peca.ciclo_mensal_id || "");
 }
 
-async function listAlbumItems(accessToken: string, fetchImpl: typeof fetch, q: string, onlyFirst = false) {
+async function listAlbumItems(accessToken: string, fetchImpl: typeof fetch, q: string) {
   const items: any[] = [];
   let pageToken = "";
   for (let page = 0; page < 10; page++) {
     const params = new URLSearchParams({
-      q, fields: "nextPageToken,files(id,name,mimeType,trashed,parents,appProperties)",
-      pageSize: onlyFirst ? "1" : "100", spaces: "drive",
+      q, fields: "nextPageToken,incompleteSearch,files(id,name,mimeType,trashed,parents,appProperties)",
+      pageSize: "100", spaces: "drive",
       supportsAllDrives: "true", includeItemsFromAllDrives: "true",
       ...(pageToken ? { pageToken } : {}),
     });
@@ -91,7 +91,8 @@ async function listAlbumItems(accessToken: string, fetchImpl: typeof fetch, q: s
     const data = await readJson(response);
     if (!response.ok || !Array.isArray(data?.files)) throw new SafeFunctionError(503, "Não foi possível verificar as pastas no Google Drive.", "DRIVE_ALBUM_CHECK_FAILED");
     items.push(...data.files);
-    if ((onlyFirst && items.length) || !data.nextPageToken) return items;
+    if (data.incompleteSearch === true) throw new SafeFunctionError(503, "A listagem do álbum está incompleta.", "DRIVE_ALBUM_CHECK_FAILED");
+    if (!data.nextPageToken) return items;
     pageToken = String(data.nextPageToken);
   }
   throw new SafeFunctionError(409, "Há muitas pastas para identificar o álbum com segurança.", "DRIVE_ALBUM_AMBIGUOUS");
@@ -121,7 +122,7 @@ async function discoverPhotoAlbum(options: { entities: any; peca: any; empresaId
   const previousUrl = String(peca.link_do_arquivo || "").trim();
   const previousId = driveItemIdFromUrl(previousUrl);
   const folders = await listAlbumItems(accessToken, fetchImpl, [
-    "'"+escapeQuery(root)+"' in parents", "trashed = false", "mimeType = '"+FOLDER_MIME+"'",
+    "'"+escapeQuery(root)+"' in parents", "trashed = false",
   ].join(" and "));
   const eligible = folders.filter((folder: any) => {
     const props = folder?.appProperties || {};
@@ -160,16 +161,22 @@ async function discoverPhotoAlbum(options: { entities: any; peca: any; empresaId
   // link or Next OS ownership wins; otherwise do not guess between albums.
   if (best.length !== 1 || (maxRank <= 2 && ranked.length !== 1)) return { ok: true, found: false, state: "ambiguous" };
   const folder = best[0].folder;
-  const images = await listAlbumItems(accessToken, fetchImpl, [
-    "'"+escapeQuery(String(folder.id))+"' in parents", "trashed = false", "mimeType contains 'image/'",
-  ].join(" and "), true);
-  if (!images.some((item: any) => item?.id && item.trashed !== true && String(item.mimeType || "").startsWith("image/")
-      && Array.isArray(item.parents) && item.parents.map(String).includes(String(folder.id)))) {
+  // List all pages under the verified final album. Deduplicate by Drive ID
+  // and count only direct, live image files; never count the parent or videos.
+  const children = await listAlbumItems(accessToken, fetchImpl, [
+    "'"+escapeQuery(String(folder.id))+"' in parents", "trashed = false",
+  ].join(" and "));
+  const imageCount = new Set(children.filter((item: any) => item?.id && item.trashed !== true
+    && String(item.mimeType || "").startsWith("image/")
+    && Array.isArray(item.parents) && item.parents.map(String).includes(String(folder.id)))
+    .map((item: any) => String(item.id))).size;
+  if (imageCount === 0 && previousId !== String(folder.id)) {
     return { ok: true, found: false, state: "empty" };
   }
   const webViewLink = folderUrl(String(folder.id));
   // Do not overwrite explicit external links or a delivery changed while scanning.
-  // A legacy link to a photo inside this album can safely be upgraded to its folder.
+  // A legacy photo in the album, or directly in the verified final root of a
+  // project with only one active photo delivery, may be upgraded safely.
   let canReplace = !previousUrl || previousId === String(folder.id);
   if (!canReplace && previousId) {
     const response = await fetchImpl(`${DRIVE_FILES_API}/${encodeURIComponent(previousId)}?fields=id,mimeType,trashed,parents&supportsAllDrives=true`, {
@@ -177,19 +184,39 @@ async function discoverPhotoAlbum(options: { entities: any; peca: any; empresaId
     });
     const old = await readJson(response);
     canReplace = response.ok && old?.trashed !== true && String(old?.mimeType || "").startsWith("image/")
-      && Array.isArray(old.parents) && old.parents.map(String).includes(String(folder.id));
+      && Array.isArray(old.parents) && (old.parents.map(String).includes(String(folder.id))
+        || (singleProjectAlbum && old.parents.map(String).includes(root)));
   }
-  let linked = previousUrl === webViewLink;
-  if (!linked && canReplace) {
+  let linked = false;
+  let updated = false;
+  let completedCount: number | undefined;
+  if (canReplace) {
     const current = await entities.PecaConteudo.get(String(peca.id)).catch(() => null);
     if (current && contextMatches(current, peca, empresaId) && current.tipo_de_peca === "foto"
         && current.arquivado !== true && current.status_da_peca !== "cancelado"
         && String(current.link_do_arquivo || "").trim() === previousUrl) {
-      await entities.PecaConteudo.update(String(peca.id), { link_do_arquivo: webViewLink });
+      // A URL do álbum permanece igual quando outro envio confirma mais fotos.
+      // Descartar a leitura iniciada antes da mudança; nova leitura pode refletir remoções reais.
+      if (Number(current.quantidade_concluida || 0) !== Number(peca.quantidade_concluida || 0)
+          || Number(current.quantidade_total || 1) !== Number(peca.quantidade_total || 1)
+          || String(current.updated_date || "") !== String(peca.updated_date || "")) {
+        return { ok: true, found: true, state: "stale", linked: false, updated: false,
+          itemKind: "folder", fileId: String(folder.id), webViewLink };
+      }
+      const total = Math.max(1, Math.trunc(Number(current.quantidade_total) || 1));
+      completedCount = Math.min(total, imageCount);
+      const patch: Record<string, unknown> = {};
+      if (previousUrl !== webViewLink) patch.link_do_arquivo = webViewLink;
+      if (Number(current.quantidade_concluida || 0) !== completedCount) patch.quantidade_concluida = completedCount;
+      if (Object.keys(patch).length) {
+        await entities.PecaConteudo.update(String(peca.id), patch);
+        updated = true;
+      }
       linked = true;
     }
   }
-  return { ok: true, found: true, state: "found", linked, itemKind: "folder", fileId: String(folder.id), webViewLink };
+  return { ok: true, found: true, state: "found", linked, updated, imageCount, completedCount,
+    itemKind: "folder", fileId: String(folder.id), webViewLink };
 }
 
 function clearFinalFilePatch(peca: any, timestamp: Date, reason: string) {
@@ -198,6 +225,7 @@ function clearFinalFilePatch(peca: any, timestamp: Date, reason: string) {
     statusReverted,
     patch: {
       link_do_arquivo: "",
+      ...(peca?.tipo_de_peca === "foto" ? { quantidade_concluida: 0 } : {}),
       ...(statusReverted ? {
         status_da_peca: "producao",
         publicado: false,

@@ -1,5 +1,6 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { suggestedContractSigner } from "../../shared/client-representative.ts";
+import { resolveProjectPortalFolders } from "../../shared/project-portal-media.ts";
 import { resolveAccessProfile, canAccessModule } from "../../shared/nextos-access.ts";
 import { getCompanyGoogleAccess, googleText } from "../../shared/google-workspace.ts";
 import { generatePortalPin, hashPortalPin, issuePortalLoginHandle, issuePortalSession, portalPinSecret, validPortalPin, verifyPortalLoginHandle, verifyPortalPin, verifyPortalSession } from "../../shared/client-portal-security.ts";
@@ -530,7 +531,8 @@ async function ensurePortalFolderReaderBestEffort(base44: any, empresaId: string
   const id = safeText(folderId, 200);
   if (!empresaId || !id) return false;
   const now = Date.now();
-  const cachedUntil = portalReaderSyncCache.get(id) || 0;
+  const cacheKey = `${empresaId}:${id}`;
+  const cachedUntil = portalReaderSyncCache.get(cacheKey) || 0;
   if (cachedUntil > now) return true;
 
   try {
@@ -550,7 +552,8 @@ async function ensurePortalFolderReaderBestEffort(base44: any, empresaId: string
     if (!listResponse.ok) return false;
 
     const data = await listResponse.json().catch(() => ({}));
-    const permissions = Array.isArray(data?.permissions) ? data.permissions : [];
+    if (!Array.isArray(data?.permissions)) return false;
+    const permissions = data.permissions;
     const existing = permissions.find((permission: any) => permission?.type === "anyone");
     let writeResponse: Response | null = null;
 
@@ -576,12 +579,58 @@ async function ensurePortalFolderReaderBestEffort(base44: any, empresaId: string
       );
     }
 
-    if (writeResponse && !writeResponse.ok) return false;
-    portalReaderSyncCache.set(id, now + 6 * 60 * 60 * 1000);
+    if (writeResponse) {
+      if (!writeResponse.ok) return false;
+      // A successful write alone is not evidence of effective access.
+      const check = await fetch(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}/permissions?${permissionParams}`,
+        { headers: { authorization: `Bearer ${accessToken}` } },
+      );
+      if (!check.ok) return false;
+      const verified = await check.json();
+      if (!Array.isArray(verified?.permissions) || !verified.permissions.some((p:any)=>p.type==="anyone"&&p.role==="reader"&&p.allowFileDiscovery!==true)) return false;
+    }
+    portalReaderSyncCache.set(cacheKey, now + 5 * 60 * 1000);
     return true;
   } catch (error: any) {
     console.warn("[portal-reader-sync]", safeText(error?.code || error?.message || "unknown", 240));
     return false;
+  }
+}
+
+async function projectPortalMedia(base44:any, empresaId:string, cycle:any, includeRaw = true) {
+  try {
+    if(!cycle.driveFolderId)return {deliverablesId:"",rawFolders:[]};
+    const client=await base44.asServiceRole.entities.Cliente.get(String(cycle.cliente_id||""));
+    if(!client?.id||String(client.id)!==String(cycle.cliente_id||"")||String(client.empresa_id||"")!==empresaId||client.arquivado===true||!client.driveFolderId)return {deliverablesId:"",rawFolders:[]};
+    const {accessToken}=await getCompanyGoogleAccess({entities:base44.asServiceRole.entities,empresaId,requireService:"drive"});
+    const headers={authorization:"Bearer "+accessToken};
+    const fields="id,name,mimeType,parents,trashed,appProperties";
+    const getFolder=async(id:string)=>{
+      const params=new URLSearchParams({fields,supportsAllDrives:"true"});
+      const response=await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(id)+"?"+params,{headers});
+      return response.ok?await response.json():null;
+    };
+    const listChildren=async(id:string)=>{
+      if(!/^[A-Za-z0-9_-]+$/.test(id))throw Error("INVALID_FOLDER");
+      const rows:any[]=[];
+      let pageToken="";
+      for(let page=0;page<30;page++){
+        const params=new URLSearchParams({q:"'"+id+"' in parents and trashed = false",fields:"nextPageToken,incompleteSearch,files("+fields+")",pageSize:"100",spaces:"drive",supportsAllDrives:"true",includeItemsFromAllDrives:"true"});
+        if(pageToken)params.set("pageToken",pageToken);
+        const response=await fetch("https://www.googleapis.com/drive/v3/files?"+params,{headers});
+        if(!response.ok)throw Error("DRIVE_LIST_FAILED");
+        const data=await response.json();
+        if(data.incompleteSearch===true||!Array.isArray(data.files))throw Error("DRIVE_LIST_INVALID");
+        rows.push(...data.files);
+        pageToken=safeText(data.nextPageToken,2000);
+        if(!pageToken)return rows;
+      }
+      throw Error("DRIVE_LIST_INCOMPLETE");
+    };
+    return await resolveProjectPortalFolders({...cycle,clientDriveFolderId:client.driveFolderId},{getFolder,listChildren,ensureReader:(id)=>ensurePortalFolderReaderBestEffort(base44,empresaId,id)},includeRaw);
+  }catch{
+    return {deliverablesId:"",rawFolders:[]};
   }
 }
 
@@ -615,17 +664,24 @@ async function listDeliverableFiles(base44: any, empresaId: string, folderId: un
       const escaped = parentId.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
       const params = new URLSearchParams({
         q: `'${escaped}' in parents and trashed = false`,
-        fields: "files(id,name,mimeType,size,webViewLink,webContentLink,thumbnailLink,modifiedTime,appProperties)",
+        fields: "nextPageToken,files(id,name,mimeType,size,webViewLink,webContentLink,thumbnailLink,modifiedTime,appProperties)",
         orderBy: "folder,name_natural",
         pageSize: "100",
         spaces: "drive",
         supportsAllDrives: "true",
         includeItemsFromAllDrives: "true",
       });
-      const response = await fetch(`https://www.googleapis.com/drive/v3/files?${params}`, { headers: { authorization: `Bearer ${accessToken}` } });
-      if (!response.ok) return [];
-      const data = await response.json().catch(() => ({}));
-      return Array.isArray(data?.files) ? data.files : [];
+      const rows:any[]=[];
+      for(let page=0;page<30;page++){
+        const response = await fetch(`https://www.googleapis.com/drive/v3/files?${params}`, { headers: { authorization: `Bearer ${accessToken}` } });
+        if (!response.ok) return [];
+        const data = await response.json();
+        if(!Array.isArray(data?.files))return [];
+        rows.push(...data.files);
+        if(!data.nextPageToken)return rows;
+        params.set("pageToken",String(data.nextPageToken));
+      }
+      return [];
     };
     const rootItems = await listChildren(id);
     const files: any[] = [];
@@ -1473,10 +1529,12 @@ async function handlePortalRequest(
       const access = await requirePortalSession(entities, body, share, cycle);
       if (!access.ok) return access.response;
 
-      const files = await listDeliverableFiles(base44, empresaId, cycle.driveEntregaveisFolderId);
+      const projectMedia = cycle.portal_kind === "project" ? await projectPortalMedia(base44, empresaId, cycle, false) : null;
+      const folderId = projectMedia ? projectMedia.deliverablesId : cycle.driveEntregaveisFolderId;
+      const files = await listDeliverableFiles(base44, empresaId, folderId);
       return Response.json({
         files,
-        folderUrl: driveUrl(cycle.driveEntregaveisFolderId) || safeText(cycle.pasta_drive, 5000),
+        folderUrl: driveUrl(folderId),
       }, {
         headers: { "cache-control": "private, max-age=15", "x-content-type-options": "nosniff" },
       });
@@ -1691,7 +1749,9 @@ async function handlePortalRequest(
         entities.Financeiro.filter({ cliente_id: String(cycle.cliente_id), empresa_id: empresaId }, "data_vencimento", 500),
         cycle.portal_kind === "project" ? Promise.resolve([]) : entities.RoteiroGeracao.filter({ ...portalScopeReference(cycle), empresa_id: empresaId }, "-gerado_em", 200).catch(() => []),
       ]);
-      const selectedMediaAccessReady = cycle.portal_kind !== "project" && String(client?.status || "").toLowerCase() === "ativo"
+      const projectMedia = cycle.portal_kind === "project" ? await projectPortalMedia(base44, empresaId, cycle) : null;
+      const deliverablesAccessReady = projectMedia ? Boolean(projectMedia.deliverablesId) : Boolean(cycle.driveEntregaveisFolderId) && await ensurePortalFolderReaderBestEffort(base44, empresaId, cycle.driveEntregaveisFolderId);
+      const selectedMediaAccessReady = !projectMedia && String(client?.status || "").toLowerCase() === "ativo"
         && Boolean(cycle.driveProjetosFolderId)
         && await ensurePortalFolderReaderBestEffort(base44, empresaId, cycle.driveProjetosFolderId);
 
@@ -1916,8 +1976,9 @@ async function handlePortalRequest(
           progress: Number.isFinite(progress) ? Math.max(0, Math.min(100, progress)) : 0,
           clientName: safeText(client?.nome_fantasia && client?.nome && String(client.nome_fantasia).trim().toLocaleLowerCase("pt-BR") !== String(client.nome).trim().toLocaleLowerCase("pt-BR") ? `${String(client.nome_fantasia).trim()} · ${String(client.nome).trim()}` : client?.nome_fantasia || client?.nome, 240),
           planName: safeText(product?.nome_produto || contract?.nome_contrato, 240),
-          deliverablesFolderUrl: driveUrl(cycle.driveEntregaveisFolderId) || safeText(cycle.pasta_drive, 5000),
+          deliverablesFolderUrl: deliverablesAccessReady ? driveUrl(projectMedia ? projectMedia.deliverablesId : cycle.driveEntregaveisFolderId) : "",
           selectedMediaFolderUrl: selectedMediaAccessReady ? driveUrl(cycle.driveProjetosFolderId) : "",
+          rawMediaFolders: projectMedia?.rawFolders.map(folder=>({label:folder.label,url:driveUrl(folder.id)})) || [],
           scriptsFolderUrl: scriptItems.length ? driveUrl(cycle.driveRoteirosFolderId) : "",
         },
         metrics: {
@@ -1964,6 +2025,9 @@ async function handlePortalRequest(
           statusKey: pieceWorkflowStatus(item.status_da_peca),
           publicationDate: safeText(item.data_publicacao_real || item.data_publicacao_prevista, 30),
           finalUrl: ["aguardando_aprovacao", "aprovado", "publicado"].includes(pieceWorkflowStatus(item.status_da_peca)) ? safeText(item.link_do_arquivo, 5000) : "",
+          quantityMode: safeText(item.controle_entregavel, 40),
+          quantityTotal: Math.max(0, Number(item.quantidade_total) || 0),
+          quantityCompleted: Math.max(0, Number(item.quantidade_concluida) || 0),
           clientComment: safeText(item.comentario_cliente, 5000),
         })),
       }, {

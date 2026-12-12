@@ -276,7 +276,8 @@ async function listPermissions(folderId: string, accessToken: string, fetchImpl:
     accessToken,
     fetchImpl,
   );
-  return Array.isArray(data?.permissions) ? data.permissions : [];
+  if (!Array.isArray(data?.permissions)) throw new SafeFunctionError(503, "Não foi possível confirmar as permissões do Google Drive.", "DRIVE_PERMISSION_NOT_VERIFIED");
+  return data.permissions;
 }
 
 async function ensureUserPermission(
@@ -326,6 +327,13 @@ async function ensureUserPermission(
   );
 }
 
+async function verifyAnyoneReader(folderId: string, accessToken: string, fetchImpl: typeof fetch) {
+  const permissions = await listPermissions(folderId, accessToken, fetchImpl);
+  if (!permissions.some(item => item.type === "anyone" && item.role === "reader" && item.allowFileDiscovery !== true)) {
+    throw new SafeFunctionError(503, "O Drive não confirmou o acesso de leitura por link.", "DRIVE_PERMISSION_NOT_VERIFIED");
+  }
+}
+
 async function ensureAnyoneReader(folderId: string, accessToken: string, fetchImpl: typeof fetch) {
   const permissions = await listPermissions(folderId, accessToken, fetchImpl);
   const existing = permissions.find((permission) => permission.type === "anyone");
@@ -343,6 +351,7 @@ async function ensureAnyoneReader(folderId: string, accessToken: string, fetchIm
       accessToken,
       fetchImpl,
     );
+    await verifyAnyoneReader(folderId, accessToken, fetchImpl);
     return;
   }
 
@@ -357,6 +366,7 @@ async function ensureAnyoneReader(folderId: string, accessToken: string, fetchIm
     accessToken,
     fetchImpl,
   );
+  await verifyAnyoneReader(folderId, accessToken, fetchImpl);
 }
 
 async function removeAnyonePermission(fileId: string, accessToken: string, fetchImpl: typeof fetch) {
@@ -370,6 +380,28 @@ async function removeAnyonePermission(fileId: string, accessToken: string, fetch
       fetchImpl,
     );
   }
+}
+
+// Only a dedicated, project-owned video destination may be opened by link.
+// Existing mixed folders must be reviewed instead of exposing their contents.
+async function ensureProjectRawVideoReader(options: { folderId: string; materialsId: string; projectId: string; clientId: string; accessToken: string; fetchImpl: typeof fetch }) {
+  const {folderId,materialsId,projectId,clientId,accessToken,fetchImpl}=options;
+  const folder=await getFolder(folderId,accessToken,fetchImpl);
+  if(!folder || folder.mimeType!==FOLDER_MIME || !Array.isArray(folder.parents) || folder.parents.length!==1 || folder.parents[0]!==materialsId ||
+    folder.name!=="BRUTOS_VIDEOS" || folder.appProperties?.nextos_project_id!==projectId || folder.appProperties?.nextos_client_id!==clientId ||
+    folder.appProperties?.nextos_folder_role!=="project_raw_videos")return false;
+  const params=new URLSearchParams({q:"'"+escapeDriveQuery(folderId)+"' in parents and trashed = false",fields:"nextPageToken,incompleteSearch,files(id,mimeType,parents,trashed,appProperties)",pageSize:"100",spaces:"drive",supportsAllDrives:"true",includeItemsFromAllDrives:"true"});
+  for(let page=0;page<30;page++){
+    const data=await driveJson(DRIVE_API+"/files?"+params,{method:"GET"},accessToken,fetchImpl);
+    if(data?.incompleteSearch===true||!Array.isArray(data?.files))return false;
+    if(data.files.some((file:any)=>file?.trashed===true||!String(file?.mimeType||"").startsWith("video/")||
+      !Array.isArray(file.parents)||file.parents.length!==1||file.parents[0]!==folderId||
+      (file.appProperties?.nextos_client_id&&file.appProperties.nextos_client_id!==clientId)||
+      (file.appProperties?.nextos_project_id&&file.appProperties.nextos_project_id!==projectId)))return false;
+    if(!data.nextPageToken){await ensureAnyoneReader(folderId,accessToken,fetchImpl);return true;}
+    params.set("pageToken",String(data.nextPageToken));
+  }
+  return false;
 }
 
 async function ensureExistingClientPdfReaders(
@@ -595,6 +627,9 @@ export async function ensureClientDriveStructure(
       ? await getFolder(cliente.driveFolderId, accessToken, fetchImpl)
       : null;
     let rootAlreadyExisted = Boolean(root);
+    if (root && (!Array.isArray(root.parents) || !root.parents.includes(companyRoot.id) || root.mimeType !== FOLDER_MIME || (root.appProperties?.nextos_client_id && root.appProperties.nextos_client_id !== clienteId))) {
+      throw new SafeFunctionError(409, "A pasta cadastrada não pertence à estrutura deste cliente. Revise o vínculo antes de sincronizar.", "DRIVE_CLIENT_ROOT_MISMATCH");
+    }
 
     if (!root) {
       const ensuredRoot = await ensureFolder({
@@ -647,6 +682,7 @@ export async function ensureClientDriveStructure(
     await clienteEntity.update(clienteId, { driveAtivosFixosFolderId: ativos.folder.id });
 
     let projectResult: Record<string, unknown> | undefined;
+    let projectRawVideoPublic = false;
     if (projeto) {
       await projetoEntity.update(projeto.id, { driveStructureStatus: "syncing" });
       const projectFolder = await ensureFolder({
@@ -700,6 +736,8 @@ export async function ensureClientDriveStructure(
         for (const email of teamEmails) await ensureUserPermission(String(folderId), email, accessToken, fetchImpl).catch(() => undefined);
       }
       await ensureAnyoneReader(childIds.driveEntregaveisFolderId, accessToken, fetchImpl);
+      const rawVideoFolderId = childIds.driveBrutosVideosFolderId;
+      projectRawVideoPublic = rawVideoFolderId ? await ensureProjectRawVideoReader({folderId:rawVideoFolderId,materialsId:childIds.driveMateriaisFolderId,projectId:String(projeto.id),clientId:clienteId,accessToken,fetchImpl}) : false;
       const projectSyncedAt = now().toISOString();
       projectResult = {
         driveFolderId: projectFolder.folder.id,
@@ -904,7 +942,7 @@ export async function ensureClientDriveStructure(
         driveStructureSyncedAt: syncedAt,
       },
       ...(cycleResult ? { ciclo: cycleResult } : {}),
-      ...(projectResult ? { projeto: projectResult } : {}),
+      ...(projectResult ? { projeto: projectResult, compartilhamento: { entregaveis: true, takes: projectRawVideoPublic } } : {}),
     });
   } catch (caught) {
     const failure = caught instanceof SafeFunctionError

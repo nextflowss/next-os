@@ -4,9 +4,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 
-const mocks = vi.hoisted(() => ({ read: vi.fn(), sync: vi.fn(), listeners: new Set(), write: vi.fn() }));
-vi.mock("@/commands/producao/tarefa.commands", () => ({ arquivarTarefa: mocks.write, atualizarTarefa: mocks.write, concluirTarefa: mocks.write, criarTarefa: mocks.write, reabrirTarefa: mocks.write }));
-vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ canPerform: () => false }) }));
+const mocks = vi.hoisted(() => ({ read: vi.fn(), sync: vi.fn(), listeners: new Set(), write: vi.fn(), manualWrite: vi.fn(), canEdit: false }));
+vi.mock("@/commands/producao/tarefa.commands", () => ({ alterarStatusTarefaManualmente: mocks.manualWrite, arquivarTarefa: mocks.write, atualizarTarefa: mocks.write, concluirTarefa: mocks.write, criarTarefa: mocks.write, reabrirTarefa: mocks.write }));
+vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ canPerform: () => mocks.canEdit }) }));
 vi.mock("@/services/access/operational-cache", () => ({
   subscribeOperationalChanges: (callback) => {
     mocks.listeners.add(callback);
@@ -18,7 +18,7 @@ vi.mock("@/hooks/next-os/useNextOS", () => ({
   useEnsureDriveStructureMutation: () => ({ mutateAsync: vi.fn() }),
 }));
 vi.mock("@/services/producao/production-state.service", () => ({
-  productionStateService: {}, resumePendingProductionTaskSync: () => mocks.sync(),
+  productionStateService: { recalculateFromTask: vi.fn().mockResolvedValue({}) }, resumePendingProductionTaskSync: () => mocks.sync(),
 }));
 vi.mock("@/services/access/operational-reads", () => {
   const keys = {
@@ -64,6 +64,8 @@ beforeEach(() => {
   mocks.read.mockReset().mockImplementation(async (name) => data()[name]);
   mocks.sync.mockClear();
   mocks.write.mockReset();
+  mocks.manualWrite.mockReset();
+  mocks.canEdit = false;
   mocks.listeners.clear();
   Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
 });
@@ -310,6 +312,25 @@ describe("progresso renderizado das etapas com ciclo fictício", () => {
     fireEvent.click(header(container));
     fireEvent.click(stage(container, "briefing"));
     expect(screen.getByText("Conclusão a revisar")).toBeTruthy();
+    expect(mocks.write).not.toHaveBeenCalled();
+  });
+});
+
+describe("status manual em interface isolada", () => {
+  it("confirma briefing externo sem exigir texto e atualiza progresso", async () => {
+    mocks.canEdit=true;
+    const snapshot=data();
+    snapshot.Tarefa=[{...snapshot.Tarefa[0],tipo:"briefing",ordem:1,titulo:"Briefing externo",status:"em_andamento"}];
+    mocks.read.mockImplementation(async (resource)=>snapshot[resource]);
+    mocks.manualWrite.mockResolvedValue({success:true,data:{...snapshot.Tarefa[0],status:"concluida",concluida:true,status_manual_ativo:true}});
+    const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+    const {container}=page(client,"/?ciclo=cycle-1");
+    await waitFor(()=>expect(screen.getByRole("button",{name:/^Concluir$/})).toBeTruthy());
+    fireEvent.click(screen.getByRole("button",{name:/^Concluir$/}));
+    expect(screen.getByRole("dialog",{name:"Alterar status manualmente"})).toBeTruthy();
+    fireEvent.click(screen.getByRole("button",{name:"Confirmar status"}));
+    await waitFor(()=>expect(mocks.manualWrite).toHaveBeenCalledWith("task-1","concluida",{deferProductionSync:true}));
+    await waitFor(()=>expect(container.querySelector(".os-task-group-header").textContent).toContain("1/1 concluídas"));
     expect(mocks.write).not.toHaveBeenCalled();
   });
 });

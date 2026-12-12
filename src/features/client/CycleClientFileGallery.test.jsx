@@ -73,3 +73,25 @@ describe("CycleClientFileGallery Drive playback", () => {
     expect(screen.getByRole("link", { name: /Abrir takes brutos/i }).getAttribute("href")).toBe("https://drive.google.com/drive/folders/raw-folder");
   });
 });
+
+describe("álbum e brutos do projeto",()=>{
+  it("abre o álbum vinculado e nunca a imagem avulsa de mesmo nome",()=>{
+    const album={...piece,id:"album",name:"Galeria fotográfica",title:"Galeria fotográfica",type:"foto",status:"Publicado",statusKey:"publicado",quantityMode:"lote",quantityTotal:15,quantityCompleted:15,finalUrl:"https://drive.google.com/drive/folders/album-folder"};
+    const rootPng={id:"png",name:"Galeria fotográfica.png",mimeType:"image/png",pieceId:"album",url:"https://drive.google.com/file/d/png/view"};
+    const {container}=render(<CycleClientFileGallery deliverables={[album]} files={[rootPng]} />);
+    expect(screen.getByText("15/15 fotos contratadas")).toBeTruthy();
+    expect(screen.getByText("15/15 fotos")).toBeTruthy();
+    expect(screen.getByRole("link",{name:"Abrir álbum Galeria fotográfica"}).getAttribute("href")).toBe(album.finalUrl);
+    expect(screen.getByRole("link",{name:"Abrir álbum completo"}).getAttribute("href")).toBe(album.finalUrl);
+    expect(container.querySelector('a[href*="/file/d/png"]')).toBeNull();
+    expect(container.querySelector("iframe")).toBeNull();
+  });
+  it("não usa link legado de imagem como álbum e mostra os dois destinos dos takes",()=>{
+    const album={...piece,type:"foto",quantityMode:"lote",quantityTotal:15,finalUrl:"https://drive.google.com/file/d/png/view"};
+    render(<CycleClientFileGallery deliverables={[album]} rawMediaFolders={[{label:"Takes brutos · 16:9",url:"https://drive.google.com/drive/folders/horizontal"},{label:"Takes brutos · 9:16",url:"https://drive.google.com/drive/folders/vertical"}]}/>);
+    expect(screen.getByText("Álbum ainda não vinculado.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button",{name:/Arquivos/i}));
+    expect(screen.getByRole("link",{name:/takes brutos · 16:9/i}).getAttribute("href")).toContain("horizontal");
+    expect(screen.getByRole("link",{name:/takes brutos · 9:16/i}).getAttribute("href")).toContain("vertical");
+  });
+});

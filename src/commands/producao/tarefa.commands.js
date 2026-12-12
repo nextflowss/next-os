@@ -279,6 +279,22 @@ export function iniciarTarefa(id, auditOptions = {}) {
   return atualizarTarefaAuditoria("IniciarTarefa", id, { status: "em_andamento" }, auditOptions);
 }
 
+// Ação explícita, separada do fluxo guiado e dos gatilhos de produção.
+// Permissões, auditoria, consistência e data são validadas pelo backend.
+export async function alterarStatusTarefaManualmente(id, status, auditOptions = {}) {
+  if (!TASK_STATUSES.has(status)) throw taskError("INVALID_TASK_STATUS", "Status de tarefa inválido.");
+  /** @type {any} */ let before = null;
+  const result = await executeTarefaCommand("AlterarStatusTarefaManualmente", "update", id, auditOptions, async () => {
+    before = await tarefaService.getById(id);
+    return tarefaService.update(id, { status, status_manual_ativo: true });
+  }, async (_, context) => auditoriaService.appendEntityEvent({
+    entity: "Tarefa", action: "update", before, after: await tarefaService.getById(id),
+    command: "AlterarStatusTarefaManualmente", context: context.auditContext,
+  }));
+  return auditOptions.deferProductionSync === true || (before?.projeto_id && !before?.ciclo_mensal_id)
+    ? result : attachProductionRecalculation(result, { taskId: id, reason: "task_status_manual" });
+}
+
 export function concluirTarefa(id, auditOptions = {}) {
   return atualizarTarefaAuditoria("ConcluirTarefa", id, { status: "concluida" }, auditOptions);
 }

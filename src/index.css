@@ -2633,3 +2633,16 @@ body:has(.os-app-shell) :is(.os-app-shell, .os-modal-panel, .os-filter-popover, 
   .os-app-shell .os-finance-selection { max-height: 45dvh; overflow-y: auto; bottom: max(1rem, env(safe-area-inset-bottom)); }
   .os-app-shell:has(.os-finance-selection) .os-main-content { padding-bottom: max(16rem, calc(45dvh + 1rem)); }
 }
+
+/* Sonner fica fora da Dynamic Island mesmo se o iOS PWA reportar inset zero.
+   Espaço lateral também protege o botão de fechar e o recorte em landscape. */
+@media (max-width: 600px) {
+  body:has(.os-app-shell) [data-sonner-toaster][data-y-position="top"] {
+    top: max(64px, calc(env(safe-area-inset-top, 0px) + 16px)) !important;
+  }
+}
+@media (display-mode: standalone) {
+  body:has(.os-app-shell) [data-sonner-toaster][data-y-position="top"] {
+    top: max(64px, calc(env(safe-area-inset-top, 0px) + 16px)) !important;
+  }
+}
