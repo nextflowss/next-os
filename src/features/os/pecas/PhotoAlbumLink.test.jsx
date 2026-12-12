@@ -14,7 +14,7 @@ describe("álbum de fotos externo", () => {
     render(<PhotoAlbumLink pieceId="piece-1" empresaId="empresa-a" canDiscover onLinked={linked} />);
     expect((await screen.findByRole("link", { name: "Abrir álbum" })).getAttribute("href")).toBe(href);
     expect(mocks.discover).toHaveBeenCalledWith({ pecaId: "piece-1", empresaId: "empresa-a" });
-    expect(linked).toHaveBeenCalledWith(href);
+    expect(linked).toHaveBeenCalledWith(href, expect.objectContaining({ linked: true }));
   });
   it("verifica novamente ao voltar do Drive quando a pasta ganha fotos", async () => {
     mocks.discover.mockResolvedValueOnce({ found: false, state: "empty" }).mockResolvedValueOnce({ found: true, linked: true, webViewLink: href });
@@ -51,4 +51,15 @@ describe("álbum de fotos externo", () => {
     await waitFor(() => expect(linked).not.toHaveBeenCalled());
     expect(screen.queryByRole("link", { name: "Abrir álbum" })).toBeNull();
   });
+});
+
+it("reconta um album vinculado e exibe a quantidade real de imagens", async () => {
+  mocks.discover.mockResolvedValue({ found: true, linked: true, webViewLink: href, imageCount: 21, completedCount: 15 });
+  const linked = vi.fn();
+  render(<PhotoAlbumLink pieceId="piece-1" empresaId="empresa-a" canDiscover linkedUrl={href} onLinked={linked} />);
+  expect(await screen.findByText("21 imagens no álbum")).toBeTruthy();
+  expect(linked).toHaveBeenCalledWith(href, expect.objectContaining({ completedCount: 15, imageCount: 21 }));
+  mocks.discover.mockResolvedValue({ found: true, linked: true, webViewLink: href, imageCount: 7, completedCount: 7 });
+  fireEvent.click(screen.getByRole("button", { name: "Atualizar contagem de fotos" }));
+  expect(await screen.findByText("7 imagens no álbum")).toBeTruthy();
 });

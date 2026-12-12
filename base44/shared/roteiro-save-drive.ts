@@ -253,6 +253,50 @@ async function ensureProductionFolder(options: {
   return String(folder.id);
 }
 
+// The legacy scripts root is exposed to customers. Use it only for Cliente;
+// production must remain outside it until a restricted subfolder is provisioned.
+async function ensureCustomerScriptsFolder(options: {
+  parentId: string; clienteId: string; cicloId: string;
+  accessToken: string; fetchImpl: typeof fetch;
+}): Promise<string> {
+  const tags = {
+    nextos_client_id: options.clienteId,
+    nextos_cycle_id: options.cicloId,
+    nextos_folder_role: "cycle_scripts_cliente",
+  };
+  const params = new URLSearchParams({
+    q: [
+      `mimeType = '${FOLDER_MIME}'`, "trashed = false",
+      `'${escapeDriveQuery(options.parentId)}' in parents`, "name = 'Cliente'",
+    ].join(" and "),
+    fields: "nextPageToken,incompleteSearch,files(id,name,parents,appProperties)",
+    pageSize: "100", spaces: "drive", supportsAllDrives: "true", includeItemsFromAllDrives: "true",
+  });
+  const response = await options.fetchImpl(`${DRIVE_API}?${params}`, {
+    headers: { authorization: `Bearer ${options.accessToken}` },
+  });
+  const data = await readJson(response);
+  if (!response.ok || !Array.isArray(data?.files) || data.nextPageToken || data.incompleteSearch) {
+    throw new SafeFunctionError(503, "Não foi possível conferir a subpasta Cliente no Drive.", "DRIVE_LOOKUP_FAILED");
+  }
+  if (data.files.length) {
+    const [folder] = data.files;
+    if (data.files.length !== 1 || !folder?.id || !folder.parents?.includes(options.parentId)
+      || Object.entries(tags).some(([key, value]) => folder.appProperties?.[key] !== value)) {
+      throw new SafeFunctionError(409, "A subpasta Cliente já existe sem um vínculo confirmado. Nenhum roteiro foi sobrescrito.", "DRIVE_FOLDER_AMBIGUOUS");
+    }
+    return String(folder.id);
+  }
+  const create = await options.fetchImpl(`${DRIVE_API}?fields=id&supportsAllDrives=true`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${options.accessToken}`, "content-type": "application/json" },
+    body: JSON.stringify({ name: "Cliente", mimeType: FOLDER_MIME, parents: [options.parentId], appProperties: tags }),
+  });
+  const folder = await readJson(create);
+  if (!create.ok || !folder?.id) throw new SafeFunctionError(503, "Não foi possível criar a subpasta Cliente no Drive.", "DRIVE_FOLDER_CREATE_FAILED");
+  return String(folder.id);
+}
+
 async function existingProductionPdfParent(options: {
   fileId: string; clienteId: string; conversaId: string;
   rootFolderId: string; scriptsFolderId: string;
@@ -556,7 +600,7 @@ export async function handleRequest(
         accessToken, fetchImpl,
       })
       : "";
-    const targetFolderId = fileRole === "producao"
+    let targetFolderId = fileRole === "producao"
       ? savedProductionParent || await ensureProductionFolder({
         cycleFolderId: String(ciclo.driveFolderId),
         clienteId,
@@ -589,8 +633,22 @@ export async function handleRequest(
         generationId:generation?.id||"",accessToken,fetchImpl,
       });
     }
+    const legacyFolderId = targetFolderId;
+    const customerFolder = () => ensureCustomerScriptsFolder({
+      parentId: legacyFolderId, clienteId, cicloId, accessToken, fetchImpl,
+    });
     const existingFileId = storedRoleFileId || String(recoveredFile?.id || "");
-    let updatedExisting = Boolean(existingFileId);
+    if (fileRole === "cliente" && (replaceExisting || !existingFileId)) {
+      targetFolderId = await customerFolder();
+      if (!replaceExisting) {
+        recoveredFile = await findExistingPdf({
+          folderId: targetFolderId, conversaId, clienteId, fileRole,
+          generationId: generation?.id || "", accessToken, fetchImpl,
+        });
+      }
+    }
+    const uploadFileId = existingFileId || String(recoveredFile?.id || "");
+    let updatedExisting = Boolean(uploadFileId);
     let uploaded;
     if (replaceExisting) {
       // Mesmo comportamento dos Entregáveis: novo POST, atualização dos
@@ -604,12 +662,13 @@ export async function handleRequest(
       try {
         uploaded = await uploadPdf({
           pdf,fileName,fileRole,folderId:targetFolderId,
-          existingFileId,conversaId,clienteId,generationId:generation?.id||"",
+          existingFileId:uploadFileId,conversaId,clienteId,generationId:generation?.id||"",
           accessToken,fetchImpl,
         });
       } catch (error) {
         if (!(error instanceof SafeFunctionError) || error.code !== "DRIVE_FILE_NOT_FOUND") throw error;
         updatedExisting = false;
+        if (fileRole === "cliente" && targetFolderId === legacyFolderId) targetFolderId = await customerFolder();
         uploaded = await uploadPdf({
           pdf,fileName,fileRole,folderId:targetFolderId,
           conversaId,clienteId,generationId:generation?.id||"",

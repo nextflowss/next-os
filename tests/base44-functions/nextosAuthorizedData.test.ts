@@ -1955,3 +1955,44 @@ Deno.test("seguranca v6 bloqueia baixas concorrentes no mesmo runtime",async()=>
   const retry=await result(await handleRequest(request({...input,commandId:"local-lock-second"}),state.deps));
   assertEquals(retry.body.code,"FINANCIAL_SETTLEMENT_EXCEEDS_BALANCE");assertEquals(state.stores.Financeiro.length,2);
 });
+
+Deno.test("status manual confirma briefing externo e registra ator, data e reabertura sem evidência falsa", async () => {
+  const state = setup({role:"admin"});
+  state.stores.Tarefa.push({id:"manual-task", empresa_id:"empresa-a", ciclo_mensal_id:"cycle-1", cliente_id:"client-1", titulo:"Briefing externo", tipo:"briefing", ordem:1, status:"cancelada", prioridade:"normal", prazo:"2027-01-20", responsavel_id:"access-1"});
+  const invoke = async (data:any, commandId:string) => result(await handleRequest(request({operation:"command",resource:"Tarefa",action:"update",id:"manual-task",data,commandId}),state.deps));
+  const blocked=await invoke({status:"concluida"},"test-guided-complete");
+  assertEquals(blocked.status,409);
+  const manual=await invoke({status:"concluida",status_manual_ativo:true},"test-manual-complete");
+  assertEquals(manual.status,200);
+  assertEquals(manual.body.record.status,"concluida");
+  assertEquals(manual.body.record.status_manual_ativo,true);
+  assertEquals(manual.body.record.concluida,true);
+  assert(manual.body.record.status_manual_por);
+  assert(manual.body.record.status_manual_em);
+  assertEquals(state.stores.CicloMensal[0].briefing_mensal,undefined);
+  assertEquals(state.stores.PecaConteudo.length,0);
+  const replay=await invoke({status:"concluida",status_manual_ativo:true},"test-manual-complete");
+  assertEquals(replay.body.idempotentReplay,true);
+  const reopen=await invoke({status:"pendente",status_manual_ativo:true},"test-manual-reopen");
+  assertEquals(reopen.status,200);
+  assertEquals(reopen.body.record.concluida,false);
+  assertEquals(reopen.body.record.data_conclusao,"");
+  assertEquals(reopen.body.record.status_manual_ativo,true);
+  const invalid=await invoke({status:"concluida",status_manual_ativo:true,titulo:"outro"},"test-invalid-manual");
+  assertEquals(invalid.status,400);
+  const forged=await invoke({status:"concluida",status_manual_ativo:true,status_manual_por:"outro"},"test-forged-manual");
+  assertEquals(forged.status,400);
+  state.stores.Tarefa[0].arquivado=true;
+  assertEquals((await invoke({status:"concluida",status_manual_ativo:true},"test-archived-manual")).status,409);
+});
+Deno.test("alteração manual não amplia acesso entre tenants ou perfis", async () => {
+  const state=setup({role:"financeiro"});
+  state.stores.Tarefa.push({id:"denied",empresa_id:"empresa-a",status:"pendente"});
+  const denied=await result(await handleRequest(request({operation:"command",resource:"Tarefa",action:"update",id:"denied",data:{status:"concluida",status_manual_ativo:true}}),state.deps));
+  assertEquals(denied.status,403);
+  const admin=setup({role:"admin"});
+  admin.stores.Tarefa.push({id:"foreign",empresa_id:"empresa-b",status:"pendente"});
+  const foreign=await result(await handleRequest(request({operation:"command",resource:"Tarefa",action:"update",id:"foreign",data:{status:"concluida",status_manual_ativo:true}}),admin.deps));
+  assert([403,404].includes(foreign.status));
+  assertEquals(admin.stores.Tarefa[0].status,"pendente");
+});

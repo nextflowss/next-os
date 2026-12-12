@@ -9,7 +9,7 @@ const folderMime = "application/vnd.google-apps.folder";
 const album = (id: string, name = "Imagens", props = {}) => ({ id, name, mimeType: folderMime, parents: ["final-root"], appProperties: props });
 const photo = { id: "photo-1", name: "foto.jpg", mimeType: "image/jpeg", parents: ["album-1"] };
 
-async function setup(options: { folders?: any[]; files?: any[]; anotherPhoto?: boolean; wrongTenant?: boolean; existingUrl?: string; changedLink?: string } = {}) {
+async function setup(options: { folders?: any[]; files?: any[]; nextPageFiles?: any[]; legacyInRoot?: boolean; initialCount?: number; anotherPhoto?: boolean; wrongTenant?: boolean; existingUrl?: string; changedLink?: string } = {}) {
   const secret = "test-external-album-encryption";
   const encryptedAccess = await encryptGoogleSecret("test-access", secret);
   const encryptedRefresh = await encryptGoogleSecret("test-refresh", secret);
@@ -18,7 +18,7 @@ async function setup(options: { folders?: any[]; files?: any[]; anotherPhoto?: b
   Deno.env.set("NEXT_GOOGLE_CLIENT_SECRET", "client-secret");
   const user = { id: "user-1", email: "admin@next.test", role: "user" };
   const profile = { id: "access-1", empresa_id: "empresa-a", user_id: user.id, email_normalizado: user.email, status: "ativo", papel: "admin", modulos_habilitados: [...ROLE_MAX_MODULES.admin], categorias_responsabilidade: [], arquivado: false };
-  const piece = { id: "piece-1", empresa_id: "empresa-a", cliente_id: "client-1", projeto_id: "project-1", ciclo_mensal_id: "", nome_peca: "Galeria fotográfica", tipo_de_peca: "foto", controle_entregavel: "lote", quantidade_total: 15, quantidade_concluida: 0, status_da_peca: "publicado", link_do_arquivo: options.existingUrl || "" };
+  const piece = { id: "piece-1", empresa_id: "empresa-a", cliente_id: "client-1", projeto_id: "project-1", ciclo_mensal_id: "", nome_peca: "Galeria fotográfica", tipo_de_peca: "foto", controle_entregavel: "lote", quantidade_total: 15, quantidade_concluida: options.initialCount || 0, status_da_peca: "publicado", link_do_arquivo: options.existingUrl || "" };
   const patches: any[] = [];
   const requests: string[] = [];
   let reads = 0;
@@ -47,10 +47,10 @@ async function setup(options: { folders?: any[]; files?: any[]; anotherPhoto?: b
       if (init?.method && init.method !== "GET") throw new Error("Discovery must not write to Google Drive");
       if (url.hostname !== "www.googleapis.com") throw new Error("Unexpected host");
       requests.push(url.toString());
-      if (url.pathname === "/drive/v3/files/photo-1") return Response.json(photo);
+      if (url.pathname === "/drive/v3/files/photo-1") return Response.json(options.legacyInRoot ? { ...photo, parents: ["final-root"] } : photo);
       const query = url.searchParams.get("q") || "";
       if (query.includes("'final-root' in parents")) return Response.json({ files: options.folders ?? [album("album-1")] });
-      if (query.includes("'album-1' in parents")) return Response.json({ files: options.files ?? [photo] });
+      if (query.includes("'album-1' in parents")) return Response.json(url.searchParams.get("pageToken") === "page-2" ? { files: options.nextPageFiles ?? [] } : { files: options.files ?? [photo], ...(options.nextPageFiles ? { nextPageToken: "page-2" } : {}) });
       throw new Error("Unexpected query");
     },
     log: () => {},
@@ -68,8 +68,8 @@ Deno.test("descobre pasta de fotos externa sem tags do Next OS e vincula somente
   equal(r.body.found, true);
   equal(r.body.linked, true);
   equal(r.body.webViewLink, "https://drive.google.com/drive/folders/album-1");
-  equal(s.patches, [{ link_do_arquivo: r.body.webViewLink }]);
-  equal(s.piece.quantidade_concluida, 0);
+  equal(s.patches, [{ link_do_arquivo: r.body.webViewLink, quantidade_concluida: 1 }]);
+  equal(s.piece.quantidade_concluida, 1);
   equal(s.piece.status_da_peca, "publicado");
   equal(s.requests.length, 2);
 });
@@ -115,10 +115,39 @@ Deno.test("troca link legado de foto filha por pasta mas preserva link externo e
   const legacy = await setup({ existingUrl: "https://drive.google.com/file/d/photo-1/view" });
   equal((await legacy.run()).body.linked, true);
   equal(legacy.patches.length, 1);
+  const rootLegacy = await setup({ existingUrl: "https://drive.google.com/file/d/photo-1/view", legacyInRoot: true });
+  equal((await rootLegacy.run()).body.linked, true);
+  equal(rootLegacy.piece.quantidade_concluida, 1);
   const external = await setup({ existingUrl: "https://example.com/galeria" });
   equal((await external.run()).body.found, true);
   equal(external.patches.length, 0);
   const race = await setup({ changedLink: "https://drive.google.com/drive/folders/new-album" });
   equal((await race.run()).body.linked, false);
   equal(race.patches.length, 0);
+});
+
+Deno.test("conta todas as paginas, deduplica imagens e limita progresso ao contratado", async () => {
+  const files = Array.from({ length: 21 }, (_, i) => ({ ...photo, id: "img-" + i }));
+  const s = await setup({ existingUrl: "https://drive.google.com/drive/folders/album-1", files: [...files.slice(0, 10), { ...photo, mimeType: "video/mp4" }], nextPageFiles: [files[0], ...files.slice(10), { ...photo, trashed: true }] });
+  const result = await s.run();
+  equal(result.status, 200);
+  equal(result.body.imageCount, 21);
+  equal(result.body.completedCount, 15);
+  equal(s.patches, [{ quantidade_concluida: 15 }]);
+  equal(s.piece.status_da_peca, "publicado");
+  equal(s.piece.quantidade_total, 15);
+});
+
+Deno.test("reconta album ja vinculado inclusive quando fica vazio e nao regrava valores iguais", async () => {
+  const href = "https://drive.google.com/drive/folders/album-1";
+  const partial = await setup({ existingUrl: href, initialCount: 15, files: Array.from({ length: 7 }, (_, i) => ({ ...photo, id: "img-" + i })) });
+  equal((await partial.run()).body.completedCount, 7);
+  equal(partial.piece.quantidade_concluida, 7);
+  const empty = await setup({ existingUrl: href, initialCount: 15, files: [] });
+  equal((await empty.run()).body.completedCount, 0);
+  equal(empty.piece.link_do_arquivo, href);
+  equal(empty.piece.quantidade_concluida, 0);
+  const unchanged = await setup({ existingUrl: href, initialCount: 1 });
+  equal((await unchanged.run()).body.updated, false);
+  equal(unchanged.patches.length, 0);
 });

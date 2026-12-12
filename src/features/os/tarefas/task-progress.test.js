@@ -11,6 +11,14 @@ describe("progresso das etapas do ciclo", () => {
     assert.deepEqual(summarizeTaskProgress([done, {status:"cancelada"}, {...done, arquivado:true}], t=>taskProgressState(t, valid)),
       {total:1,completed:1,checking:0,needsReview:0,percent:100});
   });
+  it("contabiliza conclusão manual confirmada sem inventar evidências", () => {
+    const manual = { status:"concluida", status_manual_ativo:true };
+    assert.equal(taskProgressState(manual), "completed");
+    assert.equal(taskProgressState(manual, {pending:true}), "checking");
+    assert.equal(taskProgressState({...manual,status:"pendente"}), "open");
+    assert.equal(taskProgressState({...manual,status:"cancelada"}), "excluded");
+    assert.equal(summarizeTaskProgress([manual, {status:"pendente"}], t=>taskProgressState(t)).percent,50);
+  });
   it("não confirma conclusão sem todas as leituras necessárias", () => {
     assert.equal(taskProgressState(done, { ...valid, referencesReady: () => false, hasEvidence: () => { throw Error("não consultar"); }}), "checking");
   });

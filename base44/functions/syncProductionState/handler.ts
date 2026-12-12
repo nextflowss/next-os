@@ -1,6 +1,6 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import { canPerform, resolveAccessProfile } from "../../shared/nextos-access.ts";
-import { hasFinalDeliverableFile } from "../../shared/production-final-file.ts";
+import { hasFinalDeliverableFile, hasIncompletePhotoAlbum } from "../../shared/production-final-file.ts";
 import { agendaPatchFromTask } from "../../shared/agenda-task-state.ts";
 
 const READ_LIMIT = 500;
@@ -228,6 +228,7 @@ function calculatePiece(piece: any, tasks: any[], confirmedGate: PieceCalculatio
   const current = pieceStatus(piece);
   const preserveHumanGate = piece.status_override_ativo !== true;
   const preservedGate = preserveHumanGate && ["publicado", "aprovado", "cancelado"].includes(current) ? current : "";
+  const finalPhotoBatchIncomplete = hasIncompletePhotoAlbum(piece);
   const finalFileReady = hasFinalDeliverableFile(piece);
   let status = "producao";
   let reason = "no_linked_tasks";
@@ -241,6 +242,9 @@ function calculatePiece(piece: any, tasks: any[], confirmedGate: PieceCalculatio
   } else if (preserveHumanGate && ["publicado", "aprovado", "cancelado"].includes(current)) {
     status = current;
     reason = "human_gate_preserved";
+  } else if (finalPhotoBatchIncomplete) {
+    status = "producao";
+    reason = "photo_album_incomplete";
   } else if (finalFileReady) {
     // Um arquivo FINAL vinculado habilita o cliente a aprovar mesmo quando o
     // entregável não possui tarefas individuais. Não usar PDF de roteiro/brutos.
@@ -260,7 +264,7 @@ function calculatePiece(piece: any, tasks: any[], confirmedGate: PieceCalculatio
     const roteiroStarted = activeTasks.some((task) => task.tipo === "roteiro" && ["em_andamento", "revisao", "concluida"].includes(taskStatus(task)));
     const anyStarted = activeTasks.some((task) => !["pendente", "bloqueada"].includes(taskStatus(task)));
 
-    if (allProductionCompleted) {
+    if (allProductionCompleted && !activeTasks.some((task) => task.status_manual_ativo === true)) {
       status = "aguardando_aprovacao";
       reason = "production_completed_waiting_client";
     } else if (operationalStarted || roteiroStarted || anyStarted) {
@@ -278,11 +282,13 @@ function calculatePiece(piece: any, tasks: any[], confirmedGate: PieceCalculatio
     override: piece.status_override_ativo === true,
     confirmedGate,
     finalFileReady,
+    ...(finalPhotoBatchIncomplete ? { finalPhotoBatchIncomplete } : {}),
     tasks: tasks.map((task) => ({
       id: task.id,
       status: taskStatus(task),
       type: task.tipo || "",
       archived: task.arquivado === true,
+      manual: task.status_manual_ativo === true,
       dependencies: dependencyIds(task),
     })).sort((a, b) => String(a.id).localeCompare(String(b.id))),
   });
@@ -315,10 +321,11 @@ function dueDate(value: unknown) {
 
 function calculateCycle(cycle: any, tasks: any[], pieces: any[], agenda: any[], now: Date): CycleCalculation {
   const activeTasks = tasks.filter((task) => task.arquivado !== true);
+  const progressTasks = activeTasks.filter((task) => taskStatus(task) !== "cancelada");
   const activePieces = pieces.filter((piece) => piece.arquivado !== true);
   const activeAgenda = agenda.filter((item) => item.arquivado !== true && String(item.status || "agendado") !== "cancelado");
   const tasksById = new Map(activeTasks.map((task) => [task.id, task]));
-  const completedTasks = activeTasks.filter((task) => taskStatus(task) === "concluida").length;
+  const completedTasks = progressTasks.filter((task) => taskStatus(task) === "concluida").length;
   const completedPieces = activePieces.filter((piece) => ["publicado", "cancelado"].includes(pieceStatus(piece))).length;
   const hasTrackedWork = activeTasks.length + activePieces.length + activeAgenda.length > 0;
   const allTasksComplete = activeTasks.every((task) => taskStatus(task) === "concluida");
@@ -366,7 +373,7 @@ function calculateCycle(cycle: any, tasks: any[], pieces: any[], agenda: any[], 
     return due && due >= now && due <= attentionLimit;
   });
   const health = status === "concluido" ? "concluido" : blocked > 0 ? "bloqueado" : (cycleOverdue || overdue > 0) ? "atrasado" : attention ? "atencao" : "saudavel";
-  const percentual = activeTasks.length > 0 ? Math.round((completedTasks / activeTasks.length) * 100) : 0;
+  const percentual = progressTasks.length ? (completedTasks === progressTasks.length ? 100 : Math.min(99, Math.round((completedTasks / progressTasks.length) * 100))) : 0;
   const hash = stableHash({
     cycle: cycle.id,
     analysisDate: dateOnly(now),
@@ -378,7 +385,7 @@ function calculateCycle(cycle: any, tasks: any[], pieces: any[], agenda: any[], 
     agenda: activeAgenda.map((item) => ({ id: item.id, status: String(item.status || "agendado"), date: item.data || "" })).sort((a, b) => String(a.id).localeCompare(String(b.id))),
   });
 
-  return { status, reason, hash, totalTasks: activeTasks.length, completedTasks, percentual, totalPieces: activePieces.length, completedPieces, health, overdue, blocked };
+  return { status, reason, hash, totalTasks: progressTasks.length, completedTasks, percentual, totalPieces: activePieces.length, completedPieces, health, overdue, blocked };
 }
 
 function changedPatch(record: any, patch: Record<string, unknown>) {
@@ -437,6 +444,7 @@ async function auditWithWarning(context: Context, options: Parameters<typeof app
 }
 
 async function syncLinkedAgendaFromTask(context: Context, task: any) {
+  if (task?.status_manual_ativo === true) return [];
   const warnings: string[] = [];
   try {
     const agendaItems = await safeTenantFilter(context, context.entities.Agenda, { tarefa_id: String(task.id || "") }, "data");
@@ -644,7 +652,7 @@ async function applyCycle(context: Context, cycle: any, calculation: CycleCalcul
 }
 
 async function verifiedHumanGate(context: Context, task: any) : Promise<PieceCalculation["confirmedGate"]> {
-  if (!context.correlationId || taskStatus(task) !== "concluida" || !["aprovacao", "publicacao"].includes(task.tipo)) return "";
+  if (task?.status_manual_ativo === true || !context.correlationId || taskStatus(task) !== "concluida" || !["aprovacao", "publicacao"].includes(task.tipo)) return "";
   const events = await safeTenantFilter(context, context.entities.EventoSistema, { entidade: "Tarefa", registro_id: task.id }, "-data_evento");
   const latest = [...events].sort((left: any, right: any) => String(right.data_evento || "").localeCompare(String(left.data_evento || "")))[0];
   const confirmed = latest?.correlation_id === context.correlationId
