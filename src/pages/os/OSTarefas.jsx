@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { readOperationalResource, operationalKey, OPERATIONAL_STALE_MS } from "@/services/access/operational-reads";
 import { subscribeOperationalChanges } from "@/services/access/operational-cache";
 import { recordPerformanceMetric } from "@/services/diagnostics/performance-metrics.service";
-import { arquivarTarefa, atualizarTarefa, concluirTarefa, criarTarefa, reabrirTarefa } from "@/commands/producao/tarefa.commands";
+import { alterarStatusTarefaManualmente, arquivarTarefa, atualizarTarefa, concluirTarefa, criarTarefa, reabrirTarefa } from "@/commands/producao/tarefa.commands";
 import { AlertTriangle, Bot, CalendarDays, CheckSquare, ChevronDown, ChevronRight, Eye, FileText, FolderOpen, Loader2, MessageCircle, MoreHorizontal, Play, Plus, Sparkles, Square, Wand2, X } from "lucide-react";
 import { OrganizarBriefingIAModal } from "@/features/os/shared/OrganizarBriefingIAModal";
 import { RevisarTarefaIAModal } from "@/features/os/shared/RevisarTarefaIAModal";
@@ -234,6 +234,7 @@ export default function OSTarefas() {
   const deepLinkHandledRef = useRef("");
   const autoCompleteAttemptsRef = useRef(new Set());
   const [modal, setModal] = useState(null);
+  const [manualStatus, setManualStatus] = useState(null);
   const [viewMode, setViewMode] = useState("tarefas");
   const [agendaModal, setAgendaModal] = useState(null);
   const [pendingTaskIds, setPendingTaskIds] = useState(() => new Set());
@@ -502,7 +503,7 @@ export default function OSTarefas() {
   useEffect(() => {
     if (loading || !referenceReady || loadError || partialLoadErrors.length || autoCompletingTaskRef.current) return;
     const candidate = [...tarefas]
-      .filter((task) => task?.arquivado !== true
+      .filter((task) => task?.arquivado !== true && task?.status_manual_ativo !== true
         && !["concluida", "cancelada"].includes(String(task?.status || ""))
         && !pendingTaskIdsRef.current.has(String(task.id))
         && !autoCompleteAttemptsRef.current.has(`${task.id}:${task.updated_date || ""}:${task.status || ""}`)
@@ -684,39 +685,32 @@ export default function OSTarefas() {
     };
   }, [tarefas, taskProgressFor]);
 
-  const changeTaskStatus = async (tarefa, nextStatus) => {
+  const changeTaskStatus = async (tarefa, nextStatus, manual = false) => {
     const taskId = String(tarefa.id);
     const currentStatus = String(tarefa.status || "pendente");
-    if (pendingTaskIdsRef.current.has(taskId) || currentStatus === nextStatus) return;
-    if (nextStatus === "concluida" && !areTaskCompletionReferencesReady(tarefa, resourceReadinessRef.current)) {
-      toast.warning("Validando os dados necessários desta tarefa. Aguarde a sincronização.");
+    if (!canPerform("update", "Tarefa") || tarefa.arquivado === true || pendingTaskIdsRef.current.has(taskId) || (currentStatus === nextStatus && (!manual || tarefa.status_manual_ativo === true))) return;
+    if (!manual && nextStatus === "concluida" && !areTaskCompletionReferencesReady(tarefa, resourceReadinessRef.current)) {
+      setManualStatus({ task: tarefa, status: nextStatus });
       return;
     }
 
     const blockers = getTaskBlockers(tarefa, tarefas);
     const cycle = getCiclo(tarefa.ciclo_mensal_id);
     const completion = getTaskCompletionRequirements({ task: tarefa, tasks: tarefas, agenda, pieces: pecas, generations: roteiroGeracoes, cycle });
-    if (nextStatus === "concluida" && blockers.length > 0) {
-      toast.warning("Essa tarefa ainda não pode ser concluída.", {
-        description: `Conclua primeiro: ${blockers.map((item) => item.titulo || "etapa anterior").join(" · ")}`,
-      });
-      return;
-    }
-    if (nextStatus === "concluida" && !completion.ready) {
-      toast.warning("Essa tarefa ainda não pode ser concluída.", {
-        description: completion.missing.join(" · ") || "Existe uma etapa obrigatória pendente.",
-      });
+    if (!manual && nextStatus === "concluida" && (blockers.length > 0 || !completion.ready)) {
+      setManualStatus({ task: tarefa, status: nextStatus, missing: completion.missing });
       return;
     }
 
     const previousTask = { ...tarefa };
     // Edicao e producao de projeto possuem handoffs de entregaveis:
     // conservam o comando completo para não perder efeitos secundarios.
-    const isQuickStart = canQuickStartTask(tarefa, nextStatus);
+    const isQuickStart = !manual && canQuickStartTask(tarefa, nextStatus);
     const quickPatch = isQuickStart ? inProgressTaskPatch(tarefa) : null;
     const optimisticPatch = {
       status: nextStatus,
       concluida: nextStatus === "concluida",
+      status_manual_ativo: manual,
       ...(quickPatch || {}),
       ...(nextStatus === "concluida"
         ? { data_conclusao: new Date().toISOString().slice(0, 10) }
@@ -737,7 +731,9 @@ export default function OSTarefas() {
       // prévio no Safari. As demais transições preservam as validações normais.
       const result = isQuickStart
         ? null
-        : nextStatus === "concluida"
+        : manual
+          ? await alterarStatusTarefaManualmente(tarefa.id, nextStatus, options)
+          : nextStatus === "concluida"
           ? await concluirTarefa(tarefa.id, options)
           : currentStatus === "concluida" && nextStatus === "pendente"
             ? await reabrirTarefa(tarefa.id, options)
@@ -761,7 +757,7 @@ export default function OSTarefas() {
       // No Safari a chamada pode perder a resposta apos o commit. Consultar
       // a tarefa antes de informar falha ou desfazer uma alteracao ja salva.
       const verification = mayHaveCommittedTaskWrite(error)
-        ? await confirmTaskWrite(taskId, { status: nextStatus }, (id) => authorizedDataService.getRecord("Tarefa", id))
+        ? await confirmTaskWrite(taskId, { status: nextStatus, ...(manual ? { status_manual_ativo: true } : {}) }, (id) => authorizedDataService.getRecord("Tarefa", id))
         : { status: "not_confirmed", task: null };
       if (verification.status === "confirmed") {
         loadVersionRef.current += 1;
@@ -1005,7 +1001,8 @@ export default function OSTarefas() {
                         : projeto?.nome_projeto || "";
                       const statusLabel = progressState === "checking" ? "Conferindo"
                         : progressState === "needs-review" ? "Conclusão a revisar"
-                          : TASK_STATUS_LABELS[effectiveStatus] || String(effectiveStatus || "pendente").replaceAll("_", " ");
+                          : completed && tarefa.status_manual_ativo === true ? "Concluída manualmente"
+                            : TASK_STATUS_LABELS[effectiveStatus] || String(effectiveStatus || "pendente").replaceAll("_", " ");
                       const statusClassName = ["checking", "needs-review"].includes(progressState)
                         ? STATUS_C.pendente
                         : STATUS_C[effectiveStatus] || "border-border bg-secondary text-muted-foreground";
@@ -1111,14 +1108,14 @@ export default function OSTarefas() {
                                       onClick={(event) => event.stopPropagation()}
                                       className="min-w-[13rem] border-border bg-card p-1.5 text-foreground"
                                     >
-                                      {canEditTask ? TASK_STATUS_OPTIONS.filter((option) => option.value !== tarefa.status).map((option) => (
+                                      {canEditTask ? TASK_STATUS_OPTIONS.filter((option) => option.value !== tarefa.status || (option.value === "concluida" && tarefa.status_manual_ativo !== true && progressState === "needs-review")).map((option) => (
                                         <DropdownMenuItem
                                           key={option.value}
                                           disabled={taskBusy || dependencyBusy}
-                                          onSelect={() => void changeTaskStatus(tarefa, option.value)}
+                                          onSelect={() => setManualStatus({ task: tarefa, status: option.value })}
                                           className="rounded-lg px-2.5 py-2 text-xs"
                                         >
-                                          Alterar para {option.label}
+                                          {option.value === "concluida" ? "Concluir manualmente" : `Alterar para ${option.label}` }
                                         </DropdownMenuItem>
                                       )) : null}
 
@@ -1214,6 +1211,26 @@ export default function OSTarefas() {
         }}
       /> : null}
 
+      {manualStatus ? (
+        <div role="dialog" aria-modal="true" aria-label="Alterar status manualmente" className="os-modal-overlay fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4">
+          <div className="os-modal-panel w-full max-w-md rounded-2xl border border-border bg-card p-5 shadow-xl">
+            <h2 className="text-lg font-black">Alterar status manualmente</h2>
+            <p className="mt-2 text-sm text-muted-foreground">{manualStatus.task.titulo}</p>
+            <label className="mt-4 block text-xs font-semibold">Novo status
+              <select aria-label="Novo status manual" value={manualStatus.status} onChange={(event) => setManualStatus((current) => ({ ...current, status: event.target.value }))} className={formControlClassName + " mt-1"}>
+                {TASK_STATUS_OPTIONS.map(({value,label}) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">O status será confirmado no histórico e no progresso da tarefa. Não serão criados arquivos, agendas, aprovações ou publicações por esta ação. As verificações automáticas de conclusão da tarefa ficam suspensas até uma nova transição pelo fluxo normal.</p>
+            {manualStatus.status === "concluida" && manualStatus.missing?.length ? <p className="mt-2 text-xs text-orange-400">{manualStatus.missing.join(" · ")}</p> : null}
+            <div className="mt-5 flex gap-2">
+              <button type="button" onClick={() => setManualStatus(null)} className="flex-1 rounded-xl border border-border bg-secondary px-3 py-3 text-sm font-semibold">Voltar</button>
+              <button type="button" onClick={() => { const {task,status} = manualStatus; setManualStatus(null); void changeTaskStatus(task,status,true); }} className="flex-1 rounded-xl bg-next-cyan px-3 py-3 text-sm font-black text-slate-950">Confirmar status</button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {modal && (
         modal.id && !modal.__advanced && isOperationalCycleTask(modal) ? (
           <OperationalCycleTaskModal
@@ -1225,6 +1242,7 @@ export default function OSTarefas() {
             agenda={agenda}
             roteiroGeracoes={roteiroGeracoes}
             completionAllowed={areTaskCompletionReferencesReady(modal, resourceReadiness)}
+            onManualStatus={canPerform("update", "Tarefa") && modal.arquivado !== true ? () => { setManualStatus({ task: modal, status: modal.status === "concluida" ? "pendente" : "concluida" }); setModal(null); } : undefined}
             ensureDrive={ensureDrive}
             onClose={() => setModal(null)}
             onSaved={load}
@@ -1234,6 +1252,7 @@ export default function OSTarefas() {
         ) : (
           <TarefaModal
             tarefa={modal.id ? modal : null}
+            onManualStatus={modal.id && modal.arquivado !== true && canPerform("update", "Tarefa") ? () => { setManualStatus({ task: modal, status: modal.status === "concluida" ? "pendente" : "concluida" }); setModal(null); } : undefined}
             clientes={clientes}
             ciclos={ciclos}
             contratos={contratos}
@@ -1269,7 +1288,7 @@ export default function OSTarefas() {
   );
 }
 
-function TarefaModal({ tarefa, clientes, ciclos, contratos, projetos, pecas, tarefas, ensureDrive, onClose, onSave, onFailure, onMutationStateChange }) {
+function TarefaModal({ tarefa, clientes, ciclos, contratos, projetos, pecas, tarefas, ensureDrive, onClose, onSave, onFailure, onMutationStateChange, onManualStatus }) {
   const { canPerform, isAdmin } = useAuth();
   const canSave = canPerform(tarefa?.id ? "update" : "create", "Tarefa");
   const canArchive = canPerform("archive", "Tarefa");
@@ -1576,6 +1595,7 @@ function TarefaModal({ tarefa, clientes, ciclos, contratos, projetos, pecas, tar
             <select value={form.status || "pendente"} onChange={(event) => setForm((current) => ({ ...current, status: event.target.value, concluida: event.target.value === "concluida" }))} className={editableInputClass}>
               {TASK_STATUS_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
             </select>
+            {onManualStatus ? <button type="button" disabled={saving} onClick={onManualStatus} className="mt-2 text-xs font-bold text-next-cyan">Alterar somente o status manualmente</button> : null}
           </Field>
         </div>
 

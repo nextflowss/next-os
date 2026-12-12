@@ -56,7 +56,7 @@ const WRITE_FIELDS: Record<string, string[]> = {
   Patrimonio: ["nome", "categoria", "numero_patrimonio", "numero_serie", "descricao", "data_aquisicao", "valor_aquisicao", "depreciacao_acumulada", "valor_residual", "localizacao", "responsavel", "status", "data_baixa", "motivo_baixa", "observacoes"],
   Projeto: ["nome_projeto", "cliente_id", "produto_catalogo_id", "contrato_id", "tipo_projeto", "status", "data_inicio", "prazo", "data_gravacao", "responsavel_id", "briefing", "observacoes", "valor_venda", "custo_interno"],
   CicloMensal: ["nome_ciclo", "cliente_id", "contrato_id", "produto_id", "mes_referencia", "periodo_inicio", "periodo_fim", "prazo_do_mes", "status_do_ciclo", "status_source", "status_override_ativo", "status_override_por", "status_override_em", "saude_do_ciclo", "percentual_do_ciclo", "total_tarefas", "tarefas_concluidas", "observacoes_pendencias", "descricao", "briefing_mensal", "pautas_mes", "briefing_atualizado_em", "orcamento", "responsavel_id", "responsaveis_ids", "link_aprovacao"],
-  Tarefa: ["titulo", "ciclo_mensal_id", "projeto_id", "cliente_id", "peca_conteudo_id", "template_tarefa_id", "concluida", "link_arquivo", "ordem", "prazo", "prioridade", "produto", "responsavel", "responsavel_id", "responsaveis_ids", "status", "tipo", "checklist", "data_conclusao", "data_inicio", "dependencias", "comentario_ia", "estimativa_horas", "descricao", "orcamento"],
+  Tarefa: ["status_manual_ativo", "titulo", "ciclo_mensal_id", "projeto_id", "cliente_id", "peca_conteudo_id", "template_tarefa_id", "concluida", "link_arquivo", "ordem", "prazo", "prioridade", "produto", "responsavel", "responsavel_id", "responsaveis_ids", "status", "tipo", "checklist", "data_conclusao", "data_inicio", "dependencias", "comentario_ia", "estimativa_horas", "descricao", "orcamento"],
   ApontamentoHora: ["tarefa_id", "projeto_id", "ciclo_mensal_id", "cliente_id", "usuario_acesso_id", "usuario_id", "usuario_nome_snapshot", "data_referencia", "competencia", "inicio_em", "fim_em", "duracao_minutos", "observacao", "chave_idempotencia", "origem"],
   Agenda: ["titulo", "tipo", "cliente_id", "ciclo_mensal_id", "projeto_id", "tarefa_id", "peca_conteudo_id", "responsavel_id", "data", "hora_inicio", "hora_fim", "local", "observacoes", "status"],
   PecaConteudo: ["nome_peca", "canal", "ciclo_mensal_id", "projeto_id", "cliente_id", "legenda_pronta", "link_brutos", "link_do_arquivo", "controle_entregavel", "quantidade_total", "quantidade_concluida", "ordem_da_peca", "semana_entrega", "prazo_gravacao", "prazo_edicao", "prazo", "data_publicacao_prevista", "produto", "publicado", "responsavel", "responsavel_id", "status_da_peca", "status_source", "status_override_ativo", "status_override_por", "status_override_em", "tema_titulo", "tipo_de_peca", "duracao_max_segundos", "data_publicacao_real", "roteiro_id", "roteiro_conversa_id", "roteiros_ia", "status_roteiro", "roteiro_drive_file_id", "roteiro_drive_url", "roteiro_drive_saved_at", "comentario_cliente", "prompt_ia"],
@@ -151,7 +151,8 @@ function baseFields(resource: string) {
   const snapshotField = RESPONSIBLE_CONFIG[resource]?.snapshotField;
   const financeAuditFields = resource === "Financeiro" ? ["lancado_por_id", "lancado_por_nome"] : [];
   const splitFields = resource === "SimulacaoDivisao" ? ["status", "financeiro_ids", "criado_por", "atualizado_em"] : [];
-  return ["id", ...(WRITE_FIELDS[resource] || []), ...(snapshotField ? [snapshotField] : []), ...financeAuditFields, ...splitFields, "arquivado", "arquivado_em", "arquivado_por", "motivo_arquivamento", "created_date", "updated_date", "created_by"];
+  const taskManualFields = resource === "Tarefa" ? ["status_manual_em", "status_manual_por"] : [];
+  return ["id", ...(WRITE_FIELDS[resource] || []), ...(snapshotField ? [snapshotField] : []), ...financeAuditFields, ...splitFields, ...taskManualFields, "arquivado", "arquivado_em", "arquivado_por", "motivo_arquivamento", "created_date", "updated_date", "created_by"];
 }
 
 function effectiveFinancialRecord(record: any) {
@@ -233,6 +234,13 @@ function normalizePayload(resource: ResourceName, payload: unknown, profile: any
   const forbidden = Object.keys(payloadRecord).find((field) => !allowed.has(field));
   if (forbidden) throw new SafeDataError(400, `Campo não permitido: ${forbidden}.`, "FIELD_NOT_ALLOWED");
   const entries = Object.entries(payloadRecord).filter(([, value]) => value !== undefined);
+  if (resource === "Tarefa" && Object.prototype.hasOwnProperty.call(payloadRecord, "status_manual_ativo")) {
+    if (action !== "update" || payloadRecord.status_manual_ativo !== true
+      || !["pendente", "em_andamento", "concluida", "cancelada"].includes(String(payloadRecord.status))
+      || entries.some(([field]) => !["status", "status_manual_ativo"].includes(field))) {
+      throw new SafeDataError(400, "Alteração manual exige uma tarefa existente e apenas o novo status.", "INVALID_MANUAL_TASK_STATUS");
+    }
+  }
   if (resource === "Catalogo" && profile?.empresa_is_plataforma !== true) {
     const siteField = Object.keys(payloadRecord).find((field) => SITE_CATALOG_FIELDS.has(field));
     if (siteField) throw new SafeDataError(403, "Controles de publicação no site não estão disponíveis neste plano.", "SITE_MODULE_REQUIRED");
@@ -2782,7 +2790,29 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
       } else {
         let data: Record<string, any> = normalizePayload(resource, body?.data, profile, action);
         if (resource === "PecaConteudo") requirePieceWorkflowEvidence(current, data);
-        if (resource === "Tarefa") await requireTaskCompletionEvidence(entities, current, data, empresaId);
+        if (resource === "Tarefa") {
+          if (data.status_manual_ativo === true) {
+            if (current.arquivado === true) throw new SafeDataError(409, "Restaure a tarefa antes de alterar seu status.", "TASK_ARCHIVED");
+            // A confirmação explícita do usuário é a evidência da conclusão manual.
+            // O servidor registra ator/data, não aceita esses campos do cliente.
+            const sameManualStatus = current.status_manual_ativo === true && current.status === data.status;
+            data = {
+              ...data,
+              concluida: data.status === "concluida",
+              data_conclusao: data.status === "concluida"
+                ? (current.status === "concluida" && current.data_conclusao ? current.data_conclusao : new Intl.DateTimeFormat("en-CA", {timeZone:"America/Fortaleza"}).format(now()))
+                : "",
+              ...(data.status === "em_andamento" ? { data_inicio: current.data_inicio || now().toISOString() } : {}),
+              status_manual_por: sameManualStatus ? (current.status_manual_por || actorIdentifier(user)) : actorIdentifier(user),
+              status_manual_em: sameManualStatus ? (current.status_manual_em || now().toISOString()) : now().toISOString(),
+            };
+          } else {
+            await requireTaskCompletionEvidence(entities, current, data, empresaId);
+            if (data.status !== undefined && data.status !== current.status && current.status_manual_ativo === true) {
+              data = { ...data, status_manual_ativo: false, status_manual_por: "", status_manual_em: "" };
+            }
+          }
+        }
         requireProposalIdentityUnchanged(resource, current, data);
         if (resource === "Contrato") await requireContractClientUnchanged(entities, current, data);
         // O registro atual ja pertence ao tenant. Validar novamente apenas
@@ -2813,13 +2843,14 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     let deliveryGeneration: { created: any[]; skipped: number; warning: string } | null = null;
     const transitionedStatus = String(body?.data?.status || "");
     const previousStatus = String(previousRecord?.status || "");
-    const recordingNeedsGeneration = resource === "Tarefa" && action === "update"
+    const manualTaskStatus = resource === "Tarefa" && body?.data?.status_manual_ativo === true;
+    const recordingNeedsGeneration = resource === "Tarefa" && action === "update" && !manualTaskStatus
       && isRecordingHandoffTask(record)
       && (
         transitionedStatus === "em_andamento"
         || (transitionedStatus === "concluida" && !["em_andamento", "concluida"].includes(previousStatus))
       );
-    const editingNeedsGeneration = resource === "Tarefa" && action === "update"
+    const editingNeedsGeneration = resource === "Tarefa" && action === "update" && !manualTaskStatus
       && isCycleEditingHandoffTask(record)
       && (
         transitionedStatus === "em_andamento"
