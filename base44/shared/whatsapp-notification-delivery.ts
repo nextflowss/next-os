@@ -6,6 +6,7 @@ import {
   waText,
 } from "./whatsapp-uazapi.ts";
 import { generatePortalPin, hashPortalPin, portalPinSecret } from "./client-portal-security.ts";
+import { portalGreetingName } from "./client-representative.ts";
 
 export type NotificationAudience = "internal" | "portal";
 
@@ -605,7 +606,7 @@ export async function sendPortalAccessOnce(options: {
   const clientName = waText(options.client?.nome_fantasia || options.client?.nome || "cliente", 160);
   const lines = [
     `👋 *Portal do Cliente · ${clientName}*`,
-    `Olá! Seu acesso ao Portal do Cliente já está disponível.`,
+    `Olá, ${portalGreetingName(options.client)}! Seu acesso ao Portal do Cliente já está disponível.`,
     "",
     "🔗 *Acesso*",
     options.portalUrl,

@@ -46,7 +46,9 @@ Deno.test("Portal: cada clique explícito pode reenviar WhatsApp, mas retry da m
     Cliente: memoryEntity([{
       id: clientId,
       empresa_id: empresaId,
-      nome: "Top Fit Academia",
+      tipo_pessoa: "pj",
+      nome: "Contato de Teste",
+      representante_legal_nome: "Maria Helena da Silva",
       nome_fantasia: "Top Fit Academia",
       telefone_whatsapp: "98999990000",
       email: "cliente@teste.com",
@@ -129,6 +131,7 @@ Deno.test("Portal: cada clique explícito pode reenviar WhatsApp, mas retry da m
     equal(first.body.automaticWhatsApp, true);
     equal(first.body.whatsappDeliveryStatus, "sent");
     equal(sentMessages.length, 1);
+    equal(sentMessages[0].text.includes("Olá, Maria Helena da Silva!"), true);
 
     const technicalRetry = await invoke("click-1");
     equal(technicalRetry.status, 200);

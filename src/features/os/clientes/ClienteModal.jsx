@@ -171,7 +171,7 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
               </div>
             </div>
 
-            <FormField label={isLead ? "Nome do lead" : (tipoPessoa === "pj" ? "Nome de contato" : "Nome completo")} required error={errors.nome?.message}>
+            <FormField label={isLead ? "Nome do lead" : (tipoPessoa === "pj" ? "Nome completo do contato (pessoa física)" : "Nome completo")} required error={errors.nome?.message}>
               <input {...register("nome")} className={formControlClassName}/>
             </FormField>
 
@@ -221,8 +221,9 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
                     <FormField label="CNPJ" required error={errors.cnpj?.message}>
                       <input {...register("cnpj")} className={formControlClassName}/>
                     </FormField>
-                    <FormField label="Representante legal (quando aplicável)" error={errors.representante_legal_nome?.message} className="lg:col-span-2">
-                      <input {...register("representante_legal_nome")} className={formControlClassName}/>
+                    <FormField label="Nome completo do representante / responsável pelo CNPJ" error={errors.representante_legal_nome?.message} className="lg:col-span-2">
+                      <input {...register("representante_legal_nome")} placeholder="Nome e sobrenomes da pessoa física" autoComplete="name" className={formControlClassName}/>
+                      <p className="mt-1 text-xs text-muted-foreground">Usado na saudação do WhatsApp e na sugestão de nome para o aceite eletrônico. Se não informado, será usado o contato pessoa física, quando identificado.</p>
                     </FormField>
                   </>)}
                 </div>

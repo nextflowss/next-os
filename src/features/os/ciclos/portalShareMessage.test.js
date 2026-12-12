@@ -24,6 +24,14 @@ describe("mensagem do Portal global", () => {
     expect(message).toContain(url);
   });
 
+  it("saúda PJ pelo nome completo do representante, nunca pelo nome fantasia", () => {
+    const client = { tipo_pessoa: "pj", nome: "Pessoa de Contato", representante_legal_nome: "Maria Helena da Silva", nome_fantasia: "Empresa Exemplo", razao_social: "Empresa Exemplo Ltda" };
+    expect(buildClientPortalMessage(client, url)).toContain("Olá, Maria Helena da Silva!");
+    expect(buildClientPortalMessage({ ...client, representante_legal_nome: "" }, url)).toContain("Olá, Pessoa de Contato!");
+    expect(buildClientPortalMessage({ ...client, representante_legal_nome: "", nome: "Empresa Exemplo" }, url)).toContain("Olá, cliente!");
+    expect(buildClientPortalMessage({ tipo_pessoa: "pf", nome: "Ana Souza", nome_fantasia: "Loja Exemplo" }, url)).toContain("Olá, Ana!");
+  });
+
   it("ignora PIN inválido e aceita PIN de quatro dígitos", () => {
     expect(buildClientPortalMessage({}, url, "12345")).not.toContain("12345");
     expect(buildClientPortalMessage({}, url, "0000")).toContain("0000");
