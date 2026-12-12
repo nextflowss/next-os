@@ -1,4 +1,5 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
+import { suggestedContractSigner } from "../../shared/client-representative.ts";
 import { resolveAccessProfile, canAccessModule } from "../../shared/nextos-access.ts";
 import { getCompanyGoogleAccess, googleText } from "../../shared/google-workspace.ts";
 import { generatePortalPin, hashPortalPin, issuePortalLoginHandle, issuePortalSession, portalPinSecret, validPortalPin, verifyPortalLoginHandle, verifyPortalPin, verifyPortalSession } from "../../shared/client-portal-security.ts";
@@ -957,8 +958,16 @@ async function handlePortalRequest(
       const existingAcceptance = await activeContractAcceptance(entities, empresaId, safeText(document.id, 120));
 
       if (operation === "public_contract_document") {
+        // O nome sugerido vem do cadastro autenticado. Não altera o snapshot
+        // assinado/emitido, o hash do documento ou a identidade da contratante.
+        const ownerId = safeText(context.clientId || share.client_id || cycle.cliente_id, 120);
+        const currentClient = await entities.Cliente.get(ownerId).catch(() => null);
+        const verifiedClient = currentClient && safeText(currentClient.id, 120) === ownerId
+          && safeText(currentClient.empresa_id, 120) === empresaId && currentClient.arquivado !== true
+          && safeText(document.cliente_id, 120) === ownerId ? currentClient : null;
         return Response.json({
           contract: publicContractDocument(document, existingAcceptance),
+          suggestedSignerName: suggestedContractSigner(verifiedClient, document.contratante_snapshot || {}),
           term: CONTRACT_ACCEPTANCE_TERM,
         }, {
           headers: { "cache-control": "private, max-age=15", "x-content-type-options": "nosniff" },

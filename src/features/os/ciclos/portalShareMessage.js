@@ -1,10 +1,12 @@
+import { clientPortalGreetingName } from "@/lib/client-display";
+
 // Compartilhamento compacto do Portal do Cliente.
 // O PIN só é enviado quando acabou de ser criado. Recompartilhamentos nunca expõem a senha.
 export function buildClientPortalMessage(cliente, url, pin = "") {
-  const firstName = String(cliente?.nome_fantasia || cliente?.nome || "").trim().split(/\s+/)[0] || "cliente";
+  const recipientName = clientPortalGreetingName(cliente);
   const initialPin = /^\d{4}$/.test(String(pin).trim()) ? String(pin).trim() : "";
   const lines = [
-    `Olá, ${firstName}! Seu *Portal do Cliente Next* está disponível.`,
+    `Olá, ${recipientName}! Seu *Portal do Cliente Next* está disponível.`,
     "",
     "Acompanhe *entregas, aprovações, agenda, cobranças e contrato* em um só lugar.",
     "",

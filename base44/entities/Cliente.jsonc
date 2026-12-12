@@ -27,6 +27,10 @@
       "type": "string",
       "title": "Nome Fantasia"
     },
+    "representante_legal_nome": {
+      "type": "string",
+      "title": "Nome completo do representante / responsável pelo CNPJ"
+    },
     "cpf": {
       "type": "string",
       "title": "CPF"

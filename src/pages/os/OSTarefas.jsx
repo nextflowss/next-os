@@ -20,7 +20,7 @@ import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { DriveUploadButton } from "@/components/os/DriveUploadButton";
 import { useEnsureDriveStructureMutation } from "@/hooks/next-os/useNextOS";
 import { getLatestProductionScriptLink, getTaskDriveShortcuts, resolveDriveFolderForTask, resolveDriveUploadTarget } from "@/services/drive/driveFolders";
-import { getEffectiveTaskStatus, getTaskBlockers, isTaskComplete } from "@/services/producao/production-state";
+import { getEffectiveTaskStatus, getTaskBlockers } from "@/services/producao/production-state";
 import { productionStateService, resumePendingProductionTaskSync } from "@/services/producao/production-state.service";
 import { useAuth } from "@/lib/AuthContext";
 import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
@@ -573,29 +573,6 @@ export default function OSTarefas() {
   const projectById = useMemo(() => new Map(projetos.map((project) => [project.id, project])), [projetos]);
   const activeDatePreset = cycleFilter !== "todos" || projectFilter !== "todos" ? "todos" : datePreset;
   const filterToday = localDateKey();
-  const filtered = useMemo(() => tarefas.filter((tarefa) => {
-    const responsibleNames = taskResponsibleNames(tarefa, responsibleDirectory);
-    const matchSearch = !search || [tarefa.titulo, tarefa.produto, ...responsibleNames].filter(Boolean).some((value) => value.toLowerCase().includes(search.toLowerCase()));
-    const matchCycle = cycleFilter === "todos" || tarefa.ciclo_mensal_id === cycleFilter;
-    const matchProject = projectFilter === "todos" || tarefa.projeto_id === projectFilter;
-    const effectiveStatus = getEffectiveTaskStatus(tarefa, tarefas);
-    const matchStatus = statusFilter === "todos"
-      || (statusFilter === "abertas" ? !["concluida", "cancelada"].includes(tarefa.status)
-        : statusFilter === "concluidas" ? isTaskComplete(tarefa)
-          : effectiveStatus === statusFilter);
-    const matchResponsavel = responsavelFilter === "todos" || taskResponsibleKeys(tarefa).includes(responsavelFilter);
-    const matchPiece = !pieceFilter || tarefa.peca_conteudo_id === pieceFilter;
-    const matchDates = recordMatchesDateRange(tarefa, activeDatePreset, {
-      kind: "task", from: dateFrom, to: dateTo, today: filterToday,
-      cycle: cycleById.get(tarefa.ciclo_mensal_id),
-      project: projectById.get(tarefa.projeto_id),
-    });
-    return matchSearch && matchCycle && matchProject && matchStatus && matchResponsavel && matchPiece && matchDates;
-  }), [tarefas, search, cycleFilter, projectFilter, statusFilter, responsavelFilter, pieceFilter,
-    responsibleDirectory, activeDatePreset, dateFrom, dateTo, filterToday, cycleById, projectById]);
-
-  const pieceById = useMemo(() => new Map(pecas.map((piece) => [String(piece.id), piece])), [pecas]);
-
   const taskProgressFor = useMemo(() => {
     const results = new Map();
     return (task) => {
@@ -607,6 +584,30 @@ export default function OSTarefas() {
       return results.get(task);
     };
   }, [pendingTaskIds, resourceReadiness, tarefas, agenda, pecas, roteiroGeracoes, cycleById]);
+
+  const filtered = useMemo(() => tarefas.filter((tarefa) => {
+    const responsibleNames = taskResponsibleNames(tarefa, responsibleDirectory);
+    const matchSearch = !search || [tarefa.titulo, tarefa.produto, ...responsibleNames].filter(Boolean).some((value) => value.toLowerCase().includes(search.toLowerCase()));
+    const matchCycle = cycleFilter === "todos" || tarefa.ciclo_mensal_id === cycleFilter;
+    const matchProject = projectFilter === "todos" || tarefa.projeto_id === projectFilter;
+    const effectiveStatus = getEffectiveTaskStatus(tarefa, tarefas);
+    const progressState = taskProgressFor(tarefa);
+    const matchStatus = statusFilter === "todos"
+      || (statusFilter === "abertas" ? !["completed", "excluded"].includes(progressState)
+        : statusFilter === "concluidas" ? progressState === "completed"
+          : effectiveStatus === statusFilter);
+    const matchResponsavel = responsavelFilter === "todos" || taskResponsibleKeys(tarefa).includes(responsavelFilter);
+    const matchPiece = !pieceFilter || tarefa.peca_conteudo_id === pieceFilter;
+    const matchDates = recordMatchesDateRange(tarefa, activeDatePreset, {
+      kind: "task", from: dateFrom, to: dateTo, today: filterToday,
+      cycle: cycleById.get(tarefa.ciclo_mensal_id),
+      project: projectById.get(tarefa.projeto_id),
+    });
+    return matchSearch && matchCycle && matchProject && matchStatus && matchResponsavel && matchPiece && matchDates;
+  }), [tarefas, search, cycleFilter, projectFilter, statusFilter, responsavelFilter, pieceFilter,
+    responsibleDirectory, activeDatePreset, dateFrom, dateTo, filterToday, cycleById, projectById, taskProgressFor]);
+
+  const pieceById = useMemo(() => new Map(pecas.map((piece) => [String(piece.id), piece])), [pecas]);
 
   const groupedTasks = useMemo(() => {
     const groups = new Map();
@@ -654,7 +655,7 @@ export default function OSTarefas() {
       const progress = summarizeTaskProgress(allGroupTasks, taskProgressFor);
       const nextStage = stages.find((stage) => stage.tasks.some((task) =>
         taskProgressFor(task) === "open" && getEffectiveTaskStatus(task, tarefas) !== "bloqueada"));
-      const overdue = allGroupTasks.filter((item) => !["concluida", "cancelada"].includes(item.status) && item.prazo && new Date(`${item.prazo}T23:59:59`) < new Date()).length;
+      const overdue = allGroupTasks.filter((item) => ["open", "needs-review"].includes(taskProgressFor(item)) && item.prazo && new Date(`${item.prazo}T23:59:59`) < new Date()).length;
       const responsibleIds = group.ciclo && Array.isArray(group.ciclo.responsaveis_ids) && group.ciclo.responsaveis_ids.length
         ? group.ciclo.responsaveis_ids
         : group.ciclo?.responsavel_id ? [group.ciclo.responsavel_id] : [];
@@ -673,12 +674,15 @@ export default function OSTarefas() {
     });
   }, [filtered, tarefas, ciclos, projetos, clientes, responsibleDirectory, pieceById, taskProgressFor]);
 
-  const stats = useMemo(() => ({
-    total: tarefas.length,
-    concluidas: tarefas.filter(isTaskComplete).length,
-    atrasadas: tarefas.filter((item) => !["concluida", "cancelada"].includes(item.status) && item.prazo && new Date(`${item.prazo}T23:59:59`) < new Date()).length,
-    pendentes: tarefas.filter((item) => !["concluida", "cancelada"].includes(item.status)).length,
-  }), [tarefas]);
+  const stats = useMemo(() => {
+    const progress = summarizeTaskProgress(tarefas, taskProgressFor);
+    return {
+      total: progress.total,
+      concluidas: progress.completed,
+      atrasadas: tarefas.filter((item) => ["open", "needs-review"].includes(taskProgressFor(item)) && item.prazo && new Date(`${item.prazo}T23:59:59`) < new Date()).length,
+      pendentes: progress.total - progress.completed,
+    };
+  }, [tarefas, taskProgressFor]);
 
   const changeTaskStatus = async (tarefa, nextStatus) => {
     const taskId = String(tarefa.id);
@@ -951,6 +955,7 @@ export default function OSTarefas() {
                       <button
                         type="button"
                         key={`stage:${stage.key}`}
+                        data-task-stage={stage.key}
                         aria-expanded={stageOpen}
                         onClick={() => setStageOpenState((current) => ({ ...current, [stageStateKey]: !stageOpen }))}
                         className="flex w-full items-center justify-between gap-3 border-b border-border bg-foreground/[0.025] px-4 py-3.5 text-left transition hover:bg-foreground/[0.04] sm:px-5"
@@ -984,10 +989,11 @@ export default function OSTarefas() {
                       const responsibleNames = taskResponsibleNames(tarefa, responsibleDirectory);
                       const blockers = getTaskBlockers(tarefa, tarefas);
                       const completion = getTaskCompletionRequirements({ task: tarefa, tasks: tarefas, agenda, pieces: pecas, generations: roteiroGeracoes, cycle: ciclo });
-                      const completed = isTaskComplete(tarefa);
+                      const progressState = taskProgressFor(tarefa);
+                      const completed = progressState === "completed";
                       const taskBusy = pendingTaskIds.has(String(tarefa.id));
                       const dependencyBusy = (Array.isArray(tarefa.dependencias) ? tarefa.dependencias : []).some((id) => pendingTaskIds.has(String(id)));
-                      const atrasada = !["concluida", "cancelada"].includes(tarefa.status) && tarefa.prazo && new Date(`${tarefa.prazo}T23:59:59`) < new Date();
+                      const atrasada = ["open", "needs-review"].includes(progressState) && tarefa.prazo && new Date(`${tarefa.prazo}T23:59:59`) < new Date();
                       const showDrive = taskDriveIsUseful(tarefa) && Boolean(ciclo?.id || projeto?.id);
                       const driveActionUrl = driveShortcuts[0]?.url || driveFolder.url || "";
                       const schedulingEvents = taskSupportsAgenda(tarefa) ? taskAgendaEvents(tarefa, agenda) : [];
@@ -997,7 +1003,6 @@ export default function OSTarefas() {
                       const taskContextTitle = ciclo
                         ? compactCycleLabel(ciclo, contrato)
                         : projeto?.nome_projeto || "";
-                      const progressState = taskProgressFor(tarefa);
                       const statusLabel = progressState === "checking" ? "Conferindo"
                         : progressState === "needs-review" ? "Conclusão a revisar"
                           : TASK_STATUS_LABELS[effectiveStatus] || String(effectiveStatus || "pendente").replaceAll("_", " ");
@@ -1020,17 +1025,18 @@ export default function OSTarefas() {
                       return (
                         <div
                           key={tarefa.id}
+                          data-task-progress={progressState}
                           className={`os-task-row px-4 py-4 border-b border-border last:border-0 hover:bg-foreground/[0.02] transition-colors ${atrasada ? "os-task-row--late border-l-2 border-l-red-400" : ""}`}
                           onClick={() => setModal(tarefa)}
                           style={{ cursor: "pointer" }}
                         >
                           <div className="flex items-start gap-3">
                             <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-border bg-secondary/40" aria-hidden="true">
-                              {taskBusy && !quickSavingTaskIds.has(String(tarefa.id))
+                              {progressState === "checking" && !quickSavingTaskIds.has(String(tarefa.id))
                                 ? <Loader2 className="h-4 w-4 animate-spin text-next-pink" />
                                 : completed
                                   ? <CheckSquare className="h-4 w-4 text-green-400" />
-                                  : blockers.length > 0 || dependencyBusy
+                                  : progressState === "needs-review" || blockers.length > 0 || dependencyBusy
                                     ? <AlertTriangle className="h-4 w-4 text-orange-400/70" />
                                     : <Square className="h-4 w-4 text-foreground/35" />}
                             </div>

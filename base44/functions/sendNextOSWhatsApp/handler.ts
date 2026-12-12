@@ -1,4 +1,5 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
+import { portalGreetingName, registeredRepresentative } from "../../shared/client-representative.ts";
 import { canReadResource, planHasCapability, resolveAccessProfile } from "../../shared/nextos-access.ts";
 import {
   WhatsAppUazapiError,
@@ -34,9 +35,9 @@ function normalizePhone(value: unknown) {
 }
 
 function portalMessage(client: any, url: string, initialPin = "") {
-  const firstName = text(client?.nome, 160).split(/\s+/)[0] || "cliente";
+  const recipientName = portalGreetingName(client);
   return [
-    `Olá, ${firstName}!`,
+    `Olá, ${recipientName}!`,
     "",
     "Seu Portal do Cliente da Next está disponível. Este é o seu link permanente: guarde para acompanhar todos os meses sem precisar receber um link novo.",
     "",
@@ -643,7 +644,7 @@ export async function handleRequest(request: Request, deps: WhatsAppRelayDepende
         empresa_id: empresaId,
         cycle_id: cycleId,
         client_id: text(client.id, 120),
-        client_name: text(client.nome, 180),
+        client_name: text(client.tipo_pessoa === "pj" ? registeredRepresentative(client) : client.nome, 240),
         phone,
         portal_url: portalUrl,
         message: portalMessage(client, portalUrl, initialPin),

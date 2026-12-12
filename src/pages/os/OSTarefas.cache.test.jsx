@@ -4,7 +4,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 
-const mocks = vi.hoisted(() => ({ read: vi.fn(), sync: vi.fn(), listeners: new Set() }));
+const mocks = vi.hoisted(() => ({ read: vi.fn(), sync: vi.fn(), listeners: new Set(), write: vi.fn() }));
+vi.mock("@/commands/producao/tarefa.commands", () => ({ arquivarTarefa: mocks.write, atualizarTarefa: mocks.write, concluirTarefa: mocks.write, criarTarefa: mocks.write, reabrirTarefa: mocks.write }));
 vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ canPerform: () => false }) }));
 vi.mock("@/services/access/operational-cache", () => ({
   subscribeOperationalChanges: (callback) => {
@@ -62,6 +63,7 @@ function data() {
 beforeEach(() => {
   mocks.read.mockReset().mockImplementation(async (name) => data()[name]);
   mocks.sync.mockClear();
+  mocks.write.mockReset();
   mocks.listeners.clear();
   Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
 });
@@ -217,5 +219,97 @@ describe("Tarefas compartilha e preserva cache entre navegacoes", () => {
     await waitFor(() => expect(screen.getAllByText(/19 out → 18 nov/).length).toBeGreaterThan(0));
     expect(mocks.read).toHaveBeenCalledTimes(8);
     expect(client.getQueryData(nextOsKeys.tarefas())[0].id).toBe("task-1");
+  });
+});
+
+describe("progresso renderizado das etapas com ciclo fictício", () => {
+  function fixture() {
+    const snapshot = data();
+    const task = (id, titulo, tipo, ordem, status, extra = {}) => ({ id, titulo, tipo, ordem, status, ciclo_mensal_id: "cycle-1", cliente_id: "client-1", ...extra });
+    snapshot.Tarefa = [
+      task("brief", "Briefing fictício sem evidência", "briefing", 1, "concluida"),
+      task("cancel", "Pauta cancelada", "planejamento", 2, "cancelada"),
+      task("script-done", "Roteiro fictício finalizado", "roteiro", 3, "concluida"),
+      task("script-open", "Roteiro fictício pendente", "roteiro", 3, "pendente"),
+      task("record", "Agendar gravação fictícia", "gravacao", 4, "pendente", { dependencias: ["script-open"] }),
+      task("archived", "Edição arquivada", "edicao", 6, "concluida", { arquivado: true }),
+    ];
+    return snapshot;
+  }
+  const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const header = (container) => container.querySelector(".os-task-group-header");
+  const stage = (container, key) => container.querySelector('[data-task-stage="' + key + '"]');
+
+  it("cartão, métricas e linhas usam a mesma evidência; abre só a próxima etapa disponível e não grava por expansão", async () => {
+    const snapshot = fixture();
+    mocks.read.mockImplementation(async (resource) => snapshot[resource]);
+    const { container } = page(client(), "/?ciclo=cycle-1");
+    await waitFor(() => expect(header(container)?.textContent).toContain("1/4 concluídas"));
+    expect(header(container).textContent).toContain("25%");
+    expect(header(container).textContent).toContain("Próxima etapa disponível: Roteiros");
+    expect(screen.getByText("Total", { selector: "p" }).parentElement.textContent).toContain("4");
+    expect(stage(container, "roteiros").getAttribute("aria-expanded")).toBe("true");
+    expect(stage(container, "roteiros").textContent).toContain("1/2");
+    expect(stage(container, "gravacao").getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(stage(container, "briefing"));
+    const review = screen.getByText("Conclusão a revisar").closest(".os-task-row");
+    expect(review.getAttribute("data-task-progress")).toBe("needs-review");
+    expect(review.querySelector("svg.text-green-400")).toBeNull();
+    expect(stage(container, "briefing").textContent).toContain("0/1");
+    fireEvent.click(stage(container, "roteiros"));
+    expect(stage(container, "roteiros").getAttribute("aria-expanded")).toBe("false");
+    expect(mocks.write).not.toHaveBeenCalled();
+    expect(snapshot.Tarefa.find((item) => item.id === "brief").status).toBe("concluida");
+  });
+
+  it("após recarga, confirma a nova evidência e escolhe a próxima etapa sem duplicar efeitos", async () => {
+    const snapshot = fixture();
+    mocks.read.mockImplementation(async (resource) => snapshot[resource]);
+    const first = page(client(), "/?ciclo=cycle-1");
+    await waitFor(() => expect(header(first.container)?.textContent).toContain("1/4 concluídas"));
+    first.unmount();
+    snapshot.CicloMensal[0].briefing_mensal = "Briefing fictício confirmado para o ciclo de teste";
+    snapshot.Tarefa = snapshot.Tarefa.map((item) => item.id === "script-open" ? { ...item, status: "concluida" } : item);
+    const second = page(client(), "/?ciclo=cycle-1");
+    await waitFor(() => expect(header(second.container)?.textContent).toContain("3/4 concluídas"));
+    expect(header(second.container).textContent).toContain("75%");
+    expect(header(second.container).textContent).toContain("Próxima etapa disponível: Gravação");
+    expect(stage(second.container, "gravacao").getAttribute("aria-expanded")).toBe("true");
+    expect(stage(second.container, "roteiros").getAttribute("aria-expanded")).toBe("false");
+    expect(mocks.write).not.toHaveBeenCalled();
+  });
+
+  it("rede lenta mantém agendamento em Conferindo e só mostra 100% depois da evidência", async () => {
+    const snapshot = data();
+    snapshot.Tarefa = [{ ...snapshot.Tarefa[0], tipo: "gravacao", ordem: 4, titulo: "Agendar gravação fictícia", status: "concluida" }];
+    snapshot.Agenda = [{ id: "event-1", tipo: "gravacao", tarefa_id: "task-1", status: "confirmado", ciclo_mensal_id: "cycle-1" }];
+    let finish;
+    const waitAgenda = new Promise((resolve) => { finish = resolve; });
+    mocks.read.mockImplementation(async (resource) => {
+      if (resource === "Agenda") await waitAgenda;
+      return snapshot[resource];
+    });
+    const { container } = page(client(), "/?ciclo=cycle-1");
+    await waitFor(() => expect(header(container)?.textContent).toContain("Conferindo 1"));
+    expect(header(container).textContent).toContain("0%");
+    fireEvent.click(stage(container, "gravacao"));
+    expect(screen.getByText("Conferindo", { exact: true }).closest(".os-task-row").getAttribute("data-task-progress")).toBe("checking");
+    await act(async () => { finish(); });
+    await waitFor(() => expect(header(container)?.textContent).toContain("1/1 concluídas"));
+    expect(header(container).textContent).toContain("100%");
+    expect(container.querySelector(".os-task-row").getAttribute("data-task-progress")).toBe("completed");
+    expect(mocks.write).not.toHaveBeenCalled();
+  });
+
+  it("o filtro padrão de abertas mantém visível uma conclusão a revisar", async () => {
+    const snapshot = fixture();
+    snapshot.Tarefa = [snapshot.Tarefa[0]];
+    mocks.read.mockImplementation(async (resource) => snapshot[resource]);
+    const { container } = page(client());
+    await waitFor(() => expect(header(container)?.textContent).toContain("1 a revisar"));
+    fireEvent.click(header(container));
+    fireEvent.click(stage(container, "briefing"));
+    expect(screen.getByText("Conclusão a revisar")).toBeTruthy();
+    expect(mocks.write).not.toHaveBeenCalled();
   });
 });
