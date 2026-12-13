@@ -1,3 +1,4 @@
+import { makeBatchPlan, runBatchPlan, receiptGroups } from "../../src/features/os/financeiro/batchSettlement.js";
 import { handleRequest } from "../../base44/functions/nextosAuthorizedData/handler.ts";
 import { ROLE_MAX_MODULES } from "../../base44/shared/nextos-access.ts";
 
@@ -1995,4 +1996,67 @@ Deno.test("alteração manual não amplia acesso entre tenants ou perfis", async
   const foreign=await result(await handleRequest(request({operation:"command",resource:"Tarefa",action:"update",id:"foreign",data:{status:"concluida",status_manual_ativo:true}}),admin.deps));
   assert([403,404].includes(foreign.status));
   assertEquals(admin.stores.Tarefa[0].status,"pendente");
+});
+
+Deno.test("lote dinheiro e Pix retoma baixa persistida após falha do saldo, sem duplicar caixa ou o Pix anterior", async () => {
+  const state = setup({ role: "financeiro" });
+  state.stores.Financeiro.push(
+    storedContractInstallment({ id: "parcela-a", total_previsto: 645, saldo_aberto: 645, data_vencimento: "2027-01-10" }),
+    storedContractInstallment({ id: "parcela-b", total_previsto: 645, saldo_aberto: 645, data_vencimento: "2027-02-10" }),
+  );
+  const doSettle = async (id: string, commandId: string, data: Record<string, unknown>) =>
+    result(await handleRequest(request({ operation: "settle_financial", id, commandId, data }), state.deps));
+
+  const prior = await doSettle("parcela-a", "pix-anterior-490", { valor: 490, metodo_pagamento: "pix", data_pagamento: "2027-01-08" });
+  assertEquals(prior.status, 200);
+  assertEquals(prior.body.record.saldo_aberto, 155);
+  const selected = state.stores.Financeiro.filter(row => ["parcela-a", "parcela-b"].includes(row.id)).map(row => ({ ...row }));
+  const plan = makeBatchPlan(selected, [{ method: "dinheiro", amount: 300 }, { method: "pix", amount: 500 }], "2027-01-10", "lote-sintetico-300-500");
+  assertEquals(plan.lines.map(line => [line.account.id, line.method, line.cents]), [
+    ["parcela-a", "dinheiro", 15500],
+    ["parcela-b", "dinheiro", 14500],
+    ["parcela-b", "pix", 50000],
+  ]);
+
+  const entities = state.deps.createClient().asServiceRole.entities;
+  const originalUpdate = entities.Financeiro.update;
+  let interrupted = false;
+  entities.Financeiro.update = async (id: string, patch: Record<string, unknown>) => {
+    if (id === "parcela-b" && patch.total_baixado === 145 && !interrupted) {
+      interrupted = true;
+      throw Error("falha sintética antes de atualizar o saldo");
+    }
+    return originalUpdate(id, patch);
+  };
+  const responses: any[] = [];
+  const settle = async (line: (typeof plan.lines)[number]) => {
+    const response = await doSettle(line.account.id, line.commandId, { valor: line.cents / 100, metodo_pagamento: line.method, data_pagamento: line.date });
+    responses.push(response);
+    if (response.status !== 200) throw Error("baixa não confirmada");
+    return response.body;
+  };
+  const first = await runBatchPlan(plan, [], settle);
+  assert(interrupted);
+  assertEquals(first.done.length, 1);
+  assert(first.error);
+  assertEquals(receiptGroups(plan, first.done), []);
+  assertEquals(responses.length, 2);
+  assertEquals(responses[1].status, 500);
+  assertEquals(state.stores.Financeiro.filter(row => row.baixa_id === plan.lines[1].commandId).length, 1);
+  assertEquals(state.stores.Financeiro.filter(row => row.baixa_id === plan.lines[2].commandId).length, 0);
+
+  const resumed = await runBatchPlan(plan, first.done, settle);
+  assertEquals(resumed.error, "");
+  assertEquals(responses[2].body.idempotentReplay, true);
+  assertEquals(receiptGroups(plan, resumed.done).map(g => [g.method, g.cents, g.items.length]), [
+    ["dinheiro", 30000, 2], ["pix", 50000, 1],
+  ]);
+  assertEquals(state.stores.Financeiro.filter(row => row.financeiro_origem_id).map(row => [row.total_previsto, row.metodo_pagamento]), [
+    [490, "pix"], [155, "dinheiro"], [145, "dinheiro"], [500, "pix"],
+  ]);
+  for (const id of ["parcela-a", "parcela-b"]) {
+    const persisted = await result(await handleRequest(request({ operation: "get_record", resource: "Financeiro", id }), state.deps));
+    assertEquals(persisted.status, 200);
+    assertEquals([persisted.body.record.status_pagamento, persisted.body.record.total_baixado, persisted.body.record.saldo_aberto], ["pago", 645, 0]);
+  }
 });
