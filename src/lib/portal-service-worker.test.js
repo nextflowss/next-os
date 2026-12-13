@@ -15,13 +15,13 @@ class TestResponse {
   static error() { return { type: "error", status: 0 }; }
 }
 
-function createWorker({ cacheStorage = {}, network = vi.fn(), claim = () => undefined } = {}) {
+function createWorker({ cacheStorage = {}, network = vi.fn(), claim = () => undefined, skipWaiting = () => undefined } = {}) {
   const callbacks = {};
   runInNewContext(source, {
     self: {
       location: { origin: "http://localhost" },
       addEventListener: (name, handler) => { callbacks[name] = handler; },
-      skipWaiting: () => undefined,
+      skipWaiting,
       clients: { claim },
     },
     URL,
@@ -73,6 +73,41 @@ describe("isolamento do cache offline do Next OS", () => {
     worker.fetch({ request: { url, method }, respondWith: (value) => { reply = value; } });
     return reply;
   };
+
+  it("rejeita uma instalação sem precache obrigatório sem solicitar a troca do worker", async () => {
+    const skipWaiting = vi.fn();
+    const remove = vi.fn();
+    const claim = vi.fn();
+    const addAll = vi.fn().mockRejectedValue(new Error("offline"));
+    const worker = createWorker({ claim, skipWaiting, cacheStorage: {
+      open: async () => ({ addAll }),
+      delete: remove,
+    } });
+    let installation;
+    worker.install({ waitUntil: (value) => { installation = value; } });
+    await expect(installation).rejects.toThrow("offline");
+    expect(skipWaiting).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
+    expect(claim).not.toHaveBeenCalled();
+  });
+
+  it("só solicita a troca após concluir todo o precache sem credenciais", async () => {
+    const skipWaiting = vi.fn();
+    let release;
+    const ready = new Promise((resolve) => { release = resolve; });
+    const addAll = vi.fn(() => ready);
+    const worker = createWorker({ skipWaiting, cacheStorage: { open: async () => ({ addAll }) } });
+    let installation;
+    worker.install({ waitUntil: (value) => { installation = value; } });
+    await Promise.resolve();
+    expect(skipWaiting).not.toHaveBeenCalled();
+    const requests = addAll.mock.calls[0][0];
+    expect(requests).toHaveLength(6);
+    expect(requests.every((request) => request.credentials === "omit")).toBe(true);
+    release();
+    await installation;
+    expect(skipWaiting).toHaveBeenCalledTimes(1);
+  });
 
   it("remove somente caches versionados antigos do Next OS e aguarda a ativação", async () => {
     const remove = vi.fn(async () => true);

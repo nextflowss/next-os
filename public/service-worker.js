@@ -2,8 +2,12 @@ const CACHE = "next-os-shell-v9";
 const SHELL = ["/next-os/entrar", "/portal", "/manifest.json?v=5", "/portal-client.webmanifest?v=2", "/next-os-n-v4-32.png", "/next-os-n-v4-180.png"];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL.map((path) => new Request(new URL(path, self.location.origin), { credentials: "omit" })))).catch(() => undefined));
-  self.skipWaiting();
+  // A failed precache must reject installation and leave the prior worker active.
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await cache.addAll(SHELL.map((path) => new Request(new URL(path, self.location.origin), { credentials: "omit" })));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener("activate", (event) => {
