@@ -3,6 +3,7 @@ import { suggestedContractSigner } from "../../shared/client-representative.ts";
 import { resolveProjectPortalFolders } from "../../shared/project-portal-media.ts";
 import { resolveAccessProfile, canAccessModule } from "../../shared/nextos-access.ts";
 import { getCompanyGoogleAccess, googleText } from "../../shared/google-workspace.ts";
+import { ensureDrivePortalContentReader } from "../../shared/portal-drive-reader.ts";
 import { generatePortalPin, hashPortalPin, issuePortalLoginHandle, issuePortalSession, portalPinSecret, validPortalPin, verifyPortalLoginHandle, verifyPortalPin, verifyPortalSession } from "../../shared/client-portal-security.ts";
 import { ensureCycleDeliverablesOnServer, isRecordingHandoffTask } from "../../shared/recording-deliverables.ts";
 import { syncSelectiveApprovedRoteiros } from "../../shared/selective-script-sync.ts";
@@ -543,55 +544,7 @@ async function ensurePortalFolderReaderBestEffort(base44: any, empresaId: string
       empresaId,
       requireService: "drive",
     });
-    const permissionParams = new URLSearchParams({
-      fields: "permissions(id,type,role,allowFileDiscovery)",
-      supportsAllDrives: "true",
-    });
-    const listResponse = await fetch(
-      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}/permissions?${permissionParams}`,
-      { headers: { authorization: `Bearer ${accessToken}` } },
-    );
-    if (!listResponse.ok) return false;
-
-    const data = await listResponse.json().catch(() => ({}));
-    if (!Array.isArray(data?.permissions)) return false;
-    const permissions = data.permissions;
-    const existing = permissions.find((permission: any) => permission?.type === "anyone");
-    let writeResponse: Response | null = null;
-
-    if (existing?.id && (existing.role !== "reader" || existing.allowFileDiscovery === true)) {
-      const params = new URLSearchParams({ supportsAllDrives: "true" });
-      writeResponse = await fetch(
-        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}/permissions/${encodeURIComponent(existing.id)}?${params}`,
-        {
-          method: "PATCH",
-          headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
-          body: JSON.stringify({ role: "reader", allowFileDiscovery: false }),
-        },
-      );
-    } else if (!existing?.id) {
-      const params = new URLSearchParams({ supportsAllDrives: "true" });
-      writeResponse = await fetch(
-        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}/permissions?${params}`,
-        {
-          method: "POST",
-          headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
-          body: JSON.stringify({ type: "anyone", role: "reader", allowFileDiscovery: false }),
-        },
-      );
-    }
-
-    if (writeResponse) {
-      if (!writeResponse.ok) return false;
-      // A successful write alone is not evidence of effective access.
-      const check = await fetch(
-        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}/permissions?${permissionParams}`,
-        { headers: { authorization: `Bearer ${accessToken}` } },
-      );
-      if (!check.ok) return false;
-      const verified = await check.json();
-      if (!Array.isArray(verified?.permissions) || !verified.permissions.some((p:any)=>p.type==="anyone"&&p.role==="reader"&&p.allowFileDiscovery!==true)) return false;
-    }
+    if (!await ensureDrivePortalContentReader(id, accessToken)) return false;
     portalReaderSyncCache.set(cacheKey, now + 5 * 60 * 1000);
     return true;
   } catch (error: any) {
