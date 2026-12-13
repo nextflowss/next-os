@@ -257,6 +257,26 @@ describe("paginação PDF", () => {
     expect(mocks.pdf.text).toHaveBeenCalledWith("Página 2 de 2", expect.any(Number), expect.any(Number), { align: "right" });
   });
 
+  it("mantém o viewport medido nos recortes e nos cabeçalhos repetidos", async () => {
+    const { root, thead } = renderTableRoot({ headerHeight: 50, rowHeights: [300, 300, 300, 300, 300] });
+    const measuredWindow = root.ownerDocument.defaultView;
+    vi.stubGlobal("innerWidth", 811);
+    vi.stubGlobal("innerHeight", 1123);
+    try {
+      expect(measuredWindow.innerWidth).toBe(811);
+      expect(measuredWindow.innerHeight).toBe(1123);
+      const { buildPdfBlobFromHtml } = await import("./pdfDownload");
+      await buildPdfBlobFromHtml({ title: "Escopo", renderRoot: root });
+      expect(mocks.html2canvas.mock.calls[1][0]).toBe(thead);
+      for (const [, options] of mocks.html2canvas.mock.calls) {
+        expect(options).toMatchObject({ windowWidth: 811, windowHeight: 1123, scrollX: 0, scrollY: 0 });
+      }
+      expect(mocks.html2canvas.mock.calls.map(([, options]) => options.height)).toEqual([950, 50, 600]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("não move uma tabela inteira e evita o grande vazio antes das linhas", async () => {
     const { calculatePdfPageSlices } = await import("./pdfDownload");
     const rows = [350, 600, 850, 1_100].map((top) => ({ top, height: 250, kind: "atomic" }));

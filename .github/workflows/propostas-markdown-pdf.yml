@@ -7,6 +7,9 @@ on:
     paths:
       - "src/features/os/propostas/exportPropostaPDF.js"
       - "src/features/os/propostas/exportPropostaPDF.test.js"
+      - "src/services/pdf/pdfDownload.js"
+      - "src/services/pdf/pdfDownload.test.js"
+      - "scripts/qa/proposta-visual*"
       - ".github/workflows/propostas-markdown-pdf.yml"
   # Disponivel apos o workflow entrar na main; antes disso, reexecute o job da PR.
   workflow_dispatch:
