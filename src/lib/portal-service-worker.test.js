@@ -93,15 +93,15 @@ describe("isolamento do cache offline do Next OS", () => {
 
   it("só solicita a troca após concluir todo o precache sem credenciais", async () => {
     const skipWaiting = vi.fn();
-    let release;
+    let release, capture;
     const ready = new Promise((resolve) => { release = resolve; });
-    const addAll = vi.fn(() => ready);
+    const started = new Promise((resolve) => { capture = resolve; });
+    const addAll = vi.fn((requests) => { capture(requests); return ready; });
     const worker = createWorker({ skipWaiting, cacheStorage: { open: async () => ({ addAll }) } });
     let installation;
     worker.install({ waitUntil: (value) => { installation = value; } });
-    await Promise.resolve();
+    const requests = await started;
     expect(skipWaiting).not.toHaveBeenCalled();
-    const requests = addAll.mock.calls[0][0];
     expect(requests).toHaveLength(6);
     expect(requests.every((request) => request.credentials === "omit")).toBe(true);
     release();
