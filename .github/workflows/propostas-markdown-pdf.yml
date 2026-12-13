@@ -37,3 +37,37 @@ jobs:
         run: npm run typecheck
       - name: Build
         run: npm run build
+      - name: Export synthetic desktop and mobile PDFs in the installed Chrome
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          command -v google-chrome
+          mkdir -p qa-pdf-output
+          node node_modules/vite/bin/vite.js --config scripts/qa/proposta-visual.config.mjs > /tmp/proposta-vite.log 2>&1 &
+          vite_pid=$!
+          chrome_a=
+          chrome_b=
+          trap 'kill "$vite_pid" ${chrome_a:-} ${chrome_b:-} 2>/dev/null || true; cat /tmp/proposta-vite.log' EXIT
+          for i in {1..30}; do curl --silent --fail 'http://127.0.0.1:4175/scripts/qa/proposta-visual.html' >/dev/null && break; sleep 1; done
+          google-chrome --headless --no-sandbox --disable-dev-shm-usage --window-size=1440,950 --user-data-dir="$(mktemp -d)" 'http://127.0.0.1:4175/scripts/qa/proposta-visual.html?viewport=desktop' >/tmp/proposta-desktop.log 2>&1 &
+          chrome_a=$!
+          google-chrome --headless --no-sandbox --disable-dev-shm-usage --window-size=390,844 --force-device-scale-factor=2 --user-data-dir="$(mktemp -d)" 'http://127.0.0.1:4175/scripts/qa/proposta-visual.html?viewport=mobile' >/tmp/proposta-mobile.log 2>&1 &
+          chrome_b=$!
+          for i in {1..75}; do
+            if [[ -s qa-pdf-output/desktop.pdf && -s qa-pdf-output/mobile.pdf ]]; then break; fi
+            sleep 1
+          done
+          for mode in desktop mobile; do
+            head -c 5 "qa-pdf-output/$mode.pdf" | grep -F '%PDF-'
+            if command -v pdfinfo >/dev/null; then
+              pdfinfo "qa-pdf-output/$mode.pdf" | tee "qa-pdf-output/$mode-info.txt"
+              awk '/^Pages:/ { if ($2 < 2) exit 1; found=1 } END { if (!found) exit 1 }' "qa-pdf-output/$mode-info.txt"
+            fi
+          done
+      - name: Upload synthetic PDFs for visual review
+        uses: actions/upload-artifact@v4
+        with:
+          name: nextos-proposta-visual-ficticia
+          path: qa-pdf-output/
+          if-no-files-found: error
+          retention-days: 7

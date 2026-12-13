@@ -1,0 +1,44 @@
+<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>Proposta fictícia • Next OS</title><button id="export">Exportar proposta de teste</button>
+<script type="module">
+import { exportPropostaPDF } from '/src/features/os/propostas/exportPropostaPDF.js';
+const body = [
+'# Proposta Comercial — Projeto Fictício',
+'## Apresentação',
+'Diagnóstico e plano audiovisual para um projeto de homologação. Nenhum dado real.',
+'## Escopo',
+'Item | Canal | Descrição | Entrega',
+'--- | --- | --- | ---',
+...Array.from({length:62},(_,i)=>'Pacote '+String(i+1).padStart(2,'0')+' | Audiovisual | Entrega com roteiro, revisão editorial, edição e arquivo de referência para aprovação do cliente fictício. | Dezembro'),
+'## Cronograma',
+'| Fase | Prazo | Entrega |',
+'| --- | --- | --- |',
+'| 01 | 14/12/2026 | Briefing |',
+'| 02 | 17/12/2026 |',
+'| 03 | 18/12/2026 | Montagem |',
+'## Investimento',
+'Plano | Descrição | Valor',
+'--- | --- | ---',
+'Único | Conteúdo de exemplo | R$ 1.290,00',
+'## Próximos passos',
+'Validar o escopo e confirmar o início do projeto fictício.',
+].join('\n');
+document.querySelector('#export').onclick = async () => {
+ const ok = await exportPropostaPDF(body, 'Proposta', {nome_fantasia:'Estúdio Fictício',razao_social:'Estúdio Fictício Ltda',cpf_cnpj:'00.000.000/0001-00',logo_url:'/next-logo-black.webp'}, 'QA-FICTICIO');
+ if (!ok) throw new Error('A prévia não foi gerada.');
+ const pdf = document.querySelector('[data-pdf-preview-object]');
+ const download = [...document.querySelectorAll('button')].find((item) => item.textContent.trim() === 'Baixar PDF');
+ if (!pdf?.data?.startsWith('blob:') || !download) throw new Error('A prévia ou a ação Baixar PDF não apareceu.');
+ const mode = new URLSearchParams(location.search).get('viewport') === 'mobile' ? 'mobile' : 'desktop';
+ const ready = new Promise((resolve) => {
+   document.addEventListener('click', (event) => {
+     if (event.target instanceof HTMLAnchorElement && event.target.download && event.target.href === pdf.data) resolve();
+   });
+ });
+ download.click();
+ await ready;
+ const response = await fetch('/__qa_pdf/' + mode, {method:'POST',body: await (await fetch(pdf.data)).blob()});
+ if (!response.ok) throw new Error('O PDF não foi salvo no laboratório.');
+ document.body.dataset.ok = 'true';
+};
+document.querySelector('#export').click();
+</script>
