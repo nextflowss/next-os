@@ -137,12 +137,15 @@ function markdownToHTML(md = "") {
       const rows = [];
       index += 2;
       while (index < lines.length && lines[index].includes("|")
-        && proposalTableCells(lines[index]).length === headers.length
         && !isProposalTableSeparator(lines[index]) && !startsTable(index)) {
-        const cells = proposalTableCells(lines[index]);
-        if (cells.length) {
-          rows.push("<tr>" + headers.map((_, cellIndex) => "<td>" + formatProposalTableCell(cells[cellIndex] || "") + "</td>").join("") + "</tr>");
-        }
+        const row = lines[index].trim();
+        const cells = proposalTableCells(row);
+        // Only pad short rows clearly marked as table rows. Don't consume prose
+        // with a stray pipe or discard commercial content in unexpected extra cells.
+        const isFramedShortRow = /^\|.*(?<!\\)\|$/.test(row)
+          && cells.length > 1 && cells.length < headers.length;
+        if (cells.length !== headers.length && !isFramedShortRow) break;
+        rows.push("<tr>" + headers.map((_, cellIndex) => "<td>" + formatProposalTableCell(cells[cellIndex] || "") + "</td>").join("") + "</tr>");
         index += 1;
       }
       index -= 1;

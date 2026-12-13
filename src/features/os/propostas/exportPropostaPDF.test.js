@@ -213,6 +213,33 @@ describe("identidade juridica da proposta", () => {
     expect(doc.querySelector(".brand-strip")).not.toBeNull();
   });
 
+  it("preenche a última célula de uma linha encerrada por barras sem quebrar a tabela", async () => {
+    const content = [
+      "# Proposta Comercial — Teste",
+      "## Escopo",
+      "| Fase | Prazo | Entrega |",
+      "| --- | --- | --- |",
+      "| 01 | 14/12/2026 | Briefing |",
+      "| 02 | 17/12/2026 |",
+      "| 03 | 18/12/2026 | Montagem |",
+      "Nota | confirme a disponibilidade da equipe.",
+      "## Investimento",
+      "Valores sob consulta.",
+      "## Próximos passos",
+      "Aprovar a proposta.",
+    ].join("\n");
+    await exportPropostaPDF(content, "Proposta", { nome_fantasia: "Estúdio Teste", cpf_cnpj: "00.000.000/0001-00" });
+    const doc = new DOMParser().parseFromString(mocks.previewPdfHtml.mock.calls[0][0].html, "text/html");
+    const rows = Array.from(doc.querySelectorAll(".content > table tbody tr"), (row) =>
+      Array.from(row.cells, (cell) => cell.textContent));
+    expect(rows).toEqual([
+      ["01", "14/12/26", "Briefing"],
+      ["02", "17/12/26", ""],
+      ["03", "18/12/26", "Montagem"],
+    ]);
+    expect(doc.querySelector(".content > p")?.textContent).toBe("Nota | confirme a disponibilidade da equipe.");
+  });
+
   it("preserva texto relevante, células vazias e limites de tabelas consecutivas", async () => {
     const content = [
       "# Proposta Comercial — Teste",
