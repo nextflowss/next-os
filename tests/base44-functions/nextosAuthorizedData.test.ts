@@ -2060,3 +2060,18 @@ Deno.test("lote dinheiro e Pix retoma baixa persistida após falha do saldo, sem
     assertEquals([persisted.body.record.status_pagamento, persisted.body.record.total_baixado, persisted.body.record.saldo_aberto], ["pago", 645, 0]);
   }
 });
+
+Deno.test("histórico expõe arquivamento de movimentos e estornos ao verificador de recibos", async () => {
+  const state = setup({ role: "financeiro" });
+  state.stores.Financeiro.push(
+    storedContractInstallment({ id: "conta-recibo" }),
+    { id: "baixa-arquivada", empresa_id: "empresa-a", financeiro_origem_id: "conta-recibo", baixa_tipo: "parcial", arquivado: true },
+    { id: "estorno-arquivado", empresa_id: "empresa-a", financeiro_origem_id: "conta-recibo", baixa_tipo: "estorno", baixa_estorno_de_id: "baixa-ativa", arquivado: true },
+    { id: "baixa-ativa", empresa_id: "empresa-a", financeiro_origem_id: "conta-recibo", baixa_tipo: "parcial", arquivado: false },
+  );
+  const response = await result(await handleRequest(request({ operation: "list_financial_settlements", id: "conta-recibo" }), state.deps));
+  assertEquals(response.status, 200);
+  assertEquals(response.body.settlements.map((row: any) => [row.id, row.arquivado]), [
+    ["baixa-arquivada", true], ["estorno-arquivado", true], ["baixa-ativa", false],
+  ]);
+});
