@@ -12,5 +12,5 @@ export const googleWorkspaceService = {
   updateSettings(settings) { return invoke({ operation: "update_settings", ...settings }); },
   disconnect() { return invoke({ operation: "disconnect" }); },
   listPublicDriveContexts() { return invokeNextOSBackendFunction("createClientDriveFolder", { operation:"sync_public_permissions", phase:"list" }); },
-  syncPublicDriveContext(empresaId, kind, contextId) { return invokeNextOSBackendFunction("createClientDriveFolder", { operation:"sync_public_permissions", phase:"apply", empresaId, kind, contextId, confirmed:true }); },
+  syncPublicDriveContext(empresaId, kind, contextId, preview=false) { return invokeNextOSBackendFunction("createClientDriveFolder", { operation:"sync_public_permissions", phase:preview?"preview":"apply", empresaId, kind, contextId, ...(!preview?{confirmed:true}:{}) }); },
 };

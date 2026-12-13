@@ -695,3 +695,34 @@ Deno.test("lote de projeto legado libera os dois diretórios de vídeo, mas não
   for(const id of [final,"horizontal","vertical"])assert((state.drive.permissionsByFile.get(id)||[]).some(p=>p.type==="anyone"&&p.role==="reader"));
   for(const id of [material,"legacy-raw",String(state.projeto.driveFolderId)])assert(!(state.drive.permissionsByFile.get(id)||[]).some(p=>p.type==="anyone"));
 });
+
+Deno.test("prévia do ciclo separa acesso atual, mudança prevista e acesso apenas a metadados",async()=>{
+  const state=setup();
+  await handleRequest(request(),state.dependencies);
+  const final=String(state.ciclo.driveEntregaveisFolderId), selected=String(state.ciclo.driveProjetosFolderId);
+  const scripts=String(state.ciclo.driveRoteirosFolderId);
+  state.drive.permissionsByFile.set(final,[{id:"limited",type:"anyone",role:"reader",allowFileDiscovery:false,view:"metadata"} as MockPermission]);
+  state.drive.permissionsByFile.set(selected,[]);
+  const start=state.drive.permissionCalls.length;
+  const response=await result(await handleRequest(request({operation:"sync_public_permissions",phase:"preview",kind:"cycle",contextId:"ciclo-1"}),state.dependencies));
+  assertEquals(response.status,200);
+  assertEquals(response.body.preview,true);
+  assertEquals(response.body.auditRecorded,undefined);
+  assert(response.body.results.some((r:any)=>r.label==="Entregáveis"&&r.state==="review"));
+  assert(response.body.results.some((r:any)=>r.label==="Selecionados"&&r.state==="would_release"));
+  assert(response.body.results.some((r:any)=>r.label==="Roteiros cliente"&&r.state==="confirmed"));
+  assert(state.drive.permissionCalls.slice(start).every(x=>x.method==="GET"));
+  assert((state.drive.permissionsByFile.get(scripts)||[]).some(p=>p.type==="anyone"));
+});
+Deno.test("prévia denuncia acesso amplo em materiais internos sem alterar os links válidos",async()=>{
+  const state=setup({projeto:{produto_catalogo_id:"produto-1"},product:{id:"produto-1",empresa_id:"empresa-teste",entregaveis:[{tipo:"video_institucional",quantidade:1}]}});
+  await handleRequest(request({clienteId:"cliente-1",projetoId:"projeto-1"}),state.dependencies);
+  const folder=String(state.projeto.driveMateriaisFolderId);
+  state.drive.permissionsByFile.set(folder,[{id:"existing",type:"anyone",role:"reader",allowFileDiscovery:false}]);
+  const start=state.drive.permissionCalls.length;
+  const response=await result(await handleRequest(request({operation:"sync_public_permissions",phase:"preview",kind:"project",contextId:"projeto-1"}),state.dependencies));
+  assertEquals(response.status,200);
+  assert(response.body.results.some((r:any)=>r.label==="Materiais internos"&&r.state==="review"));
+  assert(response.body.results.some((r:any)=>r.label==="Entregáveis"&&r.state==="confirmed"));
+  assert(state.drive.permissionCalls.slice(start).every(x=>x.method==="GET"));
+});
