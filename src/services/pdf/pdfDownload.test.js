@@ -257,6 +257,30 @@ describe("paginação PDF", () => {
     expect(mocks.pdf.text).toHaveBeenCalledWith("Página 2 de 2", expect.any(Number), expect.any(Number), { align: "right" });
   });
 
+  it("mantém a largura útil do body quando o clone perde a barra de rolagem", async () => {
+    const { root, thead } = renderTableRoot({ headerHeight: 50, rowHeights: [300, 300, 300, 300, 300] });
+    const sourceBody = document.createElement("body");
+    sourceBody.appendChild(root);
+    vi.spyOn(sourceBody, "getBoundingClientRect").mockReturnValue({ width: 779 });
+    const clones = [];
+    mocks.html2canvas.mockImplementation(async (_element, options) => {
+      const clonedDocument = document.implementation.createHTMLDocument();
+      vi.spyOn(clonedDocument.body, "getBoundingClientRect").mockReturnValue({ width: 794 });
+      options.onclone(clonedDocument);
+      clones.push(clonedDocument.body);
+      return { width: options.width * 2, height: options.height * 2, toDataURL: () => "data:image/jpeg;base64,mocked" };
+    });
+    const { buildPdfBlobFromHtml } = await import("./pdfDownload");
+    await buildPdfBlobFromHtml({ title: "Escopo", renderRoot: sourceBody });
+    expect(mocks.html2canvas.mock.calls[1][0]).toBe(thead);
+    expect(clones).toHaveLength(3);
+    for (const body of clones) {
+      expect(body.style.width).toBe("779px");
+      expect(body.style.boxSizing).toBe("border-box");
+    }
+    expect(sourceBody.style.width).toBe("");
+  });
+
   it("não move uma tabela inteira e evita o grande vazio antes das linhas", async () => {
     const { calculatePdfPageSlices } = await import("./pdfDownload");
     const rows = [350, 600, 850, 1_100].map((top) => ({ top, height: 250, kind: "atomic" }));

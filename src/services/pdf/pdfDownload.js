@@ -694,6 +694,18 @@ export async function buildPdfBlobFromHtml(options = {}) {
       tables: layout.tables,
     });
     const sourceToPdfScale = contentWidthPt / sourceWidth;
+    // html2canvas clones the document in a scrollbar-free iframe. A desktop
+    // scrollbar can make the source body narrower than that clone even when
+    // both viewports have the same size. Keep the measured wrapping for every
+    // crop, without changing the source document or explicit-page exports.
+    const measuredBodyWidth = root.tagName === "BODY" ? root.getBoundingClientRect().width : 0;
+    const alignCloneWidth = (clonedDocument) => {
+      const body = clonedDocument.body;
+      if (!body || !(measuredBodyWidth > 0)
+        || Math.abs(body.getBoundingClientRect().width - measuredBodyWidth) < 0.5) return;
+      body.style.setProperty("box-sizing", "border-box", "important");
+      body.style.setProperty("width", `${measuredBodyWidth}px`, "important");
+    };
     const tableHeaderCanvases = new Map();
 
     for (let index = 0; index < pages.length; index += 1) {
@@ -717,6 +729,7 @@ export async function buildPdfBlobFromHtml(options = {}) {
             windowWidth: sourceWidth,
             scrollX: 0,
             scrollY: 0,
+            onclone: alignCloneWidth,
           });
           tableHeaderCanvases.set(repeatedHeader.tableId, headerCanvas);
         }
@@ -746,6 +759,7 @@ export async function buildPdfBlobFromHtml(options = {}) {
         windowHeight: Math.ceil(layout.contentHeight),
         scrollX: 0,
         scrollY: 0,
+        onclone: alignCloneWidth,
       });
       const availableSliceHeightPt = Math.max(1, contentHeightPt - repeatedHeaderHeightPt);
       const renderedHeight = Math.min(availableSliceHeightPt, canvas.height * contentWidthPt / canvas.width);

@@ -75,3 +75,20 @@ jobs:
           path: qa-pdf-output/
           if-no-files-found: error
           retention-days: 7
+      - name: Check raster geometry against measured table and row breaks
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          for mode in ("desktop", "mobile"):
+              records = json.loads(Path(f"qa-pdf-output/{mode}-geometry.json").read_text())
+              assert records, mode
+              for n, record in enumerate(records):
+                  source, clone = (record[key] for key in ("source", "clone"))
+                  assert len(source["tables"]) == len(clone["tables"]) == 3
+                  assert abs(source["body"][2] - clone["body"][2]) < 0.6
+                  for a, b, count in zip(source["tables"], clone["tables"], [62, 3, 1]):
+                      assert len(a["rows"]) == len(b["rows"]) == count
+                      for ra, rb in zip([a["head"], *a["rows"]], [b["head"], *b["rows"]]):
+                          assert all(abs(x-y) < 1.5 for x, y in zip(ra[:4], rb[:4])), (mode, n, ra, rb)
+          PY
