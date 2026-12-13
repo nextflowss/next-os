@@ -38,6 +38,7 @@ document.querySelector('#export').onclick = async () => {
  await ready;
  const response = await fetch('/__qa_pdf/' + mode, {method:'POST',body: await (await fetch(pdf.data)).blob()});
  if (!response.ok) throw new Error('O PDF não foi salvo no laboratório.');
+ await fetch('/__qa_geometry/' + mode, {method:'POST',body: JSON.stringify(window.__nextPdfQaGeometry || [])});
  document.body.dataset.ok = 'true';
 };
 document.querySelector('#export').click();

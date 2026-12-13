@@ -694,16 +694,6 @@ export async function buildPdfBlobFromHtml(options = {}) {
       tables: layout.tables,
     });
     const sourceToPdfScale = contentWidthPt / sourceWidth;
-    // Crop dimensions are not viewport dimensions: increasing the cloned
-    // viewport to the full document height can remove its scrollbar, widen
-    // table columns and shift rendered rows relative to the measured breaks.
-    const measuredView = root.ownerDocument?.defaultView;
-    const captureViewport = {
-      windowWidth: Number(measuredView?.innerWidth) || sourceWidth,
-      windowHeight: Number(measuredView?.innerHeight) || Math.ceil(layout.contentHeight),
-      scrollX: Number(measuredView?.scrollX) || 0,
-      scrollY: Number(measuredView?.scrollY) || 0,
-    };
     const tableHeaderCanvases = new Map();
 
     for (let index = 0; index < pages.length; index += 1) {
@@ -724,7 +714,9 @@ export async function buildPdfBlobFromHtml(options = {}) {
             logging: false,
             width: Math.max(1, Math.ceil(repeatedHeader.width)),
             height: Math.max(1, Math.ceil(repeatedHeader.height)),
-            ...captureViewport,
+            windowWidth: sourceWidth,
+            scrollX: 0,
+            scrollY: 0,
           });
           tableHeaderCanvases.set(repeatedHeader.tableId, headerCanvas);
         }
@@ -750,7 +742,10 @@ export async function buildPdfBlobFromHtml(options = {}) {
         y: Math.floor(page.start),
         width: sourceWidth,
         height: sliceHeight,
-        ...captureViewport,
+        windowWidth: sourceWidth,
+        windowHeight: Math.ceil(layout.contentHeight),
+        scrollX: 0,
+        scrollY: 0,
       });
       const availableSliceHeightPt = Math.max(1, contentHeightPt - repeatedHeaderHeightPt);
       const renderedHeight = Math.min(availableSliceHeightPt, canvas.height * contentWidthPt / canvas.width);

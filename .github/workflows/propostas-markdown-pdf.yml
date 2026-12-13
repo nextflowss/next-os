@@ -57,10 +57,11 @@ jobs:
           google-chrome --headless --no-sandbox --disable-dev-shm-usage --window-size=390,844 --force-device-scale-factor=2 --user-data-dir="$(mktemp -d)" 'http://127.0.0.1:4175/scripts/qa/proposta-visual.html?viewport=mobile' >/tmp/proposta-mobile.log 2>&1 &
           chrome_b=$!
           for i in {1..75}; do
-            if [[ -s qa-pdf-output/desktop.pdf && -s qa-pdf-output/mobile.pdf ]]; then break; fi
+            if [[ -s qa-pdf-output/desktop.pdf && -s qa-pdf-output/mobile.pdf && -s qa-pdf-output/desktop-geometry.json && -s qa-pdf-output/mobile-geometry.json ]]; then break; fi
             sleep 1
           done
           for mode in desktop mobile; do
+            test -s "qa-pdf-output/$mode-geometry.json"
             head -c 5 "qa-pdf-output/$mode.pdf" | grep -F '%PDF-'
             if command -v pdfinfo >/dev/null; then
               pdfinfo "qa-pdf-output/$mode.pdf" | tee "qa-pdf-output/$mode-info.txt"

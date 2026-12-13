@@ -9,10 +9,10 @@ export default defineConfig({
     name: "nextos-offline-pdf-qa",
     configureServer(server) {
       server.middlewares.use(async (request, response, next) => {
-        const match = /^\/__qa_pdf\/(desktop|mobile)$/.exec(request.url || "");
+        const match = /^\/__qa_(pdf|geometry)\/(desktop|mobile)$/.exec(request.url || "");
         if (request.method !== "POST" || !match) return next();
         mkdirSync(dir, { recursive: true });
-        const destination = resolve(dir, match[1] + ".pdf");
+        const destination = resolve(dir, match[2] + (match[1] === "geometry" ? "-geometry.json" : ".pdf"));
         try {
           await pipeline(request, createWriteStream(destination + ".partial"));
           renameSync(destination + ".partial", destination);
@@ -23,6 +23,9 @@ export default defineConfig({
       });
     },
   }],
-  resolve: { alias: { "@": resolve("src") } },
+  resolve: { alias: [
+    { find: /^html2canvas$/, replacement: resolve("scripts/qa/proposta-visual-capture.mjs") },
+    { find: "@", replacement: resolve("src") },
+  ] },
   server: { host: "127.0.0.1", port: 4175, strictPort: true },
 });
