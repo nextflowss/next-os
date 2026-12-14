@@ -15,14 +15,46 @@ const html=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <p>Validação de acesso. Os módulos do aplicativo ainda não estão ligados a esta sessão.</p>
 <form id="empresa" method="post" action="/entrar">
 <label for="codigo">Código da empresa</label><input id="codigo" autocomplete="off" required maxlength="120">
-<button>Verificar acesso</button></form>
+<button>Verificar acesso</button></form><!-- PROJECTS -->
 <button id="sair" type="button">Sair</button></section>
 </main></body></html>`;
+const projectPanel=`<section id="projetos" hidden><h2>Projetos da empresa</h2><p id="projetos-status" role="status"></p>
+<ul id="projetos-lista" aria-label="Projetos"></ul><button id="projetos-mais" type="button" hidden>Mais projetos</button></section>`;
 const css=`*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#08090c;color:#eef0f5;font:1rem/1.5 system-ui;padding:1rem}main{width:min(100%,31rem);padding:clamp(1rem,5vw,2rem);border:1px solid #43444e;border-radius:1.25rem;background:#15161e}.brand{color:#f7a6e8;letter-spacing:.16em;font-weight:800}h1{font-size:clamp(1.55rem,5vw,2.2rem)}p{color:#d0d1dc}label,input,button{display:block}input,button{width:100%;min-height:44px;border-radius:.55rem;font:inherit}input{background:#0b0c12;color:#fff;border:1px solid #848595;margin:.3rem 0 1rem;padding:.6rem}button{border:0;background:#f4b8ea;color:#1a0718;font-weight:700;margin:.7rem 0;padding:.7rem}button:disabled{opacity:.65}:focus-visible{outline:3px solid #80eaff;outline-offset:2px}#mensagem{min-height:1.5em}`;
 const js=`const q=id=>document.getElementById(id);
 const form=q('acesso'), session=q('sessao'), company=q('empresa'), msg=q('mensagem');
 const status=message=>{msg.textContent=message;};
-let busy=false;
+const projects=q('projetos');
+let busy=false, projectCompany='', nextProject=null;
+function resetProjects(){
+  if(!projects)return;
+  projects.hidden=true;projectCompany='';nextProject=null;
+  q('projetos-lista').textContent='';q('projetos-status').textContent='';q('projetos-mais').hidden=true;
+}
+async function showProjects(code,after){
+  if(!projects)return;
+  const r=await call('/api/v1/staff/projects?company='+encodeURIComponent(code)+(after?'&after='+encodeURIComponent(after):''));
+  if(q('codigo').value.trim()!==code)return;
+  projects.hidden=false;
+  if(r.code!==200||r.data?.companyId!==code||!Array.isArray(r.data.records)){
+    resetProjects();projects.hidden=false;
+    q('projetos-status').textContent=r.code===403?'Teu perfil não tem permissão para ver projetos.':'Não foi possível consultar os projetos.';
+    return;
+  }
+  if(!after)q('projetos-lista').textContent='';
+  const labels={planejamento:'Planejamento',agendado:'Agendado',em_andamento:'Em andamento',aprovacao:'Em aprovação',concluido:'Concluído',cancelado:'Cancelado'};
+  for(const row of r.data.records){
+    const item=document.createElement('li');item.textContent=row.title+' · '+(Object.hasOwn(labels,row.status)?labels[row.status]:'Status indisponível');
+    q('projetos-lista').append(item);
+  }
+  projectCompany=code;nextProject=r.data.next??null;
+  q('projetos-status').textContent=!after&&!r.data.records.length?'Nenhum projeto nessa empresa.':'';
+  q('projetos-mais').hidden=!nextProject;
+}
+if(projects)q('projetos-mais').addEventListener('click',()=>void action(async()=>{
+  if(projectCompany&&nextProject&&q('codigo').value.trim()===projectCompany)await showProjects(projectCompany,nextProject);
+}));
+q('codigo').addEventListener('input',resetProjects);
 async function call(path, options={}){
   const response=await fetch(path, {...options,credentials:'same-origin',cache:'no-store',redirect:'error'});
   return {code:response.status,data:await response.json().catch(()=>null)};
@@ -53,24 +85,28 @@ form.addEventListener('submit',event=>{
 company.addEventListener('submit',event=>{
   event.preventDefault();
   void action(async()=>{
+    resetProjects();
     const code=q('codigo').value.trim();
     if(!/^[A-Za-z0-9_-]{1,120}$/.test(code)){status('Confere o código da empresa.');return;}
     const r=await call('/pilot/staff/access?company='+encodeURIComponent(code));
     const roles={admin:'Administrador',commercial:'Comercial',finance:'Financeiro',operations:'Operações'};
     const role=Object.hasOwn(roles,r.data?.role)?roles[r.data.role]:null;
-    status(r.code===200&&r.data?.companyId===code&&role?'Acesso confirmado: '+role+'.':r.code===403?'Sessão expirada ou sem acesso a esta empresa.':'Não foi possível verificar o acesso.');
+    const allowed=r.code===200&&r.data?.companyId===code&&role;
+    if(q('codigo').value.trim()!==code)return;
+    status(allowed?'Acesso confirmado: '+role+'.':r.code===403?'Sessão expirada ou sem acesso a esta empresa.':'Não foi possível verificar o acesso.');
+    if(allowed)await showProjects(code,null);
   });
 });
 q('sair').addEventListener('click',()=>void action(async()=>{
   const r=await call('/pilot/staff/logout',{method:'POST'});
   if(r.code!==200){status('Não consegui confirmar a saída. Tenta novamente.');return;}
-  q('codigo').value='';session.hidden=true;form.hidden=false;status('Sessão encerrada.');q('email').focus();
+  resetProjects();q('codigo').value='';session.hidden=true;form.hidden=false;status('Sessão encerrada.');q('email').focus();
 }));`;
 const assets=new Map([['/entrar',['text/html',html]],['/entrar/estilo.css',['text/css',css]],['/entrar/sessao.js',['text/javascript',js]]]);
-export function createStaffWeb({origin,runtime}) {
+export function createStaffWeb({origin,runtime,staffProjects}) {
   const expected=new URL(origin);
   if(expected.protocol!=='https:'||expected.origin!==origin||typeof runtime!=='function')throw new TypeError('Runtime HTTPS obrigatório');
-  return (req,res)=>runtime(req,res,(request,response)=>{
+  const staticAsset=(request,response)=>{
     const asset=assets.get(request.url);
     if(!asset){response.writeHead(404,{'Cache-Control':'no-store'});response.end();return;}
     if(!request.socket.encrypted||request.headers.host!==expected.host){
@@ -84,6 +120,8 @@ export function createStaffWeb({origin,runtime}) {
       'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
       'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
     });
-    response.end(request.method==='HEAD'?undefined:asset[1]);
-  });
+    const content=request.url==='/entrar'?asset[1].replace('<!-- PROJECTS -->',staffProjects?projectPanel:''):asset[1];
+    response.end(request.method==='HEAD'?undefined:content);
+  };
+  return (req,res)=>runtime(req,res,(request,response)=>staffProjects?staffProjects(request,response,staticAsset):staticAsset(request,response));
 }
