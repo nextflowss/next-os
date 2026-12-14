@@ -7,15 +7,17 @@ umask 077
 revision=$1
 dir=/opt/nextos-staging
 net=nextos-stage-private
+ingress=nextos-stage-ingress
 db=nextos-staging-db
 app=nextos-staging-portal
 vol=nextos-stage-pgdata
 nodeimage=node@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
+appimage=postgres@sha256:cd0e9518bda5f2ea667ff84d22795d089720c883f288e215d97ce57437e8ef37
 pgimage=postgres@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
 [[ ! -e $dir && -z $(ss -Htl '( sport = :18443 )') ]]
 for n in "$db" "$app"; do if docker container inspect "$n" >/dev/null 2>&1; then exit 1; fi; done
-if docker volume inspect "$vol" >/dev/null 2>&1 || docker network inspect "$net" >/dev/null 2>&1; then exit 1; fi
-docker image inspect "$nodeimage" "$pgimage" >/dev/null
+if docker volume inspect "$vol" >/dev/null 2>&1 || docker network inspect "$net" >/dev/null 2>&1 || docker network inspect "$ingress" >/dev/null 2>&1; then exit 1; fi
+docker image inspect "$nodeimage" "$pgimage" "$appimage" >/dev/null
 install -d -m 0700 "$dir" "$dir/src" "$dir/runtime" "$dir/db-secret"
 curl --fail --silent --show-error --location --proto '=https' --max-time 80 \
   "https://codeload.github.com/nextflowss/next-os/tar.gz/$revision" |
@@ -50,13 +52,15 @@ done
 mkdir -m 0700 "$dir/private"
 mv "$dir/runtime/seed.sql" "$dir/runtime/login.json" "$dir/runtime/pg-admin" "$dir/private/"
 chown 10001:10001 "$dir/runtime/"{tls.key,tls.pem,runtime.json} "$dir/runtime/pdfs/"*.pdf
-chmod 0755 "$dir/runtime"
+chmod 0755 "$dir/runtime" "$dir/runtime/pdfs"
 chmod -R a+rX "$dir/runtime/ui" "$dir/src/migration/vps-auth-pilot" "$dir/src/base44/shared"
 chmod a+rx "$dir/src" "$dir/src/migration" "$dir/src/base44"
+docker network create --label com.nextos.stage=true "$ingress" >/dev/null
 docker run -d --name "$app" --restart unless-stopped --label com.nextos.stage=true \
   --user 10001:10001 --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 \
-  --memory 320m --cpus 0.75 --network "$net" -p 127.0.0.1:18443:18443 \
+  --memory 320m --cpus 0.75 --network "$ingress" -p 127.0.0.1:18443:18443 \
   -v "$dir/runtime:/staging:ro" -v "$dir/src:/src:ro" \
-  --entrypoint /staging/node "$pgimage" /src/migration/vps-auth-pilot/stage-server.mjs >/dev/null
+  --entrypoint /staging/node "$appimage" /src/migration/vps-auth-pilot/stage-server.mjs >/dev/null
+docker network connect "$net" "$app"
 "$dir/runtime/node" "$dir/src/migration/vps-auth-pilot/stage-smoke.mjs" "$dir"
 echo NEXTOS_STAGE_PRIVATE_TLS_PASS
