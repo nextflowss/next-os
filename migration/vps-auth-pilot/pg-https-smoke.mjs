@@ -31,7 +31,20 @@ const firstPin=String(1000+randomBytes(2).readUInt16BE()%9000);
 const secondPin=String(1000+(Number(firstPin)-1000+1)%9000);
 const firstHash=await hashPortalPin(firstPin,'client-a',secret);
 const secondHash=await hashPortalPin(secondPin,'client-a',secret);
-let server;
+let server, browser;
+function fixturePDF(label){
+  if(!/^[A-Z0-9 -]+$/.test(label)) throw Error('QA marker only');
+  const drawing='BT /F1 24 Tf 40 120 Td ('+label+') Tj ET\n';
+  const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 180] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    '<< /Length '+Buffer.byteLength(drawing)+' >>\nstream\n'+drawing+'endstream'];
+  let pdf='%PDF-1.4\n'; const offsets=[];
+  objects.forEach((o,i)=>{offsets.push(Buffer.byteLength(pdf));pdf+=(i+1)+' 0 obj\n'+o+'\nendobj\n';});
+  const xref=Buffer.byteLength(pdf);
+  return Buffer.from(pdf+'xref\n0 6\n0000000000 65535 f \n'+offsets.map(x=>String(x).padStart(10,'0')+' 00000 n \n').join('')+
+    'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
+}
 try{
   psql('CREATE ROLE nextos_qa_portal LOGIN;');
   psql(readFileSync(new URL('./portal-schema.sql',import.meta.url),'utf8'));
@@ -47,18 +60,20 @@ try{
   execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-keyout',keyPath,'-out',certPath,
     '-subj','/CN=localhost','-addext','subjectAltName=IP:127.0.0.1'],{stdio:'ignore'});
   const cert=readFileSync(certPath);
-  const fixture=Buffer.from('%PDF-1.7\nQA-client-a-only\n');
+  const fixture=fixturePDF('QA CLIENT A');
   writeFileSync(join(root,'qa-client-a.pdf'),fixture,{mode:0o600});
-  writeFileSync(join(root,'qa-production-a.pdf'),'%PDF-1.7\nQA-staff-only\n',{mode:0o600});
+  writeFileSync(join(root,'qa-production-a.pdf'),fixturePDF('QA PRODUCTION A'),{mode:0o600});
+  const secondFile=fixturePDF('QA CLIENT B');
+  writeFileSync(join(root,'qa-client-b.pdf'),secondFile,{mode:0o600});
   let handler;
   server=createServer({cert,key:readFileSync(keyPath)},(req,res)=>handler(req,res));
   await new Promise((ok,err)=>{server.once('error',err);server.listen(0,'127.0.0.1',ok);});
   const origin='https://127.0.0.1:'+server.address().port;
   const adapter=postgresPortal(pool,async objectId=>{
-    assert.equal(objectId,'qa-client-a');
+    assert.ok(['qa-client-a','qa-client-b'].includes(objectId));
     return readFileSync(join(root,objectId+'.pdf'));
   });
-  handler=createPilotHandler({origin,service:{},portal:createPilotPortal({...adapter,secret,crypto:{hashPortalPin,verifyPortalPin,issuePortalSession,verifyPortalSession}})});
+  handler=createPilotHandler({origin,preview:Boolean(process.env.NEXTOS_QA_BROWSER_WS),service:{},portal:createPilotPortal({...adapter,secret,crypto:{hashPortalPin,verifyPortalPin,issuePortalSession,verifyPortalSession}})});
   const req=(path,{pin,cookie}={})=>new Promise((ok,err)=>{
     const r=request(origin+path,{method:pin?'POST':'GET',ca:cert,headers:{Origin:origin,...(cookie?{Cookie:cookie}:{}),...(pin?{'Content-Type':'application/json'}:{})}},res=>{
       const out=[];res.on('data',c=>out.push(c));res.on('end',()=>ok({status:res.statusCode,headers:res.headers,bytes:Buffer.concat(out)}));
@@ -81,7 +96,43 @@ try{
   assert.equal((await pin(secondPin)).status,200);
   assert.equal((await pin(secondPin)).status,403);
   console.log('NEXTOS_PORTAL_HTTPS_POSTGRES_OK');
+  if(process.env.NEXTOS_QA_BROWSER_WS){
+    assert.match(process.env.NEXTOS_QA_BROWSER_WS,/^ws:\/\/127\.0\.0\.1:\d+\/$/);
+    const {chromium}=await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
+    browser=await chromium.connect(process.env.NEXTOS_QA_BROWSER_WS);
+    psql('TRUNCATE nextos_portal_pilot.pin_attempt;');
+    const views=[['desktop',{width:1280,height:900}],['mobile',{width:390,height:844}]];
+    for(const [mode,viewport] of views){
+      for(const [path,target,validPin,bytes] of [
+        ['/portal?link=',link,secondPin,fixture], ['/acompanhar/',other,firstPin,secondFile]
+      ]){
+        const context=await browser.newContext({viewport,isMobile:mode==='mobile',hasTouch:mode==='mobile',
+          ignoreHTTPSErrors:true,acceptDownloads:true});
+        await context.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+        const page=await context.newPage();
+        await page.goto(origin+path+target);
+        await page.getByLabel('PIN de acesso').fill(validPin);
+        await page.getByRole('button',{name:'Entrar',exact:true}).click();
+        const file=page.getByRole('link',{name:'Baixar roteiro do cliente'});
+        await file.waitFor({timeout:10000});
+        await page.reload(); await file.waitFor({timeout:10000});
+        const [download]=await Promise.all([page.waitForEvent('download'),file.click()]);
+        const chunks=[]; for await(const chunk of await download.createReadStream()) chunks.push(chunk);
+        assert.deepEqual(Buffer.concat(chunks),bytes);
+        const otherLink=target===link?other:link;
+        const wrong=await context.request.get(origin+'/pilot/portal/client.pdf?link='+otherLink,{ignoreHTTPSErrors:true});
+        assert.equal(wrong.status(),403);
+        await page.getByRole('button',{name:'Sair deste navegador'}).click();
+        await page.getByText('Sessão encerrada neste navegador.').waitFor();
+        await page.reload(); await page.getByLabel('PIN de acesso').waitFor();
+        assert.equal(await file.isVisible(),false);
+        await context.close();
+        console.log('NEXTOS_BROWSER_POSTGRES_PDF_PASS',mode,path.startsWith('/portal')?'portal':'legacy');
+      }
+    }
+  }
 }finally{
+  await browser?.close();
   if(server?.listening)await new Promise(resolve=>server.close(resolve));
   rmSync(root,{recursive:true,force:true});
 }
