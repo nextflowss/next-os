@@ -1,0 +1,69 @@
+# Candidate deployment only. Do not start before a full Next OS app image
+# implements the contract below and the restored database has been reconciled.
+# Run as: docker compose -p nextos-prod -f compose.yaml config --quiet
+# Runtime configuration and credential files belong outside the Git checkout.
+# Mounts, network, and volumes must not come from Next Studio or Dgustinha.
+name: nextos-prod
+
+services:
+  db:
+    image: ${NEXTOS_POSTGRES_IMAGE:?Set a reviewed PostgreSQL 16 image pinned by digest}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nextos
+      POSTGRES_USER: nextos_owner
+      POSTGRES_PASSWORD_FILE: /run/secrets/nextos_pg_owner
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    secrets:
+      - nextos_pg_owner
+    networks: [database]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "nextos_owner", "-d", "nextos"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+  app:
+    # The image is the complete application, not the portal or auth pilot.
+    # It must bind 8080, serve /health/ready, read DATABASE_URL_FILE,
+    # honor APP_ORIGIN and fail closed until the restored schema is usable.
+    image: ${NEXTOS_APP_IMAGE:?Set a reviewed Next OS image pinned by digest}
+    restart: unless-stopped
+    init: true
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      APP_ORIGIN: https://nextflowss.com
+      PORT: "8080"
+      DATABASE_URL_FILE: /run/secrets/nextos_pg_app_url
+    secrets:
+      - nextos_pg_app_url
+    ports:
+      - "127.0.0.1:${NEXTOS_HTTP_PORT:?Set a verified unused loopback port}:8080"
+    networks: [database, egress]
+    depends_on:
+      db:
+        condition: service_healthy
+
+networks:
+  database:
+    internal: true
+  egress:
+
+volumes:
+  pgdata:
+
+secrets:
+  # The app URI must use a dedicated least-privileged role, not nextos_owner.
+  # Provision after isolated restore. The app user must have read access
+  # to its secret mount, never to the database owner secret.
+  nextos_pg_owner:
+    file: ${NEXTOS_PG_OWNER_FILE:?Set the absolute path to the owner password file}
+  nextos_pg_app_url:
+    file: ${NEXTOS_PG_APP_URL_FILE:?Set the absolute path to the application database URL file}
