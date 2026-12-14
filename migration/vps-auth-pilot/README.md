@@ -34,3 +34,13 @@ apenas em banco descartável de homologação.
 **NO-GO para produção.** Não há aplicação automática nem mudanças em `main`,
 em serviços na VPS ou no domínio. Antes de merge, revisar também se o caminho de
 migração aciona algum workflow de sincronização.
+
+## Recorte HTTPS de homologação
+Execute com Node 24 e OpenSSL: `node --test migration/vps-auth-pilot/*.test.mjs`.
+Teste local vinculado a loopback, com certificado efêmero, memória e material fictício.
+Verifica login e logout da equipe, isolamento de empresa, PIN reemitido invalidando a
+sessão anterior, separação dos cookies de equipe/portal e leitura apenas do PDF
+cliente no recorte. Não conecta o frontend, não usa dados reais, não valida os
+arquivos do Drive e não executa o adaptador Node no PostgreSQL. O callback de limite
+de tentativas e o repositório de arquivos/permissões ainda precisam de implementação
+persistente antes de qualquer exposição. O piloto não é um serviço para deploy.
