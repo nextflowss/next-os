@@ -10,6 +10,8 @@ import { join } from 'node:path';
 import { createPilotHandler } from './http.mjs';
 import { createPilotPortal } from './portal.mjs';
 import {createIdentifierLogin,derivedPortalLink,identifierDigest,lookupIdentifierStatement} from './identifier.mjs';
+import {derivePortalEntitlement} from './entitlement.mjs';
+import {portalDateKey} from '../../base44/shared/client-portal-scope.ts';
 import { postgresPortal, statements } from './portal-postgres.mjs';
 import { hashPortalPin, verifyPortalPin, issuePortalSession, verifyPortalSession } from '../../base44/shared/client-portal-security.ts';
 
@@ -51,13 +53,19 @@ function fixturePDF(label){
     'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
 }
 try{
+  const today=portalDateKey();
+  const owner={empresa_id:'B',cliente_id:'client-b'};
+  const projectWindow=await derivePortalEntitlement({type:'project',companyId:'B',clientId:'client-b',
+    item:{...owner,id:'shared-id',contrato_id:'qa-contract',data_inicio:today},
+    contract:{...owner,id:'qa-contract',status_contrato:'encerrado',tipo_valor:'total'}});
+  assert.ok(projectWindow);
   psql('CREATE ROLE nextos_qa_portal LOGIN;');
   psql(readFileSync(new URL('./portal-schema.sql',import.meta.url),'utf8'));
   psql(`GRANT USAGE ON SCHEMA nextos_portal_pilot TO nextos_qa_portal;
-  GRANT SELECT ON nextos_portal_pilot.access_link,nextos_portal_pilot.file_binding,nextos_portal_pilot.login_identifier TO nextos_qa_portal;
+  GRANT SELECT ON nextos_portal_pilot.eligible_link,nextos_portal_pilot.file_binding,nextos_portal_pilot.login_identifier TO nextos_qa_portal;
   GRANT SELECT,INSERT,UPDATE ON nextos_portal_pilot.pin_attempt TO nextos_qa_portal;
-  INSERT INTO nextos_portal_pilot.access_link(link_hash,company_id,client_id,scope_type,scope_id,pin_hash,expires_at,enabled)
-    VALUES (:'v0','A','client-a','cycle','shared-id',:'v2',now()+interval '1 hour',true),(:'v1','B','client-b','project','shared-id',:'v3',now()+interval '1 hour',true);
+  INSERT INTO nextos_portal_pilot.access_link(link_hash,company_id,client_id,scope_type,scope_id,pin_hash,expires_at,enabled,access_starts_on,access_ends_on,contract_state)
+    VALUES (:'v0','A','client-a','cycle','shared-id',:'v2',now()+interval '1 hour',true,:'v12',NULL,'ativo'),(:'v1','B','client-b','project','shared-id',:'v3',now()+interval '1 hour',true,:'v12',:'v13','encerrado');
   INSERT INTO nextos_portal_pilot.file_binding VALUES
     (:'v0','A','client-a','cycle','shared-id','client','qa-client-a',true),(:'v0','A','client-a','cycle','shared-id','production','qa-production-a',true),
     (:'v1','B','client-b','project','shared-id','client','qa-client-b',true);
@@ -69,7 +77,7 @@ try{
     (:'v7',:'v9',:'v1','B','client-b','project','shared-id'),
     (:'v10',:'v8',:'v0','A','client-a','cycle','shared-id'),
     (:'v11',:'v9',:'v1','B','client-b','project','shared-id');
-  `,{vars:[digest(link),digest(other),firstHash,firstHashB,...ids.slice(0,4).map(x=>identifierDigest(loginKey,x)),nonceA,nonceB,identifierDigest(loginKey,ids[4]),identifierDigest(loginKey,ids[5])]});
+  `,{vars:[digest(link),digest(other),firstHash,firstHashB,...ids.slice(0,4).map(x=>identifierDigest(loginKey,x)),nonceA,nonceB,identifierDigest(loginKey,ids[4]),identifierDigest(loginKey,ids[5]),today,projectWindow.endsOn]});
   assert.throws(()=>psql(`UPDATE nextos_portal_pilot.file_binding SET scope_type='cycle'
     WHERE link_hash=:'v0';`,{vars:[digest(other)]}), /file_binding.*fkey/s);
   execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-keyout',keyPath,'-out',certPath,
@@ -190,6 +198,25 @@ try{
   changeProject('1 hour');
   assert.equal((await req('/pilot/portal/client.pdf',{cookie:projectCookies})).status,403);
   console.log('NEXTOS_PROJECT_ONLY_HTTPS_POSTGRES_PASS identifier typed-scope expired revoked-session');
+  psql('TRUNCATE nextos_portal_pilot.pin_attempt;');
+  const setCycleState=state=>psql(`UPDATE nextos_portal_pilot.access_link SET contract_state=:'v1' WHERE link_hash=:'v0';`,
+    {vars:[digest(link),state]});
+  const liveCycle=await loginById(ids[0],secondPin);
+  assert.equal(liveCycle.status,200);
+  const cycleCookies=liveCycle.headers['set-cookie'].map(x=>x.split(';')[0]).join('; ');
+  setCycleState('encerrado');
+  assert.equal((await req('/pilot/portal/client.pdf',{cookie:cycleCookies})).status,403);
+  assert.equal((await loginById(ids[0],secondPin)).status,403);
+  setCycleState('ativo');
+  assert.equal((await req('/pilot/portal/client.pdf',{cookie:cycleCookies})).status,403);
+  const localDay="(now() AT TIME ZONE 'America/Fortaleza')::date";
+  const expireProjectDay=(offset)=>psql(`UPDATE nextos_portal_pilot.access_link SET access_starts_on=${localDay}-30,
+    access_ends_on=${localDay}+(${offset}) WHERE link_hash=:'v0';`,{vars:[digest(other)]});
+  expireProjectDay(-1);
+  assert.equal((await loginById(ids[5],firstPin)).status,403);
+  expireProjectDay(0);
+  assert.equal((await loginById(ids[5],firstPin)).status,200);
+  console.log('NEXTOS_CONTRACT_WINDOW_PASS project-end-inclusive expired active-cycle-only stale-session-denied');
   if(proxyContainer) console.log('NEXTOS_TRAEFIK_TLS_VERIFIED_BACKEND_AND_BAD_SNI_DENIED');
   if(process.env.NEXTOS_QA_BROWSER_WS){
     assert.match(process.env.NEXTOS_QA_BROWSER_WS,/^ws:\/\/127\.0\.0\.1:\d+\/$/);

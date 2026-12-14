@@ -50,8 +50,7 @@ A concessão identifica explicitamente um ciclo ou um projeto, com empresa e cli
 O tipo também entra no vínculo do PDF, na resolução de identidade e na assinatura
 da sessão. Um projeto sem ciclo não recebe ciclo artificial. Somente PDF aprovado
 do cliente é retornado; contrato, entrega e visibilidade do portal completo ainda
-precisam de homologação. O fim de acesso é fornecido pelo provisionamento: este
-piloto aplica a expiração, não calcula a regra comercial de 30 dias ou recorrência.
+precisam de homologação. O piloto reaproveita a política do Next OS para derivar a janela ao preparar a concessão e aplica o dia local no PostgreSQL: mínimo de 30 dias para avulso, extensão pelo prazo do projeto ou contrato e recorrente apenas ativo. A projeção do estado contratual precisa ser sincronizada por uma operação transacional antes de uso em produção; nenhum sincronizador real é executado aqui.
 
 O schema do laboratório é recriado no PostgreSQL descartável. Não aplicar este SQL
 sobre dados existentes. Nenhum PIN ou link legado é importado pelo piloto.

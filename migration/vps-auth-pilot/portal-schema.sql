@@ -7,9 +7,21 @@ CREATE TABLE nextos_portal_pilot.access_link (
   pin_hash text NOT NULL CHECK (pin_hash ~ '^[A-Za-z0-9_-]{43}$'),
   pin_version uuid NOT NULL DEFAULT gen_random_uuid(),
   expires_at timestamptz NOT NULL,
+  access_starts_on date NOT NULL,
+  access_ends_on date,
+  contract_state text NOT NULL CHECK (contract_state IN ('ativo','encerrado','inativo')),
+  CHECK (scope_type <> 'project' OR access_ends_on IS NOT NULL),
+  CHECK (access_ends_on IS NULL OR access_ends_on >= access_starts_on),
   enabled boolean NOT NULL DEFAULT false,
   UNIQUE(link_hash, company_id, client_id, scope_type,scope_id)
 );
+-- One eligibility boundary for identifier, PIN, session and PDF.
+CREATE VIEW nextos_portal_pilot.eligible_link AS
+SELECT * FROM nextos_portal_pilot.access_link
+WHERE enabled AND expires_at > now()
+  AND access_starts_on <= (now() AT TIME ZONE 'America/Fortaleza')::date
+  AND (access_ends_on IS NULL OR access_ends_on >= (now() AT TIME ZONE 'America/Fortaleza')::date)
+  AND (contract_state = 'ativo' OR (scope_type = 'project' AND contract_state = 'encerrado'));
 CREATE TABLE nextos_portal_pilot.file_binding (
   link_hash text NOT NULL, company_id text NOT NULL, client_id text NOT NULL, scope_type text NOT NULL CHECK (scope_type IN ('cycle','project')), scope_id text NOT NULL CHECK (length(btrim(scope_id)) BETWEEN 1 AND 120),
   audience text NOT NULL CHECK (audience IN ('client','production')),
@@ -36,6 +48,8 @@ CREATE FUNCTION nextos_portal_pilot.advance_pin_version() RETURNS trigger LANGUA
 BEGIN
   IF NEW.pin_hash IS DISTINCT FROM OLD.pin_hash OR NEW.enabled IS DISTINCT FROM OLD.enabled
     OR NEW.expires_at IS DISTINCT FROM OLD.expires_at
+    OR (NEW.contract_state,NEW.access_starts_on,NEW.access_ends_on) IS DISTINCT FROM
+       (OLD.contract_state,OLD.access_starts_on,OLD.access_ends_on)
     OR (NEW.company_id,NEW.client_id,NEW.scope_type,NEW.scope_id) IS DISTINCT FROM
        (OLD.company_id,OLD.client_id,OLD.scope_type,OLD.scope_id) THEN
     NEW.pin_version := gen_random_uuid();
