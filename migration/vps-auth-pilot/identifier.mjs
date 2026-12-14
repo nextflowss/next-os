@@ -21,7 +21,7 @@ export function derivedPortalLink(key,nonce){
 }
 export const lookupIdentifierStatement=`SELECT i.reference_nonce AS "nonce",i.link_hash AS "linkHash"
   FROM nextos_portal_pilot.login_identifier i JOIN nextos_portal_pilot.access_link a
-  USING(link_hash,company_id,client_id,cycle_id)
+  USING(link_hash,company_id,client_id,scope_type,scope_id)
   WHERE i.identifier_hmac=$1 AND a.enabled AND a.expires_at>now()
   ORDER BY i.link_hash LIMIT 2`;
 export function createIdentifierLogin(pool,key){

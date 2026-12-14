@@ -28,7 +28,7 @@ const root=mkdtempSync(join(tmpdir(),'nextos-pg-https-'));
 const keyPath=join(root,'key.pem'),certPath=join(root,'cert.pem');
 const loginKey=randomBytes(32), nonceA=randomUUID(), nonceB=randomUUID();
 const link=derivedPortalLink(loginKey,nonceA),other=derivedPortalLink(loginKey,nonceB);
-const ids=['qa-user@example.invalid','001.002.003-00','00.001.002/0003-00','qa-duplicate@example.invalid','QA.A01.B02/0003-00'];
+const ids=['qa-user@example.invalid','001.002.003-00','00.001.002/0003-00','qa-duplicate@example.invalid','QA.A01.B02/0003-00','qa-project@example.invalid'];
 const digest=v=>createHash('sha256').update(v).digest('hex');
 const secret=randomBytes(32).toString('hex');
 const firstPin=String(1000+randomBytes(2).readUInt16BE()%9000);
@@ -56,19 +56,22 @@ try{
   psql(`GRANT USAGE ON SCHEMA nextos_portal_pilot TO nextos_qa_portal;
   GRANT SELECT ON nextos_portal_pilot.access_link,nextos_portal_pilot.file_binding,nextos_portal_pilot.login_identifier TO nextos_qa_portal;
   GRANT SELECT,INSERT,UPDATE ON nextos_portal_pilot.pin_attempt TO nextos_qa_portal;
-  INSERT INTO nextos_portal_pilot.access_link(link_hash,company_id,client_id,cycle_id,pin_hash,expires_at,enabled)
-    VALUES (:'v0','A','client-a','cycle-a',:'v2',now()+interval '1 hour',true),(:'v1','B','client-b','cycle-b',:'v3',now()+interval '1 hour',true);
+  INSERT INTO nextos_portal_pilot.access_link(link_hash,company_id,client_id,scope_type,scope_id,pin_hash,expires_at,enabled)
+    VALUES (:'v0','A','client-a','cycle','shared-id',:'v2',now()+interval '1 hour',true),(:'v1','B','client-b','project','shared-id',:'v3',now()+interval '1 hour',true);
   INSERT INTO nextos_portal_pilot.file_binding VALUES
-    (:'v0','A','client-a','cycle-a','client','qa-client-a',true),(:'v0','A','client-a','cycle-a','production','qa-production-a',true),
-    (:'v1','B','client-b','cycle-b','client','qa-client-b',true);
+    (:'v0','A','client-a','cycle','shared-id','client','qa-client-a',true),(:'v0','A','client-a','cycle','shared-id','production','qa-production-a',true),
+    (:'v1','B','client-b','project','shared-id','client','qa-client-b',true);
   INSERT INTO nextos_portal_pilot.login_identifier VALUES
-    (:'v4',:'v8',:'v0','A','client-a','cycle-a'),
-    (:'v5',:'v8',:'v0','A','client-a','cycle-a'),
-    (:'v6',:'v8',:'v0','A','client-a','cycle-a'),
-    (:'v7',:'v8',:'v0','A','client-a','cycle-a'),
-    (:'v7',:'v9',:'v1','B','client-b','cycle-b'),
-    (:'v10',:'v8',:'v0','A','client-a','cycle-a');
-  `,{vars:[digest(link),digest(other),firstHash,firstHashB,...ids.slice(0,4).map(x=>identifierDigest(loginKey,x)),nonceA,nonceB,identifierDigest(loginKey,ids[4])]});
+    (:'v4',:'v8',:'v0','A','client-a','cycle','shared-id'),
+    (:'v5',:'v8',:'v0','A','client-a','cycle','shared-id'),
+    (:'v6',:'v8',:'v0','A','client-a','cycle','shared-id'),
+    (:'v7',:'v8',:'v0','A','client-a','cycle','shared-id'),
+    (:'v7',:'v9',:'v1','B','client-b','project','shared-id'),
+    (:'v10',:'v8',:'v0','A','client-a','cycle','shared-id'),
+    (:'v11',:'v9',:'v1','B','client-b','project','shared-id');
+  `,{vars:[digest(link),digest(other),firstHash,firstHashB,...ids.slice(0,4).map(x=>identifierDigest(loginKey,x)),nonceA,nonceB,identifierDigest(loginKey,ids[4]),identifierDigest(loginKey,ids[5])]});
+  assert.throws(()=>psql(`UPDATE nextos_portal_pilot.file_binding SET scope_type='cycle'
+    WHERE link_hash=:'v0';`,{vars:[digest(other)]}), /file_binding.*fkey/s);
   execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-keyout',keyPath,'-out',certPath,
     '-subj','/CN=localhost','-addext','subjectAltName=IP:127.0.0.1,DNS:nextos-upstream.test'],{stdio:'ignore'});
   const cert=readFileSync(certPath);
@@ -174,6 +177,19 @@ try{
     assert.equal((await get(session,other)).status,403);
   }
   console.log('NEXTOS_IDENTIFIER_HTTPS_POSTGRES_PASS email cpf cnpj-numeric cnpj-alphanumeric ambiguous-denied');
+  const project=await loginById(ids[5],firstPin);
+  assert.equal(project.status,200);
+  const projectCookies=project.headers['set-cookie'].map(x=>x.split(';')[0]).join('; ');
+  assert.deepEqual((await req('/pilot/portal/client.pdf',{cookie:projectCookies})).bytes,secondFile);
+  assert.equal((await get(projectCookies,link)).status,403);
+  const changeProject=(expires)=>psql(`UPDATE nextos_portal_pilot.access_link
+    SET expires_at=now()+interval '${expires}' WHERE link_hash=:'v0';`,{vars:[digest(other)]});
+  changeProject('-1 second');
+  assert.equal((await req('/pilot/portal/client.pdf',{cookie:projectCookies})).status,403);
+  assert.equal((await loginById(ids[5],firstPin)).status,403);
+  changeProject('1 hour');
+  assert.equal((await req('/pilot/portal/client.pdf',{cookie:projectCookies})).status,403);
+  console.log('NEXTOS_PROJECT_ONLY_HTTPS_POSTGRES_PASS identifier typed-scope expired revoked-session');
   if(proxyContainer) console.log('NEXTOS_TRAEFIK_TLS_VERIFIED_BACKEND_AND_BAD_SNI_DENIED');
   if(process.env.NEXTOS_QA_BROWSER_WS){
     assert.match(process.env.NEXTOS_QA_BROWSER_WS,/^ws:\/\/127\.0\.0\.1:\d+\/$/);
@@ -184,7 +200,7 @@ try{
     for(const [mode,viewport] of views){
       for(const [path,target,validPin,bytes,identifier] of [
         ['/portal?link=',link,secondPin,fixture], ['/acompanhar/',other,firstPin,secondFile],
-        ...(reactAssets?[['/portal',link,secondPin,fixture,ids[0]]]:[])
+        ...(reactAssets?[['/portal',link,secondPin,fixture,ids[0]],['/portal',other,firstPin,secondFile,ids[5]]]:[])
       ]){
         const context=await browser.newContext({viewport,isMobile:mode==='mobile',hasTouch:mode==='mobile',
           ignoreHTTPSErrors:true,acceptDownloads:true});
@@ -208,7 +224,7 @@ try{
         await page.reload(); await page.getByLabel('PIN de acesso').waitFor();
         assert.equal(await file.isVisible(),false);
         await context.close();
-        console.log(reactAssets?'NEXTOS_REACT_POSTGRES_PDF_PASS':'NEXTOS_BROWSER_POSTGRES_PDF_PASS',mode,identifier?'identifier':path.startsWith('/portal')?'portal':'legacy');
+        console.log(reactAssets?'NEXTOS_REACT_POSTGRES_PDF_PASS':'NEXTOS_BROWSER_POSTGRES_PDF_PASS',mode,identifier?(target===other?'project-identifier':'identifier'):path.startsWith('/portal')?'portal':'legacy');
       }
     }
   }

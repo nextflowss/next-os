@@ -44,3 +44,14 @@ cliente no recorte. Não conecta o frontend, não usa dados reais, não valida o
 arquivos do Drive e não executa o adaptador Node no PostgreSQL. O callback de limite
 de tentativas e o repositório de arquivos/permissões ainda precisam de implementação
 persistente antes de qualquer exposição. O piloto não é um serviço para deploy.
+
+## Projeto avulso sem ciclo (piloto)
+A concessão identifica explicitamente um ciclo ou um projeto, com empresa e cliente.
+O tipo também entra no vínculo do PDF, na resolução de identidade e na assinatura
+da sessão. Um projeto sem ciclo não recebe ciclo artificial. Somente PDF aprovado
+do cliente é retornado; contrato, entrega e visibilidade do portal completo ainda
+precisam de homologação. O fim de acesso é fornecido pelo provisionamento: este
+piloto aplica a expiração, não calcula a regra comercial de 30 dias ou recorrência.
+
+O schema do laboratório é recriado no PostgreSQL descartável. Não aplicar este SQL
+sobre dados existentes. Nenhum PIN ou link legado é importado pelo piloto.
