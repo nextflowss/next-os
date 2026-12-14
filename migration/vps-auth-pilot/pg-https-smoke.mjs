@@ -28,7 +28,7 @@ const root=mkdtempSync(join(tmpdir(),'nextos-pg-https-'));
 const keyPath=join(root,'key.pem'),certPath=join(root,'cert.pem');
 const loginKey=randomBytes(32), nonceA=randomUUID(), nonceB=randomUUID();
 const link=derivedPortalLink(loginKey,nonceA),other=derivedPortalLink(loginKey,nonceB);
-const ids=['qa-user@example.invalid','001.002.003-00','00.001.002/0003-00','qa-duplicate@example.invalid'];
+const ids=['qa-user@example.invalid','001.002.003-00','00.001.002/0003-00','qa-duplicate@example.invalid','QA.A01.B02/0003-00'];
 const digest=v=>createHash('sha256').update(v).digest('hex');
 const secret=randomBytes(32).toString('hex');
 const firstPin=String(1000+randomBytes(2).readUInt16BE()%9000);
@@ -66,8 +66,9 @@ try{
     (:'v5',:'v8',:'v0','A','client-a','cycle-a'),
     (:'v6',:'v8',:'v0','A','client-a','cycle-a'),
     (:'v7',:'v8',:'v0','A','client-a','cycle-a'),
-    (:'v7',:'v9',:'v1','B','client-b','cycle-b');
-  `,{vars:[digest(link),digest(other),firstHash,firstHashB,...ids.map(x=>identifierDigest(loginKey,x)),nonceA,nonceB]});
+    (:'v7',:'v9',:'v1','B','client-b','cycle-b'),
+    (:'v10',:'v8',:'v0','A','client-a','cycle-a');
+  `,{vars:[digest(link),digest(other),firstHash,firstHashB,...ids.slice(0,4).map(x=>identifierDigest(loginKey,x)),nonceA,nonceB,identifierDigest(loginKey,ids[4])]});
   execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-keyout',keyPath,'-out',certPath,
     '-subj','/CN=localhost','-addext','subjectAltName=IP:127.0.0.1,DNS:nextos-upstream.test'],{stdio:'ignore'});
   const cert=readFileSync(certPath);
@@ -164,7 +165,7 @@ try{
   assert.equal(ambiguous.status,403);assert.equal(unknown.status,403);
   assert.deepEqual(ambiguous.bytes,unknown.bytes);
   const invalid=await loginById(ids[0],firstPin); assert.equal(invalid.status,403);
-  for(const form of [' QA-USER@example.invalid ',ids[1],ids[2]]){
+  for(const form of [' QA-USER@example.invalid ',ids[1],ids[2],'qaA01b02000300']){
     const logged=await loginById(form,secondPin);
     assert.equal(logged.status,200);
     assert.ok(!logged.bytes.includes(Buffer.from(link)));
@@ -172,7 +173,7 @@ try{
     assert.deepEqual((await req('/pilot/portal/client.pdf',{cookie:session})).bytes,fixture);
     assert.equal((await get(session,other)).status,403);
   }
-  console.log('NEXTOS_IDENTIFIER_HTTPS_POSTGRES_PASS email cpf cnpj ambiguous-denied');
+  console.log('NEXTOS_IDENTIFIER_HTTPS_POSTGRES_PASS email cpf cnpj-numeric cnpj-alphanumeric ambiguous-denied');
   if(proxyContainer) console.log('NEXTOS_TRAEFIK_TLS_VERIFIED_BACKEND_AND_BAD_SNI_DENIED');
   if(process.env.NEXTOS_QA_BROWSER_WS){
     assert.match(process.env.NEXTOS_QA_BROWSER_WS,/^ws:\/\/127\.0\.0\.1:\d+\/$/);

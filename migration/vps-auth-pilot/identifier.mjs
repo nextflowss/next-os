@@ -4,10 +4,11 @@ export function normalizePortalIdentifier(raw){
   if(typeof raw!=='string'||raw.length>254)return null;
   const value=raw.trim().toLowerCase();
   if(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))return 'email:'+value;
-  if(!/^[\d.\-\/ ]+$/.test(value))return null;
-  const digits=value.replace(/[^0-9]/g,'');
-  if(digits.length===11)return 'cpf:'+digits;
-  if(digits.length===14)return 'cnpj:'+digits;
+  if(!/^[a-z0-9.\-\/ ]+$/.test(value))return null;
+  const key=value.replace(/[.\-\/ ]/g,'');
+  if(/^\d{11}$/.test(key))return 'cpf:'+key;
+  // 12 ASCII letters/digits + two numeric check digits; stable for legacy IDs.
+  if(/^[a-z0-9]{12}\d{2}$/.test(key))return 'cnpj:'+key;
   return null;
 }
 const mac=(key,tag,v)=>createHmac('sha256',key).update(tag+'\0'+v);
