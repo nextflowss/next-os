@@ -30,6 +30,7 @@ const secret=randomBytes(32).toString('hex');
 const firstPin=String(1000+randomBytes(2).readUInt16BE()%9000);
 const secondPin=String(1000+(Number(firstPin)-1000+1)%9000);
 const firstHash=await hashPortalPin(firstPin,'client-a',secret);
+const firstHashB=await hashPortalPin(firstPin,'client-b',secret);
 const secondHash=await hashPortalPin(secondPin,'client-a',secret);
 let server, browser;
 function fixturePDF(label){
@@ -52,11 +53,11 @@ try{
   GRANT SELECT ON nextos_portal_pilot.access_link,nextos_portal_pilot.file_binding TO nextos_qa_portal;
   GRANT SELECT,INSERT,UPDATE ON nextos_portal_pilot.pin_attempt TO nextos_qa_portal;
   INSERT INTO nextos_portal_pilot.access_link(link_hash,company_id,client_id,cycle_id,pin_hash,expires_at,enabled)
-    VALUES (:'v0','A','client-a','cycle-a',:'v2',now()+interval '1 hour',true),(:'v1','B','client-b','cycle-b',:'v2',now()+interval '1 hour',true);
+    VALUES (:'v0','A','client-a','cycle-a',:'v2',now()+interval '1 hour',true),(:'v1','B','client-b','cycle-b',:'v3',now()+interval '1 hour',true);
   INSERT INTO nextos_portal_pilot.file_binding VALUES
     (:'v0','A','client-a','cycle-a','client','qa-client-a',true),(:'v0','A','client-a','cycle-a','production','qa-production-a',true),
     (:'v1','B','client-b','cycle-b','client','qa-client-b',true);
-  `,{vars:[digest(link),digest(other),firstHash]});
+  `,{vars:[digest(link),digest(other),firstHash,firstHashB]});
   execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-keyout',keyPath,'-out',certPath,
     '-subj','/CN=localhost','-addext','subjectAltName=IP:127.0.0.1'],{stdio:'ignore'});
   const cert=readFileSync(certPath);
