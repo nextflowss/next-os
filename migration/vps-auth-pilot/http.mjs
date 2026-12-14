@@ -26,6 +26,9 @@ async function readPayload(req) {
     return value && !Array.isArray(value) && typeof value === 'object' ? value : null;
   } catch { return null; }
 }
+function requestPortalLink(req, query) {
+  return query.has('link') ? query.get('link') : sessionCookie(req,'__Host-nextos_portal_ref');
+}
 export function createPilotHandler({ service, origin, portal, preview = false, reactAssets, identifierLogin }) {
   const u = new URL(origin);
   if (u.origin !== origin || u.protocol !== 'https:') throw new TypeError('Exact HTTPS origin required');
@@ -47,7 +50,7 @@ export function createPilotHandler({ service, origin, portal, preview = false, r
         }
       }
       if (portal && req.method === 'GET' && pathname === '/pilot/portal/access') {
-        const ok=await portal.canAccess(sessionCookie(req,'__Host-nextos_portal_pilot'),searchParams.has('link') ? searchParams.get('link') : sessionCookie(req,'__Host-nextos_portal_ref'));
+        const ok=await portal.canAccess(sessionCookie(req,'__Host-nextos_portal_pilot'),requestPortalLink(req,searchParams));
         return reply(res,ok?200:403,{authenticated:ok});
       }
       if (portal && req.method === 'POST' && pathname === '/pilot/portal/leave') {
@@ -67,7 +70,7 @@ export function createPilotHandler({ service, origin, portal, preview = false, r
         return reply(res,200,{authenticated:true});
       }
       if (portal && req.method === 'GET' && pathname === '/pilot/portal/client.pdf') {
-        const bytes=await portal.clientPdf(sessionCookie(req,'__Host-nextos_portal_pilot'),searchParams.get('link'));
+        const bytes=await portal.clientPdf(sessionCookie(req,'__Host-nextos_portal_pilot'),requestPortalLink(req,searchParams));
         if (!Buffer.isBuffer(bytes)) return reply(res,403,{error:'access_denied'});
         res.writeHead(200,{'Content-Type':'application/pdf','Cache-Control':'private, no-store',
           'X-Content-Type-Options':'nosniff','Content-Disposition':'attachment; filename="roteiro-cliente.pdf"'});
