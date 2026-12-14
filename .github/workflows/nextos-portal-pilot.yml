@@ -1,0 +1,26 @@
+name: Next OS - navegador do portal piloto
+on:
+  push:
+    branches: [evida7/vps-auth-pilot-20261214]
+    paths:
+      - 'migration/vps-auth-pilot/**'
+      - '.github/workflows/nextos-portal-pilot.yml'
+permissions:
+  contents: read
+jobs:
+  portal-browser:
+    runs-on: ubuntu-latest
+    container: mcr.microsoft.com/playwright:v1.57.0-noble
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run isolated browser smoke
+        run: |
+          mkdir -p "$RUNNER_TEMP/nextos-browser"
+          npm install --prefix "$RUNNER_TEMP/nextos-browser" --no-save --package-lock=false --ignore-scripts playwright@1.57.0
+          PLAYWRIGHT_MODULE="$RUNNER_TEMP/nextos-browser/node_modules/playwright/index.mjs" node migration/vps-auth-pilot/portal-browser-smoke.mjs

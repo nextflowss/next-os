@@ -1,3 +1,4 @@
+import { previewHTML,previewCSS,previewJS } from './portal-preview.mjs';
 // Pilot boundary only: TLS terminates here. Do not trust forwarded headers.
 // Not production-ready: durable login throttling and credential enrolment remain required.
 const cookieName = '__Host-nextos_pilot';
@@ -25,7 +26,7 @@ async function readPayload(req) {
     return value && !Array.isArray(value) && typeof value === 'object' ? value : null;
   } catch { return null; }
 }
-export function createPilotHandler({ service, origin, portal }) {
+export function createPilotHandler({ service, origin, portal, preview = false }) {
   const u = new URL(origin);
   if (u.origin !== origin || u.protocol !== 'https:') throw new TypeError('Exact HTTPS origin required');
   return async (req, res) => {
@@ -34,6 +35,24 @@ export function createPilotHandler({ service, origin, portal }) {
       if (!req.url?.startsWith('/') || req.url.startsWith('//')) return reply(res, 400, { error:'invalid_request' });
       const { pathname,searchParams } = new URL(req.url,origin);
       if (req.method === 'POST' && req.headers.origin !== origin) return reply(res, 403, { error:'origin_required' });
+      if (preview && portal && req.method === 'GET') {
+        const route=pathname==='/portal'||/^\/acompanhar\/[A-Za-z0-9_-]{1,120}$/.test(pathname);
+        const page=route?['text/html',previewHTML]:pathname==='/pilot/portal/preview.css'?['text/css',previewCSS]:
+          pathname==='/pilot/portal/preview.js'?['text/javascript',previewJS]:null;
+        if (page) {
+          res.writeHead(200,{'Content-Type':page[0]+'; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
+            'Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"});
+          return res.end(page[1]);
+        }
+      }
+      if (portal && req.method === 'GET' && pathname === '/pilot/portal/access') {
+        const ok=await portal.canAccess(sessionCookie(req,'__Host-nextos_portal_pilot'),searchParams.get('link'));
+        return reply(res,ok?200:403,{authenticated:ok});
+      }
+      if (portal && req.method === 'POST' && pathname === '/pilot/portal/leave') {
+        res.setHeader('Set-Cookie','__Host-nextos_portal_pilot='+attrs+'; Max-Age=0');
+        return reply(res,200,{authenticated:false});
+      }
       if (portal && req.method === 'POST' && pathname === '/pilot/portal/pin') {
         const payload=await readPayload(req);
         if (!payload) return reply(res,400,{error:'invalid_request'});
