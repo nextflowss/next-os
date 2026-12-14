@@ -73,6 +73,19 @@ export function createPilotHandler({ service, origin, portal, preview = false, r
           '__Host-nextos_portal_ref='+(byIdentifier?link+attrs+'; Max-Age=900':attrs+'; Max-Age=0')]);
         return reply(res,200,{authenticated:true});
       }
+      if (portal && req.method === 'GET' && pathname === '/pilot/portal/contract') {
+        const document=await portal.currentContract(sessionCookie(req,'__Host-nextos_portal_pilot'),requestPortalLink(req,searchParams),requestedPortalCycle(searchParams));
+        return reply(res,document?200:404,document??{error:'not_available'});
+      }
+      if (portal && req.method === 'GET' && ['/pilot/portal/contract.pdf','/pilot/portal/receipt.pdf'].includes(pathname)) {
+        const documents=searchParams.getAll('document');
+        const kind=pathname.endsWith('/receipt.pdf')?'receipt':'contract';
+        const bytes=documents.length===1?await portal.contractPdf(sessionCookie(req,'__Host-nextos_portal_pilot'),requestPortalLink(req,searchParams),requestedPortalCycle(searchParams),documents[0],kind):null;
+        if (!Buffer.isBuffer(bytes)) return reply(res,404,{error:'not_available'});
+        res.writeHead(200,{'Content-Type':'application/pdf','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',
+          'Content-Disposition':'attachment; filename="'+(kind==='receipt'?'comprovante-aceite.pdf':'contrato.pdf')+'"'});
+        return res.end(bytes);
+      }
       if (portal && req.method === 'GET' && pathname === '/pilot/portal/client.pdf') {
         const bytes=await portal.clientPdf(sessionCookie(req,'__Host-nextos_portal_pilot'),requestPortalLink(req,searchParams),requestedPortalCycle(searchParams));
         if (!Buffer.isBuffer(bytes)) return reply(res,403,{error:'access_denied'});

@@ -17,6 +17,7 @@ function Portal(){
   const [note,setNote]=useState(usable?'Verificando acesso…':'Abra o link de acesso que você recebeu.');
   const [identifier,setIdentifier]=useState('');
   const [pin,setPin]=useState('');
+  const [contract,setContract]=useState(null);
   const [busy,setBusy]=useState(false);
   const activeAction=useRef(false);
   const input=useRef(null);
@@ -34,6 +35,17 @@ function Portal(){
     return ()=>abort.abort();
   },[]);
   useEffect(()=>{if(state==='login')(byId?initial:input).current?.focus();},[state]);
+  useEffect(()=>{
+    if(state!=='inside'){setContract(null);return;}
+    const abort=new AbortController();
+    void fetch(api+'contract?'+query,{cache:'no-store',signal:abort.signal})
+      .then(r=>r.ok?r.json():null)
+      .then(row=>{if(!abort.signal.aborted)setContract(row);})
+      .catch(()=>{if(!abort.signal.aborted)setContract(null);});
+    return ()=>abort.abort();
+  },[state]);
+  const documentQuery=contract?new URLSearchParams(query):null;
+  if(documentQuery)documentQuery.set('document',contract.documentId);
   async function signIn(e){
     e.preventDefault();
     if(activeAction.current||!/^\d{4}$/.test(pin))return;
@@ -70,6 +82,12 @@ function Portal(){
     </form>}
     {state==='inside'&&<section aria-label="Arquivos do cliente">
       <h2>Teu roteiro</h2><a href={api+'client.pdf?'+query} download>Baixar roteiro do cliente</a>
+      {contract&&<section aria-label="Contrato">
+        <h2>Contrato</h2><p>Versão {contract.version}</p>
+        <p>{contract.accepted?'Aceite registrado nesta versão.':'Esta versão ainda não tem aceite.'}</p>
+        <a href={api+'contract.pdf?'+documentQuery} download>Baixar contrato</a>
+        {contract.receiptAvailable&&<a href={api+'receipt.pdf?'+documentQuery} download>Baixar comprovante de aceite</a>}
+      </section>}
       <button id="leave" type="button" onClick={leave} disabled={busy}>Sair deste navegador</button>
     </section>}
   </main>;

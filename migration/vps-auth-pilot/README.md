@@ -54,3 +54,13 @@ precisam de homologação. O piloto reaproveita a política do Next OS para deri
 
 O schema do laboratório é recriado no PostgreSQL descartável. Não aplicar este SQL
 sobre dados existentes. Nenhum PIN ou link legado é importado pelo piloto.
+
+## Leitura contratual (piloto, sem novo aceite)
+Uma projeção somente de leitura liga um documento emitido à concessão autenticada
+de um escopo. O comprovante existente só é localizado pela mesma identidade,
+versão e hash de documento. O link de download fixa o ID da versão apresentada;
+um ID de outro contrato, escopo ou versão substituída não é servido. O botão de
+aceite não foi implementado deliberadamente. A aprovação nova exigirá verificação
+atômica da versão vista, idempotência e trilha durável; o histórico inteiro
+continua sendo preservado e reconciliado fora da projeção do portal.
+O teste usa PDFs sintéticos, não comprova layout ou integridade de PDFs reais.

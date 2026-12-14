@@ -31,6 +31,28 @@ CREATE TABLE nextos_portal_pilot.file_binding (
   FOREIGN KEY(link_hash,company_id,client_id,scope_type,scope_id)
     REFERENCES nextos_portal_pilot.access_link(link_hash,company_id,client_id,scope_type,scope_id)
 );
+-- Read-only projection from verified immutable originals, not a signing store.
+CREATE TABLE nextos_portal_pilot.contract_snapshot (
+  document_id text PRIMARY KEY CHECK (document_id ~ '^[A-Za-z0-9_-]{1,120}$'),
+  link_hash text NOT NULL, company_id text NOT NULL, client_id text NOT NULL, scope_type text NOT NULL, scope_id text NOT NULL,
+  version text NOT NULL CHECK (length(version) BETWEEN 1 AND 120),
+  document_hash text NOT NULL CHECK (document_hash ~ '^[0-9a-f]{64}$'),
+  state text NOT NULL CHECK (state IN ('issued','superseded')),
+  object_id text NOT NULL CHECK (object_id ~ '^[A-Za-z0-9_-]{1,120}$'),
+  UNIQUE (document_id,version,document_hash),
+  FOREIGN KEY (link_hash,company_id,client_id,scope_type,scope_id)
+    REFERENCES nextos_portal_pilot.access_link(link_hash,company_id,client_id,scope_type,scope_id)
+);
+CREATE UNIQUE INDEX one_issued_contract_per_pilot_link
+  ON nextos_portal_pilot.contract_snapshot(link_hash) WHERE state='issued';
+CREATE TABLE nextos_portal_pilot.contract_receipt (
+  document_id text PRIMARY KEY, version text NOT NULL, document_hash text NOT NULL,
+  source_acceptance_id text NOT NULL UNIQUE,
+  accepted_at timestamptz NOT NULL,
+  object_id text CHECK (object_id ~ '^[A-Za-z0-9_-]{1,120}$'),
+  FOREIGN KEY (document_id,version,document_hash)
+    REFERENCES nextos_portal_pilot.contract_snapshot(document_id,version,document_hash)
+);
 CREATE TABLE nextos_portal_pilot.login_identifier (
   identifier_hmac text NOT NULL CHECK (identifier_hmac ~ '^[0-9a-f]{64}$'),
   reference_nonce uuid NOT NULL,

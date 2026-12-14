@@ -22,7 +22,7 @@ const psql=(sql,{engine='nextos_qa_owner',vars=[]}={})=>execFileSync('docker',
   {input:sql,encoding:'utf8',timeout:10000}).trim();
 const pool={async query(sql,params){
   if (sql!==lookupIdentifierStatement&&!Object.values(statements).includes(sql)) throw Error('Only named pilot statements are supported');
-  const args=params.map((_,i)=>`:'v${i}'`).join(',');
+  const args=params.map((v,i)=>v===null?'NULL':`:'v${i}'`).join(',');
   return {rows:JSON.parse(psql(`PREPARE pilot AS WITH r AS (${sql}) SELECT COALESCE(json_agg(r),'[]'::json) FROM r;\nEXECUTE pilot(${args});\n`,
     {engine:'nextos_qa_portal',vars:params}))};
 }};
@@ -62,13 +62,20 @@ try{
   psql('CREATE ROLE nextos_qa_portal LOGIN;');
   psql(readFileSync(new URL('./portal-schema.sql',import.meta.url),'utf8'));
   psql(`GRANT USAGE ON SCHEMA nextos_portal_pilot TO nextos_qa_portal;
-  GRANT SELECT ON nextos_portal_pilot.eligible_link,nextos_portal_pilot.file_binding,nextos_portal_pilot.login_identifier TO nextos_qa_portal;
+  GRANT SELECT ON nextos_portal_pilot.eligible_link,nextos_portal_pilot.file_binding,nextos_portal_pilot.login_identifier,nextos_portal_pilot.contract_snapshot,nextos_portal_pilot.contract_receipt TO nextos_qa_portal;
   GRANT SELECT,INSERT,UPDATE ON nextos_portal_pilot.pin_attempt TO nextos_qa_portal;
   INSERT INTO nextos_portal_pilot.access_link(link_hash,company_id,client_id,scope_type,scope_id,pin_hash,expires_at,enabled,access_starts_on,access_ends_on,contract_state)
     VALUES (:'v0','A','client-a','cycle','shared-id',:'v2',now()+interval '1 hour',true,:'v12',NULL,'ativo'),(:'v1','B','client-b','project','shared-id',:'v3',now()+interval '1 hour',true,:'v12',:'v13','encerrado');
   INSERT INTO nextos_portal_pilot.file_binding VALUES
     (:'v0','A','client-a','cycle','shared-id','client','qa-client-a',true),(:'v0','A','client-a','cycle','shared-id','production','qa-production-a',true),
     (:'v1','B','client-b','project','shared-id','client','qa-client-b',true);
+  INSERT INTO nextos_portal_pilot.contract_snapshot VALUES
+    ('qa-doc-a',:'v0','A','client-a','cycle','shared-id','1',repeat('a',64),'issued','qa-contract-a'),
+    ('qa-doc-old',:'v0','A','client-a','cycle','shared-id','0',repeat('b',64),'superseded','qa-contract-old'),
+    ('qa-doc-b',:'v1','B','client-b','project','shared-id','2',repeat('c',64),'issued','qa-contract-b');
+  INSERT INTO nextos_portal_pilot.contract_receipt VALUES
+    ('qa-doc-a','1',repeat('a',64),'qa-receipt-a',now(),'qa-receipt-a'),
+    ('qa-doc-old','0',repeat('b',64),'qa-receipt-old',now(),'qa-receipt-old');
   INSERT INTO nextos_portal_pilot.login_identifier VALUES
     (:'v4',:'v8',:'v0','A','client-a','cycle','shared-id'),
     (:'v5',:'v8',:'v0','A','client-a','cycle','shared-id'),
@@ -88,6 +95,12 @@ try{
   writeFileSync(join(root,'qa-production-a.pdf'),fixturePDF('QA PRODUCTION A'),{mode:0o600});
   const secondFile=fixturePDF('QA CLIENT B');
   writeFileSync(join(root,'qa-client-b.pdf'),secondFile,{mode:0o600});
+  const contractPdfA=fixturePDF('QA CONTRACT VERSION 1');
+  const contractPdfB=fixturePDF('QA CONTRACT VERSION 2');
+  const receiptPdfA=fixturePDF('QA RECEIPT FOR VERSION 1');
+  writeFileSync(join(root,'qa-contract-a.pdf'),contractPdfA,{mode:0o600});
+  writeFileSync(join(root,'qa-contract-b.pdf'),contractPdfB,{mode:0o600});
+  writeFileSync(join(root,'qa-receipt-a.pdf'),receiptPdfA,{mode:0o600});
   let handler;
   server=createServer({cert,key:readFileSync(keyPath)},(req,res)=>handler(req,res));
   await new Promise((ok,err)=>{server.once('error',err);server.listen(0,'127.0.0.1',ok);});
@@ -121,7 +134,7 @@ try{
   }
 
   const adapter=postgresPortal(pool,async objectId=>{
-    assert.ok(['qa-client-a','qa-client-b'].includes(objectId));
+    assert.ok(['qa-client-a','qa-client-b','qa-contract-a','qa-contract-b','qa-receipt-a'].includes(objectId));
     return readFileSync(join(root,objectId+'.pdf'));
   });
   const dist=process.env.NEXTOS_QA_REACT_DIST;
@@ -231,6 +244,23 @@ try{
   assert.equal((await loginById(ids[3],secondPin,'?c=shared-id')).status,403);
   assert.equal((await loginById(ids[5],firstPin,'?c=shared-id')).status,403);
   console.log('NEXTOS_LEGACY_WHATSAPP_CYCLE_PASS bound-after-pin reload-scope-only different-scope-denied');
+  const contractUrl='/pilot/portal/contract';
+  const receiptUrl='/pilot/portal/receipt.pdf';
+  assert.equal((await req(contractUrl)).status,404);
+  assert.deepEqual(JSON.parse((await req(contractUrl+'?c=shared-id',{cookie:linkedCookies})).bytes),
+    {documentId:'qa-doc-a',version:'1',accepted:true,receiptAvailable:true});
+  assert.deepEqual((await req(contractUrl+'.pdf?document=qa-doc-a',{cookie:linkedCookies})).bytes,contractPdfA);
+  assert.deepEqual((await req(receiptUrl+'?document=qa-doc-a',{cookie:linkedCookies})).bytes,receiptPdfA);
+  assert.equal((await req(contractUrl+'.pdf?document=qa-doc-b',{cookie:linkedCookies})).status,404);
+  assert.equal((await req(receiptUrl+'?document=qa-doc-old',{cookie:linkedCookies})).status,404);
+  assert.equal((await req(receiptUrl+'?document=qa-doc-a&c=wrong-cycle',{cookie:linkedCookies})).status,404);
+  const newProject=await loginById(ids[5],firstPin);
+  const newProjectCookies=newProject.headers['set-cookie'].map(x=>x.split(';')[0]).join('; ');
+  assert.deepEqual(JSON.parse((await req(contractUrl,{cookie:newProjectCookies})).bytes),
+    {documentId:'qa-doc-b',version:'2',accepted:false,receiptAvailable:false});
+  assert.equal((await req(receiptUrl+'?document=qa-doc-a',{cookie:newProjectCookies})).status,404);
+  assert.equal((await req(receiptUrl+'?document=qa-doc-b',{cookie:newProjectCookies})).status,404);
+  console.log('NEXTOS_CONTRACT_READ_PASS exact-version accepted read-only pending cross-tenant-denied');
   if(proxyContainer) console.log('NEXTOS_TRAEFIK_TLS_VERIFIED_BACKEND_AND_BAD_SNI_DENIED');
   if(process.env.NEXTOS_QA_BROWSER_WS){
     assert.match(process.env.NEXTOS_QA_BROWSER_WS,/^ws:\/\/127\.0\.0\.1:\d+\/$/);
@@ -257,6 +287,22 @@ try{
         const [download]=await Promise.all([page.waitForEvent('download'),file.click()]);
         const chunks=[]; for await(const chunk of await download.createReadStream()) chunks.push(chunk);
         assert.deepEqual(Buffer.concat(chunks),bytes);
+        if(reactAssets){
+          const isA=target===link;
+          await page.getByText(isA?'Aceite registrado nesta versão.':'Esta versão ainda não tem aceite.').waitFor();
+          const contract=page.getByRole('link',{name:'Baixar contrato',exact:true});
+          const [contractDownload]=await Promise.all([page.waitForEvent('download'),contract.click()]);
+          const contractChunks=[];for await(const chunk of await contractDownload.createReadStream())contractChunks.push(chunk);
+          assert.deepEqual(Buffer.concat(contractChunks),isA?contractPdfA:contractPdfB);
+          const receipt=page.getByRole('link',{name:'Baixar comprovante de aceite'});
+          if(isA){
+            const [receiptDownload]=await Promise.all([page.waitForEvent('download'),receipt.click()]);
+            const receiptChunks=[];for await(const chunk of await receiptDownload.createReadStream())receiptChunks.push(chunk);
+            assert.deepEqual(Buffer.concat(receiptChunks),receiptPdfA);
+          }else assert.equal(await receipt.count(),0);
+          assert.equal(await page.getByRole('button',{name:/aceitar/i}).count(),0);
+          console.log('NEXTOS_REACT_CONTRACT_READ_PASS',mode,isA?'accepted':'pending');
+        }
         const otherLink=target===link?other:link;
         const wrong=await context.request.get(origin+'/pilot/portal/client.pdf?link='+otherLink,{ignoreHTTPSErrors:true});
         assert.equal(wrong.status(),403);

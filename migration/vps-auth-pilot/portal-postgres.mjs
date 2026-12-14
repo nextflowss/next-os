@@ -11,6 +11,13 @@ export const statements = Object.freeze({
     WHERE a.link_hash=$1 AND a.company_id=$2 AND a.client_id=$3 AND a.scope_type=$4 AND a.scope_id=$5
       AND a.pin_version=$6::uuid
       AND f.audience='client' AND f.approved`,
+  contract: `SELECT d.document_id AS "documentId",d.version,d.object_id AS "contractObject",
+    r.accepted_at AS "acceptedAt",r.object_id AS "receiptObject"
+    FROM nextos_portal_pilot.eligible_link a
+    JOIN nextos_portal_pilot.contract_snapshot d USING(link_hash,company_id,client_id,scope_type,scope_id)
+    LEFT JOIN nextos_portal_pilot.contract_receipt r USING(document_id,version,document_hash)
+    WHERE a.link_hash=$1 AND a.company_id=$2 AND a.client_id=$3 AND a.scope_type=$4 AND a.scope_id=$5
+      AND a.pin_version=$6::uuid AND d.state='issued' AND ($7::text IS NULL OR d.document_id=$7)`,
   attempt: `INSERT INTO nextos_portal_pilot.pin_attempt AS p (link_hash)
     SELECT link_hash FROM nextos_portal_pilot.eligible_link
     WHERE link_hash=$1
@@ -21,6 +28,10 @@ export const statements = Object.freeze({
     RETURNING attempted`,
 });
 export function postgresPortal(pool, readPrivatePdf) {
+  async function contractRow(scope,documentId){
+    const {rows}=await pool.query(statements.contract,[scope.linkHash,scope.empresaId,scope.clientId,scope.scopeType,scope.scopeId,scope.pinUpdatedAt,documentId]);
+    return rows[0]??null;
+  }
   return {
     repository: {
       async activeScope(link) {
@@ -30,6 +41,15 @@ export function postgresPortal(pool, readPrivatePdf) {
         // Reuse the signed session field without treating project IDs as cycle IDs.
         const cycleId=digest(JSON.stringify(['nextos-portal-scope-v1',row.empresaId,row.clientId,row.scopeType,row.scopeId]));
         return {...row,cycleId};
+      },
+      async currentContract(scope) {
+        const row=await contractRow(scope,null);
+        return row?{documentId:row.documentId,version:row.version,accepted:row.acceptedAt!==null,receiptAvailable:Boolean(row.receiptObject)}:null;
+      },
+      async contractPdf(scope,documentId,kind) {
+        const row=await contractRow(scope,documentId);
+        const objectId=kind==='receipt'?row?.receiptObject:kind==='contract'?row?.contractObject:null;
+        return objectId?readPrivatePdf(objectId):null;
       },
       async approvedClientPdf(scope) {
         const {rows}=await pool.query(statements.file,[scope.linkHash,scope.empresaId,scope.clientId,scope.scopeType,scope.scopeId,scope.pinUpdatedAt]);

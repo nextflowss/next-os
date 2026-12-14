@@ -21,6 +21,15 @@ export function createPilotPortal({ repository, crypto, secret, admitPinAttempt 
       if(!matchesCycle(scope,requestedCycle)) return null;
       return crypto.issuePortalSession({...scope, token:link, secret, ttlSeconds:900});
     },
+    async currentContract(session,link,requestedCycle){
+      const scope=await acceptedScope(session,link,requestedCycle);
+      return scope && repository.currentContract ? repository.currentContract(scope) : null;
+    },
+    async contractPdf(session,link,requestedCycle,documentId,kind){
+      if(!valid(documentId))return null;
+      const scope=await acceptedScope(session,link,requestedCycle);
+      return scope && repository.contractPdf ? repository.contractPdf(scope,documentId,kind) : null;
+    },
     async clientPdf(session, link, requestedCycle) {
       const scope=await acceptedScope(session,link,requestedCycle);
       if (!scope) return null;
