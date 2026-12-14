@@ -4,13 +4,15 @@ import {createRoot} from 'react-dom/client';
 const link=location.pathname.startsWith('/acompanhar/')
   ? location.pathname.slice('/acompanhar/'.length)
   : new URL(location.href).searchParams.get('link');
-const usable=/^[A-Za-z0-9_-]{1,120}$/.test(link??'');
-const query=new URLSearchParams({link:link??''});
+const byId=link===null;
+const usable=byId||/^[A-Za-z0-9_-]{1,120}$/.test(link??'');
+const query=new URLSearchParams(byId?{}:{link:link??''});
 const api='/pilot/portal/';
 
 function Portal(){
   const [state,setState]=useState(usable?'loading':'no-link');
   const [note,setNote]=useState(usable?'Verificando acesso…':'Abra o link de acesso que você recebeu.');
+  const [identifier,setIdentifier]=useState('');
   const [pin,setPin]=useState('');
   const [busy,setBusy]=useState(false);
   const activeAction=useRef(false);
@@ -22,7 +24,7 @@ function Portal(){
       .then(r=>{
         if(abort.signal.aborted)return;
         setState(r.ok?'inside':'login');
-        setNote(r.ok?'Acesso confirmado.':r.status===403?'Digite o PIN de 4 números.':'Portal indisponível. Tente novamente.');
+        setNote(r.ok?'Acesso confirmado.':r.status===403?(byId?'Informe seu e-mail, CPF ou CNPJ e o PIN.':'Digite o PIN de 4 números.'):'Portal indisponível. Tente novamente.');
       })
       .catch(()=>{if(!abort.signal.aborted){setState('login');setNote('Sem conexão. Tente novamente.');}});
     return ()=>abort.abort();
@@ -33,9 +35,9 @@ function Portal(){
     if(activeAction.current||!/^\d{4}$/.test(pin))return;
     activeAction.current=true;setBusy(true);
     try{
-      const r=await fetch(api+'pin',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({link,pin})});
+      const r=await fetch(api+'pin',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(byId?{identifier,pin}:{link,pin})});
       setState(r.ok?'inside':'login');
-      setNote(r.ok?'Acesso confirmado.':r.status===403?'PIN não aceito ou acesso indisponível.':'Portal indisponível. Tente novamente.');
+      setNote(r.ok?'Acesso confirmado.':r.status===403?(byId?'Dados não aceitos ou acesso indisponível.':'PIN não aceito ou acesso indisponível.'):'Portal indisponível. Tente novamente.');
     }catch{setNote('Sem conexão. Tente novamente.');}
     finally{setPin('');setBusy(false);activeAction.current=false;}
   }
@@ -54,6 +56,9 @@ function Portal(){
     <h1>Portal do Cliente</h1>
     <p role="status" aria-live="polite">{note}</p>
     {state==='login'&&<form onSubmit={signIn}>
+      {byId&&<><label htmlFor="identifier">E-mail, CPF ou CNPJ</label>
+      <input id="identifier" type="text" autoComplete="username" maxLength={254} value={identifier}
+        onChange={e=>setIdentifier(e.target.value)} required /></>}
       <label htmlFor="pin">PIN de acesso</label>
       <input ref={input} id="pin" type="password" autoComplete="off" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={pin}
         onChange={e=>setPin(e.target.value.replace(/\D/g,'').slice(0,4))} required />

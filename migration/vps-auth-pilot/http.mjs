@@ -26,7 +26,7 @@ async function readPayload(req) {
     return value && !Array.isArray(value) && typeof value === 'object' ? value : null;
   } catch { return null; }
 }
-export function createPilotHandler({ service, origin, portal, preview = false, reactAssets }) {
+export function createPilotHandler({ service, origin, portal, preview = false, reactAssets, identifierLogin }) {
   const u = new URL(origin);
   if (u.origin !== origin || u.protocol !== 'https:') throw new TypeError('Exact HTTPS origin required');
   return async (req, res) => {
@@ -47,19 +47,23 @@ export function createPilotHandler({ service, origin, portal, preview = false, r
         }
       }
       if (portal && req.method === 'GET' && pathname === '/pilot/portal/access') {
-        const ok=await portal.canAccess(sessionCookie(req,'__Host-nextos_portal_pilot'),searchParams.get('link'));
+        const ok=await portal.canAccess(sessionCookie(req,'__Host-nextos_portal_pilot'),searchParams.has('link') ? searchParams.get('link') : sessionCookie(req,'__Host-nextos_portal_ref'));
         return reply(res,ok?200:403,{authenticated:ok});
       }
       if (portal && req.method === 'POST' && pathname === '/pilot/portal/leave') {
-        res.setHeader('Set-Cookie','__Host-nextos_portal_pilot='+attrs+'; Max-Age=0');
+        res.setHeader('Set-Cookie',['__Host-nextos_portal_pilot='+attrs+'; Max-Age=0','__Host-nextos_portal_ref='+attrs+'; Max-Age=0']);
         return reply(res,200,{authenticated:false});
       }
       if (portal && req.method === 'POST' && pathname === '/pilot/portal/pin') {
         const payload=await readPayload(req);
         if (!payload) return reply(res,400,{error:'invalid_request'});
-        const token=await portal.signIn(payload.link,payload.pin);
+        if(typeof payload.pin!=='string'||!/^\d{4}$/.test(payload.pin))return reply(res,403,{error:'access_denied'});
+        const byIdentifier=Boolean(identifierLogin)&&typeof payload.identifier==='string'&&payload.link===undefined;
+        const link=byIdentifier?await identifierLogin(payload.identifier):payload.link;
+        const token=link?await portal.signIn(link,payload.pin):null;
         if (!token) return reply(res,403,{error:'access_denied'});
-        res.setHeader('Set-Cookie','__Host-nextos_portal_pilot='+token+attrs+'; Max-Age=900');
+        res.setHeader('Set-Cookie',['__Host-nextos_portal_pilot='+token+attrs+'; Max-Age=900',
+          '__Host-nextos_portal_ref='+(byIdentifier?link+attrs+'; Max-Age=900':attrs+'; Max-Age=0')]);
         return reply(res,200,{authenticated:true});
       }
       if (portal && req.method === 'GET' && pathname === '/pilot/portal/client.pdf') {

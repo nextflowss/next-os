@@ -1,7 +1,7 @@
 // QA only. All inputs are generated fixtures, and the database must be disposable.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync, readdirSync } from 'node:fs';
 import { createServer, request } from 'node:https';
 import { createServer as reserveTCP } from 'node:net';
@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createPilotHandler } from './http.mjs';
 import { createPilotPortal } from './portal.mjs';
+import {createIdentifierLogin,derivedPortalLink,identifierDigest,lookupIdentifierStatement} from './identifier.mjs';
 import { postgresPortal, statements } from './portal-postgres.mjs';
 import { hashPortalPin, verifyPortalPin, issuePortalSession, verifyPortalSession } from '../../base44/shared/client-portal-security.ts';
 
@@ -18,14 +19,16 @@ const psql=(sql,{engine='nextos_qa_owner',vars=[]}={})=>execFileSync('docker',
   ['exec','-i',container,'psql','-XqAt','-v','ON_ERROR_STOP=1','-h','/tmp','-U',engine,'-d','postgres',...vars.flatMap((v,i)=>['-v',`v${i}=${v}`])],
   {input:sql,encoding:'utf8',timeout:10000}).trim();
 const pool={async query(sql,params){
-  if (!Object.values(statements).includes(sql)) throw Error('Only named pilot statements are supported');
+  if (sql!==lookupIdentifierStatement&&!Object.values(statements).includes(sql)) throw Error('Only named pilot statements are supported');
   const args=params.map((_,i)=>`:'v${i}'`).join(',');
   return {rows:JSON.parse(psql(`PREPARE pilot AS WITH r AS (${sql}) SELECT COALESCE(json_agg(r),'[]'::json) FROM r;\nEXECUTE pilot(${args});\n`,
     {engine:'nextos_qa_portal',vars:params}))};
 }};
 const root=mkdtempSync(join(tmpdir(),'nextos-pg-https-'));
 const keyPath=join(root,'key.pem'),certPath=join(root,'cert.pem');
-const link='qa-'+randomBytes(18).toString('hex'),other='qa-'+randomBytes(18).toString('hex');
+const loginKey=randomBytes(32), nonceA=randomUUID(), nonceB=randomUUID();
+const link=derivedPortalLink(loginKey,nonceA),other=derivedPortalLink(loginKey,nonceB);
+const ids=['qa-user@example.invalid','001.002.003-00','00.001.002/0003-00','qa-duplicate@example.invalid'];
 const digest=v=>createHash('sha256').update(v).digest('hex');
 const secret=randomBytes(32).toString('hex');
 const firstPin=String(1000+randomBytes(2).readUInt16BE()%9000);
@@ -51,14 +54,20 @@ try{
   psql('CREATE ROLE nextos_qa_portal LOGIN;');
   psql(readFileSync(new URL('./portal-schema.sql',import.meta.url),'utf8'));
   psql(`GRANT USAGE ON SCHEMA nextos_portal_pilot TO nextos_qa_portal;
-  GRANT SELECT ON nextos_portal_pilot.access_link,nextos_portal_pilot.file_binding TO nextos_qa_portal;
+  GRANT SELECT ON nextos_portal_pilot.access_link,nextos_portal_pilot.file_binding,nextos_portal_pilot.login_identifier TO nextos_qa_portal;
   GRANT SELECT,INSERT,UPDATE ON nextos_portal_pilot.pin_attempt TO nextos_qa_portal;
   INSERT INTO nextos_portal_pilot.access_link(link_hash,company_id,client_id,cycle_id,pin_hash,expires_at,enabled)
     VALUES (:'v0','A','client-a','cycle-a',:'v2',now()+interval '1 hour',true),(:'v1','B','client-b','cycle-b',:'v3',now()+interval '1 hour',true);
   INSERT INTO nextos_portal_pilot.file_binding VALUES
     (:'v0','A','client-a','cycle-a','client','qa-client-a',true),(:'v0','A','client-a','cycle-a','production','qa-production-a',true),
     (:'v1','B','client-b','cycle-b','client','qa-client-b',true);
-  `,{vars:[digest(link),digest(other),firstHash,firstHashB]});
+  INSERT INTO nextos_portal_pilot.login_identifier VALUES
+    (:'v4',:'v8',:'v0','A','client-a','cycle-a'),
+    (:'v5',:'v8',:'v0','A','client-a','cycle-a'),
+    (:'v6',:'v8',:'v0','A','client-a','cycle-a'),
+    (:'v7',:'v8',:'v0','A','client-a','cycle-a'),
+    (:'v7',:'v9',:'v1','B','client-b','cycle-b');
+  `,{vars:[digest(link),digest(other),firstHash,firstHashB,...ids.map(x=>identifierDigest(loginKey,x)),nonceA,nonceB]});
   execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-keyout',keyPath,'-out',certPath,
     '-subj','/CN=localhost','-addext','subjectAltName=IP:127.0.0.1,DNS:nextos-upstream.test'],{stdio:'ignore'});
   const cert=readFileSync(certPath);
@@ -111,7 +120,7 @@ try{
       reactAssets.set('/assets/'+asset,[asset.endsWith('.js')?'text/javascript':'text/css',readFileSync(join(dist,'assets',asset))]);
     }
   }
-  handler=createPilotHandler({origin,reactAssets,preview:Boolean(process.env.NEXTOS_QA_BROWSER_WS),service:{},portal:createPilotPortal({...adapter,secret,crypto:{hashPortalPin,verifyPortalPin,issuePortalSession,verifyPortalSession}})});
+  handler=createPilotHandler({origin,reactAssets,identifierLogin:createIdentifierLogin(pool,loginKey),preview:Boolean(process.env.NEXTOS_QA_BROWSER_WS),service:{},portal:createPilotPortal({...adapter,secret,crypto:{hashPortalPin,verifyPortalPin,issuePortalSession,verifyPortalSession}})});
   const req=(path,{pin,cookie}={})=>new Promise((ok,err)=>{
     const r=request(origin+path,{method:pin?'POST':'GET',ca:cert,headers:{Origin:origin,...(cookie?{Cookie:cookie}:{}),...(pin?{'Content-Type':'application/json'}:{})}},res=>{
       const out=[];res.on('data',c=>out.push(c));res.on('end',()=>ok({status:res.statusCode,headers:res.headers,bytes:Buffer.concat(out)}));
@@ -144,6 +153,26 @@ try{
   assert.equal((await pin(secondPin)).status,200);
   assert.equal((await pin(secondPin)).status,403);
   console.log('NEXTOS_PORTAL_HTTPS_POSTGRES_OK');
+  psql('TRUNCATE nextos_portal_pilot.pin_attempt;');
+  const loginById=(identifier,pin)=>new Promise((ok,err)=>{
+    const x=request(origin+'/pilot/portal/pin',{method:'POST',ca:cert,headers:{Origin:origin,'Content-Type':'application/json'}},res=>{
+      const chunks=[];res.on('data',s=>chunks.push(s));res.on('end',()=>ok({status:res.statusCode,headers:res.headers,bytes:Buffer.concat(chunks)}));
+    });x.on('error',err);x.end(JSON.stringify({identifier,pin}));
+  });
+  const ambiguous=await loginById(ids[3],secondPin);
+  const unknown=await loginById('qa-unknown@example.invalid',secondPin);
+  assert.equal(ambiguous.status,403);assert.equal(unknown.status,403);
+  assert.deepEqual(ambiguous.bytes,unknown.bytes);
+  const invalid=await loginById(ids[0],firstPin); assert.equal(invalid.status,403);
+  for(const form of [' QA-USER@example.invalid ',ids[1],ids[2]]){
+    const logged=await loginById(form,secondPin);
+    assert.equal(logged.status,200);
+    assert.ok(!logged.bytes.includes(Buffer.from(link)));
+    const session=logged.headers['set-cookie'].map(x=>x.split(';')[0]).join('; ');
+    assert.deepEqual((await req('/pilot/portal/client.pdf',{cookie:session})).bytes,fixture);
+    assert.equal((await get(session,other)).status,403);
+  }
+  console.log('NEXTOS_IDENTIFIER_HTTPS_POSTGRES_PASS email cpf cnpj ambiguous-denied');
   if(proxyContainer) console.log('NEXTOS_TRAEFIK_TLS_VERIFIED_BACKEND_AND_BAD_SNI_DENIED');
   if(process.env.NEXTOS_QA_BROWSER_WS){
     assert.match(process.env.NEXTOS_QA_BROWSER_WS,/^ws:\/\/127\.0\.0\.1:\d+\/$/);
