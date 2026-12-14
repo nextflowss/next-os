@@ -1,12 +1,15 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 
+const locationQuery=new URL(location.href).searchParams;
 const link=location.pathname.startsWith('/acompanhar/')
   ? location.pathname.slice('/acompanhar/'.length)
-  : new URL(location.href).searchParams.get('link');
+  : locationQuery.get('link');
 const byId=link===null;
 const usable=byId||/^[A-Za-z0-9_-]{1,120}$/.test(link??'');
 const query=new URLSearchParams(byId?{}:{link:link??''});
+const cycleQuery=new URLSearchParams();
+for(const c of locationQuery.getAll('c')){query.append('c',c);cycleQuery.append('c',c);}
 const api='/pilot/portal/';
 
 function Portal(){
@@ -36,7 +39,7 @@ function Portal(){
     if(activeAction.current||!/^\d{4}$/.test(pin))return;
     activeAction.current=true;setBusy(true);
     try{
-      const r=await fetch(api+'pin',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(byId?{identifier,pin}:{link,pin})});
+      const r=await fetch(api+'pin?'+cycleQuery,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(byId?{identifier,pin}:{link,pin})});
       setState(r.ok?'inside':'login');
       setNote(r.ok?'Acesso confirmado.':r.status===403?(byId?'Dados não aceitos ou acesso indisponível.':'PIN não aceito ou acesso indisponível.'):'Portal indisponível. Tente novamente.');
     }catch{setNote('Sem conexão. Tente novamente.');}

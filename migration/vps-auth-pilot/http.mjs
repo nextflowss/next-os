@@ -29,6 +29,10 @@ async function readPayload(req) {
 function requestPortalLink(req, query) {
   return query.has('link') ? query.get('link') : sessionCookie(req,'__Host-nextos_portal_ref');
 }
+function requestedPortalCycle(query) {
+  const cycles=query.getAll('c');
+  return cycles.length===0?undefined:cycles.length===1?cycles[0]:'';
+}
 export function createPilotHandler({ service, origin, portal, preview = false, reactAssets, identifierLogin }) {
   const u = new URL(origin);
   if (u.origin !== origin || u.protocol !== 'https:') throw new TypeError('Exact HTTPS origin required');
@@ -50,7 +54,7 @@ export function createPilotHandler({ service, origin, portal, preview = false, r
         }
       }
       if (portal && req.method === 'GET' && pathname === '/pilot/portal/access') {
-        const ok=await portal.canAccess(sessionCookie(req,'__Host-nextos_portal_pilot'),requestPortalLink(req,searchParams));
+        const ok=await portal.canAccess(sessionCookie(req,'__Host-nextos_portal_pilot'),requestPortalLink(req,searchParams),requestedPortalCycle(searchParams));
         return reply(res,ok?200:403,{authenticated:ok});
       }
       if (portal && req.method === 'POST' && pathname === '/pilot/portal/leave') {
@@ -63,14 +67,14 @@ export function createPilotHandler({ service, origin, portal, preview = false, r
         if(typeof payload.pin!=='string'||!/^\d{4}$/.test(payload.pin))return reply(res,403,{error:'access_denied'});
         const byIdentifier=Boolean(identifierLogin)&&typeof payload.identifier==='string'&&payload.link===undefined;
         const link=byIdentifier?await identifierLogin(payload.identifier):payload.link;
-        const token=link?await portal.signIn(link,payload.pin):null;
+        const token=link?await portal.signIn(link,payload.pin,requestedPortalCycle(searchParams)):null;
         if (!token) return reply(res,403,{error:'access_denied'});
         res.setHeader('Set-Cookie',['__Host-nextos_portal_pilot='+token+attrs+'; Max-Age=900',
           '__Host-nextos_portal_ref='+(byIdentifier?link+attrs+'; Max-Age=900':attrs+'; Max-Age=0')]);
         return reply(res,200,{authenticated:true});
       }
       if (portal && req.method === 'GET' && pathname === '/pilot/portal/client.pdf') {
-        const bytes=await portal.clientPdf(sessionCookie(req,'__Host-nextos_portal_pilot'),requestPortalLink(req,searchParams));
+        const bytes=await portal.clientPdf(sessionCookie(req,'__Host-nextos_portal_pilot'),requestPortalLink(req,searchParams),requestedPortalCycle(searchParams));
         if (!Buffer.isBuffer(bytes)) return reply(res,403,{error:'access_denied'});
         res.writeHead(200,{'Content-Type':'application/pdf','Cache-Control':'private, no-store',
           'X-Content-Type-Options':'nosniff','Content-Disposition':'attachment; filename="roteiro-cliente.pdf"'});

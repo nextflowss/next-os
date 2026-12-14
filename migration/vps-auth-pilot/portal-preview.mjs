@@ -20,6 +20,8 @@ const link=location.pathname.startsWith('/acompanhar/')?location.pathname.slice(
 const form=document.querySelector('#login'),status=document.querySelector('#status'),files=document.querySelector('#files');
 const pin=document.querySelector('#pin'),button=form.querySelector('button');
 const qs=new URLSearchParams({link:link??''});
+const cycleQs=new URLSearchParams();
+for(const c of new URL(location.href).searchParams.getAll('c')){qs.append('c',c);cycleQs.append('c',c);}
 function present(active,message){
   form.hidden=active;files.hidden=!active;status.textContent=message;
   if(!active)pin.focus();
@@ -37,7 +39,7 @@ if(!/^[A-Za-z0-9_-]{1,120}$/.test(link??'')){
     if(button.disabled)return;
     button.disabled=true;
     try{
-      const result=await fetch('/pilot/portal/pin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({link,pin:pin.value})});
+      const result=await fetch('/pilot/portal/pin?'+cycleQs,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({link,pin:pin.value})});
       present(result.ok,result.ok?'Acesso confirmado.':'PIN não aceito ou acesso indisponível.');
     }catch{present(false,'Sem conexão. Tente novamente.');}
     finally{pin.value='';button.disabled=false;}

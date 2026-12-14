@@ -166,8 +166,8 @@ try{
   assert.equal((await pin(secondPin)).status,403);
   console.log('NEXTOS_PORTAL_HTTPS_POSTGRES_OK');
   psql('TRUNCATE nextos_portal_pilot.pin_attempt;');
-  const loginById=(identifier,pin)=>new Promise((ok,err)=>{
-    const x=request(origin+'/pilot/portal/pin',{method:'POST',ca:cert,headers:{Origin:origin,'Content-Type':'application/json'}},res=>{
+  const loginById=(identifier,pin,query='')=>new Promise((ok,err)=>{
+    const x=request(origin+'/pilot/portal/pin'+query,{method:'POST',ca:cert,headers:{Origin:origin,'Content-Type':'application/json'}},res=>{
       const chunks=[];res.on('data',s=>chunks.push(s));res.on('end',()=>ok({status:res.statusCode,headers:res.headers,bytes:Buffer.concat(chunks)}));
     });x.on('error',err);x.end(JSON.stringify({identifier,pin}));
   });
@@ -217,17 +217,31 @@ try{
   expireProjectDay(0);
   assert.equal((await loginById(ids[5],firstPin)).status,200);
   console.log('NEXTOS_CONTRACT_WINDOW_PASS project-end-inclusive expired active-cycle-only stale-session-denied');
+  psql('TRUNCATE nextos_portal_pilot.pin_attempt;');
+  assert.equal((await req('/pilot/portal/access?c=shared-id')).status,403);
+  const linked=await loginById(ids[0],secondPin,'?c=shared-id');
+  assert.equal(linked.status,200);
+  const linkedCookies=linked.headers['set-cookie'].map(x=>x.split(';')[0]).join('; ');
+  assert.deepEqual((await req('/pilot/portal/client.pdf?c=shared-id',{cookie:linkedCookies})).bytes,fixture);
+  assert.equal((await req('/pilot/portal/client.pdf?c=wrong-cycle',{cookie:linkedCookies})).status,403);
+  const wrongCycle=await loginById(ids[0],secondPin,'?c=wrong-cycle');
+  assert.equal(wrongCycle.status,403);
+  assert.equal(wrongCycle.headers['set-cookie'],undefined);
+  assert.equal((await loginById(ids[0],secondPin,'?c=shared-id&c=shared-id')).status,403);
+  assert.equal((await loginById(ids[3],secondPin,'?c=shared-id')).status,403);
+  assert.equal((await loginById(ids[5],firstPin,'?c=shared-id')).status,403);
+  console.log('NEXTOS_LEGACY_WHATSAPP_CYCLE_PASS bound-after-pin reload-scope-only different-scope-denied');
   if(proxyContainer) console.log('NEXTOS_TRAEFIK_TLS_VERIFIED_BACKEND_AND_BAD_SNI_DENIED');
   if(process.env.NEXTOS_QA_BROWSER_WS){
     assert.match(process.env.NEXTOS_QA_BROWSER_WS,/^ws:\/\/127\.0\.0\.1:\d+\/$/);
     const {chromium}=await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
     browser=await chromium.connect(process.env.NEXTOS_QA_BROWSER_WS);
-    psql('TRUNCATE nextos_portal_pilot.pin_attempt;');
     const views=[['desktop',{width:1280,height:900}],['mobile',{width:390,height:844}]];
     for(const [mode,viewport] of views){
+      psql('TRUNCATE nextos_portal_pilot.pin_attempt;');
       for(const [path,target,validPin,bytes,identifier] of [
         ['/portal?link=',link,secondPin,fixture], ['/acompanhar/',other,firstPin,secondFile],
-        ...(reactAssets?[['/portal',link,secondPin,fixture,ids[0]],['/portal',other,firstPin,secondFile,ids[5]]]:[])
+        ...(reactAssets?[['/portal',link,secondPin,fixture,ids[0]],['/portal',other,firstPin,secondFile,ids[5]],['/portal?c=shared-id',link,secondPin,fixture,ids[0]]]:[])
       ]){
         const context=await browser.newContext({viewport,isMobile:mode==='mobile',hasTouch:mode==='mobile',
           ignoreHTTPSErrors:true,acceptDownloads:true});
@@ -246,12 +260,24 @@ try{
         const otherLink=target===link?other:link;
         const wrong=await context.request.get(origin+'/pilot/portal/client.pdf?link='+otherLink,{ignoreHTTPSErrors:true});
         assert.equal(wrong.status(),403);
+        if(path.includes('?c=')){
+          await page.goto(origin+'/portal?c=wrong-cycle');
+          await page.getByLabel('PIN de acesso').waitFor();
+          assert.equal(await file.isVisible(),false);
+          await page.getByLabel('E-mail, CPF ou CNPJ').fill(identifier);
+          await page.getByLabel('PIN de acesso').fill(validPin);
+          await page.getByRole('button',{name:'Entrar',exact:true}).click();
+          await page.getByText('Dados não aceitos ou acesso indisponível.').waitFor();
+          assert.equal(await file.isVisible(),false);
+          await page.goto(origin+path);
+          await file.waitFor();
+        }
         await page.getByRole('button',{name:'Sair deste navegador'}).click();
         await page.getByText('Sessão encerrada neste navegador.').waitFor();
         await page.reload(); await page.getByLabel('PIN de acesso').waitFor();
         assert.equal(await file.isVisible(),false);
         await context.close();
-        console.log(reactAssets?'NEXTOS_REACT_POSTGRES_PDF_PASS':'NEXTOS_BROWSER_POSTGRES_PDF_PASS',mode,identifier?(target===other?'project-identifier':'identifier'):path.startsWith('/portal')?'portal':'legacy');
+        console.log(reactAssets?'NEXTOS_REACT_POSTGRES_PDF_PASS':'NEXTOS_BROWSER_POSTGRES_PDF_PASS',mode,path.includes('?c=')?'whatsapp-cycle':identifier?(target===other?'project-identifier':'identifier'):path.startsWith('/portal')?'portal':'legacy');
       }
     }
   }
