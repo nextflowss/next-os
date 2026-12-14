@@ -1,0 +1,36 @@
+# Next OS: piloto de autenticação independente
+Base do diagnóstico: 852278897805e2418258a049c8b3c4d2af759415.
+
+Este pacote não é chamado pelo frontend, não altera a Base44 e não deve ser
+exposto à internet. Cobre apenas criação/verificação/revogação da sessão da
+equipe e a consulta de vínculo com a empresa. O portal de clientes continua um
+fluxo separado; seus PINs não estão neste pacote.
+
+Contrato: `signIn` verifica uma identidade pré-provisionada; a sessão tem
+validade absoluta de oito horas e o banco recebe somente seu hash. Cada consulta
+valida a sessão, a versão da credencial e o vínculo ativo com a empresa
+solicitada. A sessão antiga deixa de valer quando a credencial muda ou o acesso
+é desativado. O papel devolvido não autoriza automaticamente nenhum módulo.
+
+## Verificar
+```sh
+node --test migration/vps-auth-pilot/session.test.mjs
+```
+O teste injeta persistência de teste e verifica o contrato de parâmetros do
+adaptador. Não comprova PostgreSQL real nem valida o login pelo navegador.
+O SQL reserva um schema próprio e não importa dados nem cria usuários. Aplicar
+apenas em banco descartável de homologação.
+
+## Antes de conectar o aplicativo
+1. Executar o SQL e o adaptador no PostgreSQL isolado, usando um papel não
+   proprietário com privilégios nominais, e testar expiração, revogação e concorrência.
+2. Definir provisionamento e recuperação verificados, sem reaproveitar segredos do
+   Base44; mapear perfis, permissões por módulo e IDs originais sem promoção automática.
+3. Criar a interface HTTPS e proteção de login (cookie HttpOnly/Secure, defesa
+   contra CSRF, limitação distribuída de tentativas e trilha sem credenciais).
+4. Homologar em duas empresas, pelo navegador, equipe e portal; prever reemissão
+   controlada de PINs e links de clientes. Validar rollback antes de qualquer corte.
+
+**NO-GO para produção.** Não há aplicação automática nem mudanças em `main`,
+em serviços na VPS ou no domínio. Antes de merge, revisar também se o caminho de
+migração aciona algum workflow de sincronização.
