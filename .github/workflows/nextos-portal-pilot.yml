@@ -42,6 +42,8 @@ jobs:
           p="nextos-portal-https-qa-$GITHUB_RUN_ID"
           b="nextos-chromium-qa-$GITHUB_RUN_ID"
           trap 'docker rm -f "$p" "$b" "nextos-portal-proxy-qa-$GITHUB_RUN_ID" >/dev/null 2>&1 || true' EXIT
+          npm ci --ignore-scripts
+          ./node_modules/.bin/vite build --config migration/vps-auth-pilot/react/vite.config.mjs
           mkdir -p "$w"
           npm install --prefix "$w" --no-save --package-lock=false --ignore-scripts playwright@1.57.0
           docker run -d --rm --name "$b" --network host -v "$w:/qa:ro" \
@@ -56,4 +58,4 @@ jobs:
           done
           docker exec "$p" pg_isready -h /tmp -U nextos_qa_owner
           PLAYWRIGHT_MODULE="$w/node_modules/playwright/index.mjs" NEXTOS_QA_CONTAINER="$p" \
-            NEXTOS_QA_TRAEFIK=1 NEXTOS_QA_BROWSER_WS=ws://127.0.0.1:8769/ node migration/vps-auth-pilot/pg-https-smoke.mjs
+            NEXTOS_QA_REACT_DIST="$PWD/migration/vps-auth-pilot/react/dist" NEXTOS_QA_TRAEFIK=1 NEXTOS_QA_BROWSER_WS=ws://127.0.0.1:8769/ node migration/vps-auth-pilot/pg-https-smoke.mjs

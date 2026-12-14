@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, rmSync, readdirSync } from 'node:fs';
 import { createServer, request } from 'node:https';
 import { createServer as reserveTCP } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -103,7 +103,15 @@ try{
     assert.ok(['qa-client-a','qa-client-b'].includes(objectId));
     return readFileSync(join(root,objectId+'.pdf'));
   });
-  handler=createPilotHandler({origin,preview:Boolean(process.env.NEXTOS_QA_BROWSER_WS),service:{},portal:createPilotPortal({...adapter,secret,crypto:{hashPortalPin,verifyPortalPin,issuePortalSession,verifyPortalSession}})});
+  const dist=process.env.NEXTOS_QA_REACT_DIST;
+  const reactAssets=dist?new Map([['/index.html',['text/html',readFileSync(join(dist,'index.html'))]]]):undefined;
+  if(reactAssets){
+    for(const asset of readdirSync(join(dist,'assets'))){
+      if(!/^[a-zA-Z0-9_-]+\.(js|css)$/.test(asset))throw Error('Unexpected pilot asset');
+      reactAssets.set('/assets/'+asset,[asset.endsWith('.js')?'text/javascript':'text/css',readFileSync(join(dist,'assets',asset))]);
+    }
+  }
+  handler=createPilotHandler({origin,reactAssets,preview:Boolean(process.env.NEXTOS_QA_BROWSER_WS),service:{},portal:createPilotPortal({...adapter,secret,crypto:{hashPortalPin,verifyPortalPin,issuePortalSession,verifyPortalSession}})});
   const req=(path,{pin,cookie}={})=>new Promise((ok,err)=>{
     const r=request(origin+path,{method:pin?'POST':'GET',ca:cert,headers:{Origin:origin,...(cookie?{Cookie:cookie}:{}),...(pin?{'Content-Type':'application/json'}:{})}},res=>{
       const out=[];res.on('data',c=>out.push(c));res.on('end',()=>ok({status:res.statusCode,headers:res.headers,bytes:Buffer.concat(out)}));
@@ -168,7 +176,7 @@ try{
         await page.reload(); await page.getByLabel('PIN de acesso').waitFor();
         assert.equal(await file.isVisible(),false);
         await context.close();
-        console.log('NEXTOS_BROWSER_POSTGRES_PDF_PASS',mode,path.startsWith('/portal')?'portal':'legacy');
+        console.log(reactAssets?'NEXTOS_REACT_POSTGRES_PDF_PASS':'NEXTOS_BROWSER_POSTGRES_PDF_PASS',mode,path.startsWith('/portal')?'portal':'legacy');
       }
     }
   }

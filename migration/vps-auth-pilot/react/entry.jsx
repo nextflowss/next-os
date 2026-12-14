@@ -1,0 +1,68 @@
+import React, {useEffect, useRef, useState} from 'react';
+import {createRoot} from 'react-dom/client';
+
+const link=location.pathname.startsWith('/acompanhar/')
+  ? location.pathname.slice('/acompanhar/'.length)
+  : new URL(location.href).searchParams.get('link');
+const usable=/^[A-Za-z0-9_-]{1,120}$/.test(link??'');
+const query=new URLSearchParams({link:link??''});
+const api='/pilot/portal/';
+
+function Portal(){
+  const [state,setState]=useState(usable?'loading':'no-link');
+  const [note,setNote]=useState(usable?'Verificando acesso…':'Abra o link de acesso que você recebeu.');
+  const [pin,setPin]=useState('');
+  const [busy,setBusy]=useState(false);
+  const activeAction=useRef(false);
+  const input=useRef(null);
+  useEffect(()=>{
+    if(!usable)return;
+    const abort=new AbortController();
+    void fetch(api+'access?'+query,{cache:'no-store',signal:abort.signal})
+      .then(r=>{
+        if(abort.signal.aborted)return;
+        setState(r.ok?'inside':'login');
+        setNote(r.ok?'Acesso confirmado.':r.status===403?'Digite o PIN de 4 números.':'Portal indisponível. Tente novamente.');
+      })
+      .catch(()=>{if(!abort.signal.aborted){setState('login');setNote('Sem conexão. Tente novamente.');}});
+    return ()=>abort.abort();
+  },[]);
+  useEffect(()=>{if(state==='login')input.current?.focus();},[state]);
+  async function signIn(e){
+    e.preventDefault();
+    if(activeAction.current||!/^\d{4}$/.test(pin))return;
+    activeAction.current=true;setBusy(true);
+    try{
+      const r=await fetch(api+'pin',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({link,pin})});
+      setState(r.ok?'inside':'login');
+      setNote(r.ok?'Acesso confirmado.':r.status===403?'PIN não aceito ou acesso indisponível.':'Portal indisponível. Tente novamente.');
+    }catch{setNote('Sem conexão. Tente novamente.');}
+    finally{setPin('');setBusy(false);activeAction.current=false;}
+  }
+  async function leave(){
+    if(activeAction.current)return;
+    activeAction.current=true;setBusy(true);
+    try{
+      const r=await fetch(api+'leave',{method:'POST',cache:'no-store'});
+      if(!r.ok)throw Error();
+      setState('login');setNote('Sessão encerrada neste navegador.');
+    }catch{setNote('Não foi possível sair. Tente novamente.');}
+    finally{setBusy(false);activeAction.current=false;}
+  }
+  return <main>
+    <small>Next OS · Ambiente de teste</small>
+    <h1>Portal do Cliente</h1>
+    <p role="status" aria-live="polite">{note}</p>
+    {state==='login'&&<form onSubmit={signIn}>
+      <label htmlFor="pin">PIN de acesso</label>
+      <input ref={input} id="pin" type="password" autoComplete="off" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={pin}
+        onChange={e=>setPin(e.target.value.replace(/\D/g,'').slice(0,4))} required />
+      <button type="submit" disabled={busy}>Entrar</button>
+    </form>}
+    {state==='inside'&&<section aria-label="Arquivos do cliente">
+      <h2>Teu roteiro</h2><a href={api+'client.pdf?'+query} download>Baixar roteiro do cliente</a>
+      <button id="leave" type="button" onClick={leave} disabled={busy}>Sair deste navegador</button>
+    </section>}
+  </main>;
+}
+createRoot(document.getElementById('root')).render(<Portal/>);
