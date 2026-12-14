@@ -1,0 +1,65 @@
+import {createPilotHandler} from './http.mjs';
+import {createPilotPortal} from './portal.mjs';
+import {postgresPortal} from './portal-postgres.mjs';
+import {createIdentifierLogin} from './identifier.mjs';
+import {createStaffRuntime,postgresStaffLimiter} from './staff-runtime.mjs';
+import {postgresAuditAppend} from './privacy-audit.mjs';
+import {postgresStore} from './postgres.mjs';
+import {createStaffWeb} from './staff-web.mjs';
+import {createStaffWorkspaces} from './staff-workspaces.mjs';
+import {createStaffProjects} from './staff-projects.mjs';
+
+const staffRoutes=new Set(['/entrar','/entrar/estilo.css','/entrar/sessao.js','/pilot/staff/login','/pilot/staff/access',
+ '/pilot/staff/logout','/api/v1/staff/projects','/api/v1/staff/workspaces']);
+const portalRoutes=new Set(['/portal','/pilot/portal/preview.css','/pilot/portal/preview.js','/pilot/portal/pin',
+ '/pilot/portal/access','/pilot/portal/leave','/pilot/portal/client.pdf','/pilot/portal/contract',
+ '/pilot/portal/contract.pdf','/pilot/portal/receipt.pdf']);
+
+function fail(res,status,error){
+ if(res.headersSent){res.destroy();return;}
+ res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',
+  'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});
+ res.end(JSON.stringify({error}));
+}
+
+/** Internal HTTPS candidate. Never treats the two pilots as the complete /os application. */
+export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,identifierKey,portalCrypto,readPrivatePdf,reactAssets=new Map()}){
+ const expected=new URL(origin);
+ if(expected.protocol!=='https:'||expected.origin!==origin||
+  !['auth','audit','limiter','projects','portal'].every(k=>typeof pools?.[k]?.query==='function')||
+  new Set(['auth','audit','limiter','projects','portal'].map(k=>pools[k])).size!==5||
+  typeof readPrivatePdf!=='function'||!(reactAssets instanceof Map)||
+  !Buffer.isBuffer(identifierKey)||identifierKey.length<32||
+  typeof portalKey!=='string'||!/^[a-f0-9]{64}$/.test(portalKey))
+    throw TypeError('Separate DB capabilities, dedicated keys and HTTPS are required');
+ const keys=[staffKeys?.auditKey,staffKeys?.limiterKey,identifierKey,Buffer.from(portalKey,'hex')];
+ if(keys.some(k=>!Buffer.isBuffer(k)||k.length!==32)||new Set(keys.map(k=>k.toString('hex'))).size!==keys.length)
+  throw TypeError('All session and privacy keys must be independent');
+ const verifiedAssets=new Map();
+ for(const [path,asset] of reactAssets){
+  if(path!=='/index.html'&&!/^\/assets\/[A-Za-z0-9_-]+\.(?:js|css)$/.test(path))
+   throw TypeError('Unexpected portal asset');
+  const type=path==='/index.html'?'text/html':path.endsWith('.js')?'text/javascript':'text/css';
+  if(!Array.isArray(asset)||asset[0]!==type||!(typeof asset[1]==='string'||Buffer.isBuffer(asset[1])))
+   throw TypeError('Unexpected asset MIME type');
+  verifiedAssets.set(path,[asset[0],asset[1]]);
+ }
+ const runtime=await createStaffRuntime({origin,store:postgresStore(pools.auth),
+  append:postgresAuditAppend(pools.audit),consume:postgresStaffLimiter(pools.limiter),auditKey:staffKeys.auditKey,limiterKey:staffKeys.limiterKey});
+ const team=createStaffWeb({origin,runtime,staffProjects:createStaffProjects({origin,pool:pools.projects}),
+  staffWorkspaces:createStaffWorkspaces({origin,pool:pools.projects})});
+ const portal=createPilotHandler({origin,preview:true,reactAssets:verifiedAssets,identifierLogin:createIdentifierLogin(pools.portal,identifierKey),
+  portal:createPilotPortal({...postgresPortal(pools.portal,readPrivatePdf),secret:portalKey,crypto:portalCrypto})});
+ return async (req,res)=>{
+  if(!req.socket.encrypted||req.headers.host!==expected.host)return fail(res,403,'origin_required');
+  const target=String(req.url??''),path=target.split('?')[0];
+  if(target.length>2048||!path.startsWith('/')||path.startsWith('//')||/[\\%#\x00-\x20]/.test(path))
+   return fail(res,400,'invalid_request');
+  // Deliberately do not claim /os, /.well-known, callback or existing WhatsApp webhook routes.
+  if(staffRoutes.has(path))return team(req,res);
+  if(portalRoutes.has(path)||/^\/acompanhar\/[A-Za-z0-9_-]{1,120}$/.test(path)||
+     (path.startsWith('/assets/')&&verifiedAssets.has(path)))return portal(req,res);
+  if(path==='/health/ready')return fail(res,503,'full_application_not_integrated');
+  return fail(res,404,'not_found');
+ };
+}
