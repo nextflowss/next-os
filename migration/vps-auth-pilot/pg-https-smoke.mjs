@@ -181,14 +181,16 @@ try{
     psql('TRUNCATE nextos_portal_pilot.pin_attempt;');
     const views=[['desktop',{width:1280,height:900}],['mobile',{width:390,height:844}]];
     for(const [mode,viewport] of views){
-      for(const [path,target,validPin,bytes] of [
-        ['/portal?link=',link,secondPin,fixture], ['/acompanhar/',other,firstPin,secondFile]
+      for(const [path,target,validPin,bytes,identifier] of [
+        ['/portal?link=',link,secondPin,fixture], ['/acompanhar/',other,firstPin,secondFile],
+        ...(reactAssets?[['/portal',link,secondPin,fixture,ids[0]]]:[])
       ]){
         const context=await browser.newContext({viewport,isMobile:mode==='mobile',hasTouch:mode==='mobile',
           ignoreHTTPSErrors:true,acceptDownloads:true});
         await context.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
         const page=await context.newPage();
-        await page.goto(origin+path+target);
+        await page.goto(origin+path+(identifier?'':target));
+        if(identifier) await page.getByLabel('E-mail, CPF ou CNPJ').fill(identifier);
         await page.getByLabel('PIN de acesso').fill(validPin);
         await page.getByRole('button',{name:'Entrar',exact:true}).click();
         const file=page.getByRole('link',{name:'Baixar roteiro do cliente'});
@@ -205,7 +207,7 @@ try{
         await page.reload(); await page.getByLabel('PIN de acesso').waitFor();
         assert.equal(await file.isVisible(),false);
         await context.close();
-        console.log(reactAssets?'NEXTOS_REACT_POSTGRES_PDF_PASS':'NEXTOS_BROWSER_POSTGRES_PDF_PASS',mode,path.startsWith('/portal')?'portal':'legacy');
+        console.log(reactAssets?'NEXTOS_REACT_POSTGRES_PDF_PASS':'NEXTOS_BROWSER_POSTGRES_PDF_PASS',mode,identifier?'identifier':path.startsWith('/portal')?'portal':'legacy');
       }
     }
   }

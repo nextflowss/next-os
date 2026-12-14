@@ -17,6 +17,7 @@ function Portal(){
   const [busy,setBusy]=useState(false);
   const activeAction=useRef(false);
   const input=useRef(null);
+  const initial=useRef(null);
   useEffect(()=>{
     if(!usable)return;
     const abort=new AbortController();
@@ -29,7 +30,7 @@ function Portal(){
       .catch(()=>{if(!abort.signal.aborted){setState('login');setNote('Sem conexão. Tente novamente.');}});
     return ()=>abort.abort();
   },[]);
-  useEffect(()=>{if(state==='login')input.current?.focus();},[state]);
+  useEffect(()=>{if(state==='login')(byId?initial:input).current?.focus();},[state]);
   async function signIn(e){
     e.preventDefault();
     if(activeAction.current||!/^\d{4}$/.test(pin))return;
@@ -57,7 +58,7 @@ function Portal(){
     <p role="status" aria-live="polite">{note}</p>
     {state==='login'&&<form onSubmit={signIn}>
       {byId&&<><label htmlFor="identifier">E-mail, CPF ou CNPJ</label>
-      <input id="identifier" type="text" autoComplete="username" maxLength={254} value={identifier}
+      <input ref={initial} id="identifier" type="text" autoComplete="username" maxLength={254} value={identifier}
         onChange={e=>setIdentifier(e.target.value)} required /></>}
       <label htmlFor="pin">PIN de acesso</label>
       <input ref={input} id="pin" type="password" autoComplete="off" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={pin}
