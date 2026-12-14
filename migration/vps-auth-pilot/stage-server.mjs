@@ -7,6 +7,7 @@ import {createPilotHandler} from './http.mjs';
 import {createPilotPortal} from './portal.mjs';
 import {createIdentifierLogin,lookupIdentifierStatement} from './identifier.mjs';
 import {postgresPortal,statements} from './portal-postgres.mjs';
+import {publicStagingOrigin,stageAccessVerifier} from './stage-access.mjs';
 import * as crypto from '../../base44/shared/client-portal-security.ts';
 
 const cfg=JSON.parse(readFileSync('/staging/runtime.json','utf8'));
@@ -45,15 +46,28 @@ const storage=async id=>{
   return bytes.length<=1024*1024 && bytes.subarray(0,5).toString()==='%PDF-'?bytes:null;
 };
 const adapter=postgresPortal(pool,storage);
-const handle=createPilotHandler({origin:cfg.origin,preview:true,reactAssets:assets,service:{},
+const handlerFor=origin=>createPilotHandler({origin,preview:true,reactAssets:assets,service:{},
   identifierLogin:createIdentifierLogin(pool,Buffer.from(cfg.identifierKey,'hex')),
   portal:createPilotPortal({...adapter,secret:cfg.portalKey,crypto})});
+const handle=handlerFor(cfg.origin);
+const external=cfg.access?handlerFor(publicStagingOrigin):null;
+const access=cfg.access?stageAccessVerifier(cfg.access):null;
 const srv=createServer({key:readFileSync('/staging/tls.key'),cert:readFileSync('/staging/tls.pem'),minVersion:'TLSv1.2'},(req,res)=>{
   if(req.method==='GET' && req.url==='/healthz' && req.headers.host==='127.0.0.1:18443'){
     void exec('psql',['-XqAt','-h',cfg.dbHost,'-U','nextos_stage_read','-d','nextos_stage','-c','SELECT count(*) FROM nextos_portal_pilot.eligible_link'],
       {env:{PATH:process.env.PATH,PGPASSWORD:cfg.dbPassword,PGCONNECT_TIMEOUT:'2',PGOPTIONS:'-c statement_timeout=2000'},timeout:3000})
       .then(({stdout})=>{if(Number(stdout.trim())<1) throw Error('No fixture');res.writeHead(200,{'Cache-Control':'no-store'});res.end('nextos-homologacao\n');})
       .catch(()=>{res.writeHead(503);res.end('unavailable\n');});
+    return;
+  }
+  if(req.headers.host===new URL(publicStagingOrigin).host){
+    // Separate virtual host. Do not trust forwarded host, origin or mail headers.
+    void (async()=>{
+      if(!external||!await access(req.headers['cf-access-jwt-assertion'])){
+        req.resume();res.writeHead(403,{'Cache-Control':'no-store'});res.end('Access required');return;
+      }
+      await external(req,res);
+    })();
     return;
   }
   void handle(req,res);
