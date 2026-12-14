@@ -78,10 +78,11 @@ try{
     const edgePort=reservation.address().port;
     await new Promise(resolve=>reservation.close(resolve));
     origin='https://127.0.0.1:'+edgePort;
+    // This JSON-shaped YAML is loaded by both tested Traefik versions.
     const service=transport=>({loadBalancer:{servers:[{url:upstream}],passHostHeader:true,serversTransport:transport}});
     const transport=name=>({serverName:name,rootCAs:['/qa/cert.pem']});
     const hostRule='Host(`127.0.0.1`)';
-    writeFileSync(join(root,'traefik.json'),JSON.stringify({
+    writeFileSync(join(root,'traefik.yml'),JSON.stringify({
       tls:{certificates:[{certFile:'/qa/cert.pem',keyFile:'/qa/key.pem'}],stores:{default:{defaultCertificate:{certFile:'/qa/cert.pem',keyFile:'/qa/key.pem'}}}},
       http:{
         routers:{
@@ -94,7 +95,7 @@ try{
     }),{mode:0o600});
     proxyContainer=container.replace('https','proxy');
     execFileSync('docker',['run','-d','--rm','--name',proxyContainer,'--network','host','-v',root+':/qa:ro',
-      'traefik:v3.4.5','--entrypoints.qa.address=127.0.0.1:'+edgePort,'--providers.file.filename=/qa/traefik.json','--log.level=ERROR'],
+      'traefik:v3.4.5','--entrypoints.qa.address=127.0.0.1:'+edgePort,'--providers.file.filename=/qa/traefik.yml','--log.level=ERROR'],
       {stdio:['ignore','ignore','inherit'],timeout:120000});
   }
 
