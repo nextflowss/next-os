@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { createServer, request } from 'node:https';
+import { createServer as reserveTCP } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createPilotHandler } from './http.mjs';
@@ -32,7 +33,7 @@ const secondPin=String(1000+(Number(firstPin)-1000+1)%9000);
 const firstHash=await hashPortalPin(firstPin,'client-a',secret);
 const firstHashB=await hashPortalPin(firstPin,'client-b',secret);
 const secondHash=await hashPortalPin(secondPin,'client-a',secret);
-let server, browser;
+let server, browser, proxyContainer;
 function fixturePDF(label){
   if(!/^[A-Z0-9 -]+$/.test(label)) throw Error('QA marker only');
   const drawing='BT /F1 24 Tf 40 120 Td ('+label+') Tj ET\n';
@@ -59,7 +60,7 @@ try{
     (:'v1','B','client-b','cycle-b','client','qa-client-b',true);
   `,{vars:[digest(link),digest(other),firstHash,firstHashB]});
   execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-keyout',keyPath,'-out',certPath,
-    '-subj','/CN=localhost','-addext','subjectAltName=IP:127.0.0.1'],{stdio:'ignore'});
+    '-subj','/CN=localhost','-addext','subjectAltName=IP:127.0.0.1,DNS:nextos-upstream.test'],{stdio:'ignore'});
   const cert=readFileSync(certPath);
   const fixture=fixturePDF('QA CLIENT A');
   writeFileSync(join(root,'qa-client-a.pdf'),fixture,{mode:0o600});
@@ -69,7 +70,34 @@ try{
   let handler;
   server=createServer({cert,key:readFileSync(keyPath)},(req,res)=>handler(req,res));
   await new Promise((ok,err)=>{server.once('error',err);server.listen(0,'127.0.0.1',ok);});
-  const origin='https://127.0.0.1:'+server.address().port;
+  const upstream='https://127.0.0.1:'+server.address().port;
+  let origin=upstream;
+  if (process.env.NEXTOS_QA_TRAEFIK === '1'){
+    const reservation=reserveTCP();
+    await new Promise((resolve,reject)=>{reservation.once('error',reject);reservation.listen(0,'127.0.0.1',resolve);});
+    const edgePort=reservation.address().port;
+    await new Promise(resolve=>reservation.close(resolve));
+    origin='https://127.0.0.1:'+edgePort;
+    const service=transport=>({loadBalancer:{servers:[{url:upstream}],passHostHeader:true,serversTransport:transport}});
+    const transport=name=>({serverName:name,rootCAs:['/qa/cert.pem']});
+    const hostRule='Host(`127.0.0.1`)';
+    writeFileSync(join(root,'traefik.json'),JSON.stringify({
+      tls:{certificates:[{certFile:'/qa/cert.pem',keyFile:'/qa/key.pem'}],stores:{default:{defaultCertificate:{certFile:'/qa/cert.pem',keyFile:'/qa/key.pem'}}}},
+      http:{
+        routers:{
+          portal:{rule:hostRule,service:'portal',entryPoints:['qa'],tls:{}},
+          'qa-bad-sni':{rule:hostRule+' && Path(`/_qa_bad_sni`)',priority:100,service:'bad',entryPoints:['qa'],tls:{}}
+        },
+        services:{portal:service('trusted'),bad:service('wrong-name')},
+        serversTransports:{trusted:transport('nextos-upstream.test'),'wrong-name':transport('mismatch-upstream.test')}
+      }
+    }),{mode:0o600});
+    proxyContainer=container.replace('https','proxy');
+    execFileSync('docker',['run','-d','--rm','--name',proxyContainer,'--network','host','-v',root+':/qa:ro',
+      'traefik:v3.4.5','--entrypoints.qa.address=127.0.0.1:'+edgePort,'--providers.file.filename=/qa/traefik.json','--log.level=ERROR'],
+      {stdio:['ignore','ignore','inherit'],timeout:120000});
+  }
+
   const adapter=postgresPortal(pool,async objectId=>{
     assert.ok(['qa-client-a','qa-client-b'].includes(objectId));
     return readFileSync(join(root,objectId+'.pdf'));
@@ -82,6 +110,16 @@ try{
   });
   const pin=v=>req('/pilot/portal/pin',{pin:v}), get=(cookie,l=link)=>req('/pilot/portal/client.pdf?link='+l,{cookie});
   const cookie=r=>r.headers['set-cookie'][0].split(';')[0];
+  if(proxyContainer){
+    let ready=false;
+    for(let i=0;i<40;i++){
+      try{ if((await req('/pilot/portal/access?link='+link)).status===403){ready=true;break;} }catch{}
+      await new Promise(resolve=>setTimeout(resolve,250));
+    }
+    assert.equal(ready,true,'Private proxy never became available');
+    const wrong=await req('/_qa_bad_sni');
+    assert.ok([500,502].includes(wrong.status),'The proxy must refuse a backend certificate with incorrect SNI');
+  }
   const first=await pin(firstPin);
   assert.equal(first.status,200);
   assert.deepEqual((await get(cookie(first))).bytes,fixture);
@@ -97,6 +135,7 @@ try{
   assert.equal((await pin(secondPin)).status,200);
   assert.equal((await pin(secondPin)).status,403);
   console.log('NEXTOS_PORTAL_HTTPS_POSTGRES_OK');
+  if(proxyContainer) console.log('NEXTOS_TRAEFIK_TLS_VERIFIED_BACKEND_AND_BAD_SNI_DENIED');
   if(process.env.NEXTOS_QA_BROWSER_WS){
     assert.match(process.env.NEXTOS_QA_BROWSER_WS,/^ws:\/\/127\.0\.0\.1:\d+\/$/);
     const {chromium}=await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
@@ -135,5 +174,6 @@ try{
 }finally{
   await browser?.close();
   if(server?.listening)await new Promise(resolve=>server.close(resolve));
+  if(proxyContainer){try{execFileSync('docker',['rm','-f',proxyContainer],{stdio:'ignore',timeout:10000});}catch{}}
   rmSync(root,{recursive:true,force:true});
 }
