@@ -14,17 +14,31 @@ const html=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <section id="sessao" hidden><h2>Sessão da equipe</h2>
 <p>Validação de acesso. Os módulos do aplicativo ainda não estão ligados a esta sessão.</p>
 <form id="empresa" method="post" action="/entrar">
-<label for="codigo">Código da empresa</label><input id="codigo" autocomplete="off" required maxlength="120">
+<!-- WORKSPACE_INPUT -->
 <button>Verificar acesso</button></form><!-- PROJECTS -->
 <button id="sair" type="button">Sair</button></section>
 </main></body></html>`;
+const workspaceInput='<label for="codigo">Empresa</label><select id="codigo" required data-workspaces="true"></select>';
+const manualWorkspaceInput='<label for="codigo">Código da empresa</label><input id="codigo" autocomplete="off" required maxlength="120">';
 const projectPanel=`<section id="projetos" hidden><h2>Projetos da empresa</h2><p id="projetos-status" role="status"></p>
 <ul id="projetos-lista" aria-label="Projetos"></ul><button id="projetos-mais" type="button" hidden>Mais projetos</button></section>`;
-const css=`*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#08090c;color:#eef0f5;font:1rem/1.5 system-ui;padding:1rem}main{width:min(100%,31rem);padding:clamp(1rem,5vw,2rem);border:1px solid #43444e;border-radius:1.25rem;background:#15161e}.brand{color:#f7a6e8;letter-spacing:.16em;font-weight:800}h1{font-size:clamp(1.55rem,5vw,2.2rem)}p{color:#d0d1dc}label,input,button{display:block}input,button{width:100%;min-height:44px;border-radius:.55rem;font:inherit}input{background:#0b0c12;color:#fff;border:1px solid #848595;margin:.3rem 0 1rem;padding:.6rem}button{border:0;background:#f4b8ea;color:#1a0718;font-weight:700;margin:.7rem 0;padding:.7rem}button:disabled{opacity:.65}:focus-visible{outline:3px solid #80eaff;outline-offset:2px}#mensagem{min-height:1.5em}`;
+const css=`*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#08090c;color:#eef0f5;font:1rem/1.5 system-ui;padding:1rem}main{width:min(100%,31rem);padding:clamp(1rem,5vw,2rem);border:1px solid #43444e;border-radius:1.25rem;background:#15161e}.brand{color:#f7a6e8;letter-spacing:.16em;font-weight:800}h1{font-size:clamp(1.55rem,5vw,2.2rem)}p{color:#d0d1dc}label,input,select,button{display:block}input,select,button{width:100%;min-height:44px;border-radius:.55rem;font:inherit}input,select{background:#0b0c12;color:#fff;border:1px solid #848595;margin:.3rem 0 1rem;padding:.6rem}button{border:0;background:#f4b8ea;color:#1a0718;font-weight:700;margin:.7rem 0;padding:.7rem}button:disabled{opacity:.65}:focus-visible{outline:3px solid #80eaff;outline-offset:2px}#mensagem{min-height:1.5em}`;
 const js=`const q=id=>document.getElementById(id);
 const form=q('acesso'), session=q('sessao'), company=q('empresa'), msg=q('mensagem');
 const status=message=>{msg.textContent=message;};
-const projects=q('projetos');
+const projects=q('projetos'), workspaceSelect=q('codigo').dataset?.workspaces==='true';
+async function loadWorkspaces(){
+  if(!workspaceSelect)return null;
+  const picker=q('codigo');picker.textContent='';picker.value='';
+  const result=await call('/api/v1/staff/workspaces');
+  if(result.code!==200||!Array.isArray(result.data?.workspaces))return 'Não foi possível listar tuas empresas.';
+  const label={admin:'Administrador',commercial:'Comercial',finance:'Financeiro',operations:'Operações'};
+  for(const item of result.data.workspaces){
+    if(typeof item?.companyId!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(item.companyId)||!Object.hasOwn(label,item.role))continue;
+    const option=document.createElement('option');option.value=item.companyId;option.textContent=item.companyId+' · '+label[item.role];picker.append(option);
+  }
+  return result.data.workspaces.length===0?'Teu usuário não tem uma empresa habilitada.':null;
+}
 let busy=false, projectCompany='', nextProject=null;
 function resetProjects(){
   if(!projects)return;
@@ -75,7 +89,10 @@ form.addEventListener('submit',event=>{
     const r=await call('/pilot/staff/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password})});
     if(r.code===200&&r.data?.authenticated===true){
       q('email').value='';form.hidden=true;session.hidden=false;
-      status('Sessão iniciada. Confere o acesso à tua empresa.');q('codigo').focus();
+      status('Sessão iniciada. Confere o acesso à tua empresa.');
+      const workspaceIssue=await loadWorkspaces();
+      if(workspaceIssue)status(workspaceIssue);
+      q('codigo').focus();
     }else{
       status(r.code===401?'E-mail ou senha inválidos.':r.code===429?'Muitas tentativas. Aguarda e tenta novamente.':'Não foi possível entrar agora.');
       q('senha').focus();
@@ -100,10 +117,10 @@ company.addEventListener('submit',event=>{
 q('sair').addEventListener('click',()=>void action(async()=>{
   const r=await call('/pilot/staff/logout',{method:'POST'});
   if(r.code!==200){status('Não consegui confirmar a saída. Tenta novamente.');return;}
-  resetProjects();q('codigo').value='';session.hidden=true;form.hidden=false;status('Sessão encerrada.');q('email').focus();
+  resetProjects();if(workspaceSelect)q('codigo').textContent='';q('codigo').value='';session.hidden=true;form.hidden=false;status('Sessão encerrada.');q('email').focus();
 }));`;
 const assets=new Map([['/entrar',['text/html',html]],['/entrar/estilo.css',['text/css',css]],['/entrar/sessao.js',['text/javascript',js]]]);
-export function createStaffWeb({origin,runtime,staffProjects}) {
+export function createStaffWeb({origin,runtime,staffProjects,staffWorkspaces}) {
   const expected=new URL(origin);
   if(expected.protocol!=='https:'||expected.origin!==origin||typeof runtime!=='function')throw new TypeError('Runtime HTTPS obrigatório');
   const staticAsset=(request,response)=>{
@@ -120,8 +137,10 @@ export function createStaffWeb({origin,runtime,staffProjects}) {
       'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
       'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
     });
-    const content=request.url==='/entrar'?asset[1].replace('<!-- PROJECTS -->',staffProjects?projectPanel:''):asset[1];
+    const content=request.url==='/entrar'?asset[1].replace('<!-- PROJECTS -->',staffProjects?projectPanel:'').replace('<!-- WORKSPACE_INPUT -->',staffWorkspaces?workspaceInput:manualWorkspaceInput):asset[1];
     response.end(request.method==='HEAD'?undefined:content);
   };
-  return (req,res)=>runtime(req,res,(request,response)=>staffProjects?staffProjects(request,response,staticAsset):staticAsset(request,response));
+  const projects=(req,res)=>staffProjects?staffProjects(req,res,staticAsset):staticAsset(req,res);
+  const workspaces=(req,res)=>staffWorkspaces?staffWorkspaces(req,res,projects):projects(req,res);
+  return (req,res)=>runtime(req,res,workspaces);
 }

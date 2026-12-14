@@ -9,6 +9,7 @@ import {createServer,request} from 'node:https';
 import {runInNewContext} from 'node:vm';
 import {createStaffWeb} from './staff-web.mjs';
 import pg from 'pg';
+import {createStaffWorkspaces} from './staff-workspaces.mjs';
 import {createStaffProjects} from './staff-projects.mjs';
 import {hashPassword} from './session.mjs';
 import {postgresStore} from './postgres.mjs';
@@ -60,7 +61,7 @@ try {
  await assert.rejects(asRole('qa_audit').query('SELECT count(*) FROM nextos_privacy.auth_event'),e=>e.code==='42501');
  await assert.rejects(asRole('qa_auth').query('SELECT count(*) FROM nextos_privacy.staff_account_attempt'),e=>e.code==='42501');
  await q('INSERT INTO nextos_auth.identity (id,email,password_hash,enabled) VALUES ($1,$2,$3,true)', ['qa-staff',email,await hashPassword(pw)]);
- await q("INSERT INTO nextos_auth.membership VALUES ('qa-staff','QA-A','operations',true),('qa-staff','QA-C','operations',true),('qa-staff','QA-D','operations',true)");
+ await q("INSERT INTO nextos_auth.membership VALUES ('qa-staff','QA-A','operations',true),('qa-staff','QA-C','operations',true),('qa-staff','QA-D','operations',true),('qa-staff','QA-B','finance',false)");
  await q(`INSERT INTO nextos_read_model.staff_project_grant VALUES ('QA-A','qa-staff'),('QA-C','qa-staff');
  INSERT INTO nextos_read_model.project (company_id,project_id,title,status,archived)
  SELECT 'QA-A','p'||lpad(i::text,2,'0'),'Projeto '||i,'planejamento',i=33 FROM generate_series(1,33) AS i;
@@ -75,7 +76,7 @@ try {
  await new Promise((ok,err)=>{server.once('error',err);server.listen(0,'127.0.0.1',ok);});
  const port=server.address().port, origin='https://nextflowss.com:'+port;
  const runtime=await createStaffRuntime({origin,store:postgresStore(asRole('qa_auth')),append:postgresAuditAppend(asRole('qa_audit')),consume:postgresStaffLimiter(asRole('qa_limit')),auditKey:randomBytes(32),limiterKey:randomBytes(32)});
- handler=createStaffWeb({origin,runtime,staffProjects:createStaffProjects({origin,pool:asRole('qa_projects')})});
+ handler=createStaffWeb({origin,runtime,staffProjects:createStaffProjects({origin,pool:asRole('qa_projects')}),staffWorkspaces:createStaffWorkspaces({origin,pool:asRole('qa_projects')})});
  const call=(path,{body,cookie,method=body?'POST':'GET'}={})=>new Promise((ok,fail)=>{
    const r=request({hostname:'127.0.0.1',port,path,servername:'nextflowss.com',agent:false,ca:cert,method,headers:{Host:'nextflowss.com:'+port,Origin:origin,...(body?{'Content-Type':'application/json'}:{}),...(cookie?{Cookie:cookie}:{})}},resp=>{
      const data=[];resp.on('data',c=>data.push(c));resp.on('end',()=>ok({status:resp.statusCode,headers:resp.headers,body:resp.headers['content-type']?.startsWith('application/json')?JSON.parse(Buffer.concat(data).toString()||'null'):Buffer.concat(data).toString()}));
@@ -85,6 +86,7 @@ try {
  assert.equal(page.status,200);
  assert.match(page.body,/Entrar no Next OS/);
  assert.match(page.body,/type="password"/);
+ assert.match(page.body,/<select id="codigo" required data-workspaces="true">/);
  assert.doesNotMatch(page.body,/PIN|base44/i);
  assert.match(page.headers['content-security-policy'],/frame-ancestors 'none'/);
  assert.equal(page.headers['cache-control'],'no-store');
@@ -95,12 +97,13 @@ try {
  const ids=['acesso','sessao','empresa','mensagem','email','senha','codigo','sair','projetos','projetos-lista','projetos-status','projetos-mais'];
  const nodes=Object.fromEntries(ids.map(id=>[id,{value:'',textContent:'',events:{},hidden:true,
    addEventListener(name,fn){this.events[name]=fn;},focus(){},append(item){this.textContent+=item.textContent;}}]));
+ nodes.codigo.dataset={workspaces:'true'};
  let cookie;
  const btn={disabled:false};
  runInNewContext(script.body,{
    document:{getElementById:id=>nodes[id],querySelectorAll:()=>[btn],createElement:()=>({})},
    async fetch(path,opts){
-     assert.ok(path.startsWith('/pilot/staff/')||path.startsWith('/api/v1/staff/projects?'));
+     assert.ok(path.startsWith('/pilot/staff/')||path.startsWith('/api/v1/staff/projects?')||path==='/api/v1/staff/workspaces');
      assert.equal(opts.credentials,'same-origin');
      const r=await call(path,{method:opts.method,body:opts.body?JSON.parse(opts.body):undefined,cookie});
      if(r.headers['set-cookie'])cookie=r.headers['set-cookie'][0].split(';')[0];
@@ -117,6 +120,18 @@ try {
  assert.equal(nodes.senha.value,'');
  assert.equal(nodes.sessao.hidden,false);
  assert.match(nodes.mensagem.textContent,/Sessão iniciada/);
+ assert.match(nodes.codigo.textContent,/QA-A/);
+ assert.doesNotMatch(nodes.codigo.textContent,/QA-B/);
+ const route='/api/v1/staff/workspaces';
+ assert.equal((await call(route)).status,403);
+ const workspaces=await call(route,{cookie});
+ assert.equal(workspaces.status,200);
+ assert.deepEqual(workspaces.body.workspaces,[
+   {companyId:'QA-A',role:'operations',projectsRead:true},
+   {companyId:'QA-C',role:'operations',projectsRead:true},
+   {companyId:'QA-D',role:'operations',projectsRead:false}
+ ]);
+ assert.equal((await call(route+'?company=QA-B',{cookie})).status,400);
  assert.equal((await q('SELECT count(*)::int AS n FROM nextos_auth.session')).rows[0].n,1);
  nodes.codigo.value='QA-A';await click('empresa','submit');
  assert.match(nodes.mensagem.textContent,/Acesso confirmado: Operações/);
@@ -147,12 +162,13 @@ try {
  assert.match(nodes.mensagem.textContent,/Sessão encerrada/);
  assert.equal((await call('/pilot/staff/access?company=QA-A',{cookie:before})).status,403);
  assert.equal((await call(endpoint+'QA-A',{cookie:before})).status,403);
+ assert.equal((await call(route,{cookie:before})).status,403);
  assert.equal((await q('SELECT count(*)::int AS n FROM nextos_auth.session')).rows[0].n,0);
  const audit=(await q('SELECT action,outcome,actor_ref,company_ref FROM nextos_privacy.auth_event')).rows;
  assert.equal(audit.length,5);
  assert.ok(!JSON.stringify(audit).includes(email));
  assert.match(audit.find(e=>e.outcome==='allowed').actor_ref,/^[a-f0-9]{64}$/);
  assert.equal((await q('SELECT count(*)::int AS n FROM nextos_privacy.staff_account_attempt')).rows[0].n,1);
- console.log('OK: HTTPS nextflowss.com local; senha sem PIN; sessão SQL; isolamento; logout; auditoria; limitador; projetos somente leitura paginados.');
+ console.log('OK: HTTPS nextflowss.com local; senha sem PIN; sessão SQL; isolamento; logout; auditoria; limitador; projetos somente leitura paginados; seletor de empresas por sessão, vínculo e permissão.');
  console.log((await q('select version()')).rows[0].version);
 } finally { if(server?.listening) await new Promise(ok=>server.close(ok)); await db.end(); await rm(dir,{recursive:true,force:true}); }
