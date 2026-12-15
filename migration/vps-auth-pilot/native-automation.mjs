@@ -41,7 +41,7 @@ export async function prepareNativeAutomation({db,scope,intent,key,entities,read
  if(!original)fail(404,'RECORD_NOT_FOUND');
  if(original.arquivado===true||(isContract?original.status_contrato!=='ativo':original.status==='cancelada'))fail(409,'AUTOMATION_SOURCE_CLOSED');
  const internalId='auto:'+kind+':'+commandId;
- let body,sourceData=original;
+ let body,sourceData=original,recurrenceWindow=null;
  if(isContract){
   // Build from the persisted contract, never from client-supplied installment
   // totals. Cap expansion before invoking the shared frontend planner.
@@ -67,8 +67,14 @@ export async function prepareNativeAutomation({db,scope,intent,key,entities,read
   }
   if(new Set(linked).size>1||original.ciclo_mensal_id&&original.projeto_id)fail(409,'OPERATIONAL_LINK_MISMATCH');
   for(const id of new Set(linked)){
-   const contract=await readRecord('Contrato',id);
+   const contract=await readRecord('Contrato',id,true);
    if(!contract||contract.arquivado===true||contract.status_contrato!=='ativo')fail(409,'AUTOMATION_PARENT_CLOSED');
+   if(original.cliente_id&&contract.cliente_id&&original.cliente_id!==contract.cliente_id)fail(409,'OPERATIONAL_LINK_MISMATCH');
+   const start=contract.data_inicio||null,end=contract.data_fim||null;
+   if(!date(start)||(end!==null&&!date(end))||(end!==null&&end<start))fail(409,'RECURRENCE_CONTRACT_WINDOW_INVALID');
+   if(intent.data.start_date<start||(end!==null&&intent.data.end_date>end))fail(409,'RECURRENCE_OUTSIDE_CONTRACT_WINDOW');
+   recurrenceWindow={start,end};
+   sourceData=[original,{id:contract.id,start,end}];
   }
   body={operation:'create_recurring_tasks',empresaId:companyId,sourceTaskId:sourceId,data:intent.data,commandId:internalId,origin:'funcao_backend'};
  }
@@ -95,6 +101,7 @@ export async function prepareNativeAutomation({db,scope,intent,key,entities,read
    const duplicates=await entities.Financeiro.filter({empresa_id:companyId,chave_idempotencia:payload.chave_idempotencia},'-created_date',10);
    if(duplicates.some(row=>row.arquivado!==true)){reconciliationBlocked=true;fail(409,'CONTRACT_SCHEDULE_REVIEW_REQUIRED');}
   }else if(payload.status!=='pendente'||payload.concluida!==false||payload.peca_conteudo_id||!date(payload.prazo)||
+   recurrenceWindow&&(payload.prazo<recurrenceWindow.start||recurrenceWindow.end!==null&&payload.prazo>recurrenceWindow.end)||
    ['cliente_id','ciclo_mensal_id','projeto_id'].some(f=>String(payload[f]||'')!==String(original[f]||'')))fail(409,'AUTOMATION_WRITE_SCOPE');
   const id=randomUUID(),now=new Date().toISOString(),row={...payload,id,arquivado:false,created_date:now,updated_date:now};
   const r=await db.query('INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES($1,$2,$3,$4::jsonb) RETURNING payload',[companyId,resource,id,JSON.stringify(row)]);

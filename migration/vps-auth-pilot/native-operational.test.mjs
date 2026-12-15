@@ -239,7 +239,21 @@ test('native task recurrence reuses calendar and responsible rules, retries with
  await h.db.query("UPDATE nextos_native.operational_record SET payload=jsonb_set(payload,'{ciclo_mensal_id}','\"cycle\"'::jsonb) WHERE record_id='task'");
  await h.db.query("UPDATE nextos_native.operational_record SET payload=jsonb_set(payload,'{contrato_id}','\"contract\"'::jsonb) WHERE record_id='cycle'");
  await h.db.query("UPDATE nextos_native.operational_record SET payload=jsonb_set(payload,'{status_contrato}','\"pausado\"'::jsonb) WHERE record_id='contract'");
- assert.equal((await h.call({...cmd,commandId:'recurrence-fixture-003'})).status,409);
+ assert.equal((await h.call({...cmd,commandId:'recurrence-fixture-003'})).body.code,'AUTOMATION_PARENT_CLOSED');
+ const setContractWindow=async fields=>h.db.query("UPDATE nextos_native.operational_record SET payload=payload||$1::jsonb WHERE record_id='contract'",[JSON.stringify(fields)]);
+ await setContractWindow({status_contrato:'ativo',data_inicio:'2027-01-01',data_fim:'2027-02-28'});
+ const outside=await h.call({...cmd,commandId:'recurrence-fixture-004'});
+ assert.equal(outside.status,409);assert.equal(outside.body.code,'RECURRENCE_OUTSIDE_CONTRACT_WINDOW');
+ const before=await h.call({...cmd,commandId:'recurrence-fixture-005',data:{...cmd.data,start_date:'2026-12-31',end_date:'2027-01-31'}});
+ assert.equal(before.status,409);assert.equal(before.body.code,'RECURRENCE_OUTSIDE_CONTRACT_WINDOW');
+ await setContractWindow({data_fim:'2027-04-31'});
+ assert.equal((await h.call({...cmd,commandId:'recurrence-fixture-006'})).body.code,'RECURRENCE_CONTRACT_WINDOW_INVALID');
+ assert.equal((await h.db.query("SELECT count(*)::int AS n FROM nextos_native.operational_record WHERE resource='Tarefa' AND payload ? 'prazo'")).rows[0].n,3);
+ assert.equal((await h.db.query("SELECT count(*)::int AS n FROM nextos_native.operational_automation_command WHERE command_id IN ('recurrence-fixture-004','recurrence-fixture-005','recurrence-fixture-006')")).rows[0].n,0);
+ await setContractWindow({data_fim:'2027-04-30'});
+ const active=await h.call({...cmd,commandId:'recurrence-fixture-007',data:{...cmd.data,start_date:'2027-04-30',end_date:'2027-04-30'}});
+ assert.equal(active.status,200,JSON.stringify(active.body));assert.equal(active.body.summary.created,1);
+ assert.equal(active.body.records[0].prazo,'2027-04-30');
 });
 
 test('original React session and workspace bridge only returns ready linked profiles',async t=>{
