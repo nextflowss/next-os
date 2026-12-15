@@ -23,7 +23,7 @@ const db=new pg.Pool({host:'127.0.0.1',password:(await readFile(secretFile,'utf8
 const pw=randomBytes(24).toString('hex'), email='staff-qa@example.invalid';
 const q=(...args)=>db.query(...args);
 const asRole=role=>({async query(sql,args){
-  if (!['qa_auth','qa_audit','qa_limit','qa_projects','qa_portal','qa_clients','qa_deliveries','qa_operational','qa_social_state','qa_social_federation','nextos_scheduler','nextos_drive_worker','nextos_calendar_worker'].includes(role)) throw Error('Role not allowed');
+  if (!['qa_auth','qa_audit','qa_limit','qa_projects','qa_portal','qa_portal_retention','qa_clients','qa_deliveries','qa_operational','qa_social_state','qa_social_federation','nextos_scheduler','nextos_drive_worker','nextos_calendar_worker'].includes(role)) throw Error('Role not allowed');
   const client=await db.connect();
   try {
     await client.query('BEGIN');
@@ -40,7 +40,13 @@ let server;
 try {
  assert.match((await q('SELECT version()')).rows[0].version,/^PostgreSQL 16\./);
  assert.equal((await q("SELECT count(*)::int AS n FROM pg_namespace WHERE nspname IN ('nextos_auth','nextos_privacy')")).rows[0].n,0);
- for (const f of ['schema','privacy-schema','staff-federated-schema','staff-limiter-schema','staff-projects-schema','portal-schema','staff-clients-schema','native-crm-schema','native-crm-lifecycle-schema','staff-deliveries-schema','native-operational-schema','native-module-lifecycle-schema','native-project-completion-schema','native-push-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-social-schema','native-daily-scheduler-schema','native-maintenance-schema','native-cycle-drive-schema','native-agenda-schema','native-calendar-source-schema']) await q(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
+ for (const f of ['schema','privacy-schema','staff-federated-schema','staff-limiter-schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-crm-lifecycle-schema','staff-deliveries-schema','native-operational-schema','native-module-lifecycle-schema','native-project-completion-schema','native-push-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-social-schema','native-daily-scheduler-schema','native-maintenance-schema','native-cycle-drive-schema','native-agenda-schema','native-calendar-source-schema']) await q(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
+ const freshPortalSql=await readFile(new URL('./portal-schema.sql',import.meta.url),'utf8');
+ const portalUpgradeSql=await readFile(new URL('./portal-session-upgrade.sql',import.meta.url),'utf8');
+ const sessionDdl=portalUpgradeSql.match(/-- Only SHA-256[\s\S]+?(?=COMMIT;)/)?.[0];
+ assert.ok(sessionDdl && freshPortalSql.includes(sessionDdl),'Fresh install and additive upgrade must agree');
+ await q(freshPortalSql.replace(sessionDdl,''));
+
  await q(`CREATE ROLE qa_auth NOLOGIN;
  CREATE ROLE qa_audit NOLOGIN;
  CREATE ROLE qa_limit NOLOGIN;
@@ -91,7 +97,6 @@ try {
  GRANT USAGE ON SCHEMA nextos_portal_pilot TO qa_portal;
  GRANT SELECT ON nextos_portal_pilot.eligible_link,nextos_portal_pilot.file_binding,nextos_portal_pilot.login_identifier,nextos_portal_pilot.contract_snapshot,nextos_portal_pilot.contract_receipt TO qa_portal;
  GRANT SELECT,INSERT,UPDATE ON nextos_portal_pilot.pin_attempt TO qa_portal;
- GRANT SELECT,INSERT,DELETE ON nextos_portal_pilot.portal_session TO qa_portal;
  GRANT USAGE ON SCHEMA nextos_auth TO qa_auth;
  GRANT SELECT ON nextos_auth.identity,nextos_auth.membership TO qa_auth;
  GRANT SELECT,INSERT,DELETE ON nextos_auth.session TO qa_auth;
@@ -181,6 +186,41 @@ try {
    ($1,'QA-A','fixture-client','project','p01','production','production-pdf',true)`,[linkHash]);
  await q("INSERT INTO nextos_portal_pilot.login_identifier VALUES($1,$2,$3,'QA-A','fixture-client','project','p01')",
   [identifierDigest(identifierKey,portalIdentifier),portalNonce,linkHash]);
+ // Populate the old schema first. A future production deployment must use a backup and explicit role.
+ await q(`INSERT INTO nextos_portal_pilot.contract_snapshot VALUES
+   ('portal-qa-doc',$1,'QA-A','fixture-client','project','p01','r1',$2,'issued','qa-contract-pdf')`,
+   [linkHash,'a'.repeat(64)]);
+ await q(`INSERT INTO nextos_portal_pilot.contract_receipt VALUES
+   ('portal-qa-doc','r1',$1,'portal-qa-accept',now(),'qa-acceptance-pdf')`,['a'.repeat(64)]);
+ const portalState=async()=> (await q(`SELECT
+   (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.link_hash) FROM nextos_portal_pilot.access_link a) AS links,
+   (SELECT jsonb_agg(to_jsonb(f) ORDER BY f.audience) FROM nextos_portal_pilot.file_binding f) AS files,
+   (SELECT jsonb_agg(to_jsonb(i)) FROM nextos_portal_pilot.login_identifier i) AS identifiers,
+   (SELECT jsonb_agg(to_jsonb(d)) FROM nextos_portal_pilot.contract_snapshot d) AS contracts,
+   (SELECT jsonb_agg(to_jsonb(r)) FROM nextos_portal_pilot.contract_receipt r) AS receipts`)).rows[0];
+ const originalPortalState=await portalState();
+ assert.equal((await q("SELECT to_regclass('nextos_portal_pilot.portal_session') AS t")).rows[0].t,null);
+ await q(portalUpgradeSql);
+ await q(await readFile(new URL('./portal-session-retention.sql',import.meta.url),'utf8'));
+ await q(`GRANT SELECT,INSERT,DELETE ON nextos_portal_pilot.portal_session TO qa_portal;
+   CREATE ROLE qa_portal_retention NOLOGIN;
+   GRANT USAGE ON SCHEMA nextos_portal_pilot TO qa_portal_retention;
+   GRANT EXECUTE ON FUNCTION nextos_portal_pilot.purge_expired_sessions() TO qa_portal_retention;`);
+ assert.deepEqual(await portalState(),originalPortalState);
+ await assert.rejects(asRole('qa_portal').query('SELECT nextos_portal_pilot.purge_expired_sessions()'),e=>e.code==='42501');
+ await assert.rejects(asRole('qa_portal_retention').query('SELECT count(*) FROM nextos_portal_pilot.access_link'),e=>e.code==='42501');
+ await assert.rejects(asRole('qa_portal_retention').query('SELECT count(*) FROM nextos_portal_pilot.portal_session'),e=>e.code==='42501');
+ await q(`INSERT INTO nextos_portal_pilot.portal_session(session_hash,link_hash,pin_version,expires_at)
+   SELECT lpad(i::text,64,'0'),l.link_hash,l.pin_version,now()+CASE WHEN i=252 THEN interval '10 minutes' ELSE interval '-1 minute' END
+   FROM nextos_portal_pilot.access_link l CROSS JOIN generate_series(1,252) i WHERE l.link_hash=$1`,[linkHash]);
+ const purge=async()=> (await asRole('qa_portal_retention').query('SELECT nextos_portal_pilot.purge_expired_sessions() AS n')).rows[0].n;
+ assert.equal(await purge(),250);
+ assert.equal(await purge(),1);
+ assert.equal(await purge(),0);
+ assert.deepEqual((await q('SELECT session_hash FROM nextos_portal_pilot.portal_session')).rows,
+   [{session_hash:'252'.padStart(64,'0')}]);
+ assert.deepEqual(await portalState(),originalPortalState);
+ process.stdout.write('NEXTOS_PORTAL_ADDITIVE_UPGRADE_RETENTION_PG16_OK\n');
  const fixture=Buffer.from('%PDF-1.6\nfixture customer stream');
  const opened=[];
  const crmTx=async fn=>{
