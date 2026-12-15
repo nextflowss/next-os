@@ -2646,3 +2646,17 @@ body:has(.os-app-shell) :is(.os-app-shell, .os-modal-panel, .os-filter-popover, 
     top: max(64px, calc(env(safe-area-inset-top, 0px) + 16px)) !important;
   }
 }
+
+/* Keep the native login readable when a browser fills the fields. */
+#staff-password :is(#staff-email, #staff-password-value) {
+  color-scheme: light;
+  background-color: #fff;
+  border-color: #cbd5e1;
+  color: #111827;
+  caret-color: #111827;
+}
+#staff-password :is(#staff-email, #staff-password-value):is(:autofill, :-webkit-autofill) {
+  color: #111827;
+  -webkit-text-fill-color: #111827;
+  caret-color: #111827;
+}
