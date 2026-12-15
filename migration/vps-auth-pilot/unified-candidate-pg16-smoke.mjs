@@ -694,7 +694,7 @@ try {
  const completionEmail='project-completion-qa@example.invalid',completionPassword=randomBytes(24).toString('hex'),completionActor='qa-project-admin';
  await q('INSERT INTO nextos_auth.identity(id,email,password_hash,enabled) VALUES($1,$2,$3,true)',[completionActor,completionEmail,await hashPassword(completionPassword)]);
  await q('INSERT INTO nextos_auth.membership VALUES($1,$2,$3,true)',[completionActor,'QA-A','admin']);
- const completionProfile={id:'qa-project-admin-profile',empresa_id:'QA-A',user_id:completionActor,email_normalizado:completionEmail,nome:'Admin Projeto QA',status:'ativo',arquivado:false,papel:'admin',modulos_habilitados:['clientes','projetos','tarefas'],categorias_responsabilidade:[]};
+ const completionProfile={id:'qa-project-admin-profile',empresa_id:'QA-A',user_id:completionActor,email_normalizado:completionEmail,nome:'Admin Projeto QA',status:'ativo',arquivado:false,papel:'admin',modulos_habilitados:['clientes','contratos','projetos','tarefas','ciclos','pecas','roteiros_ia','catalogo'],categorias_responsabilidade:[]};
  await q('INSERT INTO nextos_native.operational_profile VALUES($1,$2,$3,$4::jsonb)',['QA-A',completionActor,completionProfile.id,JSON.stringify(completionProfile)]);
  await q("INSERT INTO nextos_native.module_lifecycle_gate VALUES('QA-A','Projeto',true)");
  const completionLogin=await call('/pilot/staff/login',{body:{email:completionEmail,password:completionPassword}});
@@ -703,9 +703,29 @@ try {
  const createProject={operation:'command',resource:'Projeto',action:'create',commandId:'qa-project-completion-01',data:{nome_projeto:'Projeto custo QA',cliente_id:newId,responsavel_id:completionProfile.id,status:'planejamento',custo_interno:49.25,prazo:'2027-01-05'}};
  const projectCreated=await op(createProject,completionCookie);assert.equal(projectCreated.status,200,JSON.stringify(projectCreated.body));
  const completedId=projectCreated.body.record.id;
- const complete={operation:'command',resource:'Projeto',action:'update',id:completedId,commandId:'qa-project-completion-02',data:{status:'concluido'}};
+ const complete={operation:'command',resource:'Projeto',action:'update',id:completedId,commandId:'qa-project-completion-02',expectedRevision:'1',data:{status:'concluido'}};
  assert.equal((await op(complete,completionCookie)).status,409);
  await q("INSERT INTO nextos_native.project_completion_gate VALUES('QA-A',true)");
+ if(process.env.NEXTOS_QA_ORIGINAL_CHROME&&process.env.NEXTOS_QA_ORIGINAL_UI_DIR){
+  const {checkOriginalProjectCompletionInChromium}=await import('./original-finance-browser-qa.mjs');
+  const scope={origin,cert,chrome:process.env.NEXTOS_QA_ORIGINAL_CHROME,cookie:completionCookie};
+  const browserProject=await op({...createProject,commandId:'qa-project-browser-01',data:{...createProject.data,nome_projeto:'Projeto concorrente QA',custo_interno:0}},completionCookie);
+  assert.equal(browserProject.status,200,JSON.stringify(browserProject.body));
+  const projectId=browserProject.body.record.id;
+  await checkOriginalProjectCompletionInChromium({...scope,projectId,concurrentUpdate:async()=>{
+   const update=await op({operation:'command',resource:'Projeto',action:'update',id:projectId,commandId:'qa-project-browser-02',data:{custo_interno:178.25}},completionCookie);
+   assert.equal(update.status,200,JSON.stringify(update.body));
+  },verifyRejected:async()=>{
+   const persisted=(await q("SELECT payload FROM nextos_native.operational_record WHERE company_id='QA-A' AND resource='Projeto' AND record_id=$1",[projectId])).rows[0].payload;
+   assert.equal(persisted.status,'planejamento');assert.equal(persisted.custo_interno,178.25);
+   assert.equal((await q('SELECT count(*)::int AS n FROM nextos_native.project_completion_receipt WHERE project_id=$1',[projectId])).rows[0].n,0);
+   assert.equal((await q("SELECT count(*)::int AS n FROM nextos_native.operational_record WHERE resource='Financeiro' AND payload->>'projeto_id'=$1",[projectId])).rows[0].n,0);
+  }});
+  const movements=(await q("SELECT payload FROM nextos_native.operational_record WHERE company_id='QA-A' AND resource='Financeiro' AND payload->>'projeto_id'=$1",[projectId])).rows;
+  assert.deepEqual(movements.map(r=>r.payload.total_previsto),[178.25]);
+  assert.deepEqual((await q('SELECT cost_cents::int AS cents,movement_id FROM nextos_native.project_completion_receipt WHERE project_id=$1',[projectId])).rows,[{cents:17825,movement_id:movements[0].payload.id}]);
+  console.log('NEXTOS_ORIGINAL_PROJECT_STALE_FORM_CHROMIUM_PG16_OK');
+ }
  const completed=await op(complete,completionCookie);assert.equal(completed.status,200,JSON.stringify(completed.body));
  assert.equal((await op(complete,completionCookie)).body.idempotentReplay,true);
  const costRows=(await q("SELECT payload FROM nextos_native.operational_record WHERE company_id='QA-A' AND resource='Financeiro' AND payload->>'projeto_id'=$1",[completedId])).rows;

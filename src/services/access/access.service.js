@@ -305,6 +305,7 @@ export const authorizedDataService = {
       ...(options.data ? { data: options.data } : {}),
       ...(options.reason ? { reason: options.reason } : {}),
       ...(options.commandId ? { commandId: options.commandId } : {}),
+      ...(options.expectedRevision ? { expectedRevision: options.expectedRevision } : {}),
     });
     const record = result?.record;
     if (!record?.id) throw new Base44FunctionError("O servidor não confirmou a alteração. Confira o registro antes de tentar novamente.", {

@@ -202,3 +202,39 @@ export async function checkOriginalOperationalReadsInChromium({origin,cert,chrom
   console.log('NEXTOS_ORIGINAL_CRM_CONTRACT_PROJECT_TASK_AGENDA_CHROMIUM_OK');
  }});
 }
+
+export async function checkOriginalProjectCompletionInChromium({origin,cert,chrome,cookie,projectId,concurrentUpdate,verifyRejected}){
+ await chromium({origin,cert,chrome,cookie,run:async({send,evaluate,viewport,wait,click,setField})=>{
+  const url=origin+'/os/projetos?projeto='+encodeURIComponent(projectId);
+  const card=`Array.from(document.querySelectorAll('article')).find(e=>e.textContent.includes('Projeto concorrente QA'))`;
+  const modal=`document.querySelector('.os-modal-panel')`;
+  const button=`Array.from((${modal})?.querySelectorAll('button')||[]).find(e=>e.textContent.trim()==='Salvar projeto')`;
+  const input=`Array.from((${modal})?.querySelectorAll('input[type=number]')||[]).find(e=>e.closest('label')?.textContent.includes('Custo interno'))`;
+  const select=`Array.from((${modal})?.querySelectorAll('select')||[]).find(e=>e.closest('label')?.textContent.includes('Status'))`;
+  async function open(cost){
+   await wait(`Boolean(${card})`,'project card').catch(async error=>{
+    console.error('PROJECT_SYNTHETIC_UI_DIAGNOSTIC',await evaluate('document.body?.innerText?.slice(-1200)'));
+    throw error;
+   });
+   await click(card);
+   await wait(`(${input})?.value===${JSON.stringify(cost)}&&(${button})?.disabled===false`,'project modal with expected cost and enabled save');
+  }
+  async function complete(){
+   await setField(select,'concluido');
+   await click(button);
+  }
+  await viewport(390,844);
+  await send('Page.navigate',{url});
+  await open('0');
+  await concurrentUpdate();
+  await complete();
+  await wait(`document.body.textContent.includes('O projeto mudou. Abra novamente')`,'stale project conflict');
+  await verifyRejected();
+  await send('Page.reload',{ignoreCache:true});
+  await open('178.25');
+  await complete();
+  await wait(`!(${modal})&&Boolean((${card})?.textContent.includes('Concluído'))`,'confirmed project completion');
+  await send('Page.reload',{ignoreCache:true});
+  await wait(`Boolean((${card})?.textContent.includes('Concluído'))`,'completed project persisted after reload');
+ }});
+}

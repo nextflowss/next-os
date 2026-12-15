@@ -313,12 +313,24 @@ function ProjetoModal({ projeto, initial, clientes, catalogo, canSave, isAdmin, 
           custo_interno: Number(form.custo_interno || 0),
         } : {}),
       };
-      onClose();
-      await authorizedDataService.command("Projeto", form.id ? "update" : "create", { ...(form.id ? { id: form.id } : {}), data });
+      const expectedRevision = projeto?.native_revision;
+      if (!expectedRevision) onClose();
+      await authorizedDataService.command("Projeto", form.id ? "update" : "create", {
+        ...(form.id ? { id: form.id } : {}),
+        ...(expectedRevision ? { expectedRevision } : {}),
+        data,
+      });
+      if (expectedRevision) onClose();
       void onSave();
     } catch (error) {
-      toast.error(error?.message || "Não foi possível salvar o projeto.");
-      onFailure?.();
+      if (["PROJECT_REVISION_CHANGED", "PROJECT_REVISION_REQUIRED"].includes(error?.code)) {
+        toast.error("O projeto mudou. Abra novamente para conferir os dados antes de salvar.");
+        onClose();
+        void onSave();
+      } else {
+        toast.error(error?.message || "Não foi possível salvar o projeto.");
+        onFailure?.();
+      }
     }
     finally { setSaving(false); }
   };

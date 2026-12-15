@@ -28,9 +28,10 @@ export function normalizeModuleLifecycle(body){
   !['create','update','archive','restore'].includes(body.action)||
   typeof body.commandId!=='string'||!/^[A-Za-z0-9:_-]{8,128}$/.test(body.commandId)||
   (body.action==='create'?body.id!==undefined:!validId(body.id))||
-  Object.keys(body).some(k=>!['resource','operation','action','empresaId','commandId','id','data','reason','origin'].includes(k)))fail(400,'INVALID_MODULE_COMMAND');
+  Object.keys(body).some(k=>!['resource','operation','action','empresaId','commandId','id','data','reason','origin','expectedRevision'].includes(k)))fail(400,'INVALID_MODULE_COMMAND');
  const raw=body.data??{},resource=body.resource,action=body.action;let data={},reason='';
  if(!plain(raw))fail(400,'INVALID_MODULE_PATCH');
+ if(Object.hasOwn(body,'expectedRevision')&&(resource!=='Projeto'||action!=='update'||typeof body.expectedRevision!=='string'||!/^[1-9][0-9]{0,18}$/.test(body.expectedRevision)))fail(400,'INVALID_PROJECT_REVISION');
  if(action==='archive'||action==='restore'){
   if(Object.keys(raw).some(k=>!archiveFields.has(k))||Object.hasOwn(raw,'arquivado')&&raw.arquivado!==(action==='archive'))fail(400,'INVALID_MODULE_PATCH');
   if(action==='archive')reason=body.reason??raw.motivo_arquivamento??'';
@@ -67,10 +68,18 @@ export async function prepareModuleLifecycle({db,scope,body,key,entities,readRec
  if(!canPerform(profile,action,resource))fail(403,'FORBIDDEN');
  const gate=await db.query('SELECT write_ready FROM nextos_native.module_lifecycle_gate WHERE company_id=$1 AND resource=$2',[company,resource]);
  if(gate.rows.length!==1||gate.rows[0].write_ready!==true)fail(503,'MODULE_NOT_READY');
- const fingerprint=createHmac('sha256',key).update('module-lifecycle\0'+JSON.stringify([company,actor,resource,action,body.id??'',body.data,body.reason])).digest('hex');
+ const fingerprint=createHmac('sha256',key).update('module-lifecycle\0'+JSON.stringify([company,actor,resource,action,body.id??'',body.data,body.reason,...(body.expectedRevision===undefined?[]:[body.expectedRevision])])).digest('hex');
  const prior=(await db.query('SELECT resource,record_id,actor_id,action,fingerprint FROM nextos_native.module_lifecycle_command WHERE company_id=$1 AND command_id=$2',[company,body.commandId])).rows[0];
  if(prior&&(prior.resource!==resource||prior.actor_id!==actor||prior.action!==action||prior.fingerprint!==fingerprint||action!=='create'&&prior.record_id!==body.id))fail(409,'COMMAND_REPLAY_CONFLICT');
  const current=body.id?await readRecord(resource,body.id,true):null;
+ if(!prior&&current&&resource==='Projeto'&&action==='update'&&
+   (body.expectedRevision!==undefined||body.data.status==='concluido'&&current.status!=='concluido')){
+  if(body.expectedRevision===undefined)fail(409,'PROJECT_REVISION_REQUIRED');
+  // readRecord already holds the scoped project row lock until commit.
+  const {rows}=await db.query("SELECT revision::text AS revision FROM nextos_native.operational_record WHERE company_id=$1 AND resource='Projeto' AND record_id=$2",[company,body.id]);
+  if(rows.length!==1)fail(503,'PROJECT_REVISION_UNCONFIRMED');
+  if(rows[0].revision!==body.expectedRevision)fail(409,'PROJECT_REVISION_CHANGED');
+ }
  const allowedProfiles=new Set([current?.responsavel_id,body.data.responsavel_id,...(Array.isArray(current?.responsaveis_ids)?current.responsaveis_ids:[]),...(body.data.responsaveis_ids??[])].filter(validId));
  const own=entities.UsuarioAcesso.get;
  entities.UsuarioAcesso.get=async id=>allowedProfiles.has(id)?lookupProfile(id):own(id);

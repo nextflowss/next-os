@@ -103,10 +103,14 @@ function makeEntities({db,scope,companyId,write,body,key}){
     const args=[companyId,JSON.stringify(query),field,limit+1];
     const extra=resource==='Cliente'?'':' AND resource=$5';
     if(extra)args.push(resource);
-    const {rows}=await db.query(`SELECT payload FROM ${t.table} WHERE company_id=$1 AND payload @> $2::jsonb${extra}
+    const revision=resource==='Projeto'?',revision::text AS native_revision':'';
+    const {rows}=await db.query(`SELECT payload${revision} FROM ${t.table} WHERE company_id=$1 AND payload @> $2::jsonb${extra}
       ORDER BY payload->$3 ${direction} NULLS LAST,${t.id} ASC LIMIT $4`,args);
     if(rows.length>limit)throw fail(503,'NATIVE_SCOPE_INCOMPLETE');
-    return rows.map(row=>checkedRecord(row.payload,companyId));
+    return rows.map(row=>{
+     const record=checkedRecord(row.payload,companyId);
+     return resource==='Projeto'?{...record,native_revision:row.native_revision}:record;
+    });
    }
   };
  }

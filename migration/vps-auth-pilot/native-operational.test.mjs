@@ -405,11 +405,21 @@ test('bounded contract, project and task lifecycle uses original authorization, 
  assert.equal((await h.db.query('SELECT count(*)::int AS n FROM nextos_native.module_lifecycle_command WHERE responsible_after=$1',[profileId])).rows[0].n,2);
  // Explicit second gate: the original fixed-cost expense and project transition
  // must either both persist with their receipts or both roll back.
- const editCost=cmd('Projeto','update','module-project-cost-01',{custo_interno:125.75},projectId);
+ const editCost=cmd('Projeto','update','module-project-cost-01',{custo_interno:0},projectId);
  assert.equal((await h.call(editCost,adminToken)).status,200);
- const close=cmd('Projeto','update','module-project-cost-02',{status:'concluido'},projectId);
+ const projectRevision=async id=>(await h.call({operation:'list_resources',resources:['Projeto']},adminToken)).body.resources.Projeto.find(row=>row.id===id).native_revision;
+ const staleRevision=await projectRevision(projectId);
+ const currentCost=cmd('Projeto','update','module-project-cost-new',{custo_interno:125.75},projectId);
+ assert.equal((await h.call(currentCost,adminToken)).status,200);
+ const close={...cmd('Projeto','update','module-project-cost-02',{status:'concluido'},projectId),expectedRevision:await projectRevision(projectId)};
  assert.equal((await h.call(close,adminToken)).status,409);
  await h.db.query('INSERT INTO nextos_native.project_completion_gate VALUES($1,true)',[scopeId]);
+ const {expectedRevision:_,...missingRevision}=close;
+ assert.equal((await h.call(missingRevision,adminToken)).body.code,'PROJECT_REVISION_REQUIRED');
+ const stale=await h.call({...close,expectedRevision:staleRevision,data:{status:'concluido',custo_interno:0}},adminToken);
+ assert.equal(stale.status,409);
+ assert.equal(stale.body.code,'PROJECT_REVISION_CHANGED');
+ assert.equal((await h.db.query("SELECT payload FROM nextos_native.operational_record WHERE resource='Projeto' AND record_id=$1",[projectId])).rows[0].payload.custo_interno,125.75);
  h.failAudit();assert.equal((await h.call(close,adminToken)).status,503);h.restoreAudit();
  assert.equal((await h.db.query("SELECT count(*)::int AS n FROM nextos_native.operational_record WHERE resource='Financeiro' AND payload->>'projeto_id'=$1",[projectId])).rows[0].n,0);
  assert.equal((await h.db.query('SELECT status FROM nextos_read_model.project WHERE project_id=$1',[projectId])).rows[0].status,'planejamento');
@@ -431,7 +441,7 @@ test('bounded contract, project and task lifecycle uses original authorization, 
  const zeroId=zero.body.record.id,oldExpense={...expenses[0].payload,id:'project-cost-legacy-zero',projeto_id:zeroId,chave_idempotencia:'custo-interno:projeto:'+zeroId};
  await h.db.query("INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES($1,'Financeiro',$2,$3::jsonb)",
   [scopeId,oldExpense.id,JSON.stringify(oldExpense)]);
- const blockedZero=await h.call(cmd('Projeto','update','module-project-zero-02',{status:'concluido'},zeroId),adminToken);
+ const blockedZero=await h.call({...cmd('Projeto','update','module-project-zero-02',{status:'concluido'},zeroId),expectedRevision:await projectRevision(zeroId)},adminToken);
  assert.equal(blockedZero.status,409,JSON.stringify(blockedZero.body));
  assert.equal(blockedZero.body.code,'PROJECT_COST_RECONCILIATION_REQUIRED');
  assert.equal((await h.db.query('SELECT status FROM nextos_read_model.project WHERE project_id=$1',[zeroId])).rows[0].status,'planejamento');
@@ -441,7 +451,7 @@ test('bounded contract, project and task lifecycle uses original authorization, 
   nome_projeto:'Projeto novo sem custo',cliente_id:'module-client',responsavel_id:profileId,status:'planejamento',custo_interno:0
  }),adminToken);assert.equal(clean.status,200,JSON.stringify(clean.body));
  const cleanId=clean.body.record.id;
- const closedZero=await h.call(cmd('Projeto','update','module-project-zero-04',{status:'concluido'},cleanId),adminToken);
+ const closedZero=await h.call({...cmd('Projeto','update','module-project-zero-04',{status:'concluido'},cleanId),expectedRevision:await projectRevision(cleanId)},adminToken);
  assert.equal(closedZero.status,200,JSON.stringify(closedZero.body));
  assert.deepEqual((await h.db.query('SELECT cost_cents::int AS cents,movement_id FROM nextos_native.project_completion_receipt WHERE project_id=$1',[cleanId])).rows,[{cents:0,movement_id:null}]);
 
