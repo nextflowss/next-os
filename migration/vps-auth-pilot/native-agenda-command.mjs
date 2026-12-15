@@ -83,7 +83,7 @@ export async function prepareAgendaCommand({db,scope,body,key,entities,readRecor
  entities.Agenda.update=(id,patch)=>guarded(id,patch,false);
  entities.EventoSistema.filter=async query=>{
   if(query.empresa_id!==company||query.correlation_id!==body.commandId)fail(403,'AGENDA_EVENT_SCOPE');
-  return prior?[{empresa_id:company,correlation_id:body.commandId,entidade:'Agenda',comando:'nextos_'+action+'_Agenda',usuario_id:actor,registro_id:prior.agenda_id}]:[];
+  return prior?[{id:body.commandId,empresa_id:company,correlation_id:body.commandId,entidade:'Agenda',comando:'nextos_'+action+'_Agenda',usuario_id:actor,registro_id:prior.agenda_id}]:[];
  };
  entities.EventoSistema.create=async e=>{
   if(!written||event||e.empresa_id!==company||e.entidade!=='Agenda'||e.registro_id!==written.payload.id||e.usuario_id!==actor||

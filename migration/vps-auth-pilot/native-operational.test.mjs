@@ -311,7 +311,7 @@ test('native Agenda creates, edits, archives and restores with atomic calendar q
  const result=await h.call(body);assert.equal(result.status,200,JSON.stringify(result.body));
  const id=result.body.record.id;
  assert.equal(result.body.record.status,'agendado');assert.equal(result.body.googleSync.queued,true);assert.equal(result.body.googleSync.synced,false);
- const replay=await h.call(body);assert.equal(replay.body.record.id,id);assert.equal(replay.body.idempotentReplay,true);
+ const replay=await h.call(body);assert.equal(replay.status,200,JSON.stringify(replay.body));assert.equal(replay.body.record.id,id);assert.equal(replay.body.idempotentReplay,true);
  assert.equal((await h.call({...body,data:{...body.data,titulo:'Outro'}})).status,409);
  const edit={operation:'command',resource:'Agenda',action:'update',id,commandId:'agenda-test-002',data:{hora_inicio:'10:30',hora_fim:'11:30'}};
  assert.equal((await h.call(edit)).status,200);
