@@ -532,7 +532,13 @@ try {
   const uiCookie=uiLogin.headers['set-cookie'][0].split(';')[0];
   const beforeBatch=(await q('SELECT count(*)::int AS n FROM nextos_native.operational_finance_batch')).rows[0].n;
   handler=await mountOriginalUiQa({origin,dist:process.env.NEXTOS_QA_ORIGINAL_UI_DIR,next:handler});
-  await checkOriginalFinanceInChromium({origin,cert,chrome:process.env.NEXTOS_QA_ORIGINAL_CHROME,cookie:uiCookie});
+  try{
+   await checkOriginalFinanceInChromium({origin,cert,chrome:process.env.NEXTOS_QA_ORIGINAL_CHROME,cookie:uiCookie});
+  }catch(error){
+   const diagnostic=await q("SELECT record_id,revision::int,payload->>'status_pagamento' AS status,payload->>'saldo_aberto' AS balance FROM nextos_native.operational_record WHERE record_id IN ('ui-account-a','ui-account-b','ui-expense') ORDER BY record_id");
+   console.error('ORIGINAL_UI_SYNTHETIC_LEDGER_DIAGNOSTIC',JSON.stringify(diagnostic.rows));
+   throw error;
+  }
   const checked=(await q("SELECT record_id,payload FROM nextos_native.operational_record WHERE record_id IN ('ui-account-a','ui-account-b','ui-expense') ORDER BY record_id")).rows;
   assert.deepEqual(checked.map(r=>[r.record_id,r.payload.saldo_aberto,r.payload.total_baixado]),[['ui-account-a',0,100],['ui-account-b',0,200],['ui-expense',150,0]]);
   assert.ok(['pendente','atrasado'].includes(checked[2].payload.status_pagamento));

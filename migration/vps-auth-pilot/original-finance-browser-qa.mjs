@@ -142,9 +142,9 @@ export async function checkOriginalFinanceInChromium({origin,cert,chrome,cookie}
   await setField(modal+'.querySelector("input[type=number]")','50');
   await setField(modal+'.querySelector("select")','pix');
   await click(byText('Registrar pagamento parcial',modal));
-  await wait(modal+'.innerText.includes("Parcial")&&Boolean('+byText('Estornar',modal)+')','individual payment persisted');
+  await wait(modal+'.textContent.includes("Parcial")&&Boolean('+byText('Estornar',modal)+')','individual payment persisted');
   await click(byText('Estornar',modal));
-  await wait(modal+'.innerText.includes("Estornada")','original reversal persisted');
+  await wait(modal+'.textContent.includes("Estornada")','original reversal persisted');
   await send('Page.reload',{ignoreCache:true});
   await wait('Boolean('+visible('[aria-label="Selecionar UI Despesa"]')+')','reopened account after reload');
   console.log('NEXTOS_ORIGINAL_FINANCE_CHROMIUM_OK');
