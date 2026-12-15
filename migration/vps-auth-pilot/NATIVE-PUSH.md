@@ -16,3 +16,10 @@ A sender with reviewed egress, VAPID private key, durable delivery receipts,
 subscription recovery and real-device QA remains required. Portal subscriptions
 and notification delivery are not implemented. The legacy handler initialization
 and false unsubscribe success were fixed, without becoming a native dependency.
+
+Click routing opens or focuses the authenticated staff app under `/os`, not
+the public product page `/next-os`; client notifications remain under
+`/portal`. Cache activation only retires versioned Next OS shell caches.
+This does not register the worker in the independent build or enable delivery.
+Review what the native build can cache before registering any root worker and
+validate click, authentication redirect and idle/closed-app behavior on devices.

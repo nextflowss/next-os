@@ -1,4 +1,5 @@
-const CACHE = "next-os-shell-v8";
+const CACHE = "next-os-shell-v9";
+const isOurShell = (key) => /^next-os-shell-v[0-9]+$/.test(key);
 const SHELL = ["/next-os/entrar", "/portal", "/manifest.json?v=5", "/portal-client.webmanifest?v=2", "/next-os-n-v4-32.png", "/next-os-n-v4-180.png"];
 
 self.addEventListener("install", (event) => {
@@ -8,7 +9,7 @@ self.addEventListener("install", (event) => {
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
+    caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE && isOurShell(key)).map((key) => caches.delete(key))))
   );
   self.clients.claim();
 });
@@ -51,7 +52,7 @@ self.addEventListener("fetch", (event) => {
 
 // Never expose personal data on the lock screen or follow provider URLs.
 self.addEventListener("push", (event) => {
-  let path = "/next-os";
+  let path = "/os";
   try { if (event.data?.json()?.audience === "portal") path = "/portal"; } catch { /* generic notification */ }
   event.waitUntil(self.registration.showNotification("Next OS", {
     body: "Você tem uma nova atualização. Abra o aplicativo para consultar.",
@@ -62,7 +63,7 @@ self.addEventListener("push", (event) => {
 });
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const path = event.notification.data?.path === "/portal" ? "/portal" : "/next-os";
+  const path = event.notification.data?.path === "/portal" ? "/portal" : "/os";
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const client of windows) {
