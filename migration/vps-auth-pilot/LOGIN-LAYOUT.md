@@ -1,0 +1,6 @@
+# /entrar no Next OS independente
+O mesmo componente de apresentação é usado nos dois builds: marca incorporada, textos existentes, animação, cores, espaçamentos, responsividade e botão inicial. No legado continua o redirecionamento Base44 sem alterar o contrato. Na candidata o primeiro clique revela email e senha no próprio cartão; o endpoint existente mantém controle de sessão e permissões. Senha do portal/PIN, integrações Drive/Agenda e autenticação social não são tratados como login da equipe nesta alteração.
+
+Validação: suite Node cobre sessão, falhas, limites, entrega exata de assets e preservação do layout por compartilhamento do componente. Job CI compila bundle isolado com dependências existentes do lockfile, sem plugin Base44. Sem contas reais, provedor federado habilitado, mudança de DNS ou atualização automática da prévia que usuários já usam.
+
+Ativação: renderizador opt-in por mapa de três assets locais, todos da mesma revisão. Não habilitar em produção até comparar no navegador desktop/mobile com o original, verificar CSP/fontes/marca, login/saída, expiração e falhas na origem da VPS, além dos gates de publicação. A falta do bundle inteiro não dá fallback silencioso: se opt-in estiver configurado incorretamente a fábrica falha. Sem opt-in a prévia que já está em uso não muda.

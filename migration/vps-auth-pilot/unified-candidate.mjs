@@ -1,3 +1,4 @@
+import {createNativeLoginUi,nativeLoginRoutes} from './native-login-ui.mjs';
 import {createPilotHandler} from './http.mjs';
 import {createPilotPortal} from './portal.mjs';
 import {postgresPortal} from './portal-postgres.mjs';
@@ -30,7 +31,7 @@ function fail(res,status,error){
 }
 
 /** Internal HTTPS candidate. Never treats the two pilots as the complete /os application. */
-export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,identifierKey,portalCrypto,readPrivatePdf,reactAssets=new Map(),crmEdit,operational}){
+export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,identifierKey,portalCrypto,readPrivatePdf,reactAssets=new Map(),nativeLoginAssets,crmEdit,operational}){
  const expected=new URL(origin);
  if(expected.protocol!=='https:'||expected.origin!==origin||
   !['auth','audit','limiter','projects','portal'].every(k=>typeof pools?.[k]?.query==='function')||
@@ -61,6 +62,7 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
  }
  const runtime=await createStaffRuntime({origin,store:postgresStore(pools.auth),
   append:postgresAuditAppend(pools.audit),consume:postgresStaffLimiter(pools.limiter),auditKey:staffKeys.auditKey,limiterKey:staffKeys.limiterKey});
+ const nativeLoginUi=nativeLoginAssets===undefined?null:createNativeLoginUi({origin,assets:nativeLoginAssets});
  const readWorkspaces=createStaffWorkspaceReader(pools.projects);
  const panel=createStaffPanel({origin,readWorkspaces,crmEnabled:clientPool!==undefined});
  const team=createStaffWeb({origin,runtime,panelEnabled:true,staffProjects:createStaffProjects({origin,pool:pools.projects}),
@@ -87,6 +89,7 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
   if(crmPanelRoutes.has(path)&&crmPanel)return crmPanel(req,res);
   if((path==='/api/v1/staff/client'||path==='/api/v1/staff/client/edit')&&editor)return editor(req,res,()=>fail(res,404,'not_found'));
   if(path==='/api/v1/native/authorized-data'&&nativeOperational)return nativeOperational(req,res,()=>fail(res,404,'not_found'));
+  if(nativeLoginUi&&nativeLoginRoutes.has(path))return nativeLoginUi(req,res);
   if(panelRoutes.has(path))return panel(req,res);
   if(path==='/api/v1/staff/clients'&&clients)return clients(req,res,()=>fail(res,404,'not_found'));
   if(path==='/api/v1/staff/deliveries'&&deliveries)return deliveries(req,res);

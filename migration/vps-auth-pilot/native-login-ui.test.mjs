@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {test} from 'node:test';
+import {checkNativeLoginSession,nativePasswordLogin} from './native-login-client.mjs';
+import {createNativeLoginUi} from './native-login-ui.mjs';
+
+const origin='https://nextflowss.com';
+const result=(status,data={})=>({status,json:async()=>data});
+test('uses only the audited password endpoint and browser same-origin cookie storage',async()=>{
+  const calls=[];
+  const attempt=await nativePasswordLogin(' teste@example.invalid ','test-password',{transport:async(...args)=>{
+    calls.push(args);return result(200,{authenticated:true});
+  }});
+  assert.equal(attempt,'authenticated');
+  const [[path,opts]]=calls;
+  assert.equal(path,'/pilot/staff/login');
+  assert.equal(opts.method,'POST');
+  assert.equal(opts.credentials,'same-origin');
+  assert.equal(opts.cache,'no-store');
+  assert.equal(opts.redirect,'error');
+  assert.deepEqual(JSON.parse(opts.body),{email:'teste@example.invalid',password:'test-password'});
+});
+test('wrong password, limiter, bad response and network failure cannot look authenticated',async()=>{
+  for(const [r,expected] of [[result(401),'invalid_credentials'],[result(429),'rate_limited'],[result(200,{authenticated:1}),'unavailable'],[result(503),'unavailable']]){
+    assert.equal(await nativePasswordLogin('test@example.invalid','test',{transport:async()=>r}),expected);
+  }
+  assert.equal(await nativePasswordLogin('test@example.invalid','test',{transport:async()=>{throw Error('offline');}}),'unavailable');
+  assert.equal(await nativePasswordLogin('test@example.invalid','á'.repeat(129),{transport:async()=>{throw Error('not reached');}}),'invalid_input');
+});
+test('checks only a positive workspaces response before sending an existing session to the panel',async()=>{
+  for(const [r,yes] of [[result(200,{workspaces:[]}),true],[result(200,{workspaces:1}),false],[result(403,{workspaces:[]}),false]]){
+    assert.equal(await checkNativeLoginSession({transport:async(path,opts)=>{
+      assert.equal(path,'/api/v1/staff/workspaces');assert.equal(opts.method,'GET');return r;
+    }}),yes);
+  }
+});
+test('native login serves only fixed local assets over HTTPS and does not intercept API requests',()=>{
+  const ui=createNativeLoginUi({origin,assets:{html:'<!doctype html>',js:'console.log(1)',css:'body{}'}});
+  function request(url,method='GET',host='nextflowss.com'){
+    const r={};ui({url,method,socket:{encrypted:true},headers:{host}},{writeHead(status,headers){Object.assign(r,{status,headers});},end(body){r.body=body;}});
+    return r;
+  }
+  assert.equal(request('/entrar').status,200);
+  assert.equal(request('/entrar').headers['Cache-Control'],'no-store');
+  assert.match(request('/entrar').headers['Content-Security-Policy'],/frame-ancestors 'none'/);
+  assert.equal(request('/entrar-ui/login.css','HEAD').body,undefined);
+  assert.equal(request('/entrar-ui/login.js','POST').status,405);
+  assert.equal(request('/entrar','GET','unexpected.invalid').status,403);
+  assert.equal(request('/entrar-ui/login.js?q=1').status,404);
+  assert.equal(request('/pilot/staff/login').status,404);
+  assert.throws(()=>createNativeLoginUi({origin,assets:{html:'only'}}),/Incomplete/);
+});
+test('candidate and legacy login share the original presentation source and branded responsive layout',()=>{
+  const read=rel=>readFileSync(new URL(rel,import.meta.url),'utf8');
+  const layout=read('../../src/pages/EntrarOSLayout.jsx');
+  assert.match(layout,/lg:grid-cols-\[1fr_460px\]/);
+  assert.match(layout,/NEXT_OS_WORDMARK/);
+  assert.match(layout,/Bem-vindo de volta/);
+  assert.match(layout,/Um produto NEXT/);
+  assert.doesNotMatch(layout,/base44|AuthContext/);
+  assert.match(read('../../src/pages/EntrarOS.jsx'),/EntrarOSLayout/);
+  assert.match(read('./login/entry.jsx'),/EntrarOSLayout/);
+  assert.doesNotMatch(read('./login/entry.jsx'),/base44|sessionStorage|localStorage/);
+});
