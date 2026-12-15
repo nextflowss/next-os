@@ -1,0 +1,25 @@
+[Unit]
+Description=Next OS cycle Drive queue (reviewed native runtime)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=nextos-drive
+Group=nextos-drive
+WorkingDirectory=/opt/nextos/app
+ExecStart=/usr/bin/node /opt/nextos/app/migration/vps-auth-pilot/run-native-worker.mjs drive --run
+LoadCredential=db-uri:/etc/nextos/worker/drive-db-uri
+LoadCredential=google-credentials:/etc/nextos/worker/google-credentials.json
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+TimeoutStartSec=20min

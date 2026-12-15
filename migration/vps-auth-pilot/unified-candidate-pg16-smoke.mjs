@@ -22,7 +22,7 @@ const db=new pg.Pool({host:'127.0.0.1',password:(await readFile(secretFile,'utf8
 const pw=randomBytes(24).toString('hex'), email='staff-qa@example.invalid';
 const q=(...args)=>db.query(...args);
 const asRole=role=>({async query(sql,args){
-  if (!['qa_auth','qa_audit','qa_limit','qa_projects','qa_portal','qa_clients','qa_deliveries','qa_operational','qa_social_state','qa_social_federation'].includes(role)) throw Error('Role not allowed');
+  if (!['qa_auth','qa_audit','qa_limit','qa_projects','qa_portal','qa_clients','qa_deliveries','qa_operational','qa_social_state','qa_social_federation','nextos_scheduler','nextos_drive_worker'].includes(role)) throw Error('Role not allowed');
   const client=await db.connect();
   try {
     await client.query('BEGIN');
@@ -599,21 +599,32 @@ try {
   await checkOriginalOperationalReadsInChromium({origin,cert,chrome:process.env.NEXTOS_QA_ORIGINAL_CHROME,cookie:opUiCookie});
   assert.equal((await call('/pilot/staff/logout',{method:'POST',cookie:opUiCookie})).status,200);
  }
- // Test the worker with the disposable database owner. Production still
- // requires a dedicated reviewed role; no real worker or provider is started.
+ // Exercise the workers under separate nonlogin, nonowner roles in the
+ // disposable PostgreSQL cluster. No production grant or provider call.
+ await q("CREATE ROLE nextos_scheduler NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS; CREATE ROLE nextos_drive_worker NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS");
+ await q(await readFile(new URL('./native-worker-role-grants.sql',import.meta.url),'utf8'));
+ for(const role of ['nextos_scheduler','nextos_drive_worker']){
+  await assert.rejects(asRole(role).query('SELECT password_hash FROM nextos_auth.identity'),e=>e.code==='42501');
+  await assert.rejects(asRole(role).query('UPDATE nextos_native.daily_maintenance_gate SET enabled=true'),e=>e.code==='42501');
+  await assert.rejects(asRole(role).query('UPDATE nextos_native.cycle_drive_gate SET enabled=true'),e=>e.code==='42501');
+  await assert.rejects(asRole(role).query('DELETE FROM nextos_native.operational_record'),e=>e.code==='42501');
+  await assert.rejects(asRole(role).query('UPDATE nextos_native.operational_company SET payload=payload'),e=>e.code==='42501');
+ }
+ await assert.rejects(asRole('nextos_drive_worker').query('INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES ($1,$2,$3,$4)', ['x','Tarefa','x','{}']),e=>e.code==='42501');
  const {exerciseNativeMaintenance}=await import('./native-maintenance-qa.mjs');
  await exerciseNativeMaintenance({query:q,withTransaction:async fn=>{
   const c=await db.connect();
-  try{await c.query('BEGIN');const r=await fn(c);await c.query('COMMIT');return r;}
+  try{await c.query('BEGIN');await c.query('SET LOCAL ROLE nextos_scheduler');const r=await fn(c);await c.query('COMMIT');return r;}
   catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
  }});
  console.log('NEXTOS_ORIGINAL_DAILY_MAINTENANCE_PG16_OK');
  const {exerciseCycleDrive}=await import('./native-cycle-drive-qa.mjs');
  await exerciseCycleDrive({query:q,withConnection:async fn=>{
   const c=await db.connect();
-  try{return await fn(c);}finally{c.release();}
+  try{await c.query('SET ROLE nextos_drive_worker');return await fn(c);}finally{try{await c.query('RESET ROLE');c.release();}catch(e){c.release(true);throw e;}}
  }});
  console.log('NEXTOS_CYCLE_DRIVE_QUEUE_PG16_OK');
+ console.log('NEXTOS_WORKER_ROLE_BOUNDARIES_PG16_OK');
  // Separate pristine database within this throwaway cluster, never the
  // populated integration-test database or a production installation.
  await q('CREATE DATABASE nextos_migration_bootstrap_qa');

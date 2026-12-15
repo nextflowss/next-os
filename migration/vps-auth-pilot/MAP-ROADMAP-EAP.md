@@ -20,3 +20,8 @@ Referência funcional: `ba78ca7` ([CI nativo](https://github.com/nextflowss/next
 **Entregáveis:** o Chromium sobre PostgreSQL 16.16 mostrou um entregável de ciclo no mobile e um avulso no desktop, ambos após recarregar, na interface original e com dados fictícios. A cópia histórica também contém peças de ciclo, de projeto e peças avulsas arquivadas. Isso não valida anexos reais, acesso no portal nem upload.
 
 **Cópia parcial (verificação offline):** conferência de integridade dos objetos cifrados, reconciliação de registros, mídias de portfólio e vínculos selecionados, sem destino ausente ou divergência de empresa nessas relações. Comprovantes não estão confirmados pela cópia. A verificação não comprova dados novos após a exportação, credenciais, anexos do Drive, nem importação canônica real ou deploy. Não avançar o domínio antes dos gates dos pacotes 3 a 5.
+
+
+**Checkpoint 25deb03:** fila de pastas v8 do Drive testada com HTTP simulado e PostgreSQL real isolado; reserva durável de IDs, recuperação de resposta perdida e ACLs controladas. Consultas da interface original de CRM, contratos, projetos, tarefas e agenda aprovadas no Chromium após recarga. Diretório de responsáveis e leitura de evidências de roteiros usam permissões originais. Isso não equivale à homologação integral de criação/edição/arquivamento, agenda externa, anexos ou portal.
+
+**Execução permanente (candidato):** serviços/timers systemd e papéis separados preparados; ativação, configuração OAuth real e validação supervisionada na VPS ainda pendentes. Gate fechado por padrão. A reconciliação integral dos dados reais e o domínio permanecem NO-GO até evidências de produção.

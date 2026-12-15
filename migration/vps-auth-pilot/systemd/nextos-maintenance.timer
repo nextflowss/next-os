@@ -1,0 +1,8 @@
+[Unit]
+Description=Periodic tick of Next OS maintenance
+[Timer]
+OnCalendar=*-*-* *:*:00
+Persistent=true
+AccuracySec=10s
+[Install]
+WantedBy=timers.target

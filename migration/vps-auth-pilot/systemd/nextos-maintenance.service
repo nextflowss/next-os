@@ -1,0 +1,26 @@
+[Unit]
+Description=Next OS daily operational scheduler (reviewed native runtime)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=nextos-maint
+Group=nextos-maint
+WorkingDirectory=/opt/nextos/app
+ExecStart=/usr/bin/node /opt/nextos/app/migration/vps-auth-pilot/run-native-worker.mjs maintenance --run
+LoadCredential=db-uri:/etc/nextos/worker/maintenance-db-uri
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+TimeoutStartSec=3min
