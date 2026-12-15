@@ -20,7 +20,7 @@ const db=new pg.Pool({host:'127.0.0.1',password:(await readFile(secretFile,'utf8
 const pw=randomBytes(24).toString('hex'), email='staff-qa@example.invalid';
 const q=(...args)=>db.query(...args);
 const asRole=role=>({async query(sql,args){
-  if (!['qa_auth','qa_audit','qa_limit','qa_projects','qa_portal'].includes(role)) throw Error('Role not allowed');
+  if (!['qa_auth','qa_audit','qa_limit','qa_projects','qa_portal','qa_clients'].includes(role)) throw Error('Role not allowed');
   const client=await db.connect();
   try {
     await client.query('BEGIN');
@@ -37,12 +37,13 @@ let server;
 try {
  assert.match((await q('SELECT version()')).rows[0].version,/^PostgreSQL 16\./);
  assert.equal((await q("SELECT count(*)::int AS n FROM pg_namespace WHERE nspname IN ('nextos_auth','nextos_privacy')")).rows[0].n,0);
- for (const f of ['schema','privacy-schema','staff-federated-schema','staff-limiter-schema','staff-projects-schema','portal-schema']) await q(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
+ for (const f of ['schema','privacy-schema','staff-federated-schema','staff-limiter-schema','staff-projects-schema','portal-schema','staff-clients-schema']) await q(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
  await q(`CREATE ROLE qa_auth NOLOGIN;
  CREATE ROLE qa_audit NOLOGIN;
  CREATE ROLE qa_limit NOLOGIN;
  CREATE ROLE qa_projects NOLOGIN;
  CREATE ROLE qa_portal NOLOGIN;
+ CREATE ROLE qa_clients NOLOGIN;
  GRANT USAGE ON SCHEMA nextos_portal_pilot TO qa_portal;
  GRANT SELECT ON nextos_portal_pilot.eligible_link,nextos_portal_pilot.file_binding,nextos_portal_pilot.login_identifier,nextos_portal_pilot.contract_snapshot,nextos_portal_pilot.contract_receipt TO qa_portal;
  GRANT SELECT,INSERT,UPDATE ON nextos_portal_pilot.pin_attempt TO qa_portal;
@@ -57,6 +58,11 @@ try {
  GRANT SELECT(id,enabled,credential_version) ON nextos_auth.identity TO qa_projects;
  GRANT SELECT ON nextos_auth.membership,nextos_auth.session TO qa_projects;
  GRANT SELECT ON nextos_read_model.project,nextos_read_model.staff_project_grant TO qa_projects;
+ GRANT USAGE ON SCHEMA nextos_auth,nextos_read_model TO qa_clients;
+ GRANT SELECT(id,enabled,credential_version) ON nextos_auth.identity TO qa_clients;
+ GRANT SELECT(identity_id,company_id,enabled) ON nextos_auth.membership TO qa_clients;
+ GRANT SELECT(token_hash,identity_id,credential_version,expires_at) ON nextos_auth.session TO qa_clients;
+ GRANT SELECT ON nextos_read_model.client_summary,nextos_read_model.staff_client_grant TO qa_clients;
 `);
  await assert.rejects(asRole('qa_audit').query('SELECT count(*) FROM nextos_privacy.auth_event'),e=>e.code==='42501');
  await assert.rejects(asRole('qa_auth').query('SELECT count(*) FROM nextos_privacy.staff_account_attempt'),e=>e.code==='42501');
@@ -66,6 +72,13 @@ try {
  INSERT INTO nextos_read_model.project (company_id,project_id,title,status,archived)
  SELECT 'QA-A','p'||lpad(i::text,2,'0'),'Projeto '||i,'planejamento',i=33 FROM generate_series(1,33) AS i;
  INSERT INTO nextos_read_model.project VALUES ('QA-B','p01','Projeto de outra empresa','agendado',false);`);
+ await q(`INSERT INTO nextos_read_model.staff_client_grant VALUES ('QA-A','qa-staff'),('QA-C','qa-staff');
+ INSERT INTO nextos_read_model.client_summary (company_id,client_id,display_name,person_type,status,archived)
+ SELECT 'QA-A','c'||lpad(i::text,2,'0'),'Cliente teste '||i,'pf','lead',i=33 FROM generate_series(1,33) AS i;
+ INSERT INTO nextos_read_model.client_summary VALUES ('QA-B','c01','Outro tenant','pj','ativo',false);`);
+ await assert.rejects(asRole('qa_clients').query('SELECT password_hash FROM nextos_auth.identity'),e=>e.code==='42501');
+ await assert.rejects(asRole('qa_clients').query('UPDATE nextos_read_model.client_summary SET archived=true'),e=>e.code==='42501');
+ await assert.rejects(asRole('qa_projects').query('SELECT * FROM nextos_read_model.client_summary'),e=>e.code==='42501');
  await assert.rejects(asRole('qa_projects').query('SELECT password_hash FROM nextos_auth.identity'),e=>e.code==='42501');
  await assert.rejects(asRole('qa_projects').query("UPDATE nextos_read_model.project SET archived=true"),e=>e.code==='42501');
  const qaHost=process.env.NEXTOS_QA_CHROMIUM?'localhost':'nextflowss.com';
@@ -88,11 +101,12 @@ try {
    ($1,'QA-A','fixture-client','project','p01','production','production-pdf',true)`,[linkHash]);
  const fixture=Buffer.from('%PDF-1.6\nfixture customer stream');
  const opened=[];
- const config={origin,pools:{auth:asRole('qa_auth'),audit:asRole('qa_audit'),limiter:asRole('qa_limit'),projects:asRole('qa_projects'),portal:asRole('qa_portal')},
+ const config={origin,pools:{auth:asRole('qa_auth'),audit:asRole('qa_audit'),limiter:asRole('qa_limit'),projects:asRole('qa_projects'),portal:asRole('qa_portal'),clients:asRole('qa_clients')},
    staffKeys:{auditKey:randomBytes(32),limiterKey:randomBytes(32)},identifierKey:randomBytes(32),portalKey,portalCrypto,
    async readPrivatePdf(id){opened.push(id);return id==='client-pdf'?fixture:null;}};
  await assert.rejects(createUnifiedCandidate({...config,identifierKey:config.staffKeys.auditKey}),/independent/);
  await assert.rejects(createUnifiedCandidate({...config,pools:{...config.pools,portal:config.pools.auth}}),/Separate/);
+ await assert.rejects(createUnifiedCandidate({...config,pools:{...config.pools,clients:config.pools.projects}}),/Separate/);
  await assert.rejects(asRole('qa_projects').query('SELECT pin_hash FROM nextos_portal_pilot.eligible_link'),e=>e.code==='42501');
  await assert.rejects(asRole('qa_portal').query('SELECT token_hash FROM nextos_auth.session'),e=>e.code==='42501');
  handler=await createUnifiedCandidate(config);
@@ -176,6 +190,15 @@ try {
  assert.equal(empty.status,200);assert.deepEqual(empty.body.records,[]);
  assert.equal((await call(endpoint+'QA-D',{cookie})).status,403);
  assert.equal((await call(endpoint+'QA-A')).status,403);
+ const clientRoute='/api/v1/staff/clients?company=';
+ const crmPage=await call(clientRoute+'QA-A',{cookie});
+ assert.equal(crmPage.status,200);assert.equal(crmPage.body.records.length,30);assert.equal(crmPage.body.next,'c30');
+ assert.deepEqual(Object.keys(crmPage.body.records[0]).sort(),['id','name','status','type']);
+ assert.deepEqual((await call(clientRoute+'QA-A&after=c30',{cookie})).body.records.map(r=>r.id),['c31','c32']);
+ assert.equal((await call(clientRoute+'QA-B',{cookie})).status,403);
+ assert.equal((await call(clientRoute+'QA-D',{cookie})).status,403);
+ assert.deepEqual((await call(clientRoute+'QA-C',{cookie})).body.records,[]);
+ assert.equal((await call(clientRoute+'QA-A')).status,403);
  const portalPin='/pilot/portal/pin', clientPdf='/pilot/portal/client.pdf?link='+link;
  assert.equal((await call('/portal')).status,200);
  assert.equal((await call('/acompanhar/'+link)).status,200);
@@ -200,6 +223,7 @@ try {
  assert.match(portalCookie,/^__Host-nextos_portal_pilot=/);
  assert.equal((await call(endpoint+'QA-A',{cookie:portalCookie})).status,403);
  assert.equal((await call(route,{cookie:portalCookie})).status,403);
+ assert.equal((await call(clientRoute+'QA-A',{cookie:portalCookie})).status,403);
  assert.equal((await call('/os/projetos',{cookie:portalCookie})).headers.location,'/entrar');
  assert.equal((await call(clientPdf,{cookie:portalCookie})).body,fixture.toString());
  assert.equal((await call('/pilot/portal/production.pdf?link='+link,{cookie:portalCookie})).status,404);
@@ -213,11 +237,13 @@ try {
  assert.equal((await call('/pilot/staff/access?company=QA-A',{cookie:before})).status,403);
  assert.equal((await call(endpoint+'QA-A',{cookie:before})).status,403);
  assert.equal((await call(route,{cookie:before})).status,403);
+ assert.equal((await call(clientRoute+'QA-A',{cookie:before})).status,403);
  assert.equal((await call('/os/projetos',{cookie:before})).headers.location,'/entrar');
  assert.equal((await q('SELECT count(*)::int AS n FROM nextos_auth.session')).rows[0].n,0);
  const audit=(await q('SELECT action,outcome,actor_ref,company_ref FROM nextos_privacy.auth_event')).rows;
- assert.equal(audit.length,5);
+ assert.equal(audit.length,11); // five existing events, five CRM reads/denials and one revoked CRM session
  assert.ok(!JSON.stringify(audit).includes(email));
+ assert.ok(!JSON.stringify(audit).includes('Cliente teste'));
  assert.match(audit.find(e=>e.outcome==='allowed').actor_ref,/^[a-f0-9]{64}$/);
  assert.equal((await q('SELECT count(*)::int AS n FROM nextos_privacy.staff_account_attempt')).rows[0].n,1);
  if(process.env.NEXTOS_QA_CHROMIUM||process.env.NEXTOS_QA_PLAYWRIGHT){

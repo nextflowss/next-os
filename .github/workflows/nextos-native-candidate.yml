@@ -1,0 +1,67 @@
+name: Next OS - native candidate QA
+on:
+  push:
+    branches: [deploy/nextos-prod-isolado]
+    paths:
+      - 'migration/vps-auth-pilot/**'
+      - 'base44/shared/client-portal-security.ts'
+      - 'base44/shared/nextos-access.ts'
+      - '.github/workflows/nextos-native-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  native-unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Independent candidate unit and policy tests
+        run: node --test migration/vps-auth-pilot/*.test.mjs
+  native-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Unified staff, workspace, projects, clients and portal on isolated PostgreSQL 16
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          work=$(mktemp -d /tmp/nextos-staff-pg16-XXXXXX)
+          p="nextos-native-qa-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          cleanup() {
+            docker rm -f "$p" >/dev/null 2>&1 || true
+            case "$work" in /tmp/nextos-staff-pg16-??????) rm -rf -- "$work";; esac
+          }
+          trap cleanup EXIT
+          mkdir -p "$work/migration" "$work/base44/shared"
+          cp -a migration/vps-auth-pilot "$work/migration/"
+          cp base44/shared/client-portal-security.ts "$work/base44/shared/"
+          npm install --prefix "$work" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund pg@8.16.3
+          openssl rand -hex 32 > "$work/pgpass"
+          docker run -d --name "$p" --publish 127.0.0.1::5432 --log-driver none \
+            --tmpfs /var/lib/postgresql/data:rw,nosuid,nodev,size=192m \
+            -e POSTGRES_DB=nextos_staff_qa -e POSTGRES_USER=nextos_qa_owner \
+            -e POSTGRES_PASSWORD_FILE=/run/nextos-qa-pgpass \
+            --mount "type=bind,src=$work/pgpass,dst=/run/nextos-qa-pgpass,readonly" \
+            postgres@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6 \
+            -c listen_addresses='*' >/dev/null
+          for i in $(seq 1 30); do
+            if docker exec "$p" pg_isready -q -h 127.0.0.1 -d nextos_staff_qa -U nextos_qa_owner; then break; fi
+            sleep 1
+          done
+          docker exec "$p" pg_isready -q -h 127.0.0.1 -d nextos_staff_qa -U nextos_qa_owner
+          bind=$(docker port "$p" 5432/tcp)
+          [[ "$bind" =~ ^127\.0\.0\.1:[0-9]+$ ]]
+          NEXTOS_QA_PASSWORD_FILE="$work/pgpass" NEXTOS_QA_PORT="${bind##*:}" \
+            timeout 90 node "$work/migration/vps-auth-pilot/unified-candidate-pg16-smoke.mjs"

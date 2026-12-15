@@ -23,7 +23,7 @@ function modules(value){
  return Array.isArray(parsed)&&parsed.every(x=>typeof x==='string'&&moduleNames.has(x)) ? parsed : null;
 }
 
-export function previewStaffMembership({companies,users,accessProfiles,expectedProfileCount}){
+export function previewStaffMembership({companies,users,accessProfiles,expectedProfileCount,includeClients=false}){
  const orgs=index(companies),people=index(users),profiles=index(accessProfiles);
  if(!Number.isInteger(expectedProfileCount)||profiles.size!==expectedProfileCount)throw Error('profile_count_mismatch');
  const duplicatesById=new Map(),duplicatesByEmail=new Map(), stats={eligible:0,projects:0,excluded:0,blocked:0,reasons:{}};
@@ -41,6 +41,7 @@ export function previewStaffMembership({companies,users,accessProfiles,expectedP
   }
  }
  const candidates=[];
+ if(includeClients)stats.clients=0;
  for(const r of profiles.values()){
   if(!statuses.has(r.status)||booleanFlag(r.arquivado)===null){deny('ambiguous_profile');continue;}
   if(r.status!=='ativo'||booleanFlag(r.arquivado)){deny('inactive_profile',true);continue;}
@@ -61,7 +62,9 @@ export function previewStaffMembership({companies,users,accessProfiles,expectedP
   // Scope the first UI to the Projetos module, not the broader resource-read permissions.
   const projectsRead=effectiveModules.includes('projetos');
   stats.eligible++;if(projectsRead)stats.projects++;
-  candidates.push({sourceUserId:user.id,companyId:company.id,role:roles[r.papel],projectsRead,enabled:false});
+  const clientsRead=effectiveModules.includes('clientes');
+  if(includeClients&&clientsRead)stats.clients++;
+  candidates.push({sourceUserId:user.id,companyId:company.id,role:roles[r.papel],projectsRead,enabled:false,...(includeClients?{clientsRead}:{})});
  }
  return {candidates,stats};
 }

@@ -39,3 +39,14 @@ test('suspended company, unknown plan and malformed module metadata do not boots
  assert.equal(report([row({modulos_habilitados:'invalid'})],[company]).candidates.length,0);
  assert.equal(report([row({arquivado:''})],[company]).candidates.length,0);
 });
+
+test('CRM preview derives the grant only from the existing active module and plan',()=>{
+ const profile=row({papel:'comercial',modulos_habilitados:['clientes']});
+ const opts={companies:[{id:'a',status:'ativa',plano:'start',arquivado:false}],users:[{id:'u1',email:'team@example.invalid'}],accessProfiles:[profile],expectedProfileCount:1,includeClients:true};
+ const allowed=previewStaffMembership(opts);
+ assert.equal(allowed.candidates[0].clientsRead,true);
+ assert.equal(allowed.candidates[0].enabled,false);
+ assert.equal(allowed.stats.clients,1);
+ const denied=previewStaffMembership({...opts,accessProfiles:[{...profile,papel:'admin',modulos_habilitados:['projetos']}]});
+ assert.equal(denied.candidates[0].clientsRead,false);
+});

@@ -3,7 +3,8 @@ import {createPilotPortal} from './portal.mjs';
 import {postgresPortal} from './portal-postgres.mjs';
 import {createIdentifierLogin} from './identifier.mjs';
 import {createStaffRuntime,postgresStaffLimiter} from './staff-runtime.mjs';
-import {postgresAuditAppend} from './privacy-audit.mjs';
+import {postgresAuditAppend,createPrivacyAudit} from './privacy-audit.mjs';
+import {createStaffClients} from './staff-clients.mjs';
 import {postgresStore} from './postgres.mjs';
 import {createStaffWeb} from './staff-web.mjs';
 import {createStaffWorkspaces,createStaffWorkspaceReader} from './staff-workspaces.mjs';
@@ -34,6 +35,9 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
   !Buffer.isBuffer(identifierKey)||identifierKey.length<32||
   typeof portalKey!=='string'||!/^[a-f0-9]{64}$/.test(portalKey))
     throw TypeError('Separate DB capabilities, dedicated keys and HTTPS are required');
+ const clientPool=pools.clients;
+ if(clientPool!==undefined&&(typeof clientPool?.query!=='function'||['auth','audit','limiter','projects','portal'].some(k=>pools[k]===clientPool)))
+  throw TypeError('Separate clients read capability required');
  const keys=[staffKeys?.auditKey,staffKeys?.limiterKey,identifierKey,Buffer.from(portalKey,'hex')];
  if(keys.some(k=>!Buffer.isBuffer(k)||k.length!==32)||new Set(keys.map(k=>k.toString('hex'))).size!==keys.length)
   throw TypeError('All session and privacy keys must be independent');
@@ -52,6 +56,7 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
  const panel=createStaffPanel({origin,readWorkspaces});
  const team=createStaffWeb({origin,runtime,panelEnabled:true,staffProjects:createStaffProjects({origin,pool:pools.projects}),
   staffWorkspaces:createStaffWorkspaces({origin,readWorkspaces})});
+ const clients=clientPool===undefined?null:createStaffClients({origin,pool:clientPool,record:createPrivacyAudit({key:staffKeys.auditKey,append:postgresAuditAppend(pools.audit)})});
  const portal=createPilotHandler({origin,preview:true,reactAssets:verifiedAssets,identifierLogin:createIdentifierLogin(pools.portal,identifierKey),
   portal:createPilotPortal({...postgresPortal(pools.portal,readPrivatePdf),secret:portalKey,crypto:portalCrypto})});
  return async (req,res)=>{
@@ -61,6 +66,7 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
    return fail(res,400,'invalid_request');
   // Unknown /os modules, callbacks and shared webhooks remain deliberately unclaimed.
   if(panelRoutes.has(path))return panel(req,res);
+  if(path==='/api/v1/staff/clients'&&clients)return clients(req,res,()=>fail(res,404,'not_found'));
   if(staffRoutes.has(path))return team(req,res);
   if(portalRoutes.has(path)||/^\/acompanhar\/[A-Za-z0-9_-]{1,120}$/.test(path)||
      (path.startsWith('/assets/')&&verifiedAssets.has(path)))return portal(req,res);
