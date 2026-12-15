@@ -11,3 +11,22 @@ resolver, bounded tick runner, and inactive systemd service/timer templates.
 See NATIVE-WORKER-SERVICES.md for schema order, credential separation and host
 configuration prerequisites. No real credentials, provider traffic or
 activation are introduced by these files.
+
+## Read-only destination preflight before controlled Google QA
+A primary calendar can have a canonical ID distinct from the literal `primary`.
+Do not treat substituting that ID as evidence of a separate calendar.
+Use `checkCalendarDestination` in `calendar-destination-preflight.mjs` from
+an operator-only process: supply the pre-approved secondary ID, the expected
+canonical primary ID of the exact worker account, and a short-lived **read-only
+metadata** access token for that same account. Source the token through the
+approved secure process, never command arguments, Git, or chat. Use the
+`https://www.googleapis.com/auth/calendar.calendarlist.readonly` scope for this
+separate check; do not broaden the event worker credential. See [CalendarList:
+get](https://developers.google.com/workspace/calendar/api/v3/reference/calendarList/get).
+The verifier makes only two Google CalendarList GETs (or stops earlier), and
+reports status codes without calendar IDs or tokens. Primary aliases, a wrong
+account, read-only access or uncertain metadata block the check.
+Approval is still a separate operator step: keep timers off, do not populate
+the live gate on successful preflight, and do not replay historical Agenda as
+new events. First validate on the reviewed secondary with explicitly selected
+synthetic events and no guests. Keep existing primary data and bindings intact.
