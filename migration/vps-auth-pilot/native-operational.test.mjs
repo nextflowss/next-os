@@ -425,6 +425,26 @@ test('bounded contract, project and task lifecycle uses original authorization, 
  assert.deepEqual(rec,[{cents:12575,movement_id:expenses[0].payload.id}]);
  assert.equal((await h.db.query('SELECT status FROM nextos_read_model.project WHERE project_id=$1',[projectId])).rows[0].status,'concluido');
 
+ const zero=await h.call(cmd('Projeto','create','module-project-zero-01',{
+  nome_projeto:'Projeto legado sem custo',cliente_id:'module-client',responsavel_id:profileId,status:'planejamento',custo_interno:0
+ }),adminToken);assert.equal(zero.status,200,JSON.stringify(zero.body));
+ const zeroId=zero.body.record.id,oldExpense={...expenses[0].payload,id:'project-cost-legacy-zero',projeto_id:zeroId,chave_idempotencia:'custo-interno:projeto:'+zeroId};
+ await h.db.query("INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES($1,'Financeiro',$2,$3::jsonb)",
+  [scopeId,oldExpense.id,JSON.stringify(oldExpense)]);
+ const blockedZero=await h.call(cmd('Projeto','update','module-project-zero-02',{status:'concluido'},zeroId),adminToken);
+ assert.equal(blockedZero.status,409,JSON.stringify(blockedZero.body));
+ assert.equal(blockedZero.body.code,'PROJECT_COST_RECONCILIATION_REQUIRED');
+ assert.equal((await h.db.query('SELECT status FROM nextos_read_model.project WHERE project_id=$1',[zeroId])).rows[0].status,'planejamento');
+ assert.deepEqual((await h.db.query("SELECT payload FROM nextos_native.operational_record WHERE company_id=$1 AND resource='Financeiro' AND record_id=$2",[scopeId,oldExpense.id])).rows[0].payload,oldExpense);
+ assert.equal((await h.db.query('SELECT count(*)::int AS n FROM nextos_native.project_completion_receipt WHERE project_id=$1',[zeroId])).rows[0].n,0);
+ const clean=await h.call(cmd('Projeto','create','module-project-zero-03',{
+  nome_projeto:'Projeto novo sem custo',cliente_id:'module-client',responsavel_id:profileId,status:'planejamento',custo_interno:0
+ }),adminToken);assert.equal(clean.status,200,JSON.stringify(clean.body));
+ const cleanId=clean.body.record.id;
+ const closedZero=await h.call(cmd('Projeto','update','module-project-zero-04',{status:'concluido'},cleanId),adminToken);
+ assert.equal(closedZero.status,200,JSON.stringify(closedZero.body));
+ assert.deepEqual((await h.db.query('SELECT cost_cents::int AS cents,movement_id FROM nextos_native.project_completion_receipt WHERE project_id=$1',[cleanId])).rows,[{cents:0,movement_id:null}]);
+
 });
 
 test('native Push registers authorized devices and stores encrypted credentials',async t=>{

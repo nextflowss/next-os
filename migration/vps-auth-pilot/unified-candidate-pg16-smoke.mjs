@@ -712,6 +712,17 @@ try {
  assert.equal(costRows.length,1);assert.equal(costRows[0].payload.total_previsto,49.25);
  assert.equal((await q('SELECT cost_cents::int AS n FROM nextos_native.project_completion_receipt WHERE project_id=$1',[completedId])).rows[0].n,4925);
  assert.equal((await q('SELECT status FROM nextos_read_model.project WHERE project_id=$1',[completedId])).rows[0].status,'concluido');
+ const zeroProject=await op({...createProject,commandId:'qa-project-completion-03',data:{...createProject.data,nome_projeto:'Projeto legado QA',custo_interno:0}},completionCookie);
+ assert.equal(zeroProject.status,200,JSON.stringify(zeroProject.body));
+ const zeroId=zeroProject.body.record.id;
+ const retained={...costRows[0].payload,id:'qa-project-legacy-movement',projeto_id:zeroId,chave_idempotencia:'custo-interno:projeto:'+zeroId};
+ await q("INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES('QA-A','Financeiro',$1,$2::jsonb)",[retained.id,JSON.stringify(retained)]);
+ const blockedZero=await op({...complete,id:zeroId,commandId:'qa-project-completion-04'},completionCookie);
+ assert.equal(blockedZero.status,409,JSON.stringify(blockedZero.body));assert.equal(blockedZero.body.code,'PROJECT_COST_RECONCILIATION_REQUIRED');
+ assert.equal((await q('SELECT status FROM nextos_read_model.project WHERE project_id=$1',[zeroId])).rows[0].status,'planejamento');
+ assert.deepEqual((await q("SELECT payload FROM nextos_native.operational_record WHERE company_id='QA-A' AND resource='Financeiro' AND record_id=$1",[retained.id])).rows[0].payload,retained);
+ assert.equal((await q('SELECT count(*)::int AS n FROM nextos_native.project_completion_receipt WHERE project_id=$1',[zeroId])).rows[0].n,0);
+ console.log('NEXTOS_PROJECT_ZERO_COST_LEGACY_CONFLICT_PG16_OK');
  assert.equal((await call('/pilot/staff/logout',{method:'POST',cookie:completionCookie})).status,200);
  await assert.rejects(asRole('qa_operational').query('UPDATE nextos_native.project_completion_gate SET write_ready=true'),e=>e.code==='42501');
  console.log('NEXTOS_NATIVE_PROJECT_COMPLETION_COST_PG16_OK');

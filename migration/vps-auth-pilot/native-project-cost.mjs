@@ -24,6 +24,7 @@ export function createProjectCostAdapter({db,company,actor,action,entities}){
    Object.entries(expected()).some(([k,v])=>!same(row[k],v))||
    cents(row.total_previsto)!==amount||cents(row.valor_mensal)!==amount)fail(409,'PROJECT_COST_RECONCILIATION_REQUIRED');
  };
+ const readMovements=()=>db.query("SELECT record_id,payload FROM nextos_native.operational_record WHERE company_id=$1 AND resource='Financeiro' AND payload->>'chave_idempotencia'=$2 LIMIT 2 FOR UPDATE",[company,key()]);
  const adapter={
   async prepare(row,old){
    if(action!=='update')return;
@@ -32,6 +33,9 @@ export function createProjectCostAdapter({db,company,actor,action,entities}){
    const {rows}=await db.query('SELECT write_ready FROM nextos_native.project_completion_gate WHERE company_id=$1',[company]);
    if(rows.length!==1||rows[0].write_ready!==true)fail(409,'PROJECT_FINANCIAL_WORKFLOW_REQUIRED');
    amount=cents(row.custo_interno??0);project=row;closing=old.status!=='concluido';
+   // The original helper skips Financeiro for zero cost. Do not let that
+   // turn a keyed legacy movement into a contradictory zero-cost receipt.
+   if(amount===0&&(await readMovements()).rows.length)fail(409,'PROJECT_COST_RECONCILIATION_REQUIRED');
   },
   async confirm(commandId){
    if(!project)return;
@@ -45,7 +49,7 @@ export function createProjectCostAdapter({db,company,actor,action,entities}){
   if(!project||query?.chave_idempotencia!==key())return oldFilter(query,sort,limit);
   if(amount<=0||lookedUp||query.empresa_id!==company||Object.keys(query).length!==2)fail(403,'PROJECT_COST_SCOPE');
   lookedUp=true;
-  const {rows}=await db.query("SELECT record_id,payload FROM nextos_native.operational_record WHERE company_id=$1 AND resource='Financeiro' AND payload->>'chave_idempotencia'=$2 LIMIT 2 FOR UPDATE",[company,key()]);
+  const {rows}=await readMovements();
   if(rows.length>1)fail(409,'PROJECT_COST_RECONCILIATION_REQUIRED');
   if(!rows.length){
    // Never silently manufacture a missing expense for a historic completed project.
