@@ -8,6 +8,7 @@ import {execFileSync} from 'node:child_process';
 import {createServer,request} from 'node:https';
 import {runInNewContext} from 'node:vm';
 import pg from 'pg';
+import {exerciseNativeDriveConsent} from './native-drive-consent-qa.mjs';
 import {hashPassword} from './session.mjs';
 import {localDeliveryDay} from './staff-deliveries.mjs';
 import {createUnifiedCandidate} from './unified-candidate.mjs';
@@ -39,6 +40,8 @@ const asRole=role=>({async query(sql,args){
 let server;
 try {
  assert.match((await q('SELECT version()')).rows[0].version,/^PostgreSQL 16\./);
+ await exerciseNativeDriveConsent(q);
+ process.stdout.write('NEXTOS_DRIVE_NATIVE_CONSENT_CALLBACK_PG16_OK\n');
  assert.equal((await q("SELECT count(*)::int AS n FROM pg_namespace WHERE nspname IN ('nextos_auth','nextos_privacy')")).rows[0].n,0);
  for (const f of ['schema','privacy-schema','staff-federated-schema','staff-limiter-schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-crm-lifecycle-schema','staff-deliveries-schema','native-operational-schema','native-module-lifecycle-schema','native-project-completion-schema','native-push-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-social-schema','native-daily-scheduler-schema','native-maintenance-schema','native-cycle-drive-schema','native-agenda-schema','native-calendar-source-schema']) await q(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
  const freshPortalSql=await readFile(new URL('./portal-schema.sql',import.meta.url),'utf8');
@@ -406,6 +409,7 @@ try {
  assert.equal((await call('/os/hoje',{cookie})).status,404);
  assert.equal((await call('/os/projetos',{cookie,method:'POST'})).status,405);
  assert.equal((await call('/services/control-webhook',{method:'POST'})).status,404);
+ assert.equal((await call('/oauth/google/callback')).status,404);
  assert.equal((await call('/pilot/sign-in',{body:{}})).status,404);
  assert.equal((await call('/health/ready')).status,503);
  assert.equal((await call('/os/clientes')).headers.location,'/entrar');

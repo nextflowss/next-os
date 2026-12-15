@@ -1,3 +1,6 @@
+import {createNativeDriveConsentHttp,driveConsentPaths} from './native-drive-consent-http.mjs';
+import {postgresDriveConsentState} from './native-drive-consent-state.mjs';
+const driveConsentRoutes=new Set(Object.values(driveConsentPaths));
 import {createNativeLoginUi,nativeLoginRoutes} from './native-login-ui.mjs';
 import {createNativeStaffUi} from './native-staff-ui.mjs';
 import {createSocialProtocol} from './native-social-protocol.mjs';
@@ -35,7 +38,7 @@ function fail(res,status,error){
 }
 
 /** Internal HTTPS candidate. Never treats the two pilots as the complete /os application. */
-export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,identifierKey,portalCrypto,readPrivatePdf,reactAssets=new Map(),nativeLoginAssets,nativeStaffAssets,crmEdit,operational,social}){
+export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,identifierKey,portalCrypto,readPrivatePdf,reactAssets=new Map(),nativeLoginAssets,nativeStaffAssets,crmEdit,operational,social,driveConsent}){
  const expected=new URL(origin);
  if(expected.protocol!=='https:'||expected.origin!==origin||
   !['auth','audit','limiter','projects','portal'].every(k=>typeof pools?.[k]?.query==='function')||
@@ -75,6 +78,14 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
    revokeSessionHash:hash=>postgresStore(pools.auth).revokeSession(hash),
    record:createPrivacyAudit({key:staffKeys.auditKey,append:postgresAuditAppend(pools.audit)})});
  }
+ let driveAuth=null;
+ if(driveConsent!==undefined){
+  const {statePool,key,authorize,lookupTarget,stageCredential,clientId,clientSecret,fetcher}=driveConsent;
+  if(typeof statePool?.query!=='function'||Object.values(pools).includes(statePool)||statePool===social?.statePool||statePool===social?.federationPool)
+   throw TypeError('Dedicated Drive OAuth state pool required');
+  driveAuth=createNativeDriveConsentHttp({origin,clientId,clientSecret,authorize,lookupTarget,stageCredential,fetcher,
+   store:postgresDriveConsentState(statePool,key)});
+ }
  const nativeLoginUi=nativeLoginAssets===undefined?null:createNativeLoginUi({origin,assets:nativeLoginAssets});
  if(nativeStaffAssets!==undefined&&!operational)throw TypeError('Native operational API required for original staff UI');
  const originalStaff=nativeStaffAssets===undefined?null:createNativeStaffUi({origin,assets:nativeStaffAssets});
@@ -98,9 +109,10 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
  return async (req,res)=>{
   if(!req.socket.encrypted||req.headers.host!==expected.host)return fail(res,403,'origin_required');
   const target=String(req.url??''),path=target.split('?')[0];
-  if(target.length>(socialAuth&&socialRoutes.has(path)?6144:2048)||!path.startsWith('/')||path.startsWith('//')||/[\\%#\x00-\x20]/.test(path))
+  if(target.length>((socialAuth&&socialRoutes.has(path)||driveAuth&&driveConsentRoutes.has(path))?6144:2048)||!path.startsWith('/')||path.startsWith('//')||/[\\%#\x00-\x20]/.test(path))
    return fail(res,400,'invalid_request');
   if(socialAuth&&socialRoutes.has(path))return socialAuth(req,res);
+  if(driveAuth&&driveConsentRoutes.has(path))return driveAuth(req,res);
   if(originalStaff?.matches(path))return originalStaff.handle(req,res);
   // Unknown /os modules and shared webhooks remain deliberately unclaimed.
   if(crmPanelRoutes.has(path)&&crmPanel)return crmPanel(req,res);
