@@ -4,7 +4,8 @@
 set -Eeuo pipefail
 umask 077
 [[ "$(hostname -s)" == srv2225762 ]] || { echo "VPS incorreta; nada feito." >&2; exit 1; }
-revision=db8d5417b8416cb51e07a63e24d2da5942bc27f8
+revision=${1:-db8d5417b8416cb51e07a63e24d2da5942bc27f8}
+[[ $# -le 1 && "$revision" =~ ^[a-f0-9]{40}$ ]] || { echo 'Informe um SHA completo e revisado.' >&2; exit 2; }
 # Previously available official Node 24 bookworm, fixed by content identity.
 node_image=sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb31fca16dd3e1dfe3624
 docker image inspect "$node_image" >/dev/null
@@ -28,7 +29,7 @@ git -C "$work/repo" init -q
 timeout 45 git -C "$work/repo" -c credential.helper= fetch -q --depth=1 https://github.com/nextflowss/next-os.git "$revision"
 [[ "$(git -C "$work/repo" rev-parse FETCH_HEAD)" == "$revision" ]]
 git -C "$work/repo" archive FETCH_HEAD migration/vps-auth-pilot \
-  base44/shared/client-portal-security.ts |
+  base44/shared src |
   tar -xf - --directory "$work/test"
 # Prepare the test-only pinned package in a disposable sandbox without DB or credentials.
 printf '%s\n' '{"private":true,"dependencies":{"pg":"8.16.3"}}' > "$work/test/package.json"
@@ -61,3 +62,4 @@ timeout 45 docker run --rm --pull=never --network "container:$pg_id" --cap-drop 
 docker stop -t 4 "$pg_id" >/dev/null
 pg_id=
 echo NEXTOS_VPS_UNIFIED_QA_OK
+printf '%s\n' 'Backend QA only: no original browser UI, live account, or public deployment.'
