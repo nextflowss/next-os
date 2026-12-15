@@ -561,6 +561,17 @@ try {
   catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
  }});
  console.log('NEXTOS_ORIGINAL_DAILY_MAINTENANCE_PG16_OK');
+ // Separate pristine database within this throwaway cluster, never the
+ // populated integration-test database or a production installation.
+ await q('CREATE DATABASE nextos_migration_bootstrap_qa');
+ const isolated=new pg.Client({host:'127.0.0.1',port:portNumber,database:'nextos_migration_bootstrap_qa',user:'nextos_qa_owner',password:(await readFile(secretFile,'utf8')).trim(),connectionTimeoutMillis:3000,statement_timeout:3000});
+ try{
+  await isolated.connect();
+  for(const f of ['schema','staff-projects-schema','staff-clients-schema','native-crm-schema','staff-deliveries-schema','native-operational-schema','native-finance-schema','native-automation-schema','native-daily-scheduler-schema','native-maintenance-schema'])await isolated.query(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
+  const {exerciseOperationalBootstrap}=await import('./native-operational-bootstrap-qa.mjs');
+  await exerciseOperationalBootstrap(isolated);
+ }finally{await isolated.end().catch(()=>{});}
+ console.log('NEXTOS_CANONICAL_BOOTSTRAP_PG16_OK');
  console.log('NEXTOS_UNIFIED_HTTPS_PG16_OK');
  console.log('OK: HTTPS local em '+qaHost+'; senha sem PIN; sessão SQL; isolamento; logout; auditoria; limitador; projetos somente leitura paginados; seletor de empresas por sessão, vínculo e permissão.');
  console.log((await q('select version()')).rows[0].version);
