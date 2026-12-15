@@ -1,0 +1,8 @@
+# Fatia independente: painel de Projetos
+
+- Base: 35abd2bd638b3d937c5f53d79ffaaf46d2a38745. Na candidata anterior, /os retornava 404. A tela React publicada permanece dependente do Base44. O painel novo consultivo não substitui a experiência completa.
+- Entrada: /entrar → Abrir painel de Projetos → /os/projetos. A página exige sessão válida no servidor; cada página de resultados exige vínculo ativo e permissão explícita da empresa na mesma operação no PostgreSQL. Não lista arquivados nem aceita escritas. Uma resposta antiga não repõe dados após uma troca de empresa. Nenhuma credencial ou estado é gravado no armazenamento do navegador.
+- A consulta e o login continuam sobre os contratos já estabelecidos. Não muda schema, cookies, entidades, conectores ou comportamento da aplicação antiga. O portal e a separação entre PDF Cliente e Produção permanecem protegidos no teste integrado.
+- Verificação: 39 testes Node da candidata; teste integrado em HTTPS com PostgreSQL 16.16; Chromium em 390 e 1366 px com entrada, troca de empresa, negação por perfil, paginação, falha transitória/retry, recarregamento e saída; ambiente local com fixtures, sem executar WhatsApp ou integrações externas.
+- Rollback: restaurar o artefato da revisão anterior, se instalado; não existem migrações SQL neste recorte. Não foi instalado. Não houve substituição do frontend principal, uso de contas reais, CI frontend Base44, validação iPhone/PWA, VPS ou DNS.
+- Gate: /health/ready continua 503 de propósito; edição de projetos, dados e identidade de produção, módulos, login federado e demais rotas/integrações não estão homologados. Não apontar o DNS nem publicar como app completo.

@@ -18,9 +18,25 @@ export const listStaffWorkspacesSql=`WITH identity AS MATERIALIZED (
 SELECT EXISTS(SELECT 1 FROM identity) AS authenticated,
  COALESCE((SELECT json_agg(workspaces ORDER BY workspaces."companyId") FROM workspaces),'[]'::json) AS workspaces`;
 
-export function createStaffWorkspaces({origin,pool}){
+export function createStaffWorkspaceReader(pool){
+ if(typeof pool?.query!=='function')throw TypeError('DB required');
+ return async cookie=>{
+  const cookies=String(cookie??'').split(';').map(s=>s.trim()).filter(s=>s.startsWith('__Host-nextos_staff='));
+  const token=cookies.length===1?cookies[0].slice('__Host-nextos_staff='.length):'';
+  if(!/^[A-Za-z0-9_-]{43}$/.test(token))return null;
+   const {rows}=await pool.query(listStaffWorkspacesSql,[createHash('sha256').update(token).digest('hex')]);
+   if(rows?.length!==1||typeof rows[0].authenticated!=='boolean')throw Error('invalid query result');
+   if(!rows[0].authenticated)return null;
+   const items=rows[0].workspaces;
+   if(!Array.isArray(items)||items.length>500||items.some(x=>typeof x?.companyId!=='string'||!shape.test(x.companyId)||!roles.has(x.role)||typeof x.projectsRead!=='boolean'))throw Error('invalid workspace projection');
+   return items.map(({companyId,role,projectsRead})=>({companyId,role,projectsRead}));
+
+ };
+}
+
+export function createStaffWorkspaces({origin,pool,readWorkspaces=createStaffWorkspaceReader(pool)}){
  const expected=new URL(origin);
- if(expected.protocol!=='https:'||expected.origin!==origin||typeof pool?.query!=='function')throw TypeError('HTTPS and DB required');
+ if(expected.protocol!=='https:'||expected.origin!==origin||typeof readWorkspaces!=='function')throw TypeError('HTTPS and DB required');
  return async (req,res,next)=>{
   const url=String(req.url??'');
   if(url.split('?')[0]!==route)return next(req,res);
@@ -31,16 +47,10 @@ export function createStaffWorkspaces({origin,pool}){
   if(!req.socket.encrypted||req.headers.host!==expected.host)return reply(403,{error:'access_denied'});
   if(req.method!=='GET')return reply(405,{error:'method_not_allowed'},{Allow:'GET'});
   if(url!==route)return reply(400,{error:'invalid_request'});
-  const cookies=String(req.headers.cookie??'').split(';').map(s=>s.trim()).filter(s=>s.startsWith('__Host-nextos_staff='));
-  const token=cookies.length===1?cookies[0].slice('__Host-nextos_staff='.length):'';
-  if(!/^[A-Za-z0-9_-]{43}$/.test(token))return reply(403,{error:'access_denied'});
   try{
-   const {rows}=await pool.query(listStaffWorkspacesSql,[createHash('sha256').update(token).digest('hex')]);
-   if(rows?.length!==1||typeof rows[0].authenticated!=='boolean')throw Error('invalid query result');
-   if(!rows[0].authenticated)return reply(403,{error:'access_denied'});
-   const items=rows[0].workspaces;
-   if(!Array.isArray(items)||items.length>500||items.some(x=>typeof x?.companyId!=='string'||!shape.test(x.companyId)||!roles.has(x.role)||typeof x.projectsRead!=='boolean'))throw Error('invalid workspace projection');
-   return reply(200,{workspaces:items.map(({companyId,role,projectsRead})=>({companyId,role,projectsRead}))});
+   const workspaces=await readWorkspaces(req.headers.cookie);
+   if(workspaces===null)return reply(403,{error:'access_denied'});
+   return reply(200,{workspaces});
   }catch{return reply(503,{error:'workspaces_unavailable'});}
  };
 }

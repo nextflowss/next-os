@@ -6,8 +6,10 @@ import {createStaffRuntime,postgresStaffLimiter} from './staff-runtime.mjs';
 import {postgresAuditAppend} from './privacy-audit.mjs';
 import {postgresStore} from './postgres.mjs';
 import {createStaffWeb} from './staff-web.mjs';
-import {createStaffWorkspaces} from './staff-workspaces.mjs';
+import {createStaffWorkspaces,createStaffWorkspaceReader} from './staff-workspaces.mjs';
 import {createStaffProjects} from './staff-projects.mjs';
+
+import {createStaffPanel,panelRoutes} from './staff-panel.mjs';
 
 const staffRoutes=new Set(['/entrar','/entrar/estilo.css','/entrar/sessao.js','/pilot/staff/login','/pilot/staff/access',
  '/pilot/staff/logout','/api/v1/staff/projects','/api/v1/staff/workspaces']);
@@ -46,8 +48,10 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
  }
  const runtime=await createStaffRuntime({origin,store:postgresStore(pools.auth),
   append:postgresAuditAppend(pools.audit),consume:postgresStaffLimiter(pools.limiter),auditKey:staffKeys.auditKey,limiterKey:staffKeys.limiterKey});
- const team=createStaffWeb({origin,runtime,staffProjects:createStaffProjects({origin,pool:pools.projects}),
-  staffWorkspaces:createStaffWorkspaces({origin,pool:pools.projects})});
+ const readWorkspaces=createStaffWorkspaceReader(pools.projects);
+ const panel=createStaffPanel({origin,readWorkspaces});
+ const team=createStaffWeb({origin,runtime,panelEnabled:true,staffProjects:createStaffProjects({origin,pool:pools.projects}),
+  staffWorkspaces:createStaffWorkspaces({origin,readWorkspaces})});
  const portal=createPilotHandler({origin,preview:true,reactAssets:verifiedAssets,identifierLogin:createIdentifierLogin(pools.portal,identifierKey),
   portal:createPilotPortal({...postgresPortal(pools.portal,readPrivatePdf),secret:portalKey,crypto:portalCrypto})});
  return async (req,res)=>{
@@ -55,7 +59,8 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
   const target=String(req.url??''),path=target.split('?')[0];
   if(target.length>2048||!path.startsWith('/')||path.startsWith('//')||/[\\%#\x00-\x20]/.test(path))
    return fail(res,400,'invalid_request');
-  // Deliberately do not claim /os, /.well-known, callback or existing WhatsApp webhook routes.
+  // Unknown /os modules, callbacks and shared webhooks remain deliberately unclaimed.
+  if(panelRoutes.has(path))return panel(req,res);
   if(staffRoutes.has(path))return team(req,res);
   if(portalRoutes.has(path)||/^\/acompanhar\/[A-Za-z0-9_-]{1,120}$/.test(path)||
      (path.startsWith('/assets/')&&verifiedAssets.has(path)))return portal(req,res);

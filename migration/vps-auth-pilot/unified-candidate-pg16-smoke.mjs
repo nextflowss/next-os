@@ -68,13 +68,14 @@ try {
  INSERT INTO nextos_read_model.project VALUES ('QA-B','p01','Projeto de outra empresa','agendado',false);`);
  await assert.rejects(asRole('qa_projects').query('SELECT password_hash FROM nextos_auth.identity'),e=>e.code==='42501');
  await assert.rejects(asRole('qa_projects').query("UPDATE nextos_read_model.project SET archived=true"),e=>e.code==='42501');
+ const qaHost=process.env.NEXTOS_QA_CHROMIUM?'localhost':'nextflowss.com';
  const key=join(dir,'key.pem'), crt=join(dir,'cert.pem');
- execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=nextflowss.com','-addext','subjectAltName=DNS:nextflowss.com','-keyout',key,'-out',crt],{stdio:'ignore'});
+ execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN='+qaHost,'-addext','subjectAltName=DNS:'+qaHost,'-keyout',key,'-out',crt],{stdio:'ignore'});
  const cert=await readFile(crt);
  let handler;
  server=createServer({key:await readFile(key),cert},(req,res)=>handler(req,res,(_,r)=>{r.writeHead(404);r.end();}));
  await new Promise((ok,err)=>{server.once('error',err);server.listen(0,'127.0.0.1',ok);});
- const port=server.address().port, origin='https://nextflowss.com:'+port;
+ const port=server.address().port, origin='https://'+qaHost+':'+port;
  const portalKey=randomBytes(32).toString('hex'), link=randomBytes(24).toString('base64url');
  const linkHash=createHash('sha256').update(link).digest('hex');
  const pin='4762', pinHash=await portalCrypto.hashPortalPin(pin,'fixture-client',portalKey);
@@ -96,7 +97,7 @@ try {
  await assert.rejects(asRole('qa_portal').query('SELECT token_hash FROM nextos_auth.session'),e=>e.code==='42501');
  handler=await createUnifiedCandidate(config);
  const call=(path,{body,cookie,method=body?'POST':'GET'}={})=>new Promise((ok,fail)=>{
-   const r=request({hostname:'127.0.0.1',port,path,servername:'nextflowss.com',agent:false,ca:cert,method,headers:{Host:'nextflowss.com:'+port,Origin:origin,...(body?{'Content-Type':'application/json'}:{}),...(cookie?{Cookie:cookie}:{})}},resp=>{
+   const r=request({hostname:'127.0.0.1',port,path,servername:qaHost,agent:false,ca:cert,method,headers:{Host:qaHost+':'+port,Origin:origin,...(body?{'Content-Type':'application/json'}:{}),...(cookie?{Cookie:cookie}:{})}},resp=>{
      const data=[];resp.on('data',c=>data.push(c));resp.on('end',()=>ok({status:resp.statusCode,headers:resp.headers,body:resp.headers['content-type']?.startsWith('application/json')?JSON.parse(Buffer.concat(data).toString()||'null'):Buffer.concat(data).toString()}));
    });r.on('error',fail);r.end(body?JSON.stringify(body):undefined);
  });
@@ -178,7 +179,17 @@ try {
  const portalPin='/pilot/portal/pin', clientPdf='/pilot/portal/client.pdf?link='+link;
  assert.equal((await call('/portal')).status,200);
  assert.equal((await call('/acompanhar/'+link)).status,200);
- assert.equal((await call('/os')).status,404);
+ assert.equal((await call('/os')).headers.location,'/entrar');
+ assert.equal((await call('/os/projetos')).status,303);
+ assert.equal((await call('/os',{cookie})).headers.location,'/os/projetos');
+ const panel=await call('/os/projetos',{cookie});
+ assert.equal(panel.status,200);
+ assert.equal(panel.headers['cache-control'],'no-store');
+ assert.match(panel.body,/Consulta de projetos ativos/);
+ assert.match(page.body,/Abrir painel de Projetos/);
+ assert.match((await call('/os/projetos.js')).headers['content-type'],/^text\/javascript/);
+ assert.equal((await call('/os/hoje',{cookie})).status,404);
+ assert.equal((await call('/os/projetos',{cookie,method:'POST'})).status,405);
  assert.equal((await call('/services/control-webhook',{method:'POST'})).status,404);
  assert.equal((await call('/pilot/sign-in',{body:{}})).status,404);
  assert.equal((await call('/health/ready')).status,503);
@@ -189,6 +200,7 @@ try {
  assert.match(portalCookie,/^__Host-nextos_portal_pilot=/);
  assert.equal((await call(endpoint+'QA-A',{cookie:portalCookie})).status,403);
  assert.equal((await call(route,{cookie:portalCookie})).status,403);
+ assert.equal((await call('/os/projetos',{cookie:portalCookie})).headers.location,'/entrar');
  assert.equal((await call(clientPdf,{cookie:portalCookie})).body,fixture.toString());
  assert.equal((await call('/pilot/portal/production.pdf?link='+link,{cookie:portalCookie})).status,404);
  assert.equal((await call('/pilot/portal/leave',{method:'POST',cookie:cookie+'; '+portalCookie})).status,200);
@@ -201,13 +213,20 @@ try {
  assert.equal((await call('/pilot/staff/access?company=QA-A',{cookie:before})).status,403);
  assert.equal((await call(endpoint+'QA-A',{cookie:before})).status,403);
  assert.equal((await call(route,{cookie:before})).status,403);
+ assert.equal((await call('/os/projetos',{cookie:before})).headers.location,'/entrar');
  assert.equal((await q('SELECT count(*)::int AS n FROM nextos_auth.session')).rows[0].n,0);
  const audit=(await q('SELECT action,outcome,actor_ref,company_ref FROM nextos_privacy.auth_event')).rows;
  assert.equal(audit.length,5);
  assert.ok(!JSON.stringify(audit).includes(email));
  assert.match(audit.find(e=>e.outcome==='allowed').actor_ref,/^[a-f0-9]{64}$/);
  assert.equal((await q('SELECT count(*)::int AS n FROM nextos_privacy.staff_account_attempt')).rows[0].n,1);
+ if(process.env.NEXTOS_QA_CHROMIUM||process.env.NEXTOS_QA_PLAYWRIGHT){
+  if(!process.env.NEXTOS_QA_CHROMIUM||!process.env.NEXTOS_QA_PLAYWRIGHT)throw Error('Provide both browser QA paths');
+  const {checkStaffPanelInChromium}=await import('./staff-panel-browser-qa.mjs');
+  await checkStaffPanelInChromium({origin,cert,email,password:pw,executablePath:process.env.NEXTOS_QA_CHROMIUM,
+     playwrightPath:process.env.NEXTOS_QA_PLAYWRIGHT});
+ }
  console.log('NEXTOS_UNIFIED_HTTPS_PG16_OK');
- console.log('OK: HTTPS nextflowss.com local; senha sem PIN; sessão SQL; isolamento; logout; auditoria; limitador; projetos somente leitura paginados; seletor de empresas por sessão, vínculo e permissão.');
+ console.log('OK: HTTPS local em '+qaHost+'; senha sem PIN; sessão SQL; isolamento; logout; auditoria; limitador; projetos somente leitura paginados; seletor de empresas por sessão, vínculo e permissão.');
  console.log((await q('select version()')).rows[0].version);
 } finally { if(server?.listening) await new Promise(ok=>server.close(ok)); await db.end(); await rm(dir,{recursive:true,force:true}); }

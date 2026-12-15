@@ -12,7 +12,7 @@ const html=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <label for="senha">Senha</label><input id="senha" type="password" required maxlength="256" autocomplete="current-password">
 <button>Entrar</button></form>
 <section id="sessao" hidden><h2>Sessão da equipe</h2>
-<p>Validação de acesso. Os módulos do aplicativo ainda não estão ligados a esta sessão.</p>
+<!-- PANEL_LINK -->
 <form id="empresa" method="post" action="/entrar">
 <!-- WORKSPACE_INPUT -->
 <button>Verificar acesso</button></form><!-- PROJECTS -->
@@ -22,7 +22,7 @@ const workspaceInput='<label for="codigo">Empresa</label><select id="codigo" req
 const manualWorkspaceInput='<label for="codigo">Código da empresa</label><input id="codigo" autocomplete="off" required maxlength="120">';
 const projectPanel=`<section id="projetos" hidden><h2>Projetos da empresa</h2><p id="projetos-status" role="status"></p>
 <ul id="projetos-lista" aria-label="Projetos"></ul><button id="projetos-mais" type="button" hidden>Mais projetos</button></section>`;
-const css=`*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#08090c;color:#eef0f5;font:1rem/1.5 system-ui;padding:1rem}main{width:min(100%,31rem);padding:clamp(1rem,5vw,2rem);border:1px solid #43444e;border-radius:1.25rem;background:#15161e}.brand{color:#f7a6e8;letter-spacing:.16em;font-weight:800}h1{font-size:clamp(1.55rem,5vw,2.2rem)}p{color:#d0d1dc}label,input,select,button{display:block}input,select,button{width:100%;min-height:44px;border-radius:.55rem;font:inherit}input,select{background:#0b0c12;color:#fff;border:1px solid #848595;margin:.3rem 0 1rem;padding:.6rem}button{border:0;background:#f4b8ea;color:#1a0718;font-weight:700;margin:.7rem 0;padding:.7rem}button:disabled{opacity:.65}:focus-visible{outline:3px solid #80eaff;outline-offset:2px}#mensagem{min-height:1.5em}`;
+const css=`*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#08090c;color:#eef0f5;font:1rem/1.5 system-ui;padding:1rem}main{width:min(100%,31rem);padding:clamp(1rem,5vw,2rem);border:1px solid #43444e;border-radius:1.25rem;background:#15161e}.brand{color:#f7a6e8;letter-spacing:.16em;font-weight:800}h1{font-size:clamp(1.55rem,5vw,2.2rem)}p{color:#d0d1dc}label,input,select,button{display:block}input,select,button{width:100%;min-height:44px;border-radius:.55rem;font:inherit}input,select{background:#0b0c12;color:#fff;border:1px solid #848595;margin:.3rem 0 1rem;padding:.6rem}button{border:0;background:#f4b8ea;color:#1a0718;font-weight:700;margin:.7rem 0;padding:.7rem}a{color:#f7a6e8}button:disabled{opacity:.65}:focus-visible{outline:3px solid #80eaff;outline-offset:2px}#mensagem{min-height:1.5em}`;
 const js=`const q=id=>document.getElementById(id);
 const form=q('acesso'), session=q('sessao'), company=q('empresa'), msg=q('mensagem');
 const status=message=>{msg.textContent=message;};
@@ -120,7 +120,7 @@ q('sair').addEventListener('click',()=>void action(async()=>{
   resetProjects();if(workspaceSelect)q('codigo').textContent='';q('codigo').value='';session.hidden=true;form.hidden=false;status('Sessão encerrada.');q('email').focus();
 }));`;
 const assets=new Map([['/entrar',['text/html',html]],['/entrar/estilo.css',['text/css',css]],['/entrar/sessao.js',['text/javascript',js]]]);
-export function createStaffWeb({origin,runtime,staffProjects,staffWorkspaces}) {
+export function createStaffWeb({origin,runtime,staffProjects,staffWorkspaces,panelEnabled=false}) {
   const expected=new URL(origin);
   if(expected.protocol!=='https:'||expected.origin!==origin||typeof runtime!=='function')throw new TypeError('Runtime HTTPS obrigatório');
   const staticAsset=(request,response)=>{
@@ -137,7 +137,7 @@ export function createStaffWeb({origin,runtime,staffProjects,staffWorkspaces}) {
       'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
       'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
     });
-    const content=request.url==='/entrar'?asset[1].replace('<!-- PROJECTS -->',staffProjects?projectPanel:'').replace('<!-- WORKSPACE_INPUT -->',staffWorkspaces?workspaceInput:manualWorkspaceInput):asset[1];
+    const content=request.url==='/entrar'?asset[1].replace('<!-- PANEL_LINK -->',panelEnabled?'<p><a href="/os">Abrir painel de Projetos</a></p>':'<p>Validação de acesso. Os módulos do aplicativo ainda não estão ligados a esta sessão.</p>').replace('<!-- PROJECTS -->',staffProjects?projectPanel:'').replace('<!-- WORKSPACE_INPUT -->',staffWorkspaces?workspaceInput:manualWorkspaceInput):asset[1];
     response.end(request.method==='HEAD'?undefined:content);
   };
   const projects=(req,res)=>staffProjects?staffProjects(req,res,staticAsset):staticAsset(req,res);
