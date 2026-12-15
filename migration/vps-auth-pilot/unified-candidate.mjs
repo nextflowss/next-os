@@ -30,7 +30,7 @@ function fail(res,status,error){
 }
 
 /** Internal HTTPS candidate. Never treats the two pilots as the complete /os application. */
-export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,identifierKey,portalCrypto,readPrivatePdf,reactAssets=new Map(),crmEdit}){
+export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,identifierKey,portalCrypto,readPrivatePdf,reactAssets=new Map(),crmEdit,operational}){
  const expected=new URL(origin);
  if(expected.protocol!=='https:'||expected.origin!==origin||
   !['auth','audit','limiter','projects','portal'].every(k=>typeof pools?.[k]?.query==='function')||
@@ -46,7 +46,8 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
  if(deliveryPool!==undefined&&(typeof deliveryPool?.query!=='function'||['auth','audit','limiter','projects','portal','clients'].some(k=>pools[k]===deliveryPool)))throw TypeError('Separate deliveries read capability required');
  const deliveries=deliveryPool===undefined?null:createStaffDeliveries({origin,pool:deliveryPool});
  if(crmEdit!==undefined&&(!clientPool||typeof crmEdit?.withTransaction!=='function'))throw TypeError('Canonical CRM capability required');
- const keys=[staffKeys?.auditKey,staffKeys?.limiterKey,identifierKey,Buffer.from(portalKey,'hex'),...(crmEdit===undefined?[]:[crmEdit.key])];
+ if(operational!==undefined&&typeof operational?.withTransaction!=='function')throw TypeError('Dedicated native operational transaction required');
+ const keys=[staffKeys?.auditKey,staffKeys?.limiterKey,identifierKey,Buffer.from(portalKey,'hex'),...(crmEdit===undefined?[]:[crmEdit.key]),...(operational===undefined?[]:[operational.key])];
  if(keys.some(k=>!Buffer.isBuffer(k)||k.length!==32)||new Set(keys.map(k=>k.toString('hex'))).size!==keys.length)
   throw TypeError('All session and privacy keys must be independent');
  const verifiedAssets=new Map();
@@ -68,6 +69,13 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
  const editor=crmEdit===undefined?null:createNativeCrmHttp({origin,editor:createClientEditor({withTransaction:crmEdit.withTransaction,key:crmEdit.key,
   record:createPrivacyAudit({key:staffKeys.auditKey,append:postgresAuditAppend(pools.audit)})})});
  const crmPanel=clientPool===undefined?null:createCrmPanel({origin,readWorkspaces,editorEnabled:editor!==null});
+ let nativeOperational=null;
+ if(operational!==undefined){
+  const {createNativeOperationalService}=await import('./native-operational-service.mjs');
+  const {createNativeOperationalHttp}=await import('./native-operational-http.mjs');
+  nativeOperational=createNativeOperationalHttp({origin,execute:createNativeOperationalService({withTransaction:operational.withTransaction,key:operational.key,
+   record:createPrivacyAudit({key:staffKeys.auditKey,append:postgresAuditAppend(pools.audit)})})});
+ }
  const portal=createPilotHandler({origin,preview:true,reactAssets:verifiedAssets,identifierLogin:createIdentifierLogin(pools.portal,identifierKey),
   portal:createPilotPortal({...postgresPortal(pools.portal,readPrivatePdf),secret:portalKey,crypto:portalCrypto})});
  return async (req,res)=>{
@@ -78,6 +86,7 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
   // Unknown /os modules, callbacks and shared webhooks remain deliberately unclaimed.
   if(crmPanelRoutes.has(path)&&crmPanel)return crmPanel(req,res);
   if((path==='/api/v1/staff/client'||path==='/api/v1/staff/client/edit')&&editor)return editor(req,res,()=>fail(res,404,'not_found'));
+  if(path==='/api/v1/native/authorized-data'&&nativeOperational)return nativeOperational(req,res,()=>fail(res,404,'not_found'));
   if(panelRoutes.has(path))return panel(req,res);
   if(path==='/api/v1/staff/clients'&&clients)return clients(req,res,()=>fail(res,404,'not_found'));
   if(path==='/api/v1/staff/deliveries'&&deliveries)return deliveries(req,res);

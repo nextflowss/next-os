@@ -1,0 +1,175 @@
+import {createHash,createHmac} from 'node:crypto';
+import {handleRequest} from '../../base44/shared/function-handlers/nextosAuthorizedDataCore.ts';
+import {NEXTOS_MODULES,PLAN_MAX_MODULES} from '../../base44/shared/nextos-access.ts';
+
+const scopePattern=/^[A-Za-z0-9_-]{1,120}$/;
+const tokenPattern=/^[A-Za-z0-9_-]{43}$/;
+const commandPattern=/^[A-Za-z0-9:_-]{8,128}$/;
+const sortPattern=/^-?[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+const fieldsPattern=/^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+const resources=new Set(['Cliente','Catalogo','Projeto','CicloMensal','Tarefa','PecaConteudo','Agenda','Contrato','Financeiro','ApontamentoHora','Patrimonio','SimulacaoDivisao']);
+const reads=new Set(['list_resources','list_related_records','get_record','list_financial_settlements','list_time_entries','get_company_branding','get_proposal_company_identity']);
+const roles={admin:'admin',commercial:'comercial',finance:'financeiro',operations:'producao'};
+const moduleSet=new Set(NEXTOS_MODULES);
+const states=new Set(['pendente','em_andamento','concluida','cancelada']);
+const plain=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+const validId=v=>typeof v==='string'&&scopePattern.test(v);
+const fail=(status,code)=>Object.assign(new Error(code),{status,code});
+const hash=value=>createHash('sha256').update(value).digest('hex');
+const reply=(status,code)=>Response.json({error:code,code},{status});
+export const nativeScopeSql=`SELECT i.id,i.email,m.role,c.payload AS company,p.payload AS profile,c.manual_task_ready AS "manualTaskReady"
+ FROM nextos_auth.session s
+ JOIN nextos_auth.identity i ON i.id=s.identity_id AND i.enabled AND i.credential_version=s.credential_version
+ JOIN nextos_auth.membership m ON m.identity_id=i.id AND m.company_id=$2 AND m.enabled
+ JOIN nextos_native.operational_company c ON c.company_id=m.company_id AND c.read_ready
+ JOIN nextos_native.operational_profile p ON p.company_id=m.company_id AND p.identity_id=i.id
+ WHERE s.token_hash=$1 AND s.expires_at>now()`;
+function validatedScope(row,companyId){
+ if(!row||!validId(row.id)||typeof row.email!=='string'||!Object.hasOwn(roles,row.role))return null;
+ const c=row.company,p=row.profile;
+ if(!plain(c)||!plain(p)||c.id!==companyId||c.status!=='ativa'||c.arquivado!==false||
+  !Object.hasOwn(PLAN_MAX_MODULES,c.plano)||p.empresa_id!==companyId||p.user_id!==row.id||!validId(p.id)||
+  p.status!=='ativo'||p.arquivado!==false||p.papel!==roles[row.role]||p.email_normalizado!==row.email||
+  !Array.isArray(p.modulos_habilitados)||p.modulos_habilitados.some(m=>!moduleSet.has(m))||
+  !Array.isArray(p.categorias_responsabilidade)||typeof row.manualTaskReady!=='boolean')return null;
+ return {company:c,profile:p,user:{id:row.id,email:row.email,role:'user'},manualTaskReady:row.manualTaskReady};
+}
+function checkedBody(body){
+ if(!plain(body)||!validId(body.empresaId))throw fail(400,'INVALID_NATIVE_SCOPE');
+ if(reads.has(body.operation)){
+  if(body.operation==='list_resources'&&(!Array.isArray(body.resources)||!body.resources.length||body.resources.length>10||body.resources.some(r=>!resources.has(r))))throw fail(400,'NATIVE_RESOURCE_NOT_AVAILABLE');
+  if(['list_related_records','get_record'].includes(body.operation)&&!resources.has(body.resource))throw fail(400,'NATIVE_RESOURCE_NOT_AVAILABLE');
+  // Branding requires canonical AppConfig and is deliberately not enabled.
+  if(['get_company_branding','get_proposal_company_identity'].includes(body.operation))throw fail(503,'NATIVE_INTEGRATION_NOT_READY');
+  return false;
+ }
+ if(body.operation==='command'&&body.resource==='Tarefa'&&body.action==='update'&&validId(body.id)&&
+   typeof body.commandId==='string'&&commandPattern.test(body.commandId)&&plain(body.data)&&
+   Object.keys(body.data).length===2&&body.data.status_manual_ativo===true&&states.has(body.data.status))return true;
+ // Never send unsupported commands to the core: no bypass, synthetic writes,
+ // finance settlement or external integration until their adapters are ready.
+ throw fail(503,'NATIVE_OPERATION_NOT_READY');
+}
+function safeSort(sort){
+ if(typeof sort!=='string'||!sortPattern.test(sort))throw fail(400,'INVALID_NATIVE_SORT');
+ return [sort.replace(/^-/,'') ,sort.startsWith('-')?'DESC':'ASC'];
+}
+function checkedRecord(row,company,id){
+ if(!plain(row)||!validId(row.id)||row.empresa_id!==company||(id!==undefined&&row.id!==id))throw fail(503,'NATIVE_SCOPE_MISMATCH');
+ return row;
+}
+function makeEntities({db,scope,companyId,write,body,key}){
+ const tables={Cliente:{table:'nextos_native.client',id:'client_id'},record:{table:'nextos_native.operational_record',id:'record_id'}};
+ const entities={};
+ let eventWritten=false,mutationWritten=false;
+ const fingerprint=write?createHmac('sha256',key).update(JSON.stringify([companyId,scope.user.id,body.id,body.data.status])).digest('hex'):null;
+ async function readRecord(resource,id,lock=false){
+  if(!validId(id))throw fail(400,'INVALID_NATIVE_ID');
+  const t=resource==='Cliente'?tables.Cliente:tables.record;
+  const query=resource==='Cliente'?`SELECT payload FROM ${t.table} WHERE company_id=$1 AND ${t.id}=$2`:
+    `SELECT payload FROM ${t.table} WHERE company_id=$1 AND ${t.id}=$2 AND resource=$3`;
+  const {rows}=await db.query(query+(lock?' FOR UPDATE':''),resource==='Cliente'?[companyId,id]:[companyId,id,resource]);
+  if(rows.length>1)throw fail(503,'NATIVE_SCOPE_MISMATCH');
+  return rows.length?checkedRecord(rows[0].payload,companyId,id):null;
+ }
+ for(const resource of resources){
+  entities[resource]={
+   get:id=>readRecord(resource,id,write&&resource==='Tarefa'&&id===body.id),
+   async filter(query,sort='-created_date',limit=500){
+    if(!plain(query)||query.empresa_id!==companyId||!Number.isSafeInteger(limit)||limit<1||limit>1000)throw fail(403,'NATIVE_SCOPE_REQUIRED');
+    if(Object.entries(query).some(([k,v])=>!fieldsPattern.test(k)||typeof v!=='string'||v.length>512))throw fail(400,'INVALID_NATIVE_FILTER');
+    const [field,direction]=safeSort(sort),t=resource==='Cliente'?tables.Cliente:tables.record;
+    const args=[companyId,JSON.stringify(query),field,limit+1];
+    const extra=resource==='Cliente'?'':' AND resource=$5';
+    if(extra)args.push(resource);
+    const {rows}=await db.query(`SELECT payload FROM ${t.table} WHERE company_id=$1 AND payload @> $2::jsonb${extra}
+      ORDER BY payload->$3 ${direction} NULLS LAST,${t.id} ASC LIMIT $4`,args);
+    if(rows.length>limit)throw fail(503,'NATIVE_SCOPE_INCOMPLETE');
+    return rows.map(row=>checkedRecord(row.payload,companyId));
+   }
+  };
+ }
+ entities.Empresa={async get(id){return id===companyId?scope.company:null;}};
+ entities.UsuarioAcesso={
+  async filter(query){const p=scope.profile;
+   if(!plain(query)||Object.keys(query).length!==1)throw fail(403,'NATIVE_PROFILE_SCOPE');
+   const [field]=Object.keys(query);
+   if(!['user_id','email_normalizado'].includes(field))throw fail(403,'NATIVE_PROFILE_SCOPE');
+   return p[field]===query[field]?[p]:[];
+  },
+  async get(id){return id===scope.profile.id?scope.profile:null;}
+ };
+ entities.EventoSistema={
+  async filter(query){
+   if(!write||query.empresa_id!==companyId||query.correlation_id!==body.commandId)throw fail(403,'NATIVE_EVENT_SCOPE');
+   const {rows}=await db.query('SELECT event_id,actor_id,task_id,fingerprint FROM nextos_native.operational_task_command WHERE company_id=$1 AND command_id=$2',[companyId,body.commandId]);
+   if(!rows.length)return [];
+   const previous=rows[0];
+   if(previous.fingerprint!==fingerprint||previous.actor_id!==scope.user.id||previous.task_id!==body.id)throw fail(409,'COMMAND_REPLAY_CONFLICT');
+   return [{id:String(previous.event_id),empresa_id:companyId,correlation_id:body.commandId,entidade:'Tarefa',comando:'nextos_update_Tarefa',registro_id:body.id,usuario_id:scope.user.id}];
+  },
+  async create(event){
+   // Only the exact original manual-task event may enter this limited outbox.
+   // Denied/access events are captured by the external privacy audit.
+   if(!write||event.empresa_id!==companyId||event.comando!=='nextos_update_Tarefa'||event.registro_id!==body.id||event.usuario_id!==scope.user.id||event.correlation_id!==body.commandId||!mutationWritten)
+    throw fail(403,'NATIVE_EVENT_NOT_AVAILABLE');
+   const {rowCount,rows}=await db.query(`INSERT INTO nextos_native.operational_task_command(company_id,command_id,actor_id,task_id,fingerprint,event_status)
+      VALUES($1,$2,$3,$4,$5,$6) RETURNING event_id`,[companyId,body.commandId,scope.user.id,body.id,fingerprint,body.data.status]);
+   if(rowCount!==1)throw fail(503,'NATIVE_AUDIT_UNAVAILABLE');
+   eventWritten=true;return {id:String(rows[0].event_id)};
+  }
+ };
+ if(write)entities.Tarefa.update=async(id,patch)=>{
+  if(id!==body.id||!plain(patch)||Object.keys(patch).some(k=>!['status','status_manual_ativo','concluida','data_conclusao','data_inicio','status_manual_por','status_manual_em'].includes(k)))throw fail(403,'NATIVE_WRITE_SCOPE');
+  const current=await readRecord('Tarefa',id,true);
+  if(!current||current.arquivado===true||patch.status!==body.data.status||patch.status_manual_ativo!==true||patch.status_manual_por!==scope.user.id)throw fail(409,'NATIVE_TASK_MISMATCH');
+  const next={...current,...patch,updated_date:new Date().toISOString()};
+  const {rows,rowCount}=await db.query(`UPDATE nextos_native.operational_record SET payload=$3::jsonb,revision=revision+1
+    WHERE company_id=$1 AND resource='Tarefa' AND record_id=$2 RETURNING payload`,[companyId,id,JSON.stringify(next)]);
+  if(rowCount!==1)throw fail(503,'NATIVE_WRITE_UNCONFIRMED');
+  mutationWritten=true;return checkedRecord(rows[0].payload,companyId,id);
+ };
+ return {entities,confirmed:()=>mutationWritten&&eventWritten};
+}
+// A real PostgreSQL transaction, supplied by the existing native driver adapter.
+// The browser only talks to the same-origin service, not a generic entity API.
+export function createNativeOperationalService({withTransaction,record,key}){
+ if(typeof withTransaction!=='function'||typeof record!=='function'||!Buffer.isBuffer(key)||key.length!==32)throw TypeError('Dedicated storage, privacy audit and key required');
+ const secret=Buffer.from(key);
+ return async({token,body})=>{
+  if(typeof token!=='string'||!tokenPattern.test(token))return reply(401,'UNAUTHENTICATED');
+  let write;try{write=checkedBody(body);}catch(e){return reply(e.status,e.code);}
+  try{
+   return await withTransaction(async db=>{
+    const {rows}=await db.query(nativeScopeSql,[hash(token),body.empresaId]);
+    const scope=rows.length===1?validatedScope(rows[0],body.empresaId):null;
+    if(!scope){await record({action:'access',outcome:'denied'});return reply(403,'FORBIDDEN');}
+    if(write&&!scope.manualTaskReady)return reply(503,'NATIVE_OPERATION_NOT_READY');
+    // Serialize manual commands per company in PostgreSQL. No process-local
+    // lock as the sole protection across replicas. Recheck the session after lock.
+    if(write){
+     await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[body.empresaId]);
+     const check=await db.query(nativeScopeSql,[hash(token),body.empresaId]);
+     const renewed=check.rows.length===1?validatedScope(check.rows[0],body.empresaId):null;
+     if(!renewed||!renewed.manualTaskReady||JSON.stringify(renewed)!==JSON.stringify(scope))throw fail(403,'FORBIDDEN');
+     const previous=await db.query('SELECT fingerprint FROM nextos_native.operational_task_command WHERE company_id=$1 AND command_id=$2',[body.empresaId,body.commandId]);
+     const fingerprint=createHmac('sha256',secret).update(JSON.stringify([body.empresaId,scope.user.id,body.id,body.data.status])).digest('hex');
+     if(previous.rows.length&&previous.rows[0].fingerprint!==fingerprint)throw fail(409,'COMMAND_REPLAY_CONFLICT');
+    }
+    const {entities,confirmed}=makeEntities({db,scope,companyId:body.empresaId,write,body,key:secret});
+    const result=await handleRequest(new Request('https://nextflowss.com/api/v1/native/authorized-data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),
+      {createClient:()=>({auth:{me:async()=>scope.user},asServiceRole:{entities}})});
+    const payload=await result.json();
+    if(write&&(!result.ok||payload.auditRecorded!==true||(!payload.idempotentReplay&&!confirmed())))
+      throw fail(result.ok?503:result.status,result.ok?'NATIVE_WRITE_UNCONFIRMED':(payload.code??'NATIVE_COMMAND_REJECTED'));
+    // No raw names, document values, session tokens or event payloads in the
+    // privacy audit. A failed sink prevents data delivery/command confirmation.
+    await record(!result.ok?{action:'access',outcome:'denied'}:{action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId});
+    return Response.json(payload,{status:result.status});
+   });
+  }catch(e){
+   const status=[400,401,403,404,409,422].includes(e?.status)?e.status:503;
+   return reply(status,status===503?'NATIVE_SERVICE_UNAVAILABLE':String(e?.code??'NATIVE_COMMAND_REJECTED').replace(/[^A-Z0-9_]/g,'').slice(0,80)||'NATIVE_COMMAND_REJECTED');
+  }
+ };
+}
