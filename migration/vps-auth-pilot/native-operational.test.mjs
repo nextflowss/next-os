@@ -451,11 +451,11 @@ test('native Push registers authorized devices and stores encrypted credentials'
  const ecdh=createECDH('prime256v1');ecdh.generateKeys();
  const publicKey=ecdh.getPublicKey().toString('base64url'),h=await harness(t,{push:{key:Buffer.alloc(32,8),publicKey}});
  const cmd=(pushOperation,other={})=>({operation:'native_push',pushOperation,...other});
- assert.deepEqual((await h.call(cmd('config'))).body,{configured:false,publicKey:''});
+ assert.deepEqual((await h.call(cmd('config'))).body,{configured:false,publicKey:'',canUnsubscribe:true});
  const subscription={endpoint:'https://fcm.googleapis.com/fcm/send/qa-device',keys:{p256dh:publicKey,auth:randomBytes(16).toString('base64url')}};
  assert.equal((await h.call(cmd('subscribe',{subscription}))).status,503);
  await h.db.query('INSERT INTO nextos_native.push_gate VALUES($1,true)',[scopeId]);
- assert.deepEqual((await h.call(cmd('config'))).body,{configured:true,publicKey});
+ assert.deepEqual((await h.call(cmd('config'))).body,{configured:true,publicKey,canUnsubscribe:true});
  assert.equal((await h.call(cmd('subscribe',{subscription:{...subscription,endpoint:'https://127.0.0.1/admin'}}))).status,400);
  assert.equal((await h.call(cmd('subscribe',{subscription:{...subscription,keys:{...subscription.keys,auth:'bad'}}}))).status,400);
  const first=await h.call(cmd('subscribe',{subscription}));assert.equal(first.status,200,JSON.stringify(first.body));
@@ -467,6 +467,8 @@ test('native Push registers authorized devices and stores encrypted credentials'
  assert.ok(!JSON.stringify(rows).includes(subscription.endpoint));assert.ok(!JSON.stringify(rows).includes(subscription.keys.auth));
  h.failAudit();assert.equal((await h.call(cmd('unsubscribe',{endpoint:subscription.endpoint}))).status,503);h.restoreAudit();
  assert.equal((await h.db.query('SELECT active FROM nextos_native.push_subscription')).rows[0].active,true);
+ await h.db.query('UPDATE nextos_native.push_gate SET enabled=false WHERE company_id=$1',[scopeId]);
+ assert.equal((await h.call(cmd('subscribe',{subscription}))).status,503);
  assert.equal((await h.call(cmd('unsubscribe',{endpoint:subscription.endpoint}))).body.updated,1);
  assert.equal((await h.call(cmd('unsubscribe',{endpoint:subscription.endpoint}))).body.updated,0);
 });

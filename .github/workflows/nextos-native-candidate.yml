@@ -123,6 +123,8 @@ jobs:
           ./node_modules/.bin/vite build --config migration/vps-auth-pilot/original-ui/vite.config.mjs
           test -s migration/vps-auth-pilot/original-ui/dist/index.html
           grep -Fq '/nextos-ui/assets/' migration/vps-auth-pilot/original-ui/dist/index.html
+      - name: Regression of native Push opt-out
+        run: npm run test:frontend -- src/components/os/NativePushControl.test.jsx
       - name: Regression of original authentication and gateway
         run: npm run test:frontend -- src/lib/AuthContext.test.jsx src/lib/AuthContext.function-bridge.test.jsx src/services/base44/function-gateway.test.js
       - name: Regression of finance buttons, original dialogs and native transport

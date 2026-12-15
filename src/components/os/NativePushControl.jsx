@@ -27,12 +27,14 @@ export default function NativePushControl({ empresaId }) {
     active.current = true;
     let cancelled = false;
     if (supported && empresaId) invokeNextOSBackendFunction("manageWebPush", { operation: "config", empresaId }).then(result => {
-      if (!cancelled && result?.configured === true && typeof result.publicKey === "string") setConfig(result);
+      if (!cancelled && result?.canUnsubscribe === true) setConfig(result);
     }).catch(() => {});
     return () => { cancelled = true; active.current = false; };
   }, [empresaId, supported]);
   if (!supported || !config || !empresaId) return null;
+  const canEnable = config.configured === true && typeof config.publicKey === "string" && Boolean(config.publicKey);
   async function change(enable) {
+    if (enable && !canEnable) return;
     if (inFlight.current) return;
     inFlight.current = true; setBusy(true); setStatus("");
     try {
@@ -73,7 +75,7 @@ export default function NativePushControl({ empresaId }) {
   }
   return <div className="mb-3 text-xs text-muted-foreground">
     <p className="mb-1 font-medium">Notificações do dispositivo</p>
-    <div className="flex gap-3"><button type="button" disabled={busy} className="text-next-cyan disabled:opacity-50" onClick={() => void change(true)}>Ativar</button><button type="button" disabled={busy} className="disabled:opacity-50" onClick={() => void change(false)}>Desativar</button></div>
+    <div className="flex gap-3">{canEnable ? <button type="button" disabled={busy} className="text-next-cyan disabled:opacity-50" onClick={() => void change(true)}>Ativar</button> : null}<button type="button" disabled={busy} className="disabled:opacity-50" onClick={() => void change(false)}>Desativar</button></div>
     {status ? <p className="mt-1" role="status">{status}</p> : null}
   </div>;
 }

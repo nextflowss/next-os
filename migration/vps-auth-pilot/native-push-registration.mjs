@@ -45,7 +45,7 @@ export function createNativePushRegistry({key,publicKey}={}){
   if(company!==body.empresaId||!id(identity))fail(403,'FORBIDDEN');
   const gate=await db.query('SELECT enabled FROM nextos_native.push_gate WHERE company_id=$1',[company]);
   const enabled=gate.rows.length===1&&gate.rows[0].enabled===true;
-  if(body.pushOperation==='config')return {configured:enabled,publicKey:enabled?publicKey:''};
+  if(body.pushOperation==='config')return {configured:enabled,publicKey:enabled?publicKey:'',canUnsubscribe:true};
   if(body.pushOperation==='subscribe'&&!enabled)fail(503,'PUSH_NOT_READY');
   if(body.pushOperation==='unsubscribe'){
    const result=await db.query('UPDATE nextos_native.push_subscription SET active=false,disabled_at=now(),last_seen_at=now() WHERE company_id=$1 AND identity_id=$2 AND endpoint_hash=$3 AND active',[company,identity,digest(body.endpoint)]);

@@ -35,3 +35,7 @@ VAPID secret, sender, portal Push or device proof. Keep gates off until delivery
 
 The scoped staff worker and reviewed icons are bundled in `dist/native-static/` by
 the native Vite build. Do not deploy the legacy root worker in place of this artifact.
+
+The scoped control keeps device opt-out visible when the tenant enrollment gate
+is closed, provided the native subscription registry is configured. Opening
+the gate and delivering notifications remain separate concerns.
