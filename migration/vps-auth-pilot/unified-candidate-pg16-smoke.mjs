@@ -475,6 +475,8 @@ try {
  const recurrence={operation:'create_recurring_tasks',sourceTaskId:'op-task',commandId:'native-recurrence-qa-001',data:{frequency:'weekly',interval:1,start_date:'2027-01-04',end_date:'2027-01-11',weekdays:[1]}};
  assert.equal((await op(recurrence,recCookie)).status,409);
  await q("UPDATE nextos_native.operational_record SET payload=jsonb_set(payload-'orcamento','{tipo}','\"outro\"'::jsonb) WHERE record_id='op-task'");
+ assert.equal((await op(recurrence,recCookie)).body.code,'OPERATIONAL_FIELD_REQUIRED');
+ await q("UPDATE nextos_native.operational_record SET payload=payload||$1::jsonb WHERE record_id='op-task'",[JSON.stringify({prioridade:'normal',ciclo_mensal_id:'op-cycle'})]);
  const recurring=await op(recurrence,recCookie);assert.equal(recurring.status,200,JSON.stringify(recurring.body));assert.equal(recurring.body.summary.created,2);
  assert.deepEqual(recurring.body.records.map(x=>x.prazo),['2027-01-04','2027-01-11']);
  assert.equal((await op(recurrence,recCookie)).body.idempotentReplay,true);

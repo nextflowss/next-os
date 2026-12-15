@@ -220,6 +220,8 @@ test('native task recurrence reuses calendar and responsible rules, retries with
  await h.db.query("UPDATE nextos_native.operational_record SET payload=jsonb_set(payload,'{tipo}','\"outro\"'::jsonb) WHERE record_id='task'");
  assert.equal((await h.call(cmd)).status,403); // do not clone a budget as production
  await h.db.query("UPDATE nextos_native.operational_record SET payload=payload-'orcamento' WHERE record_id='task'");
+ assert.equal((await h.call(cmd)).body.code,'OPERATIONAL_FIELD_REQUIRED');
+ await h.db.query("UPDATE nextos_native.operational_record SET payload=payload||$1::jsonb WHERE record_id='task'",[JSON.stringify({prioridade:'normal',ciclo_mensal_id:'cycle'})]);
  assert.equal((await h.call({...cmd,sourceTaskId:'not-mine'})).status,403);
  assert.equal((await h.call({...cmd,empresaId:otherId})).status,403);
  h.failAudit();assert.equal((await h.call(cmd)).status,503);h.restoreAudit();
