@@ -58,7 +58,7 @@ export function createDailyMaintenanceScheduler({withTransaction,maintenance,now
    try{
     // The handler is a database-only adapter, never network calls. All
     // provider effects must be stored in a transactional, audited outbox.
-    counts=validatedReceipt(await maintenance({db,companyId:job.companyId,businessDate:job.businessDate,commandId:'daily:'+job.companyId+':'+job.businessDate}));
+    counts=validatedReceipt(await maintenance({db,companyId:job.companyId,businessDate:job.businessDate,runAt:current,commandId:'daily:'+job.companyId+':'+job.businessDate}));
     if(!counts){failure='RECEIPT_UNCONFIRMED';throw Error(failure);}
    }catch{
     await db.query('ROLLBACK TO SAVEPOINT maintenance_work');

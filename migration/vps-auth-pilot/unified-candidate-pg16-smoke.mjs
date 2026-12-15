@@ -39,7 +39,7 @@ let server;
 try {
  assert.match((await q('SELECT version()')).rows[0].version,/^PostgreSQL 16\./);
  assert.equal((await q("SELECT count(*)::int AS n FROM pg_namespace WHERE nspname IN ('nextos_auth','nextos_privacy')")).rows[0].n,0);
- for (const f of ['schema','privacy-schema','staff-federated-schema','staff-limiter-schema','staff-projects-schema','portal-schema','staff-clients-schema','native-crm-schema','staff-deliveries-schema','native-operational-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-social-schema']) await q(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
+ for (const f of ['schema','privacy-schema','staff-federated-schema','staff-limiter-schema','staff-projects-schema','portal-schema','staff-clients-schema','native-crm-schema','staff-deliveries-schema','native-operational-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-social-schema','native-daily-scheduler-schema','native-maintenance-schema']) await q(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
  await q(`CREATE ROLE qa_auth NOLOGIN;
  CREATE ROLE qa_audit NOLOGIN;
  CREATE ROLE qa_limit NOLOGIN;
@@ -552,6 +552,15 @@ try {
   assert.equal((await call('/pilot/staff/logout',{method:'POST',cookie:uiCookie})).status,200);
   console.log('NEXTOS_ORIGINAL_FINANCE_SQL_PERSISTENCE_OK');
  }
+ // Test the worker with the disposable database owner. Production still
+ // requires a dedicated reviewed role; no real worker or provider is started.
+ const {exerciseNativeMaintenance}=await import('./native-maintenance-qa.mjs');
+ await exerciseNativeMaintenance({query:q,withTransaction:async fn=>{
+  const c=await db.connect();
+  try{await c.query('BEGIN');const r=await fn(c);await c.query('COMMIT');return r;}
+  catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
+ }});
+ console.log('NEXTOS_ORIGINAL_DAILY_MAINTENANCE_PG16_OK');
  console.log('NEXTOS_UNIFIED_HTTPS_PG16_OK');
  console.log('OK: HTTPS local em '+qaHost+'; senha sem PIN; sessão SQL; isolamento; logout; auditoria; limitador; projetos somente leitura paginados; seletor de empresas por sessão, vínculo e permissão.');
  console.log((await q('select version()')).rows[0].version);
