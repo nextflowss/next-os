@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
-import {checkNativeLoginSession,nativePasswordLogin} from './native-login-client.mjs';
+import {checkNativeLoginSession,nativePasswordLogin,listNativeSocialProviders,startNativeSocialProvider} from './native-login-client.mjs';
 import {createNativeLoginUi} from './native-login-ui.mjs';
 
 const origin='https://nextflowss.com';
@@ -61,4 +61,14 @@ test('candidate and legacy login share the original presentation source and bran
   assert.match(read('../../src/pages/EntrarOS.jsx'),/EntrarOSLayout/);
   assert.match(read('./login/entry.jsx'),/EntrarOSLayout/);
   assert.doesNotMatch(read('./login/entry.jsx'),/base44|sessionStorage|localStorage/);
+});
+
+test('social options come from configured server and redirect only to fixed provider endpoints',async()=>{
+ assert.deepEqual(await listNativeSocialProviders({transport:async()=>result(200,{providers:['google','apple','unknown','google']})}),['google','apple']);
+ const expected='https://accounts.google.com/o/oauth2/v2/auth?state=example';
+ assert.equal(await startNativeSocialProvider('google',{transport:async(path,opts)=>{
+  assert.equal(path,'/auth/start/google');assert.equal(opts.method,'POST');assert.equal(opts.credentials,'same-origin');return result(200,{authorizeUrl:expected});
+ }}),expected);
+ for(const url of ['https://attacker.invalid/','https://accounts.google.com.attacker.invalid/o/oauth2/v2/auth','http://accounts.google.com/o/oauth2/v2/auth','https://accounts.google.com/other'])
+  assert.equal(await startNativeSocialProvider('google',{transport:async()=>result(200,{authorizeUrl:url})}),null);
 });

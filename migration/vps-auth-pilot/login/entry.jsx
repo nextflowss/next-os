@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import EntrarOSLayout, { LoginBackLink, LoginPrimaryButton } from '@/pages/EntrarOSLayout';
 import '@/index.css';
-import { checkNativeLoginSession, nativePasswordLogin } from '../native-login-client.mjs';
+import { checkNativeLoginSession, nativePasswordLogin, listNativeSocialProviders, startNativeSocialProvider } from '../native-login-client.mjs';
 
 const messages = {
   invalid_input: 'Confere o e-mail e a senha.',
@@ -16,6 +16,8 @@ function NativeLogin() {
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [providers, setProviders] = useState([]);
+  const [socialMessage, setSocialMessage] = useState('');
   const submitLock = useRef(null);
   const emailField = useRef(null);
   const passwordField = useRef(null);
@@ -25,6 +27,7 @@ function NativeLogin() {
     void checkNativeLoginSession({ signal: initial.signal }).then(found => {
       if (found && !initial.signal.aborted && !touched.current) window.location.replace('/os');
     });
+    void listNativeSocialProviders({signal:initial.signal}).then(list=>{if(!initial.signal.aborted)setProviders(list);});
     return () => { initial.abort(); submitLock.current?.abort(); };
   }, []);
   useEffect(() => { if (expanded) emailField.current?.focus(); }, [expanded]);
@@ -50,7 +53,22 @@ function NativeLogin() {
     passwordField.current?.focus();
   }
 
-  return <EntrarOSLayout backLink={<LoginBackLink />} action={expanded ? (
+  async function social(provider) {
+    if (submitLock.current) return;
+    touched.current = true;
+    const attempt = new AbortController();
+    submitLock.current = attempt;
+    setBusy(true);
+    setSocialMessage('');
+    const url = await startNativeSocialProvider(provider,{signal:attempt.signal});
+    if (attempt.signal.aborted) return;
+    if (url) { window.location.assign(url); return; }
+    submitLock.current = null;
+    setBusy(false);
+    setSocialMessage('Não foi possível iniciar este login. Tenta novamente.');
+  }
+  const providerLabels={google:'Google',microsoft:'Microsoft / Hotmail',apple:'Apple'};
+  return <EntrarOSLayout backLink={<LoginBackLink />} action={<>{expanded ? (
     <form id="staff-password" className="mt-6 space-y-3" onSubmit={submit}>
       <label htmlFor="staff-email" className="block text-xs font-semibold text-white/70">
         E-mail
@@ -63,7 +81,13 @@ function NativeLogin() {
       <p role="status" aria-live="polite" className="text-sm text-white/80">{message}</p>
       <LoginPrimaryButton type="submit" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</LoginPrimaryButton>
     </form>
-  ) : <LoginPrimaryButton expanded={false} onClick={() => { touched.current = true; setExpanded(true); }} />} />;
+  ) : <LoginPrimaryButton expanded={false} disabled={busy} onClick={() => { touched.current = true; setExpanded(true); }} />}
+    {providers.length>0 && <div className="mt-5 space-y-2">
+      <p className="text-xs text-white/60">Ou entra com uma conta vinculada</p>
+      {providers.map(provider=><button key={provider} type="button" disabled={busy} onClick={()=>void social(provider)} className="w-full rounded-xl border border-white/20 px-3 py-3 text-sm font-semibold text-white hover:bg-white/10 disabled:opacity-60">Entrar com {providerLabels[provider]}</button>)}
+      <p role="status" aria-live="polite" className="text-sm text-white/80">{socialMessage}</p>
+    </div>}
+  </>} />;
 }
 
 createRoot(document.getElementById('root')).render(<NativeLogin />);

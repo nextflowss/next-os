@@ -1,4 +1,7 @@
 import {createNativeLoginUi,nativeLoginRoutes} from './native-login-ui.mjs';
+import {createSocialProtocol} from './native-social-protocol.mjs';
+import {postgresSocialState,postgresSocialFederation} from './native-social-state.mjs';
+import {createNativeSocialHttp,socialRoutes} from './native-social-http.mjs';
 import {createPilotHandler} from './http.mjs';
 import {createPilotPortal} from './portal.mjs';
 import {postgresPortal} from './portal-postgres.mjs';
@@ -31,7 +34,7 @@ function fail(res,status,error){
 }
 
 /** Internal HTTPS candidate. Never treats the two pilots as the complete /os application. */
-export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,identifierKey,portalCrypto,readPrivatePdf,reactAssets=new Map(),nativeLoginAssets,crmEdit,operational}){
+export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,identifierKey,portalCrypto,readPrivatePdf,reactAssets=new Map(),nativeLoginAssets,crmEdit,operational,social}){
  const expected=new URL(origin);
  if(expected.protocol!=='https:'||expected.origin!==origin||
   !['auth','audit','limiter','projects','portal'].every(k=>typeof pools?.[k]?.query==='function')||
@@ -62,6 +65,15 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
  }
  const runtime=await createStaffRuntime({origin,store:postgresStore(pools.auth),
   append:postgresAuditAppend(pools.audit),consume:postgresStaffLimiter(pools.limiter),auditKey:staffKeys.auditKey,limiterKey:staffKeys.limiterKey});
+ let socialAuth=null;
+ if(social!==undefined){
+  const capabilities=[social.statePool,social.federationPool];
+  if(capabilities.some(p=>typeof p?.query!=='function'||Object.values(pools).includes(p))||capabilities[0]===capabilities[1])throw TypeError('Separate OAuth state and federation capabilities required');
+  socialAuth=createNativeSocialHttp({origin,protocol:createSocialProtocol({origin,providers:social.providers,fetcher:social.fetcher}),
+   state:postgresSocialState(social.statePool),store:postgresSocialFederation(social.federationPool),
+   revokeSessionHash:hash=>postgresStore(pools.auth).revokeSession(hash),
+   record:createPrivacyAudit({key:staffKeys.auditKey,append:postgresAuditAppend(pools.audit)})});
+ }
  const nativeLoginUi=nativeLoginAssets===undefined?null:createNativeLoginUi({origin,assets:nativeLoginAssets});
  const readWorkspaces=createStaffWorkspaceReader(pools.projects);
  const panel=createStaffPanel({origin,readWorkspaces,crmEnabled:clientPool!==undefined});
@@ -83,9 +95,10 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
  return async (req,res)=>{
   if(!req.socket.encrypted||req.headers.host!==expected.host)return fail(res,403,'origin_required');
   const target=String(req.url??''),path=target.split('?')[0];
-  if(target.length>2048||!path.startsWith('/')||path.startsWith('//')||/[\\%#\x00-\x20]/.test(path))
+  if(target.length>(socialAuth&&socialRoutes.has(path)?6144:2048)||!path.startsWith('/')||path.startsWith('//')||/[\\%#\x00-\x20]/.test(path))
    return fail(res,400,'invalid_request');
-  // Unknown /os modules, callbacks and shared webhooks remain deliberately unclaimed.
+  if(socialAuth&&socialRoutes.has(path))return socialAuth(req,res);
+  // Unknown /os modules and shared webhooks remain deliberately unclaimed.
   if(crmPanelRoutes.has(path)&&crmPanel)return crmPanel(req,res);
   if((path==='/api/v1/staff/client'||path==='/api/v1/staff/client/edit')&&editor)return editor(req,res,()=>fail(res,404,'not_found'));
   if(path==='/api/v1/native/authorized-data'&&nativeOperational)return nativeOperational(req,res,()=>fail(res,404,'not_found'));

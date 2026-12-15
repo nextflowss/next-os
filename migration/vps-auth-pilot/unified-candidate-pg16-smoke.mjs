@@ -1,6 +1,6 @@
 // QA only, using native PostgreSQL 16 in a fresh local cluster. Never connect to production.
 import assert from 'node:assert/strict';
-import {randomBytes,createHash,randomUUID} from 'node:crypto';
+import {randomBytes,createHash,randomUUID,generateKeyPairSync,sign} from 'node:crypto';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -22,7 +22,7 @@ const db=new pg.Pool({host:'127.0.0.1',password:(await readFile(secretFile,'utf8
 const pw=randomBytes(24).toString('hex'), email='staff-qa@example.invalid';
 const q=(...args)=>db.query(...args);
 const asRole=role=>({async query(sql,args){
-  if (!['qa_auth','qa_audit','qa_limit','qa_projects','qa_portal','qa_clients','qa_deliveries','qa_operational'].includes(role)) throw Error('Role not allowed');
+  if (!['qa_auth','qa_audit','qa_limit','qa_projects','qa_portal','qa_clients','qa_deliveries','qa_operational','qa_social_state','qa_social_federation'].includes(role)) throw Error('Role not allowed');
   const client=await db.connect();
   try {
     await client.query('BEGIN');
@@ -39,7 +39,7 @@ let server;
 try {
  assert.match((await q('SELECT version()')).rows[0].version,/^PostgreSQL 16\./);
  assert.equal((await q("SELECT count(*)::int AS n FROM pg_namespace WHERE nspname IN ('nextos_auth','nextos_privacy')")).rows[0].n,0);
- for (const f of ['schema','privacy-schema','staff-federated-schema','staff-limiter-schema','staff-projects-schema','portal-schema','staff-clients-schema','native-crm-schema','staff-deliveries-schema','native-operational-schema','native-finance-schema']) await q(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
+ for (const f of ['schema','privacy-schema','staff-federated-schema','staff-limiter-schema','staff-projects-schema','portal-schema','staff-clients-schema','native-crm-schema','staff-deliveries-schema','native-operational-schema','native-finance-schema','native-social-schema']) await q(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
  await q(`CREATE ROLE qa_auth NOLOGIN;
  CREATE ROLE qa_audit NOLOGIN;
  CREATE ROLE qa_limit NOLOGIN;
@@ -48,6 +48,12 @@ try {
  CREATE ROLE qa_clients NOLOGIN;
  CREATE ROLE qa_crm NOLOGIN;
  CREATE ROLE qa_operational NOLOGIN;
+ CREATE ROLE qa_social_state NOLOGIN;
+ CREATE ROLE qa_social_federation NOLOGIN;
+ GRANT USAGE ON SCHEMA nextos_auth TO qa_social_state,qa_social_federation;
+ GRANT SELECT,INSERT,DELETE ON nextos_auth.social_flow TO qa_social_state;
+ GRANT SELECT,INSERT,UPDATE ON nextos_auth.social_start_limit TO qa_social_state;
+ GRANT EXECUTE ON FUNCTION nextos_auth.issue_social_session(text,text,text,text,timestamptz) TO qa_social_federation;
  GRANT USAGE ON SCHEMA nextos_auth,nextos_native TO qa_operational;
  GRANT SELECT(id,email,enabled,credential_version) ON nextos_auth.identity TO qa_operational;
  GRANT SELECT(identity_id,company_id,role,enabled) ON nextos_auth.membership TO qa_operational;
@@ -184,7 +190,29 @@ try {
   try{await c.query('BEGIN');await c.query('SET LOCAL ROLE qa_operational');const result=await fn(c);await c.query('COMMIT');return result;}
   catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
  };
- const config={origin,operational:{withTransaction:opTx,key:randomBytes(32)},crmEdit:{withTransaction:crmTx,key:randomBytes(32)},pools:{auth:asRole('qa_auth'),audit:asRole('qa_audit'),limiter:asRole('qa_limit'),projects:asRole('qa_projects'),portal:asRole('qa_portal'),clients:asRole('qa_clients'),deliveries:asRole('qa_deliveries')},
+ await q("INSERT INTO nextos_auth.identity(id,email,password_hash,enabled) VALUES ('qa-social','social@example.invalid',NULL,true)");
+ await q("INSERT INTO nextos_auth.membership VALUES ('qa-social','QA-A','commercial',true)");
+ await q("INSERT INTO nextos_auth.federated_identity VALUES ('google','https://accounts.google.com','fixture-social-sub','qa-social',true)");
+ const socialKey=generateKeyPairSync('rsa',{modulusLength:2048});
+ const socialJwk={...socialKey.publicKey.export({format:'jwk'}),kid:'fixture-social-key',alg:'RS256',use:'sig'};
+ let socialAuthorization=null;
+ const social={providers:{google:{clientId:'fixture.apps.googleusercontent.com',clientSecret:'fixture-secret'}},
+  statePool:asRole('qa_social_state'),federationPool:asRole('qa_social_federation'),
+  async fetcher(url,options){
+   assert.ok(socialAuthorization);
+   if(options.method==='POST'){
+    assert.equal(url,'https://oauth2.googleapis.com/token');
+    assert.equal(options.body.get('code'),'fixture-social-code');
+    assert.equal(createHash('sha256').update(options.body.get('code_verifier')).digest('base64url'),socialAuthorization.searchParams.get('code_challenge'));
+    const now=Math.floor(Date.now()/1000);
+    const enc=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
+    const data=enc({alg:'RS256',kid:socialJwk.kid})+'.'+enc({iss:'https://accounts.google.com',aud:'fixture.apps.googleusercontent.com',sub:'fixture-social-sub',nonce:socialAuthorization.searchParams.get('nonce'),iat:now,exp:now+300});
+    return Response.json({id_token:data+'.'+sign('RSA-SHA256',Buffer.from(data),socialKey.privateKey).toString('base64url')});
+   }
+   assert.equal(url,'https://www.googleapis.com/oauth2/v3/certs');
+   return Response.json({keys:[socialJwk]});
+  }};
+ const config={origin,social,operational:{withTransaction:opTx,key:randomBytes(32)},crmEdit:{withTransaction:crmTx,key:randomBytes(32)},pools:{auth:asRole('qa_auth'),audit:asRole('qa_audit'),limiter:asRole('qa_limit'),projects:asRole('qa_projects'),portal:asRole('qa_portal'),clients:asRole('qa_clients'),deliveries:asRole('qa_deliveries')},
    staffKeys:{auditKey:randomBytes(32),limiterKey:randomBytes(32)},identifierKey:randomBytes(32),portalKey,portalCrypto,
    async readPrivatePdf(id){opened.push(id);return id==='client-pdf'?fixture:null;}};
  await assert.rejects(createUnifiedCandidate({...config,identifierKey:config.staffKeys.auditKey}),/independent/);
@@ -398,6 +426,22 @@ try {
  await assert.rejects(asRole('qa_operational').query("UPDATE nextos_native.operational_finance_gate SET settlement_ready=true"),e=>e.code==='42501');
  assert.equal((await call('/pilot/staff/logout',{method:'POST',cookie:finCookie})).status,200);
  console.log('NEXTOS_NATIVE_FINANCE_SETTLEMENT_OK');
+ assert.deepEqual((await call('/auth/providers')).body,{providers:['google']});
+ const socialStart=await call('/auth/start/google',{method:'POST'});
+ assert.equal(socialStart.status,200);
+ socialAuthorization=new URL(socialStart.body.authorizeUrl);
+ const socialFlowCookie=socialStart.headers['set-cookie'][0].split(';')[0];
+ const socialCallback='/auth/callback/google?'+new URLSearchParams({state:socialAuthorization.searchParams.get('state'),code:'fixture-social-code'});
+ const socialDone=await call(socialCallback,{cookie:socialFlowCookie});
+ assert.equal(socialDone.status,200);
+ const socialStaffCookie=socialDone.headers['set-cookie'].find(s=>s.startsWith('__Host-nextos_staff=')).split(';')[0];
+ assert.equal((await call('/pilot/staff/access?company=QA-A',{cookie:socialStaffCookie})).body.role,'commercial');
+ assert.equal((await call(socialCallback,{cookie:socialFlowCookie})).status,401);
+ assert.equal((await q('SELECT count(*)::int AS n FROM nextos_auth.social_flow')).rows[0].n,0);
+ await assert.rejects(asRole('qa_social_state').query('SELECT email FROM nextos_auth.identity'),e=>e.code==='42501');
+ await assert.rejects(asRole('qa_social_federation').query("UPDATE nextos_auth.federated_identity SET enabled=true"),e=>e.code==='42501');
+ assert.equal((await call('/pilot/staff/logout',{method:'POST',cookie:socialStaffCookie})).status,200);
+ console.log('NEXTOS_NATIVE_SOCIAL_SQL_OK');
  if(process.env.NEXTOS_QA_CHROMIUM||process.env.NEXTOS_QA_PLAYWRIGHT){
   if(!process.env.NEXTOS_QA_CHROMIUM||!process.env.NEXTOS_QA_PLAYWRIGHT)throw Error('Provide both browser QA paths');
   const {checkStaffPanelInChromium}=await import('./staff-panel-browser-qa.mjs');

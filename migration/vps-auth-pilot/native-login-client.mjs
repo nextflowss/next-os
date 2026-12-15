@@ -24,3 +24,29 @@ export async function nativePasswordLogin(email, password, { transport = fetch, 
     return 'unavailable';
   } catch { return 'unavailable'; }
 }
+
+const socialProviderEndpoints=Object.freeze({
+ google:'https://accounts.google.com/o/oauth2/v2/auth',
+ microsoft:'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',
+ apple:'https://appleid.apple.com/auth/authorize'
+});
+export async function listNativeSocialProviders({transport=fetch,signal}={}){
+ try{
+  const r=await transport('/auth/providers',{...requestOptions,method:'GET',signal});
+  if(r.status!==200)return [];
+  const list=(await r.json())?.providers;
+  return Array.isArray(list)?[...new Set(list.filter(x=>typeof x==='string'&&Object.hasOwn(socialProviderEndpoints,x)))]:[];
+ }catch{return [];}
+}
+export async function startNativeSocialProvider(provider,{transport=fetch,signal}={}){
+ if(!Object.hasOwn(socialProviderEndpoints,provider))return null;
+ try{
+  const r=await transport('/auth/start/'+provider,{...requestOptions,method:'POST',signal});
+  if(r.status!==200)return null;
+  const result=(await r.json())?.authorizeUrl;
+  if(typeof result!=='string'||result.length>4096)return null;
+  const url=new URL(result);
+  if(url.username||url.password||url.hash||url.origin+url.pathname!==socialProviderEndpoints[provider])return null;
+  return url.href;
+ }catch{return null;}
+}
