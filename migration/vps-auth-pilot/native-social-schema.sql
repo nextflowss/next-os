@@ -18,16 +18,13 @@ CREATE TABLE nextos_auth.social_start_limit (
  started integer NOT NULL CHECK(started BETWEEN 1 AND 60)
 );
 REVOKE ALL ON nextos_auth.social_flow,nextos_auth.social_start_limit FROM PUBLIC;
--- The federation runtime needs only EXECUTE, not UPDATE on identities/bindings.
 CREATE FUNCTION nextos_auth.issue_social_session(p_provider text,p_issuer text,p_subject text,p_token_hash text,p_expires timestamptz)
- RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,nextos_auth AS $
+ RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,nextos_auth AS $fn$
  DECLARE inserted integer;
  BEGIN
-  IF p_provider NOT IN ('google','microsoft','apple') OR p_token_hash !~ '^[a-f0-9]{64}
--- Only the OAuth state capability may create/consume these records.
--- Production must schedule expiry deletion even when no further login occurs.
-COMMIT;
- OR p_expires<=now() OR p_expires>now()+interval '8 hours 1 minute'
+  IF p_provider IS NULL OR p_issuer IS NULL OR p_subject IS NULL OR p_token_hash IS NULL OR p_expires IS NULL
+     OR p_provider NOT IN ('google','microsoft','apple') OR p_token_hash !~ '^[a-f0-9]{64}$'
+     OR p_expires<=now() OR p_expires>now()+interval '8 hours 1 minute'
      OR length(p_subject) NOT BETWEEN 1 AND 255 OR length(p_issuer) NOT BETWEEN 1 AND 255 THEN RETURN false; END IF;
   INSERT INTO nextos_auth.session(token_hash,identity_id,credential_version,expires_at)
    SELECT p_token_hash,i.id,i.credential_version,LEAST(p_expires,now()+interval '8 hours')
@@ -37,7 +34,7 @@ COMMIT;
    FOR UPDATE OF f,i;
   GET DIAGNOSTICS inserted=ROW_COUNT;
   RETURN inserted=1;
- END $;
+ END $fn$;
 REVOKE ALL ON FUNCTION nextos_auth.issue_social_session(text,text,text,text,timestamptz) FROM PUBLIC;
 -- Only the OAuth state capability may create/consume these records.
 -- Production must schedule expiry deletion even when no further login occurs.
