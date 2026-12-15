@@ -9,6 +9,7 @@ import {createServer,request} from 'node:https';
 import {runInNewContext} from 'node:vm';
 import pg from 'pg';
 import {hashPassword} from './session.mjs';
+import {localDeliveryDay} from './staff-deliveries.mjs';
 import {createUnifiedCandidate} from './unified-candidate.mjs';
 import * as portalCrypto from '../../base44/shared/client-portal-security.ts';
 
@@ -20,7 +21,7 @@ const db=new pg.Pool({host:'127.0.0.1',password:(await readFile(secretFile,'utf8
 const pw=randomBytes(24).toString('hex'), email='staff-qa@example.invalid';
 const q=(...args)=>db.query(...args);
 const asRole=role=>({async query(sql,args){
-  if (!['qa_auth','qa_audit','qa_limit','qa_projects','qa_portal','qa_clients'].includes(role)) throw Error('Role not allowed');
+  if (!['qa_auth','qa_audit','qa_limit','qa_projects','qa_portal','qa_clients','qa_deliveries'].includes(role)) throw Error('Role not allowed');
   const client=await db.connect();
   try {
     await client.query('BEGIN');
@@ -37,13 +38,19 @@ let server;
 try {
  assert.match((await q('SELECT version()')).rows[0].version,/^PostgreSQL 16\./);
  assert.equal((await q("SELECT count(*)::int AS n FROM pg_namespace WHERE nspname IN ('nextos_auth','nextos_privacy')")).rows[0].n,0);
- for (const f of ['schema','privacy-schema','staff-federated-schema','staff-limiter-schema','staff-projects-schema','portal-schema','staff-clients-schema']) await q(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
+ for (const f of ['schema','privacy-schema','staff-federated-schema','staff-limiter-schema','staff-projects-schema','portal-schema','staff-clients-schema','staff-deliveries-schema']) await q(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
  await q(`CREATE ROLE qa_auth NOLOGIN;
  CREATE ROLE qa_audit NOLOGIN;
  CREATE ROLE qa_limit NOLOGIN;
  CREATE ROLE qa_projects NOLOGIN;
  CREATE ROLE qa_portal NOLOGIN;
  CREATE ROLE qa_clients NOLOGIN;
+ CREATE ROLE qa_deliveries NOLOGIN;
+ GRANT USAGE ON SCHEMA nextos_auth,nextos_read_model TO qa_deliveries;
+ GRANT SELECT(id,enabled,credential_version) ON nextos_auth.identity TO qa_deliveries;
+ GRANT SELECT(identity_id,company_id,enabled) ON nextos_auth.membership TO qa_deliveries;
+ GRANT SELECT(token_hash,identity_id,credential_version,expires_at) ON nextos_auth.session TO qa_deliveries;
+ GRANT SELECT ON nextos_read_model.project,nextos_read_model.staff_project_grant,nextos_read_model.staff_delivery_item,nextos_read_model.staff_delivery_grant,nextos_read_model.staff_delivery_item_grant TO qa_deliveries;
  GRANT USAGE ON SCHEMA nextos_portal_pilot TO qa_portal;
  GRANT SELECT ON nextos_portal_pilot.eligible_link,nextos_portal_pilot.file_binding,nextos_portal_pilot.login_identifier,nextos_portal_pilot.contract_snapshot,nextos_portal_pilot.contract_receipt TO qa_portal;
  GRANT SELECT,INSERT,UPDATE ON nextos_portal_pilot.pin_attempt TO qa_portal;
@@ -81,6 +88,18 @@ try {
  await assert.rejects(asRole('qa_projects').query('SELECT * FROM nextos_read_model.client_summary'),e=>e.code==='42501');
  await assert.rejects(asRole('qa_projects').query('SELECT password_hash FROM nextos_auth.identity'),e=>e.code==='42501');
  await assert.rejects(asRole('qa_projects').query("UPDATE nextos_read_model.project SET archived=true"),e=>e.code==='42501');
+ const dday=localDeliveryDay();
+ await q(`INSERT INTO nextos_read_model.staff_delivery_item VALUES
+  ('QA-A','p01','da','Hoje',$1::date,'producao',false),
+  ('QA-A','p01','db','Atrasado',$1::date-1,'aprovado',false),
+  ('QA-A','p01','dc','Sem concessão',$1::date,'producao',false),
+  ('QA-A','p01','dd','Publicado',$1::date,'publicado',false),
+  ('QA-B','p01','da','Inacessível',$1::date,'producao',false)`,[dday]);
+ await q(`INSERT INTO nextos_read_model.staff_delivery_grant VALUES ('QA-A','p01','qa-staff');
+  INSERT INTO nextos_read_model.staff_delivery_item_grant VALUES
+  ('QA-A','p01','da','qa-staff'),('QA-A','p01','db','qa-staff'),('QA-A','p01','dd','qa-staff');`);
+ await assert.rejects(asRole('qa_deliveries').query('SELECT password_hash FROM nextos_auth.identity'),e=>e.code==='42501');
+ await assert.rejects(asRole('qa_deliveries').query("UPDATE nextos_read_model.staff_delivery_item SET archived=true"),e=>e.code==='42501');
  const qaHost=process.env.NEXTOS_QA_CHROMIUM?'localhost':'nextflowss.com';
  const key=join(dir,'key.pem'), crt=join(dir,'cert.pem');
  execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN='+qaHost,'-addext','subjectAltName=DNS:'+qaHost,'-keyout',key,'-out',crt],{stdio:'ignore'});
@@ -101,7 +120,7 @@ try {
    ($1,'QA-A','fixture-client','project','p01','production','production-pdf',true)`,[linkHash]);
  const fixture=Buffer.from('%PDF-1.6\nfixture customer stream');
  const opened=[];
- const config={origin,pools:{auth:asRole('qa_auth'),audit:asRole('qa_audit'),limiter:asRole('qa_limit'),projects:asRole('qa_projects'),portal:asRole('qa_portal'),clients:asRole('qa_clients')},
+ const config={origin,pools:{auth:asRole('qa_auth'),audit:asRole('qa_audit'),limiter:asRole('qa_limit'),projects:asRole('qa_projects'),portal:asRole('qa_portal'),clients:asRole('qa_clients'),deliveries:asRole('qa_deliveries')},
    staffKeys:{auditKey:randomBytes(32),limiterKey:randomBytes(32)},identifierKey:randomBytes(32),portalKey,portalCrypto,
    async readPrivatePdf(id){opened.push(id);return id==='client-pdf'?fixture:null;}};
  await assert.rejects(createUnifiedCandidate({...config,identifierKey:config.staffKeys.auditKey}),/independent/);
@@ -190,6 +209,13 @@ try {
  assert.equal(empty.status,200);assert.deepEqual(empty.body.records,[]);
  assert.equal((await call(endpoint+'QA-D',{cookie})).status,403);
  assert.equal((await call(endpoint+'QA-A')).status,403);
+ const dr='/api/v1/staff/deliveries?company=';
+ assert.equal((await call(dr+'QA-A&project=p01')).status,403);
+ assert.equal((await call(dr+'QA-A&project=p02',{cookie})).status,403);
+ assert.equal((await call(dr+'QA-B&project=p01',{cookie})).status,403);
+ assert.deepEqual((await call(dr+'QA-A&project=p01',{cookie})).body.records.map(r=>r.id),['da','db']);
+ assert.deepEqual((await call(dr+'QA-A&project=p01&view=hoje',{cookie})).body.records.map(r=>r.id),['da']);
+ assert.deepEqual((await call(dr+'QA-A&project=p01&view=atrasados',{cookie})).body.records.map(r=>r.id),['db']);
  const clientRoute='/api/v1/staff/clients?company=';
  const crmPage=await call(clientRoute+'QA-A',{cookie});
  assert.equal(crmPage.status,200);assert.equal(crmPage.body.records.length,30);assert.equal(crmPage.body.next,'c30');
