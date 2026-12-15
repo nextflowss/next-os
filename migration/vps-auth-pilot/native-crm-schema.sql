@@ -14,7 +14,7 @@ CREATE TABLE nextos_native.client (
  CHECK(jsonb_typeof(payload->'nome')='string' AND payload->>'nome' IS NOT NULL AND char_length(btrim(payload->>'nome')) BETWEEN 1 AND 200),
  CHECK(jsonb_typeof(payload->'tipo_pessoa')='string' AND payload->>'tipo_pessoa' IS NOT NULL AND payload->>'tipo_pessoa' IN ('pf','pj')),
  CHECK(jsonb_typeof(payload->'status')='string' AND payload->>'status' IS NOT NULL AND payload->>'status' IN ('lead','ativo','pausado','encerrado')),
- CHECK(payload ? 'arquivado' AND jsonb_typeof(payload->'arquivado')='boolean')
+ CHECK(NOT (payload ? 'arquivado') OR jsonb_typeof(payload->'arquivado')='boolean')
 );
 CREATE TABLE nextos_native.crm_gate (
  company_id text PRIMARY KEY CHECK(company_id ~ '^[A-Za-z0-9_-]{1,120}$'),

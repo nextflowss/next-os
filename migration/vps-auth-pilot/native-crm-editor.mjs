@@ -42,7 +42,7 @@ export function normalizeClientPatch(patch){
  return out;
 }
 export function applyClientPatch(current,patch){
- if(!plain(current)||current.arquivado!==false)reject(409,'client_not_editable');
+ if(!plain(current)||(Object.hasOwn(current,'arquivado')&&current.arquivado!==false))reject(409,'client_not_editable');
  const next={...current,...normalizeClientPatch(patch)};
  if(!nonempty(next.nome)||!typeValues.includes(next.tipo_pessoa)||!statusValues.includes(next.status))reject(422,'client_data_incomplete');
  // Preserve the existing cliente.commands.js lifecycle rule, including PF/PJ,
@@ -60,7 +60,7 @@ const authQuery=`SELECT i.id AS actor,c.payload,c.revision::text AS revision
  JOIN nextos_read_model.staff_client_grant r ON r.company_id=m.company_id AND r.identity_id=m.identity_id
  JOIN nextos_native.crm_write_grant w ON w.company_id=m.company_id AND w.identity_id=m.identity_id
  JOIN nextos_native.crm_gate g ON g.company_id=m.company_id AND g.write_ready
- JOIN nextos_native.client c ON c.company_id=m.company_id AND c.client_id=$3 AND c.payload->'arquivado'='false'::jsonb
+ JOIN nextos_native.client c ON c.company_id=m.company_id AND c.client_id=$3 AND (NOT (c.payload ? 'arquivado') OR c.payload->'arquivado'='false'::jsonb)
  WHERE s.token_hash=$1 AND s.expires_at>now()`;
 export const readClientSql=authQuery;
 export const lockClientSql=authQuery+' FOR UPDATE OF c';

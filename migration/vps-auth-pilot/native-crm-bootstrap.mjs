@@ -12,10 +12,11 @@ export function canonicalClientSnapshot({companies,clients,expectedClientCount})
  return clients.map(row=>{
   if(typeof row?.id!=='string'||!id.test(row.id)||ids.has(row.id)||!orgs.has(row.empresa_id))fail('invalid_client_scope');
   ids.add(row.id);
-  // No guessing legacy defaults. Hold an incomplete or ambiguous row for review.
-  if(typeof row.nome!=='string'||!row.nome.trim()||row.nome!==row.nome.trim()||[...row.nome].length>200||!types.has(row.tipo_pessoa)||!statuses.has(row.status)||typeof row.arquivado!=='boolean')fail('invalid_client_snapshot');
+  // Legacy Cliente lists hide only explicit true; keep the source key absent.
+  const archived=Object.hasOwn(row,'arquivado')?row.arquivado:false;
+  if(typeof row.nome!=='string'||!row.nome.trim()||row.nome!==row.nome.trim()||[...row.nome].length>200||!types.has(row.tipo_pessoa)||!statuses.has(row.status)||typeof archived!=='boolean')fail('invalid_client_snapshot');
   const payload=JSON.parse(JSON.stringify(row));
-  return {company_id:row.empresa_id,client_id:row.id,payload,display_name:row.nome,person_type:row.tipo_pessoa,status:row.status,archived:row.arquivado};
+  return {company_id:row.empresa_id,client_id:row.id,payload,display_name:row.nome,person_type:row.tipo_pessoa,status:row.status,archived};
  });
 }
 const type='AS x(company_id text,client_id text,payload jsonb,display_name text,person_type text,status text,archived boolean)';

@@ -56,8 +56,10 @@ export function planOperationalBootstrap({source,expectedCounts}){
  for(const entity of bootstrapEntities.filter(x=>x!=='Empresa')){
   for(const row of maps[entity].values()){
    if(!validId(row.empresa_id)||!maps.Empresa.has(row.empresa_id)){issue(entity,'unresolved_company');continue;}
-   // Legacy RoteiroGeracao has no archive field. Preserve its actual payload.
-   if(entity!=='RoteiroGeracao'&&typeof row.arquivado!=='boolean')issue(entity,'archive_flag_ambiguous');
+   // Cliente and Catalogo legacy listings hide only explicit true.
+   // An absent flag stays absent; invalid explicit values still block import.
+   const missingLegacyFlag=(entity==='Cliente'||entity==='Catalogo')&&!Object.hasOwn(row,'arquivado');
+   if(entity!=='RoteiroGeracao'&&!missingLegacyFlag&&typeof row.arquivado!=='boolean')issue(entity,'archive_flag_ambiguous');
    for(const [field,[target,required]] of Object.entries(referenceFields[entity]??{})){
     const value=row[field];
     if(value===null||value===undefined||value===''){if(required)issue(entity,'missing_reference');continue;}

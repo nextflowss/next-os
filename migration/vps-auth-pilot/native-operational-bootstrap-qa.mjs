@@ -7,9 +7,10 @@ export function snapshot(){
   s.Empresa.push({id,nome:'Company fixture',plano:'business',status:'ativa',arquivado:false});
   s.Cliente.push({id:'client-'+id,empresa_id:id,nome:'Cliente fictício',tipo_pessoa:'pf',status:'ativo',arquivado:false,cpf:'fixture-not-real'});
  }
+ delete s.Cliente[0].arquivado;
  const a='IMPORT-A';
  const scoped=(id,p)=>({id,empresa_id:a,arquivado:false,...p});
- s.Catalogo.push(scoped('catalog',{nome:'Serviço'}));
+ s.Catalogo.push({id:'catalog',empresa_id:a,nome_produto:'Serviço'},scoped('catalog-archived',{nome_produto:'Serviço antigo',arquivado:true}));
  s.Contrato.push(scoped('contract',{cliente_id:'client-'+a,produto_catalogo_id:'catalog',valor_mensal:499.99,status_contrato:'ativo'}));
  s.Projeto.push(scoped('project',{nome_projeto:'Projeto teste',cliente_id:'client-'+a,contrato_id:'contract',status:'planejamento'}));
  s.CicloMensal.push(scoped('cycle',{cliente_id:'client-'+a,contrato_id:'contract',mes_referencia:'2026-12'}));
@@ -39,6 +40,11 @@ export async function exerciseOperationalBootstrap(db){
  const imported=await bootstrapNativeOperational({db,source,expectedCounts});
  assert.equal(imported.outcome,'matched_isolated_canonical_snapshot',JSON.stringify(imported));
  assert.equal(imported.inserted['nextos_native.operational_company'],2);
+ const clients=await db.query('SELECT c.payload,s.archived FROM nextos_native.client c JOIN nextos_read_model.client_summary s USING(company_id,client_id) ORDER BY c.client_id');
+ assert.deepEqual(clients.rows.map(r=>r.payload),source.Cliente);
+ assert.deepEqual(clients.rows.map(r=>r.archived),[false,false]);
+ const catalog=await db.query("SELECT payload FROM nextos_native.operational_record WHERE resource='Catalogo' ORDER BY record_id");
+ assert.deepEqual(catalog.rows.map(r=>r.payload),source.Catalogo);
  const observed=await db.query("SELECT payload FROM nextos_native.operational_record WHERE resource='Financeiro' ORDER BY record_id");
  assert.deepEqual(observed.rows.map(r=>r.payload),source.Financeiro);
  assert.equal((await db.query('SELECT count(*)::int AS n FROM nextos_native.operational_company WHERE read_ready OR manual_task_ready')).rows[0].n,0);

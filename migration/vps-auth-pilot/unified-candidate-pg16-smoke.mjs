@@ -114,6 +114,7 @@ try {
  SELECT 'QA-A','c'||lpad(i::text,2,'0'),'Cliente teste '||i,'pf','lead',i=33 FROM generate_series(1,33) AS i;
  INSERT INTO nextos_read_model.client_summary VALUES ('QA-B','c01','Outro tenant','pj','ativo',false);`);
  const canonical=Array.from({length:33},(_,idx)=>({id:'c'+String(idx+1).padStart(2,'0'),empresa_id:'QA-A',nome:'Cliente teste '+(idx+1),tipo_pessoa:'pf',status:'lead',arquivado:idx===32,email:'private@example.invalid',driveFolderId:'original-drive'}));
+ delete canonical[0].arquivado;
  canonical.push({id:'cb01',empresa_id:'QA-B',nome:'Outro tenant',tipo_pessoa:'pj',status:'ativo',arquivado:false});
  // Source IDs are globally unique in the original export; use a distinct ID for B.
  await q("UPDATE nextos_read_model.client_summary SET client_id='cb01' WHERE company_id='QA-B'");
@@ -387,6 +388,8 @@ try {
  assert.equal((await call('/api/v1/staff/client/edit',{cookie:crmCookie,body:{...command,commandId:randomUUID()}})).status,409);
  const persisted=(await q("SELECT payload FROM nextos_native.client WHERE company_id='QA-A' AND client_id='c01'")).rows[0].payload;
  assert.equal(persisted.nome,'CRM nome corrigido');assert.equal(persisted.driveFolderId,'original-drive');
+ assert.equal(Object.hasOwn(persisted,"arquivado"),false);
+ assert.equal((await call("/api/v1/staff/client?company=QA-A&id=c33",{cookie:crmCookie})).status,403);
  assert.equal((await call('/api/v1/staff/clients?company=QA-A',{cookie:crmCookie})).body.records[0].name,'CRM nome corrigido');
  const receipts=(await q('SELECT * FROM nextos_native.crm_command')).rows;
  assert.equal(receipts.length,1);

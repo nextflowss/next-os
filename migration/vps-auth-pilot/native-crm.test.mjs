@@ -9,6 +9,12 @@ const record=(id='c1',company='A',changes={})=>({id,empresa_id:company,nome:'Cli
  cpf:'fixture-document',email:'fixture@example.invalid',driveFolderId:'original-drive',...changes});
 const snapshot=(clients,changes={})=>({companies:[{id:'A'},{id:'B'}],clients,expectedClientCount:clients.length,...changes});
 test('canonical snapshot preserves original fields, rejects ambiguous rows or counts',()=>{
+ const absent=record('legacy');delete absent.arquivado;
+ const archived=record('archived','A',{arquivado:true});
+ const projections=canonicalClientSnapshot(snapshot([absent,archived]));
+ assert.deepEqual(projections.map(p=>p.archived),[false,true]);
+ assert.deepEqual(projections.map(p=>p.payload),[absent,archived]);
+ for(const flag of [null,'false','true',0])assert.throws(()=>canonicalClientSnapshot(snapshot([record('bad','A',{arquivado:flag})])),/invalid_client_snapshot/);
  const row=record();const mapped=canonicalClientSnapshot(snapshot([row]))[0];
  assert.deepEqual(mapped.payload,row);
  assert.throws(()=>canonicalClientSnapshot(snapshot([record('c1','X')])),/invalid_client_scope/);
@@ -32,10 +38,12 @@ test('SQL bootstrap and editing are exact, scoped, versioned, atomic and replay-
  const db={async query(sql,params){const result=await engine.query(sql,params);return {...result,rowCount:result.affectedRows??result.rows.length};}};
  for(const name of ['schema','staff-projects-schema','staff-clients-schema','native-crm-schema'])
   await engine.exec(await readFile(new URL('./'+name+'.sql',import.meta.url),'utf8'));
- const original=record(),other=record('c2','B');
- assert.deepEqual(await bootstrapCanonicalClients({db,snapshot:snapshot([original,other])}),{clients:2,archived:0,inserted:2});
- assert.deepEqual(await bootstrapCanonicalClients({db,snapshot:snapshot([original,other])}),{clients:2,archived:0,inserted:0});
- await assert.rejects(bootstrapCanonicalClients({db,snapshot:snapshot([record('c1','A',{nome:'Alterado'}),other])}),/target_snapshot_conflict/);
+ const original=record(),other=record('c2','B'),archived=record('archived','A',{arquivado:true});
+ delete original.arquivado;
+ const clients=[original,other,archived];
+ assert.deepEqual(await bootstrapCanonicalClients({db,snapshot:snapshot(clients)}),{clients:3,archived:1,inserted:3});
+ assert.deepEqual(await bootstrapCanonicalClients({db,snapshot:snapshot(clients)}),{clients:3,archived:1,inserted:0});
+ await assert.rejects(bootstrapCanonicalClients({db,snapshot:snapshot([record('c1','A',{nome:'Alterado'}),other,archived])}),/target_snapshot_conflict/);
  await db.query('INSERT INTO nextos_auth.identity(id,email,password_hash,enabled) VALUES($1,$2,$3,true)',['staff-a','test@example.invalid','scrypt.v1.'+'a'.repeat(32)+'.'+'b'.repeat(64)]);
  await db.query("INSERT INTO nextos_auth.membership VALUES ('staff-a','A','commercial',true)");
  const token='T'.repeat(43);
@@ -49,6 +57,7 @@ test('SQL bootstrap and editing are exact, scoped, versioned, atomic and replay-
  await assert.rejects(service.read(input),/access_denied/);
  await db.query("UPDATE nextos_native.crm_gate SET write_ready=true WHERE company_id='A'");
  const first=await service.read(input);assert.equal(first.revision,'1');assert.equal(first.data.email,original.email);assert.equal(first.data.driveFolderId,undefined);
+ await assert.rejects(service.read({...input,clientId:'archived'}),/access_denied/);
  await assert.rejects(service.read({...input,companyId:'B',clientId:'c2'}),/access_denied/);
  const command={...input,revision:'1',commandId:randomUUID(),patch:{nome:'Nome corrigido'}};
  const result=await service.save(command);assert.deepEqual(result,{revision:'2',replayed:false});
@@ -56,6 +65,7 @@ test('SQL bootstrap and editing are exact, scoped, versioned, atomic and replay-
  await assert.rejects(service.save({...command,patch:{nome:'Outro nome'}}),/command_conflict/);
  await assert.rejects(service.save({...command,commandId:randomUUID()}),/revision_conflict/);
  const row=(await db.query("SELECT payload,revision::text AS revision FROM nextos_native.client WHERE client_id='c1'")).rows[0];
+ assert.equal(Object.hasOwn(row.payload,'arquivado'),false);
  assert.equal(row.payload.nome,'Nome corrigido');assert.equal(row.payload.cpf,original.cpf);assert.equal(row.payload.driveFolderId,original.driveFolderId);
  assert.equal((await db.query("SELECT display_name FROM nextos_read_model.client_summary WHERE client_id='c1'")).rows[0].display_name,'Nome corrigido');
  assert.equal((await db.query('SELECT count(*)::int AS n FROM nextos_native.crm_command')).rows[0].n,1);
