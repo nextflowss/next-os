@@ -4,8 +4,11 @@ import {postgresPortal} from './portal-postgres.mjs';
 import {createIdentifierLogin} from './identifier.mjs';
 import {createStaffRuntime,postgresStaffLimiter} from './staff-runtime.mjs';
 import {postgresAuditAppend,createPrivacyAudit} from './privacy-audit.mjs';
-import {createStaffDeliveries} from './staff-deliveries.mjs';
 import {createStaffClients} from './staff-clients.mjs';
+import {createStaffDeliveries} from './staff-deliveries.mjs';
+import {createClientEditor} from './native-crm-editor.mjs';
+import {createNativeCrmHttp} from './native-crm-http.mjs';
+import {createCrmPanel,crmPanelRoutes} from './native-crm-panel.mjs';
 import {postgresStore} from './postgres.mjs';
 import {createStaffWeb} from './staff-web.mjs';
 import {createStaffWorkspaces,createStaffWorkspaceReader} from './staff-workspaces.mjs';
@@ -27,7 +30,7 @@ function fail(res,status,error){
 }
 
 /** Internal HTTPS candidate. Never treats the two pilots as the complete /os application. */
-export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,identifierKey,portalCrypto,readPrivatePdf,reactAssets=new Map()}){
+export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,identifierKey,portalCrypto,readPrivatePdf,reactAssets=new Map(),crmEdit}){
  const expected=new URL(origin);
  if(expected.protocol!=='https:'||expected.origin!==origin||
   !['auth','audit','limiter','projects','portal'].every(k=>typeof pools?.[k]?.query==='function')||
@@ -42,7 +45,8 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
  const deliveryPool=pools.deliveries;
  if(deliveryPool!==undefined&&(typeof deliveryPool?.query!=='function'||['auth','audit','limiter','projects','portal','clients'].some(k=>pools[k]===deliveryPool)))throw TypeError('Separate deliveries read capability required');
  const deliveries=deliveryPool===undefined?null:createStaffDeliveries({origin,pool:deliveryPool});
- const keys=[staffKeys?.auditKey,staffKeys?.limiterKey,identifierKey,Buffer.from(portalKey,'hex')];
+ if(crmEdit!==undefined&&(!clientPool||typeof crmEdit?.withTransaction!=='function'))throw TypeError('Canonical CRM capability required');
+ const keys=[staffKeys?.auditKey,staffKeys?.limiterKey,identifierKey,Buffer.from(portalKey,'hex'),...(crmEdit===undefined?[]:[crmEdit.key])];
  if(keys.some(k=>!Buffer.isBuffer(k)||k.length!==32)||new Set(keys.map(k=>k.toString('hex'))).size!==keys.length)
   throw TypeError('All session and privacy keys must be independent');
  const verifiedAssets=new Map();
@@ -57,10 +61,13 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
  const runtime=await createStaffRuntime({origin,store:postgresStore(pools.auth),
   append:postgresAuditAppend(pools.audit),consume:postgresStaffLimiter(pools.limiter),auditKey:staffKeys.auditKey,limiterKey:staffKeys.limiterKey});
  const readWorkspaces=createStaffWorkspaceReader(pools.projects);
- const panel=createStaffPanel({origin,readWorkspaces});
+ const panel=createStaffPanel({origin,readWorkspaces,crmEnabled:clientPool!==undefined});
  const team=createStaffWeb({origin,runtime,panelEnabled:true,staffProjects:createStaffProjects({origin,pool:pools.projects}),
   staffWorkspaces:createStaffWorkspaces({origin,readWorkspaces})});
  const clients=clientPool===undefined?null:createStaffClients({origin,pool:clientPool,record:createPrivacyAudit({key:staffKeys.auditKey,append:postgresAuditAppend(pools.audit)})});
+ const editor=crmEdit===undefined?null:createNativeCrmHttp({origin,editor:createClientEditor({withTransaction:crmEdit.withTransaction,key:crmEdit.key,
+  record:createPrivacyAudit({key:staffKeys.auditKey,append:postgresAuditAppend(pools.audit)})})});
+ const crmPanel=clientPool===undefined?null:createCrmPanel({origin,readWorkspaces,editorEnabled:editor!==null});
  const portal=createPilotHandler({origin,preview:true,reactAssets:verifiedAssets,identifierLogin:createIdentifierLogin(pools.portal,identifierKey),
   portal:createPilotPortal({...postgresPortal(pools.portal,readPrivatePdf),secret:portalKey,crypto:portalCrypto})});
  return async (req,res)=>{
@@ -69,6 +76,8 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
   if(target.length>2048||!path.startsWith('/')||path.startsWith('//')||/[\\%#\x00-\x20]/.test(path))
    return fail(res,400,'invalid_request');
   // Unknown /os modules, callbacks and shared webhooks remain deliberately unclaimed.
+  if(crmPanelRoutes.has(path)&&crmPanel)return crmPanel(req,res);
+  if((path==='/api/v1/staff/client'||path==='/api/v1/staff/client/edit')&&editor)return editor(req,res,()=>fail(res,404,'not_found'));
   if(panelRoutes.has(path))return panel(req,res);
   if(path==='/api/v1/staff/clients'&&clients)return clients(req,res,()=>fail(res,404,'not_found'));
   if(path==='/api/v1/staff/deliveries'&&deliveries)return deliveries(req,res);

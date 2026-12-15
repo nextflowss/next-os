@@ -4,7 +4,7 @@ const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Projetos | Next OS</title><link rel="stylesheet" href="/os/projetos.css">
 <script src="/os/projetos.js" type="module"></script></head><body><main>
-<header><strong>NEXT OS</strong><button type="button" id="sair">Sair</button></header>
+<header><strong>NEXT OS</strong><!-- CRM_NAV --><button type="button" id="sair">Sair</button></header>
 <h1>Projetos</h1><p>Consulta de projetos ativos. A edição e os outros módulos ainda não estão disponíveis nesta versão.</p>
 <label for="empresa">Empresa</label><select id="empresa" disabled></select>
 <p id="estado" role="status" aria-live="polite">Carregando empresas…</p>
@@ -12,7 +12,7 @@ const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <button id="recarregar" type="button" hidden>Tentar novamente</button>
 <button id="mais" type="button" hidden>Carregar mais</button>
 <noscript>Ative o JavaScript para consultar os projetos.</noscript></main></body></html>`;
-const css = `*{box-sizing:border-box}body{margin:0;padding:max(1rem,env(safe-area-inset-top)) max(1rem,env(safe-area-inset-right)) max(1rem,env(safe-area-inset-bottom)) max(1rem,env(safe-area-inset-left));background:#08090c;color:#eef0f5;font:1rem/1.55 system-ui}main{max-width:56rem;margin:auto}header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #4b4c56;padding-bottom:.75rem}header strong{letter-spacing:.14em;color:#f7a6e8}h1{font-size:clamp(1.8rem,6vw,2.8rem);margin-bottom:.25em}p{color:#d5d5df}label{display:block;font-weight:600}button,select{min-height:44px;border:1px solid #838590;border-radius:.55rem;background:#171821;color:inherit;padding:.5rem .8rem;font:inherit;max-width:100%}button{cursor:pointer}select{width:min(100%,26rem);margin-top:.35rem}button:focus-visible,select:focus-visible{outline:3px solid #80eaff;outline-offset:2px}ul{padding:0;list-style:none}li{display:flex;justify-content:space-between;gap:.5rem 1rem;flex-wrap:wrap;overflow-wrap:anywhere;padding:.9rem 1rem;margin-bottom:.5rem;background:#171821;border:1px solid #4b4c56;border-radius:.65rem}li span{color:#d5d5df}[hidden]{display:none!important}`;
+const css = `*{box-sizing:border-box}body{margin:0;padding:max(1rem,env(safe-area-inset-top)) max(1rem,env(safe-area-inset-right)) max(1rem,env(safe-area-inset-bottom)) max(1rem,env(safe-area-inset-left));background:#08090c;color:#eef0f5;font:1rem/1.55 system-ui}main{max-width:56rem;margin:auto}header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #4b4c56;padding-bottom:.75rem}header strong{letter-spacing:.14em;color:#f7a6e8}header a{color:#f7a6e8}h1{font-size:clamp(1.8rem,6vw,2.8rem);margin-bottom:.25em}p{color:#d5d5df}label{display:block;font-weight:600}button,select{min-height:44px;border:1px solid #838590;border-radius:.55rem;background:#171821;color:inherit;padding:.5rem .8rem;font:inherit;max-width:100%}button{cursor:pointer}select{width:min(100%,26rem);margin-top:.35rem}button:focus-visible,select:focus-visible{outline:3px solid #80eaff;outline-offset:2px}ul{padding:0;list-style:none}li{display:flex;justify-content:space-between;gap:.5rem 1rem;flex-wrap:wrap;overflow-wrap:anywhere;padding:.9rem 1rem;margin-bottom:.5rem;background:#171821;border:1px solid #4b4c56;border-radius:.65rem}li span{color:#d5d5df}[hidden]{display:none!important}`;
 const script = `const q=id=>document.getElementById(id);
 const picker=q('empresa'), list=q('projetos'), status=q('estado'), more=q('mais'), retry=q('recarregar'), exit=q('sair');
 const roles={admin:'Administrador',commercial:'Comercial',finance:'Financeiro',operations:'Operações'};
@@ -84,7 +84,7 @@ const assets = new Map([
 ]);
 const headers = {'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
  'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"};
-export function createStaffPanel({origin,readWorkspaces}){
+export function createStaffPanel({origin,readWorkspaces,crmEnabled=false}){
  const expected=new URL(origin);
  if(expected.protocol!=='https:'||expected.origin!==origin||typeof readWorkspaces!=='function')throw TypeError('HTTPS and workspace reader required');
  return async (req,res)=>{
@@ -99,7 +99,7 @@ export function createStaffPanel({origin,readWorkspaces}){
     if(path==='/os')return finish(303,{Location:'/os/projetos'});
    }
    const [mime,body]=assets.get(path);
-   return finish(200,{'Content-Type':mime+'; charset=utf-8'},body);
+   return finish(200,{'Content-Type':mime+'; charset=utf-8'},path==='/os/projetos'?body.replace('<!-- CRM_NAV -->',crmEnabled?'<a href="/os/clientes">CRM</a>':''):body);
   }catch{return finish(503,{'Content-Type':'text/plain; charset=utf-8'},'Não foi possível confirmar a sessão do Next OS.');}
  };
 }

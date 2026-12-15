@@ -20,6 +20,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Prepare existing test-only PGlite dependency
+        run: |
+          set -euo pipefail
+          deps="$RUNNER_TEMP/nextos-native-unit"
+          mkdir -p "$deps"
+          npm install --prefix "$deps" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.3.16
+          test ! -e node_modules
+          ln -s "$deps/node_modules" node_modules
       - name: Independent candidate unit and policy tests
         run: node --test migration/vps-auth-pilot/*.test.mjs
   native-postgres:

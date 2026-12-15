@@ -1,6 +1,6 @@
 // QA only, using native PostgreSQL 16 in a fresh local cluster. Never connect to production.
 import assert from 'node:assert/strict';
-import {randomBytes,createHash} from 'node:crypto';
+import {randomBytes,createHash,randomUUID} from 'node:crypto';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -11,6 +11,7 @@ import pg from 'pg';
 import {hashPassword} from './session.mjs';
 import {localDeliveryDay} from './staff-deliveries.mjs';
 import {createUnifiedCandidate} from './unified-candidate.mjs';
+import {bootstrapCanonicalClients} from './native-crm-bootstrap.mjs';
 import * as portalCrypto from '../../base44/shared/client-portal-security.ts';
 
 const dir=await mkdtemp(join(tmpdir(),'nextos-db-tls-'));
@@ -38,13 +39,14 @@ let server;
 try {
  assert.match((await q('SELECT version()')).rows[0].version,/^PostgreSQL 16\./);
  assert.equal((await q("SELECT count(*)::int AS n FROM pg_namespace WHERE nspname IN ('nextos_auth','nextos_privacy')")).rows[0].n,0);
- for (const f of ['schema','privacy-schema','staff-federated-schema','staff-limiter-schema','staff-projects-schema','portal-schema','staff-clients-schema','staff-deliveries-schema']) await q(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
+ for (const f of ['schema','privacy-schema','staff-federated-schema','staff-limiter-schema','staff-projects-schema','portal-schema','staff-clients-schema','native-crm-schema','staff-deliveries-schema']) await q(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
  await q(`CREATE ROLE qa_auth NOLOGIN;
  CREATE ROLE qa_audit NOLOGIN;
  CREATE ROLE qa_limit NOLOGIN;
  CREATE ROLE qa_projects NOLOGIN;
  CREATE ROLE qa_portal NOLOGIN;
  CREATE ROLE qa_clients NOLOGIN;
+ CREATE ROLE qa_crm NOLOGIN;
  CREATE ROLE qa_deliveries NOLOGIN;
  GRANT USAGE ON SCHEMA nextos_auth,nextos_read_model TO qa_deliveries;
  GRANT SELECT(id,enabled,credential_version) ON nextos_auth.identity TO qa_deliveries;
@@ -70,6 +72,14 @@ try {
  GRANT SELECT(identity_id,company_id,enabled) ON nextos_auth.membership TO qa_clients;
  GRANT SELECT(token_hash,identity_id,credential_version,expires_at) ON nextos_auth.session TO qa_clients;
  GRANT SELECT ON nextos_read_model.client_summary,nextos_read_model.staff_client_grant TO qa_clients;
+ GRANT USAGE ON SCHEMA nextos_auth,nextos_read_model,nextos_native TO qa_crm;
+ GRANT SELECT(id,enabled,credential_version) ON nextos_auth.identity TO qa_crm;
+ GRANT SELECT(identity_id,company_id,role,enabled) ON nextos_auth.membership TO qa_crm;
+ GRANT SELECT(token_hash,identity_id,credential_version,expires_at) ON nextos_auth.session TO qa_crm;
+ GRANT SELECT ON nextos_read_model.client_summary,nextos_read_model.staff_client_grant,nextos_native.crm_gate,nextos_native.crm_write_grant,nextos_native.client,nextos_native.crm_command TO qa_crm;
+ GRANT UPDATE(payload,revision) ON nextos_native.client TO qa_crm;
+ GRANT UPDATE(display_name,person_type,status) ON nextos_read_model.client_summary TO qa_crm;
+ GRANT INSERT(company_ref,actor_ref,command_id,client_ref,fingerprint,revision) ON nextos_native.crm_command TO qa_crm;
 `);
  await assert.rejects(asRole('qa_audit').query('SELECT count(*) FROM nextos_privacy.auth_event'),e=>e.code==='42501');
  await assert.rejects(asRole('qa_auth').query('SELECT count(*) FROM nextos_privacy.staff_account_attempt'),e=>e.code==='42501');
@@ -83,6 +93,19 @@ try {
  INSERT INTO nextos_read_model.client_summary (company_id,client_id,display_name,person_type,status,archived)
  SELECT 'QA-A','c'||lpad(i::text,2,'0'),'Cliente teste '||i,'pf','lead',i=33 FROM generate_series(1,33) AS i;
  INSERT INTO nextos_read_model.client_summary VALUES ('QA-B','c01','Outro tenant','pj','ativo',false);`);
+ const canonical=Array.from({length:33},(_,idx)=>({id:'c'+String(idx+1).padStart(2,'0'),empresa_id:'QA-A',nome:'Cliente teste '+(idx+1),tipo_pessoa:'pf',status:'lead',arquivado:idx===32,email:'private@example.invalid',driveFolderId:'original-drive'}));
+ canonical.push({id:'cb01',empresa_id:'QA-B',nome:'Outro tenant',tipo_pessoa:'pj',status:'ativo',arquivado:false});
+ // Source IDs are globally unique in the original export; use a distinct ID for B.
+ await q("UPDATE nextos_read_model.client_summary SET client_id='cb01' WHERE company_id='QA-B'");
+ const importDb=await db.connect();
+ try{assert.equal((await bootstrapCanonicalClients({db:importDb,snapshot:{companies:[{id:'QA-A'},{id:'QA-B'}],clients:canonical,expectedClientCount:34}})).clients,34);}
+ finally{importDb.release();}
+ const crmEmail='crm-qa@example.invalid',crmPassword=randomBytes(24).toString('hex');
+ await q('INSERT INTO nextos_auth.identity(id,email,password_hash,enabled) VALUES ($1,$2,$3,true)',['qa-crm',crmEmail,await hashPassword(crmPassword)]);
+ await q("INSERT INTO nextos_auth.membership VALUES ('qa-crm','QA-A','commercial',true)");
+ await q("INSERT INTO nextos_read_model.staff_client_grant VALUES ('QA-A','qa-crm')");
+ await q("INSERT INTO nextos_native.crm_write_grant VALUES ('QA-A','qa-crm')");
+ await q("UPDATE nextos_native.crm_gate SET write_ready=true WHERE company_id='QA-A'");
  await assert.rejects(asRole('qa_clients').query('SELECT password_hash FROM nextos_auth.identity'),e=>e.code==='42501');
  await assert.rejects(asRole('qa_clients').query('UPDATE nextos_read_model.client_summary SET archived=true'),e=>e.code==='42501');
  await assert.rejects(asRole('qa_projects').query('SELECT * FROM nextos_read_model.client_summary'),e=>e.code==='42501');
@@ -120,7 +143,12 @@ try {
    ($1,'QA-A','fixture-client','project','p01','production','production-pdf',true)`,[linkHash]);
  const fixture=Buffer.from('%PDF-1.6\nfixture customer stream');
  const opened=[];
- const config={origin,pools:{auth:asRole('qa_auth'),audit:asRole('qa_audit'),limiter:asRole('qa_limit'),projects:asRole('qa_projects'),portal:asRole('qa_portal'),clients:asRole('qa_clients'),deliveries:asRole('qa_deliveries')},
+ const crmTx=async fn=>{
+  const c=await db.connect();
+  try{await c.query('BEGIN');await c.query('SET LOCAL ROLE qa_crm');const result=await fn(c);await c.query('COMMIT');return result;}
+  catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
+ };
+ const config={origin,crmEdit:{withTransaction:crmTx,key:randomBytes(32)},pools:{auth:asRole('qa_auth'),audit:asRole('qa_audit'),limiter:asRole('qa_limit'),projects:asRole('qa_projects'),portal:asRole('qa_portal'),clients:asRole('qa_clients'),deliveries:asRole('qa_deliveries')},
    staffKeys:{auditKey:randomBytes(32),limiterKey:randomBytes(32)},identifierKey:randomBytes(32),portalKey,portalCrypto,
    async readPrivatePdf(id){opened.push(id);return id==='client-pdf'?fixture:null;}};
  await assert.rejects(createUnifiedCandidate({...config,identifierKey:config.staffKeys.auditKey}),/independent/);
@@ -242,6 +270,10 @@ try {
  assert.equal((await call('/services/control-webhook',{method:'POST'})).status,404);
  assert.equal((await call('/pilot/sign-in',{body:{}})).status,404);
  assert.equal((await call('/health/ready')).status,503);
+ assert.equal((await call('/os/clientes')).headers.location,'/entrar');
+ assert.equal((await call('/os/clientes',{cookie})).status,200);
+ assert.match((await call('/os/clientes',{cookie})).body,/Editar cliente/);
+ assert.equal((await call('/api/v1/staff/client?company=QA-A&id=c01',{cookie})).status,403);
  assert.equal((await call(clientPdf,{cookie})).status,403);
  const portalLogin=await call(portalPin,{body:{link,pin}});
  assert.equal(portalLogin.status,200);
@@ -267,11 +299,31 @@ try {
  assert.equal((await call('/os/projetos',{cookie:before})).headers.location,'/entrar');
  assert.equal((await q('SELECT count(*)::int AS n FROM nextos_auth.session')).rows[0].n,0);
  const audit=(await q('SELECT action,outcome,actor_ref,company_ref FROM nextos_privacy.auth_event')).rows;
- assert.equal(audit.length,11); // five existing events, five CRM reads/denials and one revoked CRM session
+ assert.equal(audit.length,12); // five existing events, five CRM reads/denials and one revoked CRM session
  assert.ok(!JSON.stringify(audit).includes(email));
  assert.ok(!JSON.stringify(audit).includes('Cliente teste'));
  assert.match(audit.find(e=>e.outcome==='allowed').actor_ref,/^[a-f0-9]{64}$/);
  assert.equal((await q('SELECT count(*)::int AS n FROM nextos_privacy.staff_account_attempt')).rows[0].n,1);
+ const loginCrm=await call('/pilot/staff/login',{body:{email:crmEmail,password:crmPassword}});
+ assert.equal(loginCrm.status,200);
+ const crmCookie=loginCrm.headers['set-cookie'][0].split(';')[0];
+ const crmDetail=await call('/api/v1/staff/client?company=QA-A&id=c01',{cookie:crmCookie});
+ assert.equal(crmDetail.status,200);assert.equal(crmDetail.body.revision,'1');assert.equal(crmDetail.body.data.email,'private@example.invalid');
+ assert.equal(crmDetail.body.data.driveFolderId,undefined);
+ assert.equal((await call('/api/v1/staff/client?company=QA-B&id=cb01',{cookie:crmCookie})).status,403);
+ assert.equal((await call('/api/v1/staff/client?company=QA-A&id=c01',{cookie:portalCookie})).status,403);
+ const command={companyId:'QA-A',clientId:'c01',revision:'1',commandId:randomUUID(),patch:{nome:'CRM nome corrigido'}};
+ const saved=await call('/api/v1/staff/client/edit',{cookie:crmCookie,body:command});
+ assert.equal(saved.status,200);assert.deepEqual(saved.body,{revision:'2',replayed:false});
+ assert.deepEqual((await call('/api/v1/staff/client/edit',{cookie:crmCookie,body:command})).body,{revision:'2',replayed:true});
+ assert.equal((await call('/api/v1/staff/client/edit',{cookie:crmCookie,body:{...command,commandId:randomUUID()}})).status,409);
+ const persisted=(await q("SELECT payload FROM nextos_native.client WHERE company_id='QA-A' AND client_id='c01'")).rows[0].payload;
+ assert.equal(persisted.nome,'CRM nome corrigido');assert.equal(persisted.driveFolderId,'original-drive');
+ assert.equal((await call('/api/v1/staff/clients?company=QA-A',{cookie:crmCookie})).body.records[0].name,'CRM nome corrigido');
+ const receipts=(await q('SELECT * FROM nextos_native.crm_command')).rows;
+ assert.equal(receipts.length,1);
+ for(const raw of ['CRM nome corrigido','private@example.invalid',crmPassword,crmCookie,'qa-crm'])assert.ok(!JSON.stringify(receipts).includes(raw));
+ assert.equal((await call('/pilot/staff/logout',{method:'POST',cookie:crmCookie})).status,200);
  if(process.env.NEXTOS_QA_CHROMIUM||process.env.NEXTOS_QA_PLAYWRIGHT){
   if(!process.env.NEXTOS_QA_CHROMIUM||!process.env.NEXTOS_QA_PLAYWRIGHT)throw Error('Provide both browser QA paths');
   const {checkStaffPanelInChromium}=await import('./staff-panel-browser-qa.mjs');
