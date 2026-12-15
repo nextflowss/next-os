@@ -39,7 +39,7 @@ let server;
 try {
  assert.match((await q('SELECT version()')).rows[0].version,/^PostgreSQL 16\./);
  assert.equal((await q("SELECT count(*)::int AS n FROM pg_namespace WHERE nspname IN ('nextos_auth','nextos_privacy')")).rows[0].n,0);
- for (const f of ['schema','privacy-schema','staff-federated-schema','staff-limiter-schema','staff-projects-schema','portal-schema','staff-clients-schema','native-crm-schema','staff-deliveries-schema','native-operational-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-social-schema','native-daily-scheduler-schema','native-maintenance-schema']) await q(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
+ for (const f of ['schema','privacy-schema','staff-federated-schema','staff-limiter-schema','staff-projects-schema','portal-schema','staff-clients-schema','native-crm-schema','staff-deliveries-schema','native-operational-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-social-schema','native-daily-scheduler-schema','native-maintenance-schema','native-cycle-drive-schema']) await q(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
  await q(`CREATE ROLE qa_auth NOLOGIN;
  CREATE ROLE qa_audit NOLOGIN;
  CREATE ROLE qa_limit NOLOGIN;
@@ -580,6 +580,12 @@ try {
   catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
  }});
  console.log('NEXTOS_ORIGINAL_DAILY_MAINTENANCE_PG16_OK');
+ const {exerciseCycleDrive}=await import('./native-cycle-drive-qa.mjs');
+ await exerciseCycleDrive({query:q,withConnection:async fn=>{
+  const c=await db.connect();
+  try{return await fn(c);}finally{c.release();}
+ }});
+ console.log('NEXTOS_CYCLE_DRIVE_QUEUE_PG16_OK');
  // Separate pristine database within this throwaway cluster, never the
  // populated integration-test database or a production installation.
  await q('CREATE DATABASE nextos_migration_bootstrap_qa');
