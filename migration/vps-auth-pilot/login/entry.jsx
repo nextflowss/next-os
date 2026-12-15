@@ -10,7 +10,7 @@ const messages = {
   rate_limited: 'Muitas tentativas. Aguarda um pouco e tenta de novo.',
   unavailable: 'Não foi possível entrar agora. Tenta novamente.',
 };
-const inputStyle = 'mt-1 w-full rounded-xl border border-white/20 bg-white/[.04] px-3 py-3 text-base text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-next-cyan';
+const inputStyle = 'mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-base text-[#111827] caret-[#111827] [color-scheme:light] autofill:[-webkit-text-fill-color:#111827] focus-visible:outline focus-visible:outline-2 focus-visible:outline-next-cyan';
 
 function NativeLogin() {
   const [expanded, setExpanded] = useState(false);
