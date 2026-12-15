@@ -22,5 +22,10 @@ CREATE UNIQUE INDEX operational_finance_active_key ON nextos_native.operational_
  WHERE resource='Financeiro' AND payload->>'baixa_tipo' IN ('parcial','total','estorno')
  AND COALESCE(payload->>'arquivado','false')='false'
  AND NULLIF(payload->>'chave_idempotencia','') IS NOT NULL;
+-- A second active reversal of the same original movement is never legal.
+CREATE UNIQUE INDEX operational_finance_one_reversal ON nextos_native.operational_record(company_id,(payload->>'baixa_estorno_de_id'))
+ WHERE resource='Financeiro' AND payload->>'baixa_tipo'='estorno'
+ AND COALESCE(payload->>'arquivado','false')='false'
+ AND NULLIF(payload->>'baixa_estorno_de_id','') IS NOT NULL;
 REVOKE ALL ON nextos_native.operational_finance_gate,nextos_native.operational_finance_command FROM PUBLIC;
 COMMIT;

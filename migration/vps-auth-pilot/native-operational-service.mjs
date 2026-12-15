@@ -1,7 +1,7 @@
 import {createHash,createHmac} from 'node:crypto';
 import {handleRequest} from '../../base44/shared/function-handlers/nextosAuthorizedDataCore.ts';
 import {NEXTOS_MODULES,PLAN_MAX_MODULES} from '../../base44/shared/nextos-access.ts';
-import {createFinanceSettlementAdapter,normalizeNativeSettlement} from './native-finance-settlement.mjs';
+import {createFinanceSettlementAdapter,normalizeNativeSettlement,normalizeNativeReversal} from './native-finance-settlement.mjs';
 
 const scopePattern=/^[A-Za-z0-9_-]{1,120}$/;
 const tokenPattern=/^[A-Za-z0-9_-]{43}$/;
@@ -47,7 +47,7 @@ function checkedBody(body){
  if(body.operation==='command'&&body.resource==='Tarefa'&&body.action==='update'&&validId(body.id)&&
    typeof body.commandId==='string'&&commandPattern.test(body.commandId)&&plain(body.data)&&
    Object.keys(body.data).length===2&&body.data.status_manual_ativo===true&&states.has(body.data.status))return 'task';
- if(body.operation==='settle_financial')return 'finance';
+ if(['settle_financial','reverse_financial'].includes(body.operation))return 'finance';
  // Never send unsupported commands to the core: no bypass, synthetic writes,
  // finance settlement or external integration until their adapters are ready.
  throw fail(503,'NATIVE_OPERATION_NOT_READY');
@@ -140,7 +140,7 @@ export function createNativeOperationalService({withTransaction,record,key}){
  const secret=Buffer.from(key);
  return async({token,body})=>{
   if(typeof token!=='string'||!tokenPattern.test(token))return reply(401,'UNAUTHENTICATED');
-  let write;try{write=checkedBody(body);if(write==='finance')body=normalizeNativeSettlement(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
+  let write;try{write=checkedBody(body);if(write==='finance')body=body.operation==='reverse_financial'?normalizeNativeReversal(body):normalizeNativeSettlement(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
   try{
    return await withTransaction(async db=>{
     const {rows}=await db.query(nativeScopeSql,[hash(token),body.empresaId]);
@@ -165,7 +165,7 @@ export function createNativeOperationalService({withTransaction,record,key}){
     const finance=write==='finance'?await createFinanceSettlementAdapter({db,scope,body,key:secret,readRecord,finance:entities.Financeiro}):null;
     if(finance)entities.EventoSistema.create=finance.capture;
     const result=await handleRequest(new Request('https://nextflowss.com/api/v1/native/authorized-data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),
-      {createClient:()=>({auth:{me:async()=>scope.user},asServiceRole:{entities}})});
+      {createClient:()=>({auth:{me:async()=>scope.user},asServiceRole:{entities}}),nativeFinancialReversal:write==='finance'&&body.operation==='reverse_financial'});
     const payload=await result.json();
     if(write&&(!result.ok||payload.auditRecorded!==true||(write==='task'&&!payload.idempotentReplay&&!confirmed())))
       throw fail(result.ok?503:result.status,result.ok?'NATIVE_WRITE_UNCONFIRMED':(payload.code??'NATIVE_COMMAND_REJECTED'));

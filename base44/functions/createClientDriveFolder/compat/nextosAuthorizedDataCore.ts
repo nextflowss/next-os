@@ -16,7 +16,7 @@ import {
 
 const OPERATIONS = new Set([
   "list_resources", "list_related_records", "list_financial_settlements", "get_proposal_company_identity", "get_company_branding",
-  "get_mcp_access_context", "get_record", "command", "settle_financial", "create_recurring_tasks",
+  "get_mcp_access_context", "get_record", "command", "settle_financial", "reverse_financial", "create_recurring_tasks",
   "list_time_entries", "save_time_entry", "archive_time_entry", "reconcile_contract_financial", "commit_financial_split",
 ]);
 const RESOURCE_NAMES = [
@@ -80,6 +80,8 @@ export type AuthorizedDataDependencies = {
   createClient: (request: Request) => any;
   now?: () => Date;
   log?: (event: Record<string, unknown>) => void;
+  // Only an adapter with atomic SQL persistence and durable receipts may opt in.
+  nativeFinancialReversal?: boolean;
 };
 
 
@@ -97,7 +99,7 @@ class SafeDataError extends Error {
 // Local runtime exclusion. Multi-instance transactions require a database lock.
 const criticalWriteScopes = new Set<string>();
 function criticalWriteScope(operation: string, body: any, empresaId: string) {
-  return ["settle_financial", "reconcile_contract_financial", "commit_financial_split"].includes(operation)
+  return ["settle_financial", "reverse_financial", "reconcile_contract_financial", "commit_financial_split"].includes(operation)
     || (operation === "command" && ["Financeiro", "SimulacaoDivisao", "Contrato", "Projeto", "CicloMensal"].includes(String(body?.resource))) ? empresaId : "";
 }
 
@@ -1571,7 +1573,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
     if (!user) throw new SafeDataError(401, "Sua sessão expirou. Entre novamente.", "UNAUTHENTICATED");
     body = await req.json().catch(() => null);
     operation = String(body?.operation || "");
-    if (!OPERATIONS.has(operation)) throw new SafeDataError(400, "Operação não permitida.", "OPERATION_NOT_ALLOWED");
+    if (!OPERATIONS.has(operation) || (operation === "reverse_financial" && deps.nativeFinancialReversal !== true)) throw new SafeDataError(400, "Operação não permitida.", "OPERATION_NOT_ALLOWED");
     const entities = base44.asServiceRole.entities;
     access = await resolveAccessProfile(user, entities, { now, allowBootstrap: true, touchLastAccess: false, empresaId: String(body?.empresaId || "") });
     if (!access.allowed || !access.rawProfile) throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
@@ -2421,6 +2423,111 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
           manualRequired: manualMode,
         },
       });
+    }
+
+    if (operation === "reverse_financial") {
+      requestedResource = "Financeiro";
+      // The legacy host is deliberately not opted in: this operation requires
+      // an outer transaction that atomically confirms movement, source and receipt.
+      if (deps.nativeFinancialReversal !== true) throw new SafeDataError(400, "Operação não permitida.", "OPERATION_NOT_ALLOWED");
+      if (!canPerform(profile, "update", "Financeiro")) throw new SafeDataError(403, "Acesso negado.", "FORBIDDEN");
+      const sourceId = String(body?.id || "").trim();
+      const targetId = String(body?.data?.movementId || "").trim();
+      const referenceDate = String(body?.data?.data_estorno || "");
+      if (!sourceId || !targetId || !/^\d{4}-\d{2}-\d{2}$/.test(referenceDate)) throw new SafeDataError(400, "Informe a conta, baixa e data do estorno.", "FINANCIAL_REVERSAL_INVALID");
+      const parsed = new Date(referenceDate + "T12:00:00Z");
+      if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== referenceDate) throw new SafeDataError(400, "Data inválida.", "FINANCIAL_REVERSAL_INVALID");
+      const commandId = normalizeCommandId(body?.commandId);
+      const source = requireTenantRecord(profile, await entities.Financeiro.get(sourceId));
+      requireFinancialRecordVisible(profile, source);
+      if (!["conta_receber", "conta_pagar"].includes(String(source?.natureza || "")) || source.arquivado === true || source.status_pagamento === "cancelado")
+        throw new SafeDataError(409, "Conta não disponível para estorno.", "FINANCIAL_SETTLEMENT_SOURCE_CLOSED");
+      const readHistory = async () => {
+        const rows = await entities.Financeiro.filter({ financeiro_origem_id: sourceId, empresa_id: empresaId }, "created_date", 500);
+        if (!Array.isArray(rows) || rows.length >= 500) throw new SafeDataError(409, "Histórico incompleto.", "FINANCIAL_HISTORY_INCOMPLETE");
+        return checkedScopeRows(rows, { financeiro_origem_id: sourceId, empresa_id: empresaId });
+      };
+      const history = await readHistory();
+      const target = history.find((row: any) => row.id === targetId && row.arquivado !== true && ["parcial", "total"].includes(String(row.baixa_tipo)));
+      if (!target) throw new SafeDataError(404, "Baixa não encontrada.", "RECORD_NOT_FOUND");
+      const amount = roundFinancialAmount(target.total_previsto);
+      if (!Number.isFinite(amount) || amount <= 0 || Math.abs(Number(target.total_previsto) - amount) > 0.000001)
+        throw new SafeDataError(409, "Valor histórico inválido.", "FINANCIAL_HISTORY_INCOMPLETE");
+      const total = roundFinancialAmount(source.total_previsto);
+      if (!Number.isFinite(total) || total <= 0) throw new SafeDataError(409, "Valor da conta inválido.", "FINANCIAL_HISTORY_INCOMPLETE");
+      const reversalKey = "financeiro:baixa:" + sourceId + ":" + commandId + ":estorno";
+      const duplicates = checkedScopeRows(await entities.Financeiro.filter({ chave_idempotencia: reversalKey, empresa_id: empresaId }, "-created_date", 10),
+        { chave_idempotencia: reversalKey, empresa_id: empresaId }, 10);
+      const reversals = history.filter((row: any) => row.arquivado !== true && row.baixa_tipo === "estorno" && row.baixa_estorno_de_id === targetId);
+      if (duplicates.length > 1 || reversals.length > 1 || (duplicates.length && duplicates[0].arquivado === true)) throw new SafeDataError(409, "Histórico de estorno inconsistente.", "FINANCIAL_SETTLEMENT_CONFLICT");
+      let movement = duplicates[0] || null;
+      const replay = Boolean(movement);
+      const direction = source.tipo_movimento === "saida" ? "entrada" : "saida";
+      const nature = direction === "entrada" ? "entrada_avulsa" : "saida_avulsa";
+      const method = String(target.metodo_pagamento || "");
+      const expectedOriginalDirection = direction === "saida" ? "entrada" : "saida";
+      if (target.tipo_movimento !== expectedOriginalDirection || target.natureza !== (expectedOriginalDirection === "entrada" ? "entrada_avulsa" : "saida_avulsa") || target.status_pagamento !== "pago")
+        throw new SafeDataError(409, "Movimento original inconsistente.", "FINANCIAL_HISTORY_INCOMPLETE");
+      if (movement && (reversals.length !== 1 || reversals[0].id !== movement.id || movement.financeiro_origem_id !== sourceId ||
+          movement.baixa_id !== commandId || movement.baixa_tipo !== "estorno" || movement.baixa_estorno_de_id !== targetId ||
+          movement.natureza !== nature || movement.tipo_movimento !== direction || movement.status_pagamento !== "pago" ||
+          roundFinancialAmount(movement.total_previsto) !== amount || movement.data_pagamento !== referenceDate ||
+          String(movement.metodo_pagamento || "") !== method))
+        throw new SafeDataError(409, "Referência de estorno já utilizada.", "FINANCIAL_SETTLEMENT_CONFLICT");
+      if (!movement && reversals.length) throw new SafeDataError(409, "Esta baixa já foi estornada.", "FINANCIAL_SETTLEMENT_CONFLICT");
+      const activeBefore = activeFinancialSettlements(history);
+      if (!movement && !activeBefore.some((row: any) => row.id === targetId)) throw new SafeDataError(409, "Baixa não está ativa.", "FINANCIAL_SETTLEMENT_CONFLICT");
+      const sum = (rows: any[]) => roundFinancialAmount(rows.reduce((acc: number, row: any) => {
+        const value = Number(row.total_previsto);
+        if (!Number.isFinite(value) || value <= 0 || Math.abs(value - roundFinancialAmount(value)) > 0.000001)
+          throw new SafeDataError(409, "Histórico financeiro inválido.", "FINANCIAL_HISTORY_INCOMPLETE");
+        return acc + value;
+      }, 0));
+      const settledBefore = sum(activeBefore);
+      if (settledBefore > total + 0.009 ||
+        typeof source.total_baixado !== "number" || typeof source.saldo_aberto !== "number" ||
+        Math.abs(source.total_baixado - settledBefore) > 0.009 || Math.abs(source.saldo_aberto - (total - settledBefore)) > 0.009)
+        throw new SafeDataError(409, "Saldo e histórico divergem. Concilie a conta.", "FINANCIAL_HISTORY_INCOMPLETE");
+      if (!movement) {
+        const movementPayload = {
+          empresa_id: empresaId,
+          registro_financeiro: "ESTORNO | " + sourceId + " | " + commandId,
+          tipo_movimento: direction, natureza: nature, origem_lancamento: source.origem_lancamento || "manual",
+          projeto_id: source.projeto_id || "", ciclo_mensal_id: source.ciclo_mensal_id || "",
+          cliente_id: source.cliente_id || "", contrato_id: source.contrato_id || "",
+          categoria: source.categoria || "Estorno", favorecido: source.favorecido || "",
+          descricao: "ESTORNO de " + (source.registro_financeiro || source.id),
+          data_pagamento: referenceDate, data_vencimento: referenceDate, dias_para_vencer: 0,
+          observacoes: "Estorno vinculado à baixa " + targetId + ".",
+          plano: source.plano || "", renovacao: false, dre_classificacao: source.dre_classificacao || "automatico",
+          saude_financeira: "em_dia", status_pagamento: "pago", financeiro_origem_id: sourceId,
+          baixa_id: commandId, baixa_tipo: "estorno", baixa_estorno_de_id: targetId, total_previsto: amount,
+          valor_mensal: 0, verba_anuncio: 0, metodo_pagamento: method, comprovante_url: "", chave_idempotencia: reversalKey,
+          lancado_por_id: String(profile?.id || actorIdentifier(user)),
+          lancado_por_nome: String(profile?.nome || user?.full_name || user?.email || "Usuário"),
+        };
+        await requireTenantReferences(entities, profile, movementPayload);
+        await requireGeneratedCashMovement(entities, profile, movementPayload);
+        movement = await entities.Financeiro.create(movementPayload);
+        await appendEvent(entities, { empresaId, resource: "Financeiro", id: String(movement.id), action: "create", actor: actorIdentifier(user), commandId: commandId + ":cash", origin: "funcao_backend" }, now);
+      }
+      const finalRows = await readHistory();
+      const activeAfter = activeFinancialSettlements(finalRows);
+      const settledAfter = sum(activeAfter);
+      const confirmed = finalRows.filter((row: any) => row.arquivado !== true && row.baixa_tipo === "estorno" && row.baixa_estorno_de_id === targetId);
+      if (confirmed.length !== 1 || confirmed[0].id !== movement.id || activeAfter.some((row: any) => row.id === targetId) ||
+          Math.abs(settledAfter - (replay ? settledBefore : settledBefore - amount)) > 0.009)
+        throw new SafeDataError(409, "Estorno não conciliado.", "FINANCIAL_SETTLEMENT_CONFLICT");
+      const state = financialSettlementStateServer(source, settledAfter, referenceDate);
+      const note = String(source.observacoes || "");
+      const marker = "Estorno de baixa registrado em " + referenceDate + ".";
+      const updated = await entities.Financeiro.update(sourceId, {
+        status_pagamento: state.status, saude_financeira: state.health, total_baixado: state.settled,
+        saldo_aberto: state.balance, data_pagamento: state.status === "pago" ? source.data_pagamento || "" : "",
+        dias_para_vencer: state.days, observacoes: replay ? note : note + (note ? "\n" : "") + marker,
+      });
+      await appendEvent(entities, { empresaId, resource: "Financeiro", id: sourceId, action: "update", actor: actorIdentifier(user), commandId, origin: "funcao_backend" }, now);
+      return Response.json({ record: projectRecord("Financeiro", updated, profile), settlement: projectRecord("Financeiro", movement, profile), auditRecorded: true, commandId, idempotentReplay: replay });
     }
 
     if (operation === "settle_financial") {

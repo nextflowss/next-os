@@ -424,6 +424,18 @@ try {
  assert.equal((await q("SELECT revision::int AS n FROM nextos_native.operational_record WHERE record_id='op-invoice'")).rows[0].n,3);
  await assert.rejects(asRole('qa_operational').query("DELETE FROM nextos_native.operational_record WHERE record_id='op-invoice'"),e=>e.code==='42501');
  await assert.rejects(asRole('qa_operational').query("UPDATE nextos_native.operational_finance_gate SET settlement_ready=true"),e=>e.code==='42501');
+ const reverse={operation:'reverse_financial',id:'op-invoice',commandId:'native-fin-reverse-001',data:{movementId:paid.body.settlement.id,data_estorno:'2026-12-14'}};
+ const reversed=await op(reverse,finCookie);
+ assert.equal(reversed.status,200,JSON.stringify(reversed.body));
+ assert.equal(reversed.body.record.saldo_aberto,25);assert.equal(reversed.body.record.total_baixado,75);
+ assert.equal(reversed.body.settlement.baixa_estorno_de_id,paid.body.settlement.id);
+ assert.equal(reversed.body.settlement.natureza,'saida_avulsa');
+ assert.equal((await op(reverse,finCookie)).body.idempotentReplay,true);
+ assert.equal((await op({...reverse,commandId:'native-fin-reverse-002'},finCookie)).status,409);
+ assert.equal((await q('SELECT count(*)::int AS n FROM nextos_native.operational_finance_command')).rows[0].n,3);
+ assert.equal((await q("SELECT revision::int AS n FROM nextos_native.operational_record WHERE record_id='op-invoice'")).rows[0].n,4);
+ assert.equal((await q("SELECT payload->>'baixa_tipo' AS type FROM nextos_native.operational_record WHERE record_id=$1",[paid.body.settlement.id])).rows[0].type,'parcial');
+ console.log('NEXTOS_NATIVE_FINANCE_REVERSAL_OK');
  assert.equal((await call('/pilot/staff/logout',{method:'POST',cookie:finCookie})).status,200);
  console.log('NEXTOS_NATIVE_FINANCE_SETTLEMENT_OK');
  assert.deepEqual((await call('/auth/providers')).body,{providers:['google']});
