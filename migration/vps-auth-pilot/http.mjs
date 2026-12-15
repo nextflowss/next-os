@@ -49,13 +49,13 @@ export function createPilotHandler({ service, origin, portal, preview = false, r
           pathname==='/pilot/portal/preview.js'?['text/javascript',previewJS]:null);
         if (page) {
           res.writeHead(200,{'Content-Type':page[0]+'; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
-            'Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"});
+            'Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"});
           return res.end(page[1]);
         }
       }
       if (portal && req.method === 'GET' && pathname === '/pilot/portal/access') {
-        const ok=await portal.canAccess(sessionCookie(req,'__Host-nextos_portal_pilot'),requestPortalLink(req,searchParams),requestedPortalCycle(searchParams));
-        return reply(res,ok?200:403,{authenticated:ok});
+        const state=await portal.readAccess(sessionCookie(req,'__Host-nextos_portal_pilot'),requestPortalLink(req,searchParams),requestedPortalCycle(searchParams));
+        return reply(res,state.authenticated?200:403,state);
       }
       if (portal && req.method === 'POST' && pathname === '/pilot/portal/leave') {
         res.setHeader('Set-Cookie',['__Host-nextos_portal_pilot='+attrs+'; Max-Age=0','__Host-nextos_portal_ref='+attrs+'; Max-Age=0']);

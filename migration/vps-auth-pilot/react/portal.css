@@ -1,0 +1,15 @@
+.native-portal-note { margin-top: 1rem; font-size: .875rem; color: hsl(var(--muted-foreground)); }
+.native-portal-form,.native-portal-files,.native-portal-files section { display: grid; gap: .75rem; margin-top: 1.25rem; }
+.native-portal-form label { display: grid; gap: .375rem; font-size: .8rem; font-weight: 700; }
+.native-portal-form input,.native-portal-form button,.native-portal-files :is(button,a) {
+  min-height: 48px; border-radius: 1rem; padding: .65rem .875rem; font-size: .875rem;
+}
+.native-portal-form input { min-width: 0; width: 100%; background: #fff; color: #111827; }
+.native-portal-form input[type=password] { letter-spacing: .32em; }
+.native-portal-form button { background: linear-gradient(100deg,#a61465,#7135bd); color: #fff; font-weight: 800; }
+.native-portal-form button:disabled,.native-portal-files button:disabled { opacity: .65; }
+.native-portal-files :is(a,button) { border: 1px solid hsl(var(--border)); color: hsl(var(--foreground)); text-align: center; display: grid; place-items: center; }
+.native-portal-files h2 { font-weight: 800; }
+.native-portal-form :is(input,button):focus-visible,.native-portal-files :is(a,button):focus-visible {
+  outline: 2px solid hsl(var(--next-cyan)); outline-offset: 3px;
+}

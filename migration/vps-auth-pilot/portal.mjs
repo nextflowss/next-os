@@ -13,6 +13,12 @@ export function createPilotPortal({ repository, crypto, secret, admitPinAttempt 
   }
   return {
     async canAccess(session,link,requestedCycle){ return Boolean(await acceptedScope(session,link,requestedCycle)); },
+    async readAccess(session,link,requestedCycle){
+      const scope=await acceptedScope(session,link,requestedCycle);
+      if(!scope)return {authenticated:false};
+      const clientPdfAvailable=repository.hasApprovedClientPdf?await repository.hasApprovedClientPdf(scope):false;
+      return {authenticated:true,clientPdfAvailable:clientPdfAvailable===true};
+    },
     async signIn(link, pin, requestedCycle) {
       if (!valid(link) || typeof pin !== 'string' || !/^\d{4}$/.test(pin)) return null;
       if (!await admitPinAttempt(link)) return null;

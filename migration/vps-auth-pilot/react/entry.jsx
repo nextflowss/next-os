@@ -1,5 +1,9 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
+import ClientPortalLoginShell from '../../../src/features/client/ClientPortalLoginShell.jsx';
+import logo from '../../../public/next-logo-white.webp?inline';
+import '../../../src/index.css';
+import './portal.css';
 
 const locationQuery=new URL(location.href).searchParams;
 const link=location.pathname.startsWith('/acompanhar/')
@@ -11,34 +15,43 @@ const query=new URLSearchParams(byId?{}:{link:link??''});
 const cycleQuery=new URLSearchParams();
 for(const c of locationQuery.getAll('c')){query.append('c',c);cycleQuery.append('c',c);}
 const api='/pilot/portal/';
+const read=path=>api+path+'?'+query;
 
+async function access(signal){
+  const r=await fetch(read('access'),{cache:'no-store',redirect:'error',signal});
+  if(r.status===403)return null;
+  if(!r.ok)throw Error();
+  const data=await r.json();
+  if(data?.authenticated!==true||typeof data.clientPdfAvailable!=='boolean')throw Error();
+  return data;
+}
 function Portal(){
   const [state,setState]=useState(usable?'loading':'no-link');
   const [note,setNote]=useState(usable?'Verificando acesso…':'Abra o link de acesso que você recebeu.');
   const [identifier,setIdentifier]=useState('');
   const [pin,setPin]=useState('');
+  const [clientPdf,setClientPdf]=useState(false);
   const [contract,setContract]=useState(null);
   const [busy,setBusy]=useState(false);
   const activeAction=useRef(false);
   const input=useRef(null);
   const initial=useRef(null);
+  function open(data){setClientPdf(data.clientPdfAvailable);setState('inside');setNote('Acesso confirmado.');}
   useEffect(()=>{
     if(!usable)return;
     const abort=new AbortController();
-    void fetch(api+'access?'+query,{cache:'no-store',signal:abort.signal})
-      .then(r=>{
-        if(abort.signal.aborted)return;
-        setState(r.ok?'inside':'login');
-        setNote(r.ok?'Acesso confirmado.':r.status===403?(byId?'Informe seu e-mail, CPF ou CNPJ e o PIN.':'Digite o PIN de 4 números.'):'Portal indisponível. Tente novamente.');
-      })
-      .catch(()=>{if(!abort.signal.aborted){setState('login');setNote('Sem conexão. Tente novamente.');}});
+    void access(abort.signal).then(data=>{
+      if(abort.signal.aborted)return;
+      if(data)open(data);
+      else{setState('login');setNote('');}
+    }).catch(()=>{if(!abort.signal.aborted){setState('login');setNote('Portal indisponível. Tente novamente.');}});
     return ()=>abort.abort();
   },[]);
   useEffect(()=>{if(state==='login')(byId?initial:input).current?.focus();},[state]);
   useEffect(()=>{
-    if(state!=='inside'){setContract(null);return;}
+    if(state!=='inside')return;
     const abort=new AbortController();
-    void fetch(api+'contract?'+query,{cache:'no-store',signal:abort.signal})
+    void fetch(read('contract'),{cache:'no-store',redirect:'error',signal:abort.signal})
       .then(r=>r.ok?r.json():null)
       .then(row=>{if(!abort.signal.aborted)setContract(row);})
       .catch(()=>{if(!abort.signal.aborted)setContract(null);});
@@ -51,45 +64,52 @@ function Portal(){
     if(activeAction.current||!/^\d{4}$/.test(pin))return;
     activeAction.current=true;setBusy(true);
     try{
-      const r=await fetch(api+'pin?'+cycleQuery,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(byId?{identifier,pin}:{link,pin})});
-      setState(r.ok?'inside':'login');
-      setNote(r.ok?'Acesso confirmado.':r.status===403?(byId?'Dados não aceitos ou acesso indisponível.':'PIN não aceito ou acesso indisponível.'):'Portal indisponível. Tente novamente.');
-    }catch{setNote('Sem conexão. Tente novamente.');}
+      const r=await fetch(api+'pin?'+cycleQuery,{method:'POST',cache:'no-store',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify(byId?{identifier,pin}:{link,pin})});
+      if(!r.ok){setNote(r.status===403?(byId?'Dados não aceitos ou acesso indisponível.':'PIN não aceito ou acesso indisponível.'):'Portal indisponível. Tente novamente.');return;}
+      const data=await access();
+      if(!data)throw Error();
+      open(data);
+    }catch{setNote('Não foi possível confirmar o acesso. Tente novamente.');}
     finally{setPin('');setBusy(false);activeAction.current=false;}
   }
   async function leave(){
     if(activeAction.current)return;
     activeAction.current=true;setBusy(true);
     try{
-      const r=await fetch(api+'leave',{method:'POST',cache:'no-store'});
+      const r=await fetch(api+'leave',{method:'POST',cache:'no-store',redirect:'error'});
       if(!r.ok)throw Error();
-      setState('login');setNote('Sessão encerrada neste navegador.');
+      setContract(null);setClientPdf(false);setIdentifier('');setState('login');setNote('Sessão encerrada neste navegador.');
     }catch{setNote('Não foi possível sair. Tente novamente.');}
     finally{setBusy(false);activeAction.current=false;}
   }
-  return <main>
-    <small>Next OS · Ambiente de teste</small>
-    <h1>Portal do Cliente</h1>
-    <p role="status" aria-live="polite">{note}</p>
-    {state==='login'&&<form onSubmit={signIn}>
-      {byId&&<><label htmlFor="identifier">E-mail, CPF ou CNPJ</label>
-      <input ref={initial} id="identifier" type="text" autoComplete="username" maxLength={254} value={identifier}
-        onChange={e=>setIdentifier(e.target.value)} required /></>}
-      <label htmlFor="pin">PIN de acesso</label>
-      <input ref={input} id="pin" type="password" autoComplete="off" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={pin}
-        onChange={e=>setPin(e.target.value.replace(/\D/g,'').slice(0,4))} required />
+  return <ClientPortalLoginShell
+    logo={<img src={logo} className="h-6 w-auto" alt="Next" />}
+    heading={state==='inside'?'Seus materiais':'Portal do Cliente'}
+    description={state==='inside'?'Consulte os arquivos liberados para este acesso.':byId?'Use seu e-mail, CPF ou CNPJ e o PIN de acesso.':'Digite o PIN do link que você recebeu.'}
+  >
+    {note&&<p className="native-portal-note" role="status">{note}</p>}
+    {state==='login'&&<form className="native-portal-form" onSubmit={signIn}>
+      {byId&&<label>E-mail, CPF ou CNPJ
+        <input ref={initial} type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={254} value={identifier}
+          onChange={e=>setIdentifier(e.target.value)} required />
+      </label>}
+      <label>PIN de acesso
+        <input ref={input} type="password" autoComplete="off" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={pin}
+          onChange={e=>setPin(e.target.value.replace(/\D/g,'').slice(0,4))} required />
+      </label>
       <button type="submit" disabled={busy}>Entrar</button>
     </form>}
-    {state==='inside'&&<section aria-label="Arquivos do cliente">
-      <h2>Teu roteiro</h2><a href={api+'client.pdf?'+query} download>Baixar roteiro do cliente</a>
+    {state==='inside'&&<section className="native-portal-files" aria-label="Arquivos do cliente">
+      <h2>Teu roteiro</h2>
+      {clientPdf?<a href={read('client.pdf')} download>Baixar roteiro do cliente</a>:<p>Nenhum roteiro do cliente liberado neste acesso.</p>}
       {contract&&<section aria-label="Contrato">
         <h2>Contrato</h2><p>Versão {contract.version}</p>
         <p>{contract.accepted?'Aceite registrado nesta versão.':'Esta versão ainda não tem aceite.'}</p>
         <a href={api+'contract.pdf?'+documentQuery} download>Baixar contrato</a>
         {contract.receiptAvailable&&<a href={api+'receipt.pdf?'+documentQuery} download>Baixar comprovante de aceite</a>}
       </section>}
-      <button id="leave" type="button" onClick={leave} disabled={busy}>Sair deste navegador</button>
+      <button type="button" onClick={leave} disabled={busy}>Sair deste navegador</button>
     </section>}
-  </main>;
+  </ClientPortalLoginShell>;
 }
 createRoot(document.getElementById('root')).render(<Portal/>);

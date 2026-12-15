@@ -38,7 +38,7 @@ async function poll(fn,label,ms=20000){
 }
 async function chromium({origin,cert,chrome,cookie,run}){
  const target=new URL(origin);assert.equal(target.hostname,'localhost');
- assert.match(cookie,/^__Host-nextos_staff=[A-Za-z0-9_-]{43}$/);
+ if(cookie!==undefined)assert.match(cookie,/^__Host-nextos_staff=[A-Za-z0-9_-]{43}$/);
  const profile=await mkdtemp(join(tmpdir(),'nextos-original-browser-'));
  const fingerprint=createHash('sha256').update(new X509Certificate(cert).publicKey.export({type:'spki',format:'der'})).digest('base64');
  const process=spawn(chrome,['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking','--no-first-run','--disable-extensions','--no-proxy-server','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1','--ignore-certificate-errors-spki-list='+fingerprint,'--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
@@ -87,9 +87,11 @@ async function chromium({origin,cert,chrome,cookie,run}){
     void send(allowed?'Fetch.continueRequest':'Fetch.failRequest',allowed?{requestId}:{requestId,errorReason:'BlockedByClient'}).catch(()=>{});
    }
   });
-  const value=cookie.slice(cookie.indexOf('=')+1);
-  const set=await send('Network.setCookie',{name:'__Host-nextos_staff',value,url:origin+'/',path:'/',secure:true,httpOnly:true,sameSite:'Strict'});
-  assert.equal(set.success,true);
+  if(cookie!==undefined){
+   const value=cookie.slice(cookie.indexOf('=')+1);
+   const set=await send('Network.setCookie',{name:'__Host-nextos_staff',value,url:origin+'/',path:'/',secure:true,httpOnly:true,sameSite:'Strict'});
+   assert.equal(set.success,true);
+  }
   const viewport=async(w,h)=>send('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:w<600});
   const wait=async(expression,label)=>poll(()=>evaluate(expression),label);
   const click=async expression=>{
@@ -237,4 +239,47 @@ export async function checkOriginalProjectCompletionInChromium({origin,cert,chro
   await send('Page.reload',{ignoreCache:true});
   await wait(`Boolean((${card})?.textContent.includes('Concluído'))`,'completed project persisted after reload');
  }});
+}
+
+export async function checkNativePortalInChromium({origin,cert,chrome,link,pin,identifier,fixture,setReleased}){
+ for(const width of [390,1280])await chromium({origin,cert,chrome,run:async({send,evaluate,viewport,wait,click,setField,byText})=>{
+  const byIdentifier=width===1280;
+  const path=byIdentifier?'/portal':'/acompanhar/'+link;
+  await viewport(width,byIdentifier?900:844);
+  const input='document.querySelector("input[type=password]")';
+  const file=`document.querySelector('a[download][href*="client.pdf"]')`;
+  await send('Page.navigate',{url:origin+path});
+  await wait(`Boolean(${input})`,'native portal login');
+  assert.equal(await evaluate('Boolean(document.querySelector(".client-portal-login-card"))'),true);
+  assert.equal(await evaluate('document.querySelector("img[alt=Next]").complete&&document.querySelector("img[alt=Next]").naturalWidth>0'),true);
+  assert.equal(await evaluate('document.documentElement.scrollWidth<=window.innerWidth'),true);
+  assert.equal(await evaluate(`Boolean(${file})`),false);
+  if(byIdentifier)await setField('document.querySelector("input[autocomplete=username]")',identifier);
+  await setField(input,pin);
+  await click(byText('Entrar'));
+  await wait(`Boolean(${file})`,'authorized client attachment');
+  assert.equal(await evaluate('localStorage.length===0&&sessionStorage.length===0&&document.cookie===""'),true);
+  let portal=(await send('Network.getCookies',{urls:[origin]})).cookies.find(c=>c.name==='__Host-nextos_portal_pilot');
+  assert.ok(portal?.httpOnly&&portal.secure&&portal.sameSite==='Strict');
+  await send('Page.reload',{ignoreCache:true});
+  await wait(`Boolean(${file})`,'cookie restores approved file on reload');
+  assert.equal(await evaluate(`fetch((${file}).href,{cache:'no-store'}).then(r=>r.text())`),fixture);
+  assert.equal(await evaluate(`fetch('/pilot/portal/production.pdf').then(r=>r.status)`),404);
+  assert.equal(await evaluate(`fetch('/pilot/portal/client.pdf?link=unrelated-fixture').then(r=>r.status)`),403);
+  await setReleased(false);
+  try {
+   await send('Page.reload',{ignoreCache:true});
+   await wait('document.body?.textContent?.includes("Nenhum roteiro do cliente liberado")','unapproved file not shown');
+   assert.equal(await evaluate(`Boolean(${file})`),false);
+   const scopedPath=byIdentifier?'/pilot/portal/client.pdf':'/pilot/portal/client.pdf?link='+link;
+   assert.equal(await evaluate(`fetch(${JSON.stringify(scopedPath)}).then(r=>r.status)`),403);
+  }finally{await setReleased(true);}
+  await click(byText('Sair deste navegador'));
+  await wait(`Boolean(${input})`,'logout returns to original visual login');
+  portal=(await send('Network.getCookies',{urls:[origin]})).cookies.find(c=>c.name==='__Host-nextos_portal_pilot');
+  assert.equal(portal,undefined);
+  await send('Page.reload',{ignoreCache:true});
+  await wait(`Boolean(${input})&&!(${file})`,'logged out on reload');
+ }});
+ console.log('NEXTOS_NATIVE_PORTAL_ORIGINAL_LOGIN_COOKIE_CHROMIUM_PG16_OK');
 }

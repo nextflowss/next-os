@@ -51,6 +51,10 @@ export function postgresPortal(pool, readPrivatePdf) {
         const objectId=kind==='receipt'?row?.receiptObject:kind==='contract'?row?.contractObject:null;
         return objectId?readPrivatePdf(objectId):null;
       },
+      async hasApprovedClientPdf(scope) {
+        const {rows}=await pool.query(statements.file,[scope.linkHash,scope.empresaId,scope.clientId,scope.scopeType,scope.scopeId,scope.pinUpdatedAt]);
+        return rows.length===1;
+      },
       async approvedClientPdf(scope) {
         const {rows}=await pool.query(statements.file,[scope.linkHash,scope.empresaId,scope.clientId,scope.scopeType,scope.scopeId,scope.pinUpdatedAt]);
         return rows[0] ? readPrivatePdf(rows[0].objectId) : null;

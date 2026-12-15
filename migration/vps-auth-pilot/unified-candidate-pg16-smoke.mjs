@@ -1,7 +1,7 @@
 // QA only, using native PostgreSQL 16 in a fresh local cluster. Never connect to production.
 import assert from 'node:assert/strict';
 import {randomBytes,createHash,randomUUID,generateKeyPairSync,sign} from 'node:crypto';
-import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {mkdtemp,readFile,readdir,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
@@ -12,6 +12,7 @@ import {hashPassword} from './session.mjs';
 import {localDeliveryDay} from './staff-deliveries.mjs';
 import {createUnifiedCandidate} from './unified-candidate.mjs';
 import {bootstrapCanonicalClients} from './native-crm-bootstrap.mjs';
+import {derivedPortalLink,identifierDigest} from './identifier.mjs';
 import * as portalCrypto from '../../base44/shared/client-portal-security.ts';
 
 const dir=await mkdtemp(join(tmpdir(),'nextos-db-tls-'));
@@ -166,7 +167,8 @@ try {
  server=createServer({key:await readFile(key),cert},(req,res)=>handler(req,res,(_,r)=>{r.writeHead(404);r.end();}));
  await new Promise((ok,err)=>{server.once('error',err);server.listen(0,'127.0.0.1',ok);});
  const port=server.address().port, origin='https://'+qaHost+':'+port;
- const portalKey=randomBytes(32).toString('hex'), link=randomBytes(24).toString('base64url');
+ const portalKey=randomBytes(32).toString('hex'), identifierKey=randomBytes(32), portalNonce=randomUUID();
+ const link=derivedPortalLink(identifierKey,portalNonce), portalIdentifier='portal-qa@example.invalid';
  const linkHash=createHash('sha256').update(link).digest('hex');
  const pin='4762', pinHash=await portalCrypto.hashPortalPin(pin,'fixture-client',portalKey);
  await q(`INSERT INTO nextos_portal_pilot.access_link
@@ -176,6 +178,8 @@ try {
  await q(`INSERT INTO nextos_portal_pilot.file_binding VALUES
    ($1,'QA-A','fixture-client','project','p01','client','client-pdf',true),
    ($1,'QA-A','fixture-client','project','p01','production','production-pdf',true)`,[linkHash]);
+ await q("INSERT INTO nextos_portal_pilot.login_identifier VALUES($1,$2,$3,'QA-A','fixture-client','project','p01')",
+  [identifierDigest(identifierKey,portalIdentifier),portalNonce,linkHash]);
  const fixture=Buffer.from('%PDF-1.6\nfixture customer stream');
  const opened=[];
  const crmTx=async fn=>{
@@ -231,8 +235,18 @@ try {
    assert.equal(url,'https://www.googleapis.com/oauth2/v3/certs');
    return Response.json({keys:[socialJwk]});
   }};
- const config={origin,social,operational:{withTransaction:opTx,key:randomBytes(32)},crmEdit:{withTransaction:crmTx,key:randomBytes(32)},pools:{auth:asRole('qa_auth'),audit:asRole('qa_audit'),limiter:asRole('qa_limit'),projects:asRole('qa_projects'),portal:asRole('qa_portal'),clients:asRole('qa_clients'),deliveries:asRole('qa_deliveries')},
-   staffKeys:{auditKey:randomBytes(32),limiterKey:randomBytes(32)},identifierKey:randomBytes(32),portalKey,portalCrypto,
+ const portalDist=process.env.NEXTOS_QA_PORTAL_UI_DIR;
+ const reactAssets=new Map();
+ if(portalDist){
+  assert.ok(process.env.NEXTOS_QA_ORIGINAL_CHROME);
+  reactAssets.set('/index.html',['text/html',await readFile(join(portalDist,'index.html'))]);
+  for(const asset of await readdir(join(portalDist,'assets'),{withFileTypes:true})){
+   if(!asset.isFile()||!/^index-[A-Za-z0-9_-]+\.(js|css)$/.test(asset.name))throw Error('Unexpected portal QA asset');
+   reactAssets.set('/assets/'+asset.name,[asset.name.endsWith('.js')?'text/javascript':'text/css',await readFile(join(portalDist,'assets',asset.name))]);
+  }
+ }
+ const config={origin,social,reactAssets,operational:{withTransaction:opTx,key:randomBytes(32)},crmEdit:{withTransaction:crmTx,key:randomBytes(32)},pools:{auth:asRole('qa_auth'),audit:asRole('qa_audit'),limiter:asRole('qa_limit'),projects:asRole('qa_projects'),portal:asRole('qa_portal'),clients:asRole('qa_clients'),deliveries:asRole('qa_deliveries')},
+   staffKeys:{auditKey:randomBytes(32),limiterKey:randomBytes(32)},identifierKey,portalKey,portalCrypto,
    async readPrivatePdf(id){opened.push(id);return id==='client-pdf'?fixture:null;}};
  await assert.rejects(createUnifiedCandidate({...config,identifierKey:config.staffKeys.auditKey}),/independent/);
  await assert.rejects(createUnifiedCandidate({...config,pools:{...config.pools,portal:config.pools.auth}}),/Separate/);
@@ -371,6 +385,11 @@ try {
  assert.equal((await call('/pilot/portal/leave',{method:'POST',cookie:cookie+'; '+portalCookie})).status,200);
  assert.equal((await call(route,{cookie})).status,200);
  assert.deepEqual(opened,['client-pdf']);
+ if(portalDist){
+  const {checkNativePortalInChromium}=await import('./original-finance-browser-qa.mjs');
+  await checkNativePortalInChromium({origin,cert,chrome:process.env.NEXTOS_QA_ORIGINAL_CHROME,link,pin,identifier:portalIdentifier,fixture:fixture.toString(),
+   setReleased:async approved=>{const updated=await q("UPDATE nextos_portal_pilot.file_binding SET approved=$1 WHERE link_hash=$2 AND audience='client'",[approved,linkHash]);assert.equal(updated.rowCount,1);}});
+ }
 
 
  await click('sair','click');
