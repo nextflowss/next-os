@@ -1,7 +1,9 @@
 import { executeAuditedEntityCommand } from "@/commands/core/audited-entity-command";
 import { auditoriaService, createAuditContext } from "@/services/auditoria/auditoria.service";
 import { financeiroService } from "@/services/financeiro/financeiro.service";
-import { unwrapCommandResult } from "@/services/core/command-result";
+import { unwrapCommandResult, commandSuccess } from "@/services/core/command-result";
+import { appParams } from "@/lib/app-params";
+import { authorizedDataService } from "@/services/access/access.service";
 
 function executeFinanceiroCommand(command, operation, id, auditOptions, execute, audit) {
   const auditContext = createAuditContext(auditOptions);
@@ -233,6 +235,12 @@ export async function registrarBaixaFinanceira(id, {
   comprovanteUrl = "",
   baixaId = "",
 } = {}, auditOptions = {}) {
+  if (appParams.nativeSession === true) {
+    if (!baixaId) throw new Error("Informe a referência estável da baixa.");
+    const result = await authorizedDataService.settleFinancial({ id, empresaId: auditOptions.empresaId || "", commandId: baixaId,
+      data: { valor, data_pagamento: dataPagamento, metodo_pagamento: metodoPagamento, observacao, comprovante_url: comprovanteUrl } });
+    return { ...commandSuccess(result.record), meta: { audit_status: "recorded_by_backend", operation_committed: true } };
+  }
   const original = await financeiroService.getById(id);
   if (!original?.id) throw new Error("Lançamento financeiro não encontrado.");
   if (!["conta_receber", "conta_pagar"].includes(String(original.natureza || ""))) {
@@ -329,6 +337,12 @@ export async function reabrirRegistroFinanceiro(id, dataReferencia, auditOptions
 }
 
 export async function estornarBaixaFinanceira(contaId, movimentoId, dataEstorno, auditOptions = {}) {
+  if (appParams.nativeSession === true) {
+    if (!auditOptions.nativeCommandId) throw new Error("Informe a referência estável do estorno.");
+    const result = await authorizedDataService.reverseFinancial({ id: contaId, empresaId: auditOptions.empresaId || "",
+      commandId: auditOptions.nativeCommandId, movementId: movimentoId, date: dataEstorno });
+    return { ...commandSuccess(result.record), meta: { audit_status: "recorded_by_backend", operation_committed: true } };
+  }
   const original = await financeiroService.getById(contaId);
   if (!original?.id) throw new Error("Conta financeira não encontrada.");
   const movements = await financeiroService.listByOrigin(original.id);
@@ -369,6 +383,7 @@ export async function estornarBaixaFinanceira(contaId, movimentoId, dataEstorno,
 }
 
 export async function estornarRegistroFinanceiro(originalInput, dataEstorno, auditOptions = {}) {
+  if (appParams.nativeSession === true) throw new Error("Selecione uma baixa individual reconciliada no histórico; não é permitido fabricar movimento legado.");
   if (!originalInput?.id) throw new Error("Lançamento original não encontrado.");
   const original = await financeiroService.getById(originalInput.id);
   if (!original?.id) throw new Error("Lançamento original não encontrado.");

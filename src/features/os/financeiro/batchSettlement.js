@@ -81,3 +81,34 @@ export function receiptGroups(plan, done) {
   }
   return [...groups.values()];
 }
+
+// Native backend returns one committed receipt for the entire frozen plan.
+// Never expose a subset of receipts when the response is incomplete.
+export function confirmAtomicBatch(plan, response) {
+  const summary = response?.summary;
+  if (response?.batchId !== plan.batchId || response?.auditRecorded !== true ||
+      typeof response.idempotentReplay !== "boolean" || !Array.isArray(response.results) ||
+      response.results.length !== plan.lines.length || summary?.lines !== plan.lines.length ||
+      summary.totalCents !== plan.total || summary.receivedCents !== plan.received || summary.remainingCents !== plan.remaining) {
+    throw new Error("Lote não confirmado. Retome somente a mesma referência.");
+  }
+  const entries = new Set();
+  return plan.lines.map((line, index) => {
+    const result = response.results[index], entry = result?.settlement;
+    if (result?.record?.id !== line.account.id || result.auditRecorded !== true ||
+        result.idempotentReplay !== response.idempotentReplay ||
+        !entry?.id || entries.has(entry.id) || entry.baixa_id !== line.commandId ||
+        entry.financeiro_origem_id !== line.account.id || entry.metodo_pagamento !== line.method ||
+        entry.data_pagamento !== line.date || moneyCents(entry.total_previsto) !== line.cents ||
+        !["parcial", "total"].includes(entry.baixa_tipo)) throw new Error("Movimento do lote não confirmado.");
+    entries.add(entry.id);
+    return { line, entry };
+  });
+}
+export function atomicBatchInput({ accounts, methods, date, batchId, empresaId }) {
+  return {
+    empresaId, batchId, date,
+    accounts: accounts.map(a => ({ id: a.id, natureza: a.natureza, saldo_aberto: moneyCents(a.saldo_aberto) / 100, data_vencimento: a.data_vencimento || "" })),
+    methods: methods.map(m => ({ method: m.method, amount: moneyCents(m.amount) / 100 })),
+  };
+}

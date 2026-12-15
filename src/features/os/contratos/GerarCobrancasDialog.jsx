@@ -1,5 +1,7 @@
 // @ts-nocheck
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
+import { appParams } from "@/lib/app-params";
+import { getOperationalAccessScope } from "@/services/access/operational-cache";
 import { X, CheckCircle2, AlertTriangle, DollarSign } from "lucide-react";
 import { createFinancialScheduleForContract, formatCurrencyBRL } from "@/lib/nextos";
 import { buildContractFinancialSchedule } from "@/services/contratos/contract-financial-schedule";
@@ -15,21 +17,31 @@ const TIPO_BADGE = {
 export function GerarCobrancasDialog({ contrato, produto, cliente, onClose, onSuccess }) {
   const [step, setStep] = useState("preview"); // "preview" | "saving" | "success"
   const [summary, setSummary] = useState(null);
+  const native = appParams.nativeSession === true;
+  const reference = useRef(null);
+  const inFlight = useRef(false);
+  const scope = useRef(getOperationalAccessScope());
 
   const schedule = useMemo(() => buildContractFinancialSchedule({ contract: contrato, client: cliente }), [contrato, cliente]);
   const cobrancas = schedule.installments;
   const totalPrevisto = cobrancas.reduce((sum, c) => sum + (c.total_previsto || 0), 0);
 
   const handleConfirm = async () => {
+    if (inFlight.current || native && (!schedule.automatic || scope.current !== getOperationalAccessScope())) return;
+    inFlight.current = true;
     setStep("saving");
     try {
-      const result = await createFinancialScheduleForContract({ contract: contrato, client: cliente, product: produto });
+      if (native && !reference.current) reference.current = globalThis.crypto.randomUUID();
+      const result = await createFinancialScheduleForContract({ contract: contrato, client: cliente, product: produto, ...(native ? { commandId: reference.current, empresaId: contrato.empresa_id || "" } : {}) });
+      if (native && scope.current !== getOperationalAccessScope()) return;
       setSummary(result);
       setStep("success");
       if (onSuccess) onSuccess();
     } catch (err) {
       window.alert(err.message || "Não foi possível atualizar as cobranças.");
       setStep("preview");
+    } finally {
+      inFlight.current = false;
     }
   };
 
@@ -131,7 +143,7 @@ export function GerarCobrancasDialog({ contrato, produto, cliente, onClose, onSu
             ) : null}
 
             <p className="mt-2 text-xs leading-5 text-muted-foreground">
-              O Next preserva qualquer valor já recebido. Cobranças automáticas sem baixa que não fizerem parte da nova condição serão substituídas.
+              {native ? "O Next cria cobranças faltantes e preserva o histórico. Divergências que exijam substituir cobranças existentes devem ser conciliadas antes." : "O Next preserva qualquer valor já recebido. Cobranças automáticas sem baixa que não fizerem parte da nova condição serão substituídas."}
             </p>
 
             <div className="mt-5 flex gap-3">
@@ -140,7 +152,7 @@ export function GerarCobrancasDialog({ contrato, produto, cliente, onClose, onSu
               </button>
               <button
                 onClick={() => void handleConfirm()}
-                disabled={step === "saving" || (schedule.automatic && cobrancas.length === 0)}
+                disabled={step === "saving" || (native && !schedule.automatic) || (schedule.automatic && cobrancas.length === 0)}
                 className="flex-1 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
               >
                 {step === "saving" ? "Atualizando..." : "Confirmar atualização"}

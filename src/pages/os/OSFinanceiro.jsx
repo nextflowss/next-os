@@ -1,5 +1,7 @@
 // @ts-nocheck
 import { ListToolbar } from "@/components/os/ListToolbar";
+import { appParams } from "@/lib/app-params";
+import { getOperationalAccessScope } from "@/services/access/operational-cache";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { businessDateKey, validDateKey } from "@/features/os/shared/operational-date-range";
 import { Link, useLocation } from "react-router-dom";
@@ -732,6 +734,7 @@ export default function OSFinanceiro() {
       {settlementModal ? (
         <FinancialSettlementModal
           item={settlementModal}
+          empresaId={accessProfile?.empresa_id || ""}
           clientes={clientes}
           contratos={contratos}
           catalogo={catalogo}
@@ -1143,7 +1146,7 @@ function ReportBlock({ title, rows }) {
   );
 }
 
-function FinancialSettlementModal({ item, clientes = [], contratos = [], catalogo = [], company = {}, onClose, onChanged }) {
+function FinancialSettlementModal({ item, empresaId = "", clientes = [], contratos = [], catalogo = [], company = {}, onClose, onChanged }) {
   const isReceivable = item.tipo_movimento !== "saida";
   const total = Math.max(0, Number(item.total_previsto || 0));
   const settled = settledAmount(item);
@@ -1159,7 +1162,17 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
   const [reversingId, setReversingId] = useState("");
   const [receiptBusyId, setReceiptBusyId] = useState("");
   const [hasConfirmedAction, setHasConfirmedAction] = useState(false);
-  const closeSettlement = () => onClose(hasConfirmedAction);
+  const native = appParams.nativeSession === true;
+  const inFlight = useRef(false);
+  const initialScope = useRef(getOperationalAccessScope());
+  const [pending, setPending] = useState(null);
+  const pendingRef = useRef(null);
+  const sameScope = () => initialScope.current === getOperationalAccessScope();
+  const remember = value => { pendingRef.current = value; setPending(value); };
+  const closeSettlement = () => {
+    if (native && (inFlight.current || pendingRef.current && !window.confirm("Operação ainda não confirmada. Confira o histórico antes de registrar uma nova baixa. Fechar?"))) return;
+    onClose(hasConfirmedAction);
+  };
   const client = clientes.find((record) => record.id === item.cliente_id) || null;
   const contract = contratos.find((record) => record.id === item.contrato_id) || null;
   const product = catalogo.find((record) => record.id === contract?.produto_catalogo_id) || null;
@@ -1186,7 +1199,7 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
   }, [item.id]);
 
   useEffect(() => {
-    if (balance > 0) setAmount(balance.toFixed(2));
+    if (balance > 0 && !pendingRef.current) setAmount(balance.toFixed(2));
   }, [balance]);
 
   const reversedMovementIds = useMemo(() => new Set(
@@ -1212,20 +1225,23 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
   const isTotalSettlement = canSettle && remainingAfter <= 0.009;
 
   const submitSettlement = async () => {
-    if (!canSettle) return;
+    const existing = pendingRef.current;
+    if (!canSettle && !(native && existing?.kind === "settle")) return;
+    if (native && (!empresaId || inFlight.current || !sameScope() || existing && (existing.kind !== "settle" || existing.empresaId !== empresaId || existing.id !== item.id))) return;
+    inFlight.current = true;
     setSaving(true);
     try {
-      const baixaId = globalThis.crypto?.randomUUID?.() || `baixa-${Date.now()}`;
-      unwrapCommandResult(await registrarBaixaFinanceira(item.id, {
-        valor: parsedAmount,
-        dataPagamento: paymentDate,
-        metodoPagamento: method,
-        observacao: note,
-        comprovanteUrl: proofUrl,
-        baixaId,
-      }));
+      const intent = existing || { kind: "settle", id: item.id, empresaId,
+        total: isTotalSettlement, data: { valor: parsedAmount, dataPagamento: paymentDate,
+          metodoPagamento: method, observacao: note, comprovanteUrl: proofUrl,
+          baixaId: globalThis.crypto?.randomUUID?.() || `baixa-${Date.now()}` } };
+      if (native) remember(intent);
+      const baixaId = intent.data.baixaId;
+      unwrapCommandResult(await registrarBaixaFinanceira(intent.id, intent.data, native ? { empresaId: intent.empresaId } : {}));
+      if (native && !sameScope()) return;
+      if (native) remember(null);
       setHasConfirmedAction(true);
-      toast.success(isTotalSettlement
+      toast.success(intent.total
         ? (isReceivable ? "Recebimento total registrado." : "Pagamento total registrado.")
         : (isReceivable ? "Recebimento parcial registrado." : "Pagamento parcial registrado."));
       setNote("");
@@ -1250,6 +1266,7 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
     } catch (error) {
       toast.error(error?.message || "Não foi possível registrar a baixa.");
     } finally {
+      inFlight.current = false;
       setSaving(false);
     }
   };
@@ -1278,11 +1295,20 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
 
   const reverseSettlement = async (entry) => {
     if (!entry?.id || reversingId) return;
+    const existing = pendingRef.current;
+    if (native && (!empresaId || inFlight.current || !sameScope() || existing && (existing.kind !== "reverse" || existing.movementId !== entry.id || existing.empresaId !== empresaId || existing.id !== item.id))) return;
     const actionLabel = isReceivable ? "recebimento" : "pagamento";
-    if (!window.confirm(`Estornar este ${actionLabel} de ${formatCurrencyBRL(entry.total_previsto)}? O caixa receberá a contrapartida e o saldo da conta será reaberto.`)) return;
+    if (!existing && !window.confirm(`Estornar este ${actionLabel} de ${formatCurrencyBRL(entry.total_previsto)}? O caixa receberá a contrapartida e o saldo da conta será reaberto.`)) return;
+    const intent = existing || { kind:"reverse", id:item.id, empresaId, movementId:entry.id, date:businessDateKey(),
+      commandId:globalThis.crypto?.randomUUID?.() || `estorno-${Date.now()}` };
+    if (native) remember(intent);
+    inFlight.current = true;
     setReversingId(entry.id);
     try {
-      await estornarBaixaFinanceira(item.id, entry.id, businessDateKey());
+      if (native) unwrapCommandResult(await estornarBaixaFinanceira(intent.id, intent.movementId, intent.date, {empresaId:intent.empresaId,nativeCommandId:intent.commandId}));
+      else await estornarBaixaFinanceira(item.id, entry.id, intent.date);
+      if (native && !sameScope()) return;
+      if (native) remember(null);
       setHasConfirmedAction(true);
       toast.success("Baixa estornada e saldo recalculado.");
       await onChanged();
@@ -1290,12 +1316,13 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
     } catch (error) {
       toast.error(error?.message || "Não foi possível estornar esta baixa.");
     } finally {
+      inFlight.current = false;
       setReversingId("");
     }
   };
 
   const reverseLegacy = async () => {
-    if (reversingId) return;
+    if (reversingId || native) return;
     if (!window.confirm(`Estornar a baixa total de ${formatCurrencyBRL(total)}? O sistema preservará o histórico e reabrirá a conta.`)) return;
     setReversingId("legacy");
     try {
@@ -1342,14 +1369,15 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
           </div>
         </div>
 
-        {!["pago", "cancelado"].includes(item.status_pagamento) && balance > 0.009 ? (
+        {pending && native ? <div role="status" className="mt-4 rounded-lg border border-amber-500/30 p-3 text-xs">Operação pendente de confirmação. Preserve a referência e retome a mesma solicitação. <span className="break-all">{pending.kind === "settle" ? pending.data.baixaId : pending.commandId}</span>{pending.kind === "reverse" ? <button type="button" disabled={Boolean(reversingId)} onClick={() => void reverseSettlement({id:pending.movementId})} className="block mt-2 font-bold">Retomar mesmo estorno</button> : null}</div> : null}
+        {(!["pago", "cancelado"].includes(item.status_pagamento) && balance > 0.009 || native && pending?.kind === "settle") ? (
           <section className="mt-5 rounded-2xl border border-border bg-background/35 p-4">
             <div className="mb-4 flex items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-black">Nova baixa</h3>
                 <p className="text-xs text-muted-foreground">Pode ser parcial ou quitar todo o saldo.</p>
               </div>
-              <button type="button" onClick={() => setAmount(balance.toFixed(2))} className="rounded-lg border border-next-cyan/20 bg-next-cyan/10 px-2.5 py-1.5 text-[11px] font-bold text-next-cyan">
+              <button type="button" onClick={() => setAmount(balance.toFixed(2))} disabled={native && Boolean(pending)} className="rounded-lg border border-next-cyan/20 bg-next-cyan/10 px-2.5 py-1.5 text-[11px] font-bold text-next-cyan">
                 Usar saldo total
               </button>
             </div>
@@ -1362,15 +1390,16 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
                   max={balance}
                   step="0.01"
                   value={amount}
+                  disabled={native && Boolean(pending)}
                   onChange={(event) => setAmount(event.target.value)}
                   className={inputClass}
                 />
               </Field>
               <Field label="Data da baixa *">
-                <input type="date" value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} className={inputClass} />
+                <input type="date" disabled={native && Boolean(pending)} value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} className={inputClass} />
               </Field>
               <Field label="Forma de pagamento *">
-                <select value={method} onChange={(event) => setMethod(event.target.value)} className={inputClass}>
+                <select disabled={native && Boolean(pending)} value={method} onChange={(event) => setMethod(event.target.value)} className={inputClass}>
                   <option value="">Selecione</option>
                   <option value="pix">PIX</option>
                   <option value="boleto">Boleto</option>
@@ -1381,13 +1410,13 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
                 </select>
               </Field>
               <Field label="Comprovante (URL)">
-                <input value={proofUrl} onChange={(event) => setProofUrl(event.target.value)} placeholder="https://..." className={inputClass} />
+                <input disabled={native && Boolean(pending)} value={proofUrl} onChange={(event) => setProofUrl(event.target.value)} placeholder="https://..." className={inputClass} />
               </Field>
             </div>
 
             <div className="mt-3">
               <Field label="Observação">
-                <textarea rows={2} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Opcional" className={`${inputClass} resize-none`} />
+                <textarea rows={2} disabled={native && Boolean(pending)} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Opcional" className={`${inputClass} resize-none`} />
               </Field>
             </div>
 
@@ -1402,11 +1431,11 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
             <button
               type="button"
               onClick={() => void submitSettlement()}
-              disabled={saving || !canSettle}
+              disabled={saving || (!canSettle && !(native && pending?.kind === "settle")) || (native && pending?.kind === "reverse")}
               className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-green-500 px-4 text-sm font-black text-white disabled:opacity-40"
             >
               <CheckCircle2 className="h-4 w-4" />
-              {saving ? "Registrando..." : isTotalSettlement ? "Registrar quitação" : (isReceivable ? "Registrar recebimento parcial" : "Registrar pagamento parcial")}
+              {saving ? "Registrando..." : native && pending?.kind === "settle" ? "Retomar mesma baixa" : isTotalSettlement ? "Registrar quitação" : (isReceivable ? "Registrar recebimento parcial" : "Registrar pagamento parcial")}
             </button>
           </section>
         ) : null}
@@ -1425,8 +1454,8 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
               <div className="rounded-xl border border-border bg-secondary/25 p-4 text-center text-xs text-muted-foreground">Carregando histórico...</div>
             ) : history.length === 0 ? (
               <div className="rounded-xl border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
-                {item.status_pagamento === "pago" ? "Baixa antiga sem detalhamento individual. Você ainda pode estornar a quitação total." : "Nenhuma baixa registrada ainda."}
-                {item.status_pagamento === "pago" ? (
+                {item.status_pagamento === "pago" ? native ? "Baixa antiga sem detalhamento individual. Concilie o histórico antes de estornar." : "Baixa antiga sem detalhamento individual. Você ainda pode estornar a quitação total." : "Nenhuma baixa registrada ainda."}
+                {item.status_pagamento === "pago" && !native ? (
                   <button type="button" onClick={() => void reverseLegacy()} disabled={Boolean(reversingId)} className="mx-auto mt-3 block rounded-lg border border-amber-500/20 bg-amber-500/10 px-3 py-2 font-bold text-amber-400 disabled:opacity-40">
                     {reversingId === "legacy" ? "Estornando..." : "Estornar baixa total"}
                   </button>
@@ -1472,7 +1501,7 @@ function FinancialSettlementModal({ item, clientes = [], contratos = [], catalog
                             <MessageCircle className="h-3 w-3" /> {receiptBusyId === `client:${entry.id}` ? "Abrindo..." : "WhatsApp cliente"}
                           </button> : null}
                         </> : null}
-                        <button type="button" onClick={() => void reverseSettlement(entry)} disabled={Boolean(reversingId) || Boolean(receiptBusyId)} className="inline-flex min-h-9 items-center justify-center rounded-lg border border-amber-500/20 bg-amber-500/10 px-2.5 py-1.5 text-[10px] font-bold text-amber-400 disabled:opacity-40">
+                        <button type="button" onClick={() => void reverseSettlement(entry)} disabled={Boolean(reversingId) || Boolean(receiptBusyId) || (native && Boolean(pending))} className="inline-flex min-h-9 items-center justify-center rounded-lg border border-amber-500/20 bg-amber-500/10 px-2.5 py-1.5 text-[10px] font-bold text-amber-400 disabled:opacity-40">
                           {reversingId === entry.id ? "Estornando..." : "Estornar"}
                         </button>
                       </div>

@@ -115,3 +115,5 @@ jobs:
           grep -Fq '/nextos-ui/assets/' migration/vps-auth-pilot/original-ui/dist/index.html
       - name: Regression of original authentication and gateway
         run: npm run test:frontend -- src/lib/AuthContext.test.jsx src/lib/AuthContext.function-bridge.test.jsx src/services/base44/function-gateway.test.js
+      - name: Regression of finance buttons, original dialogs and native transport
+        run: npm run test:frontend -- src/services/access/native-finance-ui.test.js src/services/access/access.service.bridge.test.js src/commands/financeiro/financeiro.commands.test.js src/services/financeiro/financeiro.service.test.js src/pages/os/OSFinanceiro.test.jsx src/features/os/financeiro/receiptFlow.test.js

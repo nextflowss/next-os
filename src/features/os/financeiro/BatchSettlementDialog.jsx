@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { useEffect, useRef, useState } from "react";
+import { appParams } from "@/lib/app-params";
 import { X } from "lucide-react";
 import { jsPDF } from "jspdf";
 import { toast } from "sonner";
@@ -7,7 +8,7 @@ import { businessDateKey } from "@/features/os/shared/operational-date-range";
 import { authorizedDataService } from "@/services/access/access.service";
 import { getOperationalAccessScope } from "@/services/access/operational-cache";
 import { previewPdfHtml } from "@/services/pdf/pdfDownload";
-import { BATCH_METHODS, makeBatchPlan, moneyCents, runBatchPlan, receiptGroups } from "./batchSettlement";
+import { BATCH_METHODS, makeBatchPlan, moneyCents, runBatchPlan, receiptGroups, confirmAtomicBatch, atomicBatchInput } from "./batchSettlement";
 
 const brl = cents => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const label = method => BATCH_METHODS.find(x => x.value === method)?.label || method;
@@ -64,6 +65,7 @@ export function BatchSettlementDialog({ accounts, view, empresaId, clients = [],
   const [busy, setBusy] = useState(false);
   const [receiptBusy, setReceiptBusy] = useState("");
   const running = useRef(false);
+  const nativeInput = useRef(null);
   const mounted = useRef(true);
   const scope = useRef(getOperationalAccessScope());
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -87,7 +89,15 @@ export function BatchSettlementDialog({ accounts, view, empresaId, clients = [],
           const current = await authorizedDataService.getRecord("Financeiro", account.id);
           if (current.arquivado === true || ["pago","cancelado"].includes(current.status_pagamento) || current.natureza !== account.natureza || moneyCents(current.saldo_aberto ?? (Number(current.total_previsto) - Number(current.total_baixado || 0)).toFixed(2)) !== moneyCents(account.saldo_aberto)) throw new Error("O saldo selecionado mudou. Feche e selecione novamente.");
         }
+        if (appParams.nativeSession === true) nativeInput.current = atomicBatchInput({ accounts, methods, date, batchId, empresaId });
         setFrozen(preview);
+      }
+      if (appParams.nativeSession === true) {
+        if (!nativeInput.current || !isCurrent()) throw new Error("Sessão ou referência do lote alterada.");
+        const response = await authorizedDataService.settleFinancialBatch(nativeInput.current);
+        const confirmed = confirmAtomicBatch(preview, response);
+        if (isCurrent()) { setDone(confirmed); setError(""); onRefresh(); }
+        return;
       }
       const result = await runBatchPlan(preview, done, line => authorizedDataService.settleFinancial({
         id: line.account.id, empresaId, commandId: line.commandId,

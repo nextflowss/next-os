@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { makeBatchPlan, runBatchPlan, receiptGroups } from "./batchSettlement";
+import { makeBatchPlan, runBatchPlan, receiptGroups, confirmAtomicBatch, atomicBatchInput } from "./batchSettlement";
 const accounts = [
   { id: "a", cliente_id: "c", natureza: "conta_receber", status_pagamento: "pendente", saldo_aberto: 155, data_vencimento: "2026-12-01" },
   { id: "b", cliente_id: "c", natureza: "conta_receber", status_pagamento: "pendente", saldo_aberto: 645, data_vencimento: "2026-12-02" },
@@ -49,5 +49,34 @@ describe("baixa em lote", () => {
   it("não emite confirmação se o servidor devolve outro valor ou identificador", async () => {
     const result = await runBatchPlan(plan(), [], async l => ({...confirm(l), settlement:{...confirm(l).settlement,total_previsto:1}}));
     expect(result.done).toHaveLength(0); expect(result.error).toBeTruthy();
+  });
+});
+
+describe("baixa atômica nativa", () => {
+  const response = (p, replay = false) => ({
+    batchId:p.batchId, auditRecorded:true,idempotentReplay:replay,
+    summary:{lines:p.lines.length,totalCents:p.total,receivedCents:p.received,remainingCents:p.remaining},
+    results:p.lines.map(l=>({...confirm(l),auditRecorded:true,idempotentReplay:replay})),
+  });
+  it("envia somente a seleção congelada, valores e formas de pagamento", () => {
+    const input=atomicBatchInput({accounts,methods,date:"2026-12-11",batchId:"batch-test-001",empresaId:"tenant-test"});
+    expect(input.accounts).toEqual(accounts.map(({id,natureza,saldo_aberto,data_vencimento})=>({id,natureza,saldo_aberto,data_vencimento})));
+    expect(input.methods).toEqual(methods);
+    expect(input.empresaId).toBe("tenant-test");
+  });
+  it("confirma o lote inteiro e aceita replay com os mesmos movimentos", () => {
+    const p=plan();
+    const done=confirmAtomicBatch(p,response(p));
+    expect(done).toHaveLength(3);
+    expect(confirmAtomicBatch(p,response(p,true))).toEqual(done);
+    expect(receiptGroups(p,done)).toHaveLength(2);
+  });
+  it("rejeita recibos incompletos, divergentes ou duplicados sem confirmar parte do lote", () => {
+    const p=plan(),r=response(p);
+    expect(()=>confirmAtomicBatch(p,{...r,results:r.results.slice(0,2)})).toThrow();
+    expect(()=>confirmAtomicBatch(p,{...r,auditRecorded:false})).toThrow();
+    expect(()=>confirmAtomicBatch(p,{...r,summary:{...r.summary,receivedCents:1}})).toThrow();
+    expect(()=>confirmAtomicBatch(p,{...r,results:r.results.map((x,i)=>i===1?{...x,settlement:{...x.settlement,id:r.results[0].settlement.id}}:x)})).toThrow();
+    expect(()=>confirmAtomicBatch(p,{...r,results:r.results.map((x,i)=>i===1?{...x,settlement:{...x.settlement,total_previsto:1}}:x)})).toThrow();
   });
 });

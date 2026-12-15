@@ -1,5 +1,7 @@
 import { Base44FunctionError, normalizeBase44FunctionError, unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
 import { reconcileOperationalCache, getOperationalAccessScope } from "./operational-cache";
+import { appParams } from "@/lib/app-params";
+import { makeBatchPlan, confirmAtomicBatch, moneyCents } from "@/features/os/financeiro/batchSettlement";
 
 function requireRecords(value) {
   if (!Array.isArray(value)) {
@@ -185,6 +187,44 @@ export const authorizedDataService = {
     if (String(result?.record?.id || "") !== id || !result?.settlement?.id || String(result.settlement.baixa_id || "") !== commandId) {
       throw new Base44FunctionError("A baixa não foi confirmada. Repita somente com a mesma referência.", { status: 503, code: "MUTATION_UNCONFIRMED" });
     }
+    if (appParams.nativeSession === true) {
+      const movement = result.settlement;
+      if (result.auditRecorded !== true || movement.financeiro_origem_id !== id ||
+          !["parcial", "total"].includes(movement.baixa_tipo) ||
+          moneyCents(movement.total_previsto) !== moneyCents(data.valor) ||
+          movement.data_pagamento !== data.data_pagamento || movement.metodo_pagamento !== data.metodo_pagamento)
+        throw new Base44FunctionError("A baixa nativa não foi confirmada. Preserve a referência.", { status: 503, code: "MUTATION_UNCONFIRMED" });
+      backendAuditedRecords.add(result.record);
+    }
+    await reconcileOperationalCache("Financeiro", result.record, undefined, scope).catch(() => undefined);
+    return result;
+  },
+  async settleFinancialBatch(input) {
+    if (appParams.nativeSession !== true) throw new Error("Baixa atômica disponível apenas no servidor independente.");
+    const scope = getOperationalAccessScope();
+    const plan = makeBatchPlan(input.accounts, input.methods, input.date, input.batchId);
+    const result = await invoke("nextosAuthorizedData", { operation: "settle_financial_batch", ...input });
+    confirmAtomicBatch(plan, result);
+    const latest = new Map();
+    for (const line of result.results) latest.set(line.record.id, line.record);
+    for (const record of latest.values()) {
+      backendAuditedRecords.add(record);
+      await reconcileOperationalCache("Financeiro", record, undefined, scope).catch(() => undefined);
+    }
+    return result;
+  },
+  async reverseFinancial({ id, empresaId, commandId, movementId, date }) {
+    if (appParams.nativeSession !== true) throw new Error("Estorno atômico disponível apenas no servidor independente.");
+    const scope = getOperationalAccessScope();
+    const result = await invoke("nextosAuthorizedData", { operation: "reverse_financial", id, empresaId, commandId,
+      data: { movementId, data_estorno: date } });
+    const movement = result?.settlement;
+    if (result?.record?.id !== id || result?.auditRecorded !== true || !movement?.id ||
+        movement.baixa_id !== commandId || movement.financeiro_origem_id !== id || movement.baixa_tipo !== "estorno" ||
+        movement.baixa_estorno_de_id !== movementId || movement.data_pagamento !== date) {
+      throw new Base44FunctionError("O estorno não foi confirmado. Preserve a referência.", { status: 503, code: "MUTATION_UNCONFIRMED" });
+    }
+    backendAuditedRecords.add(result.record);
     await reconcileOperationalCache("Financeiro", result.record, undefined, scope).catch(() => undefined);
     return result;
   },
@@ -243,7 +283,13 @@ export const authorizedDataService = {
   async commitFinancialSplit(id) {
     return invoke("nextosAuthorizedData", { operation: "commit_financial_split", id });
   },
-  async reconcileContractFinancialSchedule(contractId, installments, { manual = false } = {}) {
+  async reconcileContractFinancialSchedule(contractId, installments, { manual = false, commandId = "", empresaId = "" } = {}) {
+    if (appParams.nativeSession === true) {
+      if (manual || !commandId) throw new Error("O cronograma exige revisão manual ou uma referência estável.");
+      const result = await invoke("nextosAuthorizedData", { operation: "generate_contract_financial", contractId, commandId, ...(empresaId ? { empresaId } : {}) });
+      if (result?.reconciled !== true || result?.auditRecorded !== true || result.commandId !== commandId || result.summary?.deleted !== 0 || result.summary?.closedPartial !== 0 || result.summary?.manualRequired !== false) throw new Base44FunctionError("A geração de cobranças não foi confirmada.", { status: 503, code: "MUTATION_UNCONFIRMED" });
+      return result;
+    }
     return invoke("nextosAuthorizedData", {
       operation: "reconcile_contract_financial",
       contractId,

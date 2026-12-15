@@ -276,13 +276,13 @@ async function runFinancialWritesInBatches(tasks, batchSize = 4) {
 // ── Gera/atualiza o cronograma financeiro completo de um contrato ─────────
 // Não vincula a ciclo (ciclo_mensal_id vazio). As gravações são feitas em lotes
 // pequenos para reduzir a espera sem sobrecarregar a API/auditoria da Base44.
-export async function createFinancialScheduleForContract({ contract, client, product, requireAutomatic = false }) {
+export async function createFinancialScheduleForContract({ contract, client, product, requireAutomatic = false, commandId = "", empresaId = "" }) {
   const schedule = buildContractFinancialSchedule({ contract, client, product });
   if (requireAutomatic && !schedule.automatic) return schedule;
   const reconciliation = await authorizedDataService.reconcileContractFinancialSchedule(
     contract.id,
     schedule.automatic ? schedule.installments : [],
-    { manual: !schedule.automatic },
+    { manual: !schedule.automatic, ...(commandId ? { commandId } : {}), ...(empresaId ? { empresaId } : {}) },
   );
   const summary = reconciliation?.summary || {};
   return {
