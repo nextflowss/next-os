@@ -43,6 +43,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Build original React for real browser QA
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          ./node_modules/.bin/vite build --config migration/vps-auth-pilot/original-ui/vite.config.mjs
+          command -v google-chrome
       - name: Unified staff, workspace, projects, clients and portal on isolated PostgreSQL 16
         shell: bash
         run: |
@@ -80,7 +85,9 @@ jobs:
           bind=$(docker port "$p" 5432/tcp)
           [[ "$bind" =~ ^127\.0\.0\.1:[0-9]+$ ]]
           NEXTOS_QA_PASSWORD_FILE="$work/pgpass" NEXTOS_QA_PORT="${bind##*:}" \
-            timeout 90 node "$work/migration/vps-auth-pilot/unified-candidate-pg16-smoke.mjs"
+            NEXTOS_QA_ORIGINAL_CHROME="$(command -v google-chrome)" \
+            NEXTOS_QA_ORIGINAL_UI_DIR="$GITHUB_WORKSPACE/migration/vps-auth-pilot/original-ui/dist" \
+            timeout 180 node "$work/migration/vps-auth-pilot/unified-candidate-pg16-smoke.mjs"
   native-login-build:
     runs-on: ubuntu-latest
     timeout-minutes: 9

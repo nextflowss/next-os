@@ -143,7 +143,7 @@ try {
   ('QA-A','p01','da','qa-staff'),('QA-A','p01','db','qa-staff'),('QA-A','p01','dd','qa-staff');`);
  await assert.rejects(asRole('qa_deliveries').query('SELECT password_hash FROM nextos_auth.identity'),e=>e.code==='42501');
  await assert.rejects(asRole('qa_deliveries').query("UPDATE nextos_read_model.staff_delivery_item SET archived=true"),e=>e.code==='42501');
- const qaHost=process.env.NEXTOS_QA_CHROMIUM?'localhost':'nextflowss.com';
+ const qaHost=(process.env.NEXTOS_QA_CHROMIUM||process.env.NEXTOS_QA_ORIGINAL_CHROME)?'localhost':'nextflowss.com';
  const key=join(dir,'key.pem'), crt=join(dir,'cert.pem');
  execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN='+qaHost,'-addext','subjectAltName=DNS:'+qaHost,'-keyout',key,'-out',crt],{stdio:'ignore'});
  const cert=await readFile(crt);
@@ -515,6 +515,36 @@ try {
   const {checkStaffPanelInChromium}=await import('./staff-panel-browser-qa.mjs');
   await checkStaffPanelInChromium({origin,cert,email,password:pw,executablePath:process.env.NEXTOS_QA_CHROMIUM,
      playwrightPath:process.env.NEXTOS_QA_PLAYWRIGHT});
+ }
+ if(process.env.NEXTOS_QA_ORIGINAL_CHROME||process.env.NEXTOS_QA_ORIGINAL_UI_DIR){
+  if(!process.env.NEXTOS_QA_ORIGINAL_CHROME||!process.env.NEXTOS_QA_ORIGINAL_UI_DIR)throw Error('Both original-browser QA settings required');
+  const {mountOriginalUiQa,checkOriginalFinanceInChromium}=await import('./original-finance-browser-qa.mjs');
+  for(const [id,title,nature,direction,value,due] of [
+   ['ui-account-a','UI Conta A','conta_receber','entrada',100,'2026-12-01'],
+   ['ui-account-b','UI Conta B','conta_receber','entrada',200,'2026-12-02'],
+   ['ui-expense','UI Despesa','conta_pagar','saida',150,'2026-12-03']
+  ]){
+   const payload={id,empresa_id:'QA-A',registro_financeiro:title,descricao:title,arquivado:false,natureza:nature,tipo_movimento:direction,status_pagamento:'pendente',total_previsto:value,total_baixado:0,saldo_aberto:value,data_vencimento:due,origem_lancamento:'manual'};
+   await q("INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES('QA-A','Financeiro',$1,$2::jsonb)",[id,JSON.stringify(payload)]);
+  }
+  const uiLogin=await call('/pilot/staff/login',{body:{email:finEmail,password:finPassword}});
+  assert.equal(uiLogin.status,200);
+  const uiCookie=uiLogin.headers['set-cookie'][0].split(';')[0];
+  const beforeBatch=(await q('SELECT count(*)::int AS n FROM nextos_native.operational_finance_batch')).rows[0].n;
+  handler=await mountOriginalUiQa({origin,dist:process.env.NEXTOS_QA_ORIGINAL_UI_DIR,next:handler});
+  await checkOriginalFinanceInChromium({origin,cert,chrome:process.env.NEXTOS_QA_ORIGINAL_CHROME,cookie:uiCookie});
+  const checked=(await q("SELECT record_id,payload FROM nextos_native.operational_record WHERE record_id IN ('ui-account-a','ui-account-b','ui-expense') ORDER BY record_id")).rows;
+  assert.deepEqual(checked.map(r=>[r.record_id,r.payload.saldo_aberto,r.payload.total_baixado]),[['ui-account-a',0,100],['ui-account-b',0,200],['ui-expense',150,0]]);
+  assert.ok(['pendente','atrasado'].includes(checked[2].payload.status_pagamento));
+  const receipts=(await q("SELECT payload FROM nextos_native.operational_record WHERE payload->>'financeiro_origem_id' IN ('ui-account-a','ui-account-b','ui-expense')")).rows.map(r=>r.payload);
+  assert.equal(receipts.filter(r=>r.financeiro_origem_id==='ui-account-a').length,2);
+  assert.equal(receipts.filter(r=>r.financeiro_origem_id==='ui-account-b').length,1);
+  const expense=receipts.filter(r=>r.financeiro_origem_id==='ui-expense');
+  assert.equal(expense.length,2);
+  assert.equal(expense.find(r=>r.baixa_tipo==='estorno').baixa_estorno_de_id,expense.find(r=>r.baixa_tipo==='parcial').id);
+  assert.equal((await q('SELECT count(*)::int AS n FROM nextos_native.operational_finance_batch')).rows[0].n,beforeBatch+1);
+  assert.equal((await call('/pilot/staff/logout',{method:'POST',cookie:uiCookie})).status,200);
+  console.log('NEXTOS_ORIGINAL_FINANCE_SQL_PERSISTENCE_OK');
  }
  console.log('NEXTOS_UNIFIED_HTTPS_PG16_OK');
  console.log('OK: HTTPS local em '+qaHost+'; senha sem PIN; sessão SQL; isolamento; logout; auditoria; limitador; projetos somente leitura paginados; seletor de empresas por sessão, vínculo e permissão.');

@@ -1,0 +1,152 @@
+// Only imported by the disposable PostgreSQL/HTTPS smoke test. Never mounted in production.
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {createHash,X509Certificate} from 'node:crypto';
+import {mkdtemp,readFile,readdir,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+const mime={js:'text/javascript',css:'text/css',svg:'image/svg+xml',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',woff:'font/woff',woff2:'font/woff2',ttf:'font/ttf',ico:'image/x-icon'};
+const uiPaths=new Set(['/os/financeiro/receber','/os/financeiro/pagar','/os/financeiro/caixa','/os/financeiro/relatorios']);
+// The original bundle is enabled ONLY in the QA server's local route wrapper.
+export async function mountOriginalUiQa({origin,dist,next}){
+ const expected=new URL(origin);
+ assert.equal(expected.hostname,'localhost');assert.ok(expected.port);
+ const dir=resolve(dist);
+ const index=await readFile(join(dir,'index.html'));
+ const files=new Map();
+ for(const file of await readdir(join(dir,'assets'),{withFileTypes:true})){
+  assert.ok(file.isFile()&&/^[A-Za-z0-9_.-]+$/.test(file.name));
+  const type=mime[file.name.split('.').at(-1)];
+  if(!type)throw Error('Unexpected original UI asset type');
+  files.set('/nextos-ui/assets/'+file.name,[type,await readFile(join(dir,'assets',file.name))]);
+ }
+ assert.ok(files.size>1);
+ const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; worker-src 'none'; frame-ancestors 'none'; base-uri 'none'"};
+ return async(req,res,other)=>{
+  if(req.socket.encrypted&&req.headers.host===expected.host&&req.method==='GET'){
+   const asset=uiPaths.has(req.url)?['text/html',index]:files.get(req.url);
+   if(asset){res.writeHead(200,{...headers,'Content-Type':asset[0]});res.end(asset[1]);return;}
+  }
+  return next(req,res,other);
+ };
+}
+async function poll(fn,label,ms=20000){
+ const until=Date.now()+ms;
+ while(Date.now()<until){const value=await fn();if(value)return value;await pause(150);}
+ throw Error('Chromium QA timed out: '+label);
+}
+async function chromium({origin,cert,chrome,cookie,run}){
+ const target=new URL(origin);assert.equal(target.hostname,'localhost');
+ assert.match(cookie,/^__Host-nextos_staff=[A-Za-z0-9_-]{43}$/);
+ const profile=await mkdtemp(join(tmpdir(),'nextos-original-browser-'));
+ const fingerprint=createHash('sha256').update(new X509Certificate(cert).publicKey.export({type:'spki',format:'der'})).digest('base64');
+ const process=spawn(chrome,['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking','--no-first-run','--disable-extensions','--no-proxy-server','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1','--ignore-certificate-errors-spki-list='+fingerprint,'--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
+ let ws;
+ try{
+  const port=await poll(async()=>{try{const p=(await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0];return /^\d+$/.test(p)?p:false;}catch{return false;}},'devtools startup');
+  const pages=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();
+  const page=pages.find(p=>p.type==='page');assert.ok(page?.webSocketDebuggerUrl);
+  const url=new URL(page.webSocketDebuggerUrl);
+  assert.equal(url.hostname,'127.0.0.1');assert.equal(url.port,port);
+  ws=new WebSocket(url);
+  await new Promise((ok,fail)=>{ws.addEventListener('open',ok,{once:true});ws.addEventListener('error',fail,{once:true});});
+  let sequence=0;
+  const pending=new Map();
+  function send(method,params={}){
+   return new Promise((ok,fail)=>{
+    const id=++sequence;
+    const timer=setTimeout(()=>{pending.delete(id);fail(Error('CDP timeout: '+method));},20000);
+    pending.set(id,{ok,fail,timer});ws.send(JSON.stringify({id,method,params}));
+   });
+  }
+  ws.addEventListener('message',event=>{
+   const v=JSON.parse(event.data);
+   if(v.id&&pending.has(v.id)){
+    const {ok,fail,timer}=pending.get(v.id);pending.delete(v.id);clearTimeout(timer);
+    if(v.error)fail(Error('CDP command failed: '+v.error.code));else ok(v.result);
+   }
+   if(v.method==='Page.javascriptDialogOpening')void send('Page.handleJavaScriptDialog',{accept:true}).catch(()=>{});
+  });
+  const evaluate=async expression=>{
+   const result=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});
+   if(result.exceptionDetails)throw Error('Original UI browser evaluation failed');
+   return result.result.value;
+  };
+  await send('Page.enable');await send('Runtime.enable');await send('Network.enable');
+  await send('Network.setBlockedURLs',{urls:['http://*','https://*']});
+  // Permit exactly the QA localhost origin via interception. Block all other
+  // HTTP(S) requests instead of relying on browser DNS resolution.
+  await send('Network.setBlockedURLs',{urls:[]});
+  await send('Fetch.enable',{patterns:[{urlPattern:'*',requestStage:'Request'}]});
+  ws.addEventListener('message',event=>{
+   const v=JSON.parse(event.data);
+   if(v.method==='Fetch.requestPaused'){
+    const {requestId,request}=v.params;
+    let allowed=false;try{allowed=new URL(request.url).origin===origin||request.url.startsWith('data:')||request.url.startsWith('blob:'+origin+'/');}catch{}
+    void send(allowed?'Fetch.continueRequest':'Fetch.failRequest',allowed?{requestId}:{requestId,errorReason:'BlockedByClient'}).catch(()=>{});
+   }
+  });
+  const value=cookie.slice(cookie.indexOf('=')+1);
+  const set=await send('Network.setCookie',{name:'__Host-nextos_staff',value,url:origin+'/',path:'/',secure:true,httpOnly:true,sameSite:'Strict'});
+  assert.equal(set.success,true);
+  const viewport=async(w,h)=>send('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:w<600});
+  const wait=async(expression,label)=>poll(()=>evaluate(expression),label);
+  const click=async expression=>{
+   const clicked=await evaluate('(()=>{const e='+expression+';if(!e||e.disabled||!e.getClientRects().length)return false;e.click();return true;})()');
+   assert.equal(clicked,true,'Expected visible enabled control');
+  };
+  const setField=async(expression,value)=>{
+   const changed=await evaluate('(()=>{const e='+expression+';if(!e||e.disabled)return false;const setter=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),"value").set;setter.call(e,'+JSON.stringify(value)+');e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}));return true;})()');
+   assert.equal(changed,true);
+  };
+  const byText=(text,root='document')=>'Array.from('+root+'.querySelectorAll("button")).find(e=>e.getClientRects().length&&e.textContent.trim()==='+JSON.stringify(text)+')';
+  const query=(selector,root='document')=>root+'.querySelector('+JSON.stringify(selector)+')';
+  await run({send,evaluate,viewport,wait,click,setField,byText,query});
+ }finally{
+  ws?.close();process.kill('SIGTERM');
+  await Promise.race([new Promise(r=>process.once('exit',r)),pause(1000)]);
+  await rm(profile,{recursive:true,force:true}).catch(()=>{});
+ }
+}
+export async function checkOriginalFinanceInChromium({origin,cert,chrome,cookie}){
+ await chromium({origin,cert,chrome,cookie,run:async({send,evaluate,viewport,wait,click,setField,byText,query})=>{
+  await viewport(390,844);
+  await send('Page.navigate',{url:origin+'/os/financeiro/receber'});
+  const visible=selector=>'Array.from(document.querySelectorAll('+JSON.stringify(selector)+')).find(e=>e.getClientRects().length)';
+  const a=visible('[aria-label="Selecionar UI Conta A"]'),b=visible('[aria-label="Selecionar UI Conta B"]');
+  await wait('Boolean('+a+')','original financial page');
+  await click(a);await click(b);await click(byText('Receber em lote'));
+  const dialog=query('[role="dialog"][aria-label="Baixa em lote"]');
+  await wait('Boolean('+dialog+')','original batch dialog');
+  await setField(dialog+'.querySelector("select")','dinheiro');
+  await setField(dialog+'.querySelector("input[type=number]")','50');
+  await click(byText('+ Adicionar forma',dialog));
+  await setField(dialog+'.querySelectorAll("select")[1]','pix');
+  await setField(dialog+'.querySelectorAll("input[type=number]")[1]','250');
+  await wait('Boolean('+byText('Confirmar baixa em lote',dialog)+')&&!'+byText('Confirmar baixa em lote',dialog)+'.disabled','batch allocation');
+  // Two rapid clicks must still produce a single atomic batch.
+  await evaluate('(()=>{const e='+byText('Confirmar baixa em lote',dialog)+';e.click();e.click();return true;})()');
+  await wait('document.body.innerText.includes("Todas as baixas do lote foram confirmadas.")','confirmed original batch dialog');
+  await click(byText('Concluir',dialog));
+  await send('Page.reload',{ignoreCache:true});
+  await wait('document.body.innerText.includes("Cobranças")&&!document.querySelector(".animate-spin")','reload after batch');
+  assert.equal(await evaluate('Boolean('+a+')||Boolean('+b+')'),false);
+  await viewport(1366,768);
+  await send('Page.navigate',{url:origin+'/os/financeiro/pagar'});
+  const pay=visible('[title="Dar baixa como pago"]');
+  await wait('Boolean('+pay+')','original expenses page');
+  await click(pay);
+  const modal=query('.os-modal-panel');
+  await wait('Boolean('+modal+')&&'+modal+'.innerText.includes("Registrar pagamento")','original settlement modal');
+  await setField(modal+'.querySelector("input[type=number]")','50');
+  await setField(modal+'.querySelector("select")','pix');
+  await click(byText('Registrar pagamento parcial',modal));
+  await wait(modal+'.innerText.includes("Parcial")&&Boolean('+byText('Estornar',modal)+')','individual payment persisted');
+  await click(byText('Estornar',modal));
+  await wait(modal+'.innerText.includes("Estornada")','original reversal persisted');
+  await send('Page.reload',{ignoreCache:true});
+  await wait('Boolean('+visible('[aria-label="Selecionar UI Despesa"]')+')','reopened account after reload');
+  console.log('NEXTOS_ORIGINAL_FINANCE_CHROMIUM_OK');
+ }});
+}
