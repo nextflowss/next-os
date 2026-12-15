@@ -11,7 +11,7 @@ const make=(resource,id,company,fields={})=>({resource,id,company,payload:{id,em
 async function harness(t){
  const engine=new PGlite();t.after(()=>engine.close());
  const db={async query(sql,params){const result=await engine.query(sql,params);return {...result,rowCount:result.affectedRows??result.rows.length};}};
- for(const name of ['schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-operational-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-daily-scheduler-schema','native-maintenance-schema'])
+ for(const name of ['schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-operational-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-daily-scheduler-schema','native-maintenance-schema','native-agenda-schema'])
   await engine.exec(await readFile(new URL('./'+name+'.sql',import.meta.url),'utf8'));
  for(const [id,email,role] of [['prod','prod@example.invalid','operations'],['fin','fin@example.invalid','finance']]){
   await db.query('INSERT INTO nextos_auth.identity(id,email,password_hash,enabled) VALUES($1,$2,$3,true)',[id,email,'scrypt.v1.'+'a'.repeat(32)+'.'+'b'.repeat(64)]);
@@ -295,4 +295,35 @@ test('original responsible directory and script evidence preserve role, plan and
  assert.equal(scripts.status,200,JSON.stringify(scripts.body));assert.deepEqual(scripts.body.resources.RoteiroGeracao.map(r=>r.id),['script-owned']);
  assert.equal(scripts.body.resources.RoteiroGeracao[0].fixture_private,undefined);
  assert.equal((await h.call({operation:'get_record',resource:'RoteiroGeracao',id:'script-foreign'})).status,404);
+});
+
+test('native Agenda creates, edits, archives and restores with atomic calendar queue and stable replay',async t=>{
+ const h=await harness(t);
+ await h.db.query('INSERT INTO nextos_native.agenda_gate VALUES($1,true)',[scopeId]);
+ await h.db.query("UPDATE nextos_native.operational_record SET payload=payload||$1::jsonb WHERE company_id=$2 AND record_id='task'",[JSON.stringify({ciclo_mensal_id:'cycle'}),scopeId]);
+ const body={operation:'command',resource:'Agenda',action:'create',commandId:'agenda-test-001',data:{titulo:'Reuniao teste',tipo:'reuniao',ciclo_mensal_id:'cycle',tarefa_id:'task',responsavel_id:'access-prod',data:'2026-12-28',hora_inicio:'09:00',hora_fim:'10:00',status:'agendado'}};
+ assert.equal((await h.call(body,h.finance)).status,403);
+ assert.equal((await h.call({...body,empresaId:otherId})).status,403);
+ assert.equal((await h.call({...body,data:{...body.data,tarefa_id:'foreign-task'}})).status,400);
+ assert.equal((await h.call({...body,data:{...body.data,hora_fim:'08:00'}})).status,422);
+ h.failAudit();assert.equal((await h.call(body)).status,503);h.restoreAudit();
+ assert.equal((await h.db.query('SELECT count(*)::int AS n FROM nextos_native.calendar_sync_job')).rows[0].n,0);
+ const result=await h.call(body);assert.equal(result.status,200,JSON.stringify(result.body));
+ const id=result.body.record.id;
+ assert.equal(result.body.record.status,'agendado');assert.equal(result.body.googleSync.queued,true);assert.equal(result.body.googleSync.synced,false);
+ const replay=await h.call(body);assert.equal(replay.body.record.id,id);assert.equal(replay.body.idempotentReplay,true);
+ assert.equal((await h.call({...body,data:{...body.data,titulo:'Outro'}})).status,409);
+ const edit={operation:'command',resource:'Agenda',action:'update',id,commandId:'agenda-test-002',data:{hora_inicio:'10:30',hora_fim:'11:30'}};
+ assert.equal((await h.call(edit)).status,200);
+ assert.equal((await h.call({operation:'get_record',resource:'Agenda',id})).body.record.hora_inicio,'10:30');
+ assert.equal((await h.db.query('SELECT revision::int AS rev,attempts,status FROM nextos_native.calendar_sync_job')).rows[0].rev,2);
+ assert.equal((await h.call({operation:'command',resource:'Agenda',action:'archive',id,commandId:'agenda-test-003',reason:'Teste'})).status,200);
+ assert.equal((await h.call({operation:'get_record',resource:'Agenda',id})).body.record.arquivado,true);
+ assert.equal((await h.call({...edit,commandId:'agenda-test-005'})).status,409);
+ assert.equal((await h.call({operation:'command',resource:'Agenda',action:'restore',id,commandId:'agenda-test-004'})).status,200);
+ const row=(await h.db.query("SELECT payload,revision::int AS rev FROM nextos_native.operational_record WHERE resource='Agenda'")).rows[0];
+ assert.equal(row.rev,4);assert.equal(row.payload.arquivado,false);assert.equal(row.payload.hora_inicio,'10:30');assert.equal(row.payload.tarefa_id,'task');
+ assert.equal((await h.db.query("SELECT payload FROM nextos_native.operational_record WHERE record_id='task'")).rows[0].payload.status,'pendente');
+ assert.deepEqual((await h.db.query('SELECT revision::int AS rev,status,attempts FROM nextos_native.calendar_sync_job')).rows,[{rev:4,status:'pending',attempts:0}]);
+ assert.equal((await h.db.query('SELECT count(*)::int AS n FROM nextos_native.agenda_command')).rows[0].n,4);
 });

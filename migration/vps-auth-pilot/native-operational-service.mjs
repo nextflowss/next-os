@@ -5,6 +5,7 @@ import {publicResponsibleProfile} from '../../base44/shared/responsible-users.ts
 import {createFinanceSettlementAdapter,normalizeNativeSettlement,normalizeNativeReversal} from './native-finance-settlement.mjs';
 import {normalizeFinanceBatch,executeNativeFinanceBatch} from './native-finance-batch.mjs';
 import {normalizeNativeAutomation,prepareNativeAutomation} from './native-automation.mjs';
+import {normalizeAgendaCommand,prepareAgendaCommand} from './native-agenda-command.mjs';
 
 const scopePattern=/^[A-Za-z0-9_-]{1,120}$/;
 const tokenPattern=/^[A-Za-z0-9_-]{43}$/;
@@ -53,6 +54,7 @@ function checkedBody(body){
   if(['get_company_branding','get_proposal_company_identity'].includes(body.operation))throw fail(503,'NATIVE_INTEGRATION_NOT_READY');
   return false;
  }
+ if(body.operation==='command'&&body.resource==='Agenda')return 'agenda';
  if(body.operation==='command'&&body.resource==='Tarefa'&&body.action==='update'&&validId(body.id)&&
    typeof body.commandId==='string'&&commandPattern.test(body.commandId)&&plain(body.data)&&
    Object.keys(body.data).length===2&&body.data.status_manual_ativo===true&&states.has(body.data.status))return 'task';
@@ -168,7 +170,7 @@ export function createNativeOperationalService({withTransaction,record,key}){
     });
    }catch{return reply(503,'NATIVE_SERVICE_UNAVAILABLE');}
   }
-  let write,batch,automation;try{write=checkedBody(body);if(write==='finance')body=body.operation==='reverse_financial'?normalizeNativeReversal(body):normalizeNativeSettlement(body);if(write==='batch')batch=normalizeFinanceBatch(body);if(write==='automation')automation=normalizeNativeAutomation(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
+  let write,batch,automation;try{write=checkedBody(body);if(write==='finance')body=body.operation==='reverse_financial'?normalizeNativeReversal(body):normalizeNativeSettlement(body);if(write==='batch')batch=normalizeFinanceBatch(body);if(write==='automation')automation=normalizeNativeAutomation(body);if(write==='agenda')body=normalizeAgendaCommand(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
   try{
    return await withTransaction(async db=>{
     const {rows}=await db.query(nativeScopeSql,[hash(token),body.empresaId]);
@@ -227,7 +229,14 @@ export function createNativeOperationalService({withTransaction,record,key}){
      return {status:result.status,ok:result.ok,payload};
     };
     let result;
-    if(write==='automation'){
+    if(write==='agenda'){
+     const {entities,readRecord}=makeEntities({db,scope,companyId:body.empresaId,write:false,body,key:secret});
+     const op=await prepareAgendaCommand({db,scope,body,key:secret,entities,readRecord});
+     const response=await handleRequest(new Request('https://nextflowss.com/api/v1/native/authorized-data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),{createClient:()=>({auth:{me:async()=>scope.user},asServiceRole:{entities},functions:op.functions})});
+     const payload=await response.json();
+     if(!response.ok)throw op.rejection()??fail(response.status,payload.code??'NATIVE_COMMAND_REJECTED');
+     result={status:200,ok:true,payload:await op.confirm(payload)};
+    }else if(write==='automation'){
      const {entities,readRecord}=makeEntities({db,scope,companyId:body.empresaId,write:false,body,key:secret});
      // Only already linked active profiles may be looked up by the recurrence
      // core for assignment; no directory/profile data returned to the client.

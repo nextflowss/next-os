@@ -39,7 +39,7 @@ let server;
 try {
  assert.match((await q('SELECT version()')).rows[0].version,/^PostgreSQL 16\./);
  assert.equal((await q("SELECT count(*)::int AS n FROM pg_namespace WHERE nspname IN ('nextos_auth','nextos_privacy')")).rows[0].n,0);
- for (const f of ['schema','privacy-schema','staff-federated-schema','staff-limiter-schema','staff-projects-schema','portal-schema','staff-clients-schema','native-crm-schema','staff-deliveries-schema','native-operational-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-social-schema','native-daily-scheduler-schema','native-maintenance-schema','native-cycle-drive-schema']) await q(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
+ for (const f of ['schema','privacy-schema','staff-federated-schema','staff-limiter-schema','staff-projects-schema','portal-schema','staff-clients-schema','native-crm-schema','staff-deliveries-schema','native-operational-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-social-schema','native-daily-scheduler-schema','native-maintenance-schema','native-cycle-drive-schema','native-agenda-schema']) await q(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
  await q(`CREATE ROLE qa_auth NOLOGIN;
  CREATE ROLE qa_audit NOLOGIN;
  CREATE ROLE qa_limit NOLOGIN;
@@ -67,6 +67,9 @@ try {
  GRANT INSERT(company_id,kind,command_id,actor_id,source_id,fingerprint,created_ids,event_count) ON nextos_native.operational_automation_command TO qa_operational;
  GRANT INSERT(company_id,command_id,actor_id,source_id,movement_id,fingerprint) ON nextos_native.operational_finance_command TO qa_operational;
  GRANT INSERT(company_id,command_id,actor_id,task_id,fingerprint,event_status) ON nextos_native.operational_task_command TO qa_operational;
+ GRANT SELECT ON nextos_native.agenda_gate,nextos_native.agenda_command,nextos_native.calendar_sync_job TO qa_operational;
+ GRANT INSERT(company_id,command_id,actor_id,action,agenda_id,fingerprint,revision) ON nextos_native.agenda_command TO qa_operational;
+ GRANT INSERT(company_id,agenda_id,revision),UPDATE(revision,status,attempts,next_attempt_at,failure_code) ON nextos_native.calendar_sync_job TO qa_operational;
  CREATE ROLE qa_deliveries NOLOGIN;
  GRANT USAGE ON SCHEMA nextos_auth,nextos_read_model TO qa_deliveries;
  GRANT SELECT(id,enabled,credential_version) ON nextos_auth.identity TO qa_deliveries;
@@ -625,6 +628,26 @@ try {
  }});
  console.log('NEXTOS_CYCLE_DRIVE_QUEUE_PG16_OK');
  console.log('NEXTOS_WORKER_ROLE_BOUNDARIES_PG16_OK');
+ await q("INSERT INTO nextos_native.agenda_gate VALUES('QA-A',true)");
+ const agendaLogin=await call('/pilot/staff/login',{body:{email,password:pw}});
+ assert.equal(agendaLogin.status,200);
+ const agendaCookie=agendaLogin.headers['set-cookie'][0].split(';')[0];
+ const agendaCommand={operation:'command',resource:'Agenda',action:'create',commandId:'native-agenda-qa-001',data:{titulo:'Agenda nativa QA',tipo:'reuniao',ciclo_mensal_id:'op-cycle',responsavel_id:'op-profile',data:'2026-12-28',hora_inicio:'09:00',hora_fim:'10:00',status:'agendado'}};
+ const agendaResult=await op(agendaCommand,agendaCookie);
+ assert.equal(agendaResult.status,200,JSON.stringify(agendaResult.body));assert.equal(agendaResult.body.googleSync.queued,true);assert.equal(agendaResult.body.googleSync.synced,false);
+ const agendaId=agendaResult.body.record.id;
+ assert.equal((await op(agendaCommand,agendaCookie)).body.idempotentReplay,true);
+ const editAgenda={operation:'command',resource:'Agenda',action:'update',id:agendaId,commandId:'native-agenda-qa-002',data:{hora_inicio:'10:00',hora_fim:'11:00'}};
+ assert.equal((await op(editAgenda,agendaCookie)).status,200);
+ assert.equal((await op({operation:'command',resource:'Agenda',action:'archive',id:agendaId,commandId:'native-agenda-qa-003',reason:'QA'},agendaCookie)).status,200);
+ assert.equal((await op({operation:'command',resource:'Agenda',action:'restore',id:agendaId,commandId:'native-agenda-qa-004'},agendaCookie)).status,200);
+ assert.deepEqual((await q('SELECT revision::int AS revision,status FROM nextos_native.calendar_sync_job WHERE company_id=$1 AND agenda_id=$2',['QA-A',agendaId])).rows,[{revision:4,status:'pending'}]);
+ assert.equal((await op({operation:'get_record',resource:'Agenda',id:agendaId},agendaCookie)).body.record.hora_inicio,'10:00');
+ assert.equal((await call('/pilot/staff/logout',{method:'POST',cookie:agendaCookie})).status,200);
+ console.log('NEXTOS_NATIVE_AGENDA_COMMANDS_PG16_OK');
+ const {exerciseCalendarQueue}=await import('./native-calendar-qa.mjs');
+ await exerciseCalendarQueue({query:q,withConnection:async fn=>{const c=await db.connect();try{return await fn(c);}finally{c.release();}}});
+ console.log('NEXTOS_NATIVE_CALENDAR_QUEUE_PG16_OK');
  // Separate pristine database within this throwaway cluster, never the
  // populated integration-test database or a production installation.
  await q('CREATE DATABASE nextos_migration_bootstrap_qa');
