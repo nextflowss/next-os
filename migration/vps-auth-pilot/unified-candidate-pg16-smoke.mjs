@@ -9,6 +9,7 @@ import {createServer,request} from 'node:https';
 import {runInNewContext} from 'node:vm';
 import pg from 'pg';
 import {exerciseNativeDriveConsent} from './native-drive-consent-qa.mjs';
+import {exerciseNativeDriveVault} from './native-drive-consent-vault-qa.mjs';
 import {hashPassword} from './session.mjs';
 import {localDeliveryDay} from './staff-deliveries.mjs';
 import {createUnifiedCandidate} from './unified-candidate.mjs';
@@ -24,7 +25,7 @@ const db=new pg.Pool({host:'127.0.0.1',password:(await readFile(secretFile,'utf8
 const pw=randomBytes(24).toString('hex'), email='staff-qa@example.invalid';
 const q=(...args)=>db.query(...args);
 const asRole=role=>({async query(sql,args){
-  if (!['qa_auth','qa_audit','qa_limit','qa_projects','qa_portal','qa_portal_retention','qa_clients','qa_deliveries','qa_operational','qa_social_state','qa_social_federation','nextos_scheduler','nextos_drive_worker','nextos_calendar_worker'].includes(role)) throw Error('Role not allowed');
+  if (!['qa_auth','qa_audit','qa_limit','qa_projects','qa_portal','qa_portal_retention','qa_drive_vault','qa_clients','qa_deliveries','qa_operational','qa_social_state','qa_social_federation','nextos_scheduler','nextos_drive_worker','nextos_calendar_worker'].includes(role)) throw Error('Role not allowed');
   const client=await db.connect();
   try {
     await client.query('BEGIN');
@@ -263,7 +264,7 @@ try {
  const socialKey=generateKeyPairSync('rsa',{modulusLength:2048});
  const socialJwk={...socialKey.publicKey.export({format:'jwk'}),kid:'fixture-social-key',alg:'RS256',use:'sig'};
  let socialAuthorization=null;
- const social={providers:{google:{clientId:'fixture.apps.googleusercontent.com',clientSecret:'fixture-secret'}},
+ const social={providers:{google:{clientId:'fixture.apps.googleusercontent.com',clientSecret:'fixture-secret'},apple:{},microsoft:{}},
   statePool:asRole('qa_social_state'),federationPool:asRole('qa_social_federation'),
   async fetcher(url,options){
    assert.ok(socialAuthorization);
@@ -590,6 +591,8 @@ try {
  assert.equal((await call('/pilot/staff/logout',{method:'POST',cookie:finCookie})).status,200);
  console.log('NEXTOS_NATIVE_FINANCE_SETTLEMENT_OK');
  assert.deepEqual((await call('/auth/providers')).body,{providers:['google']});
+ assert.equal((await call('/auth/start/apple',{method:'POST'})).status,404);
+ assert.equal((await call('/auth/start/microsoft',{method:'POST'})).status,404);
  const socialStart=await call('/auth/start/google',{method:'POST'});
  assert.equal(socialStart.status,200);
  socialAuthorization=new URL(socialStart.body.authorizeUrl);
@@ -855,6 +858,8 @@ try {
   await exerciseOperationalBootstrap(isolated);
  }finally{await isolated.end().catch(()=>{});}
  console.log('NEXTOS_CANONICAL_BOOTSTRAP_PG16_OK');
+ await exerciseNativeDriveVault(q,asRole('qa_drive_vault'));
+ console.log('NEXTOS_DRIVE_CONSENT_VAULT_PG16_OK');
  console.log('NEXTOS_UNIFIED_HTTPS_PG16_OK');
  console.log('OK: HTTPS local em '+qaHost+'; senha sem PIN; sessão SQL; isolamento; logout; auditoria; limitador; projetos somente leitura paginados; seletor de empresas por sessão, vínculo e permissão.');
  console.log((await q('select version()')).rows[0].version);

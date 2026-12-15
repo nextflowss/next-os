@@ -1,7 +1,7 @@
 import {createHash,randomBytes} from 'node:crypto';
 import {checkDriveProvider} from './native-drive-provider-preflight.mjs';
 export const driveConsentPaths=Object.freeze({
- start:'/api/v1/native/drive-consent/start',callback:'/oauth/google/callback',confirm:'/oauth/google/confirmar',
+ panel:'/os/config/google-drive',panelScript:'/os/config/google-drive.js',start:'/api/v1/native/drive-consent/start',callback:'/oauth/google/callback',confirm:'/oauth/google/confirmar',
 });
 const scope='https://www.googleapis.com/auth/drive.file';
 const handle=()=>randomBytes(32).toString('base64url');
@@ -12,6 +12,32 @@ const hash=v=>createHash('sha256').update(v).digest('hex');
 const sharedHeaders={'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',
  'Content-Security-Policy':"default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"};
 const cookieName='__Host-nextos_drive_flow';
+const panelHeaders={...sharedHeaders,'Content-Security-Policy':"default-src 'none'; script-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"};
+const panel='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Google Drive da empresa | Next OS</title><script src="/os/config/google-drive.js" defer></script><main><h1>Google Drive da empresa</h1><p>O administrador conecta o armazenamento da empresa. Isso não muda o login da equipe.</p><form id="connect"><label for="workspace">Empresa</label><select id="workspace" required></select><button id="submit" type="submit" disabled>Conectar Drive da empresa</button></form><p id="feedback" role="status" aria-live="polite"></p></main>';
+const panelScript=`const q=id=>document.getElementById(id);
+const box=q('workspace'), button=q('submit'), feedback=q('feedback');
+const read=async(path,options)=>fetch(path,{...options,credentials:'same-origin',cache:'no-store',redirect:'error'});
+void (async()=>{
+ try{
+  const r=await read('/api/v1/staff/workspaces');
+  const x=r.ok?await r.json():null;
+  for(const item of x?.workspaces??[]){
+   if(typeof item?.companyId!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(item.companyId))continue;
+   const o=document.createElement('option');o.value=item.companyId;o.textContent=item.companyId;box.append(o);
+  }
+  if(!box.options.length)throw Error();button.disabled=false;
+ }catch{feedback.textContent='Entra no Next OS e seleciona uma empresa com acesso.';}
+})();
+q('connect').addEventListener('submit',async e=>{
+ e.preventDefault();if(button.disabled)return;button.disabled=true;feedback.textContent='';
+ try{
+  const r=await read('/api/v1/native/drive-consent/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({companyId:box.value})});
+  if(!r.ok)throw Error();
+  const next=new URL((await r.json()).authorizationUrl);
+  if(next.origin!=='https://accounts.google.com'||next.pathname!=='/o/oauth2/v2/auth'||next.username||next.password||next.hash)throw Error();
+  window.location.assign(next.href);
+ }catch{feedback.textContent='Só um administrador autorizado pode conectar o Drive desta empresa.';button.disabled=false;}
+});`;
 const completion='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Autorizar o Google Drive</title><h1>Autorizar o Google Drive</h1><p>Confirme para vincular esta autorização à sua empresa no Next OS.</p><form method="post" action="/oauth/google/confirmar"><button type="submit">Confirmar autorização</button></form>';
 const reply=(res,n,result)=>{res.writeHead(n,{...sharedHeaders,'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(result));};
 const navigate=(res,to)=>{res.writeHead(303,{...sharedHeaders,Location:to});res.end();};
@@ -45,7 +71,7 @@ const sessionDigest=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 const sameSession=(a,b)=>a&&key(a.actorId)&&sessionDigest(a.sessionRef)&&a.actorId===b.actorId&&a.sessionRef===b.sessionRef;
 // Capabilities must be injected by a trusted server. Never enable with an in-memory
 // production store. Flow transitions must be durable, single-use and atomic;
-// authorize must verify current in-scope staff admin session AND explicit Drive gate.
+// authorize must verify current in-scope company admin session AND the company Drive gate.
 export function createNativeDriveConsentHttp({origin,clientId,clientSecret,authorize,lookupTarget,store,stageCredential,fetcher=fetch,now=Date.now}){
  const u=new URL(origin);
  if(u.origin!==origin||u.protocol!=='https:'||!token(clientId)||!token(clientSecret)||typeof authorize!=='function'||
@@ -59,12 +85,17 @@ export function createNativeDriveConsentHttp({origin,clientId,clientSecret,autho
    if(typeof req.url!=='string'||req.url.length>6144||!req.url.startsWith('/')||req.url.startsWith('//'))return reply(res,400,{error:'invalid_request'});
    const url=new URL(req.url,origin);
    if(req.method==='POST'&&req.headers.origin!==origin)return reply(res,403,{error:'origin_required'});
+   if(req.method==='GET'&&!url.search&&[driveConsentPaths.panel,driveConsentPaths.panelScript].includes(url.pathname)){
+    const page=url.pathname===driveConsentPaths.panel;
+    res.writeHead(200,{...panelHeaders,'Content-Type':page?'text/html; charset=utf-8':'text/javascript; charset=utf-8'});
+    return res.end(page?panel:panelScript);
+   }
    if(url.pathname===driveConsentPaths.start&&req.method==='POST'){
     const body=await form(req);
     if(!body||url.search)return reply(res,400,{error:'invalid_request'});
     const {companyId}=body;
     const admin=await authorize(req,companyId);
-    const target=admin?await lookupTarget(companyId):null;
+    const target=admin?await lookupTarget(companyId,admin):null;
     if(!admin||!key(admin.actorId)||!sessionDigest(admin.sessionRef)||target?.companyId!==companyId||!key(target.credentialRef)||
        !key(target.expectedPermissionId)||!key(target.rootFolderId))return reply(res,403,{error:'drive_not_authorized'});
     const state=handle(),binding=handle(),verifier=handle();
@@ -92,7 +123,7 @@ export function createNativeDriveConsentHttp({origin,clientId,clientSecret,autho
      res.writeHead(200,{...sharedHeaders,'Content-Type':'text/html; charset=utf-8'});return res.end(completion);
     }
     if(!sameSession(await authorize(req,pending.companyId),pending))return reply(res,403,{error:'drive_not_authorized'});
-    const current=await lookupTarget(pending.companyId);
+    const current=await lookupTarget(pending.companyId,pending);
     if(!current||!['companyId','credentialRef','expectedPermissionId','rootFolderId'].every(k=>current[k]===pending.target?.[k]))
      return reply(res,409,{error:'drive_target_changed'});
     const ready=await store.consume({browserHash:hash(binding),flowHash:pending.flowHash,now:now()});
@@ -103,9 +134,9 @@ export function createNativeDriveConsentHttp({origin,clientId,clientSecret,autho
       redirect_uri:redirectUri,code:ready.code,code_verifier:ready.verifier});
     await checkDriveProvider({target:pending.target,fetchImpl:fetcher,getAccessToken:async()=>({companyId,credentialRef,accessToken:a.access_token})});
     if(!sameSession(await authorize(req,companyId),pending))return reply(res,403,{error:'drive_not_authorized'});
-    // Staging capability must atomically recheck gate/session and store encrypted,
+    // Staging capability must atomically recheck company admin, gate and session and store encrypted,
     // server-side only. It must never activate, replace or disclose credentials.
-    if(await stageCredential({companyId,credentialRef,actorId:pending.actorId,sessionRef:pending.sessionRef,clientId,refreshToken:a.refresh_token})!==true)
+    if(await stageCredential({companyId,credentialRef,actorId:pending.actorId,sessionRef:pending.sessionRef,target:pending.target,clientId,refreshToken:a.refresh_token})!==true)
      return reply(res,409,{error:'drive_staging_unavailable'});
     return reply(res,200,{status:'authorization_staged',activated:false,uploadVerified:false});
    }

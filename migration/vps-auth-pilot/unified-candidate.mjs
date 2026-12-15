@@ -1,5 +1,6 @@
 import {createNativeDriveConsentHttp,driveConsentPaths} from './native-drive-consent-http.mjs';
 import {postgresDriveConsentState} from './native-drive-consent-state.mjs';
+import {createDriveConsentVault} from './native-drive-consent-vault.mjs';
 const driveConsentRoutes=new Set(Object.values(driveConsentPaths));
 import {createNativeLoginUi,nativeLoginRoutes} from './native-login-ui.mjs';
 import {createNativeStaffUi} from './native-staff-ui.mjs';
@@ -71,20 +72,23 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
   append:postgresAuditAppend(pools.audit),consume:postgresStaffLimiter(pools.limiter),auditKey:staffKeys.auditKey,limiterKey:staffKeys.limiterKey});
  let socialAuth=null;
  if(social!==undefined){
+  const googleProviders=social.providers?.google?{google:social.providers.google}:{};
   const capabilities=[social.statePool,social.federationPool];
   if(capabilities.some(p=>typeof p?.query!=='function'||Object.values(pools).includes(p))||capabilities[0]===capabilities[1])throw TypeError('Separate OAuth state and federation capabilities required');
-  socialAuth=createNativeSocialHttp({origin,protocol:createSocialProtocol({origin,providers:social.providers,fetcher:social.fetcher}),
+  socialAuth=createNativeSocialHttp({origin,protocol:createSocialProtocol({origin,providers:googleProviders,fetcher:social.fetcher}),
    state:postgresSocialState(social.statePool),store:postgresSocialFederation(social.federationPool),
    revokeSessionHash:hash=>postgresStore(pools.auth).revokeSession(hash),
    record:createPrivacyAudit({key:staffKeys.auditKey,append:postgresAuditAppend(pools.audit)})});
  }
  let driveAuth=null;
  if(driveConsent!==undefined){
-  const {statePool,key,authorize,lookupTarget,stageCredential,clientId,clientSecret,fetcher}=driveConsent;
-  if(typeof statePool?.query!=='function'||Object.values(pools).includes(statePool)||statePool===social?.statePool||statePool===social?.federationPool)
-   throw TypeError('Dedicated Drive OAuth state pool required');
-  driveAuth=createNativeDriveConsentHttp({origin,clientId,clientSecret,authorize,lookupTarget,stageCredential,fetcher,
-   store:postgresDriveConsentState(statePool,key)});
+  const {statePool,key,vaultPool,vaultKey,clientId,clientSecret,fetcher}=driveConsent;
+  const dedicated=[statePool,vaultPool];
+  if(statePool===vaultPool||!Buffer.isBuffer(key)||!Buffer.isBuffer(vaultKey)||key.equals(vaultKey)||
+     dedicated.some(p=>typeof p?.query!=='function'||Object.values(pools).includes(p)||p===social?.statePool||p===social?.federationPool))
+   throw TypeError('Separate Drive OAuth state and vault pools and keys required');
+  driveAuth=createNativeDriveConsentHttp({origin,clientId,clientSecret,fetcher,
+   ...createDriveConsentVault({pool:vaultPool,key:vaultKey}),store:postgresDriveConsentState(statePool,key)});
  }
  const nativeLoginUi=nativeLoginAssets===undefined?null:createNativeLoginUi({origin,assets:nativeLoginAssets});
  if(nativeStaffAssets!==undefined&&!operational)throw TypeError('Native operational API required for original staff UI');

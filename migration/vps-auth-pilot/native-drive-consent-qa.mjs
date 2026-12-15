@@ -54,6 +54,11 @@ export async function exerciseNativeDriveConsent(q){
   const path=routes.callback+'?state='+state+'&code=fixture-code';
   return{path,browser,both:'qa-staff=valid; '+browser};
  }
+ const panelPage=await call(routes.panel);
+ assert.equal(panelPage.status,200);
+ assert.match(panelPage.body,/Conectar Drive da empresa/);
+ assert.match((await call(routes.panelScript)).body,/\/api\/v1\/staff\/workspaces/);
+ assert.doesNotMatch((await call(routes.panelScript)).body,/localStorage|sessionStorage|refreshToken/);
  assert.equal((await call(routes.start,{method:'POST',body:{companyId:'qa-company'}})).status,403);
  assert.equal((await call(routes.start,{method:'POST',cookie:'qa-staff=valid',body:{companyId:'other-company'}})).status,403);
  assert.equal((await call(routes.start,{method:'POST',cookie:'qa-staff=valid',body:{companyId:'qa-company'},ref:'https://other.invalid'})).status,403);

@@ -26,9 +26,7 @@ export async function nativePasswordLogin(email, password, { transport = fetch, 
 }
 
 const socialProviderEndpoints=Object.freeze({
- google:'https://accounts.google.com/o/oauth2/v2/auth',
- microsoft:'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',
- apple:'https://appleid.apple.com/auth/authorize'
+ google:'https://accounts.google.com/o/oauth2/v2/auth'
 });
 export async function listNativeSocialProviders({transport=fetch,signal}={}){
  try{

@@ -67,7 +67,7 @@ function NativeLogin() {
     setBusy(false);
     setSocialMessage('Não foi possível iniciar este login. Tenta novamente.');
   }
-  const providerLabels={google:'Google',microsoft:'Microsoft / Hotmail',apple:'Apple'};
+  const providerLabels={google:'Google'};
   return <EntrarOSLayout backLink={<LoginBackLink />} action={<>{expanded ? (
     <form id="staff-password" className="mt-6 space-y-3" onSubmit={submit}>
       <label htmlFor="staff-email" className="block text-xs font-semibold text-white/70">

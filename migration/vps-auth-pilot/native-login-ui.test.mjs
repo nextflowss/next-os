@@ -64,7 +64,8 @@ test('candidate and legacy login share the original presentation source and bran
 });
 
 test('social options come from configured server and redirect only to fixed provider endpoints',async()=>{
- assert.deepEqual(await listNativeSocialProviders({transport:async()=>result(200,{providers:['google','apple','unknown','google']})}),['google','apple']);
+ assert.deepEqual(await listNativeSocialProviders({transport:async()=>result(200,{providers:['google','apple','unknown','google']})}),['google']);
+ for(const disabled of ['apple','microsoft']) assert.equal(await startNativeSocialProvider(disabled,{transport:async()=>{throw Error('must not call');}}),null);
  const expected='https://accounts.google.com/o/oauth2/v2/auth?state=example';
  assert.equal(await startNativeSocialProvider('google',{transport:async(path,opts)=>{
   assert.equal(path,'/auth/start/google');assert.equal(opts.method,'POST');assert.equal(opts.credentials,'same-origin');return result(200,{authorizeUrl:expected});
