@@ -28,6 +28,7 @@ export function createNativeClient({transport=globalThis.fetch?.bind(globalThis)
     if(name==='manageNextOSAccess'){
      if(payload.operation==='list_my_workspaces')return {data:await post(api,{operation:'native_workspaces'})};
      if(payload.operation==='resolve_current_access')return {data:await post(api,{operation:'resolve_current_access',empresaId:payload.empresaId})};
+     if(payload.operation==='list_responsible_directory')return {data:await post(api,{operation:'list_responsible_directory',empresaId:payload.empresaId,resource:payload.resource})};
      throw denied();
     }
     if(name!=='nextosAuthorizedData'||!operations.has(payload.operation))throw denied();

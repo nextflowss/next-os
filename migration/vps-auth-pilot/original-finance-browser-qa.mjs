@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const mime={js:'text/javascript',css:'text/css',svg:'image/svg+xml',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',woff:'font/woff',woff2:'font/woff2',ttf:'font/ttf',ico:'image/x-icon'};
-const uiPaths=new Set(['/os/financeiro/receber','/os/financeiro/pagar','/os/financeiro/caixa','/os/financeiro/relatorios','/os/pecas']);
+const uiPaths=new Set(['/os/financeiro/receber','/os/financeiro/pagar','/os/financeiro/caixa','/os/financeiro/relatorios','/os/pecas','/os/clientes','/os/contratos','/os/projetos','/os/tarefas']);
 // The original bundle is enabled ONLY in the QA server's local route wrapper.
 export async function mountOriginalUiQa({origin,dist,next}){
  const expected=new URL(origin);
@@ -173,5 +173,32 @@ export async function checkOriginalDeliveriesInChromium({origin,cert,chrome,cook
   await send('Page.reload',{ignoreCache:true});
   await wait(standalone,'standalone delivery after reload');
   console.log('NEXTOS_ORIGINAL_CYCLE_AND_STANDALONE_CHROMIUM_OK');
+ }});
+}
+
+export async function checkOriginalOperationalReadsInChromium({origin,cert,chrome,cookie}){
+ await chromium({origin,cert,chrome,cookie,run:async({send,evaluate,viewport,wait})=>{
+  const contains=text=>'Boolean(document.body?.innerText?.includes('+JSON.stringify(text)+'))';
+  const value=text=>'Array.from(document.querySelectorAll("input,textarea")).some(e=>e.value==='+JSON.stringify(text)+'&&e.getClientRects().length)';
+  const cases=[
+   ['/os/clientes','UI CRM Cliente',390,false],
+   ['/os/contratos','UI Contrato Ativo',1366,false],
+   ['/os/projetos','UI Projeto Ativo',1366,false],
+   ['/os/tarefas?tarefa=ui-task-check','UI Tarefa Operacional',390,true],
+   ['/os/tarefas?view=agenda&agenda=ui-agenda-check','UI Agenda Reuniao',1366,true]
+  ];
+  for(const [path,title,width,form] of cases){
+   await viewport(width,width===390?844:768);
+   await send('Page.navigate',{url:origin+path});
+   const found=form?value(title):contains(title);
+   await wait(found,'original operational record '+title).catch(async error=>{
+    console.error('OPERATIONAL_SYNTHETIC_UI_DIAGNOSTIC',path,await evaluate('document.body?.innerText?.slice(-1200)'));
+    throw error;
+   });
+   assert.equal(await evaluate(contains('UI Outro Tenant')+'||'+value('UI Outro Tenant')),false);
+   await send('Page.reload',{ignoreCache:true});
+   await wait(found,'reload original operational record '+title);
+  }
+  console.log('NEXTOS_ORIGINAL_CRM_CONTRACT_PROJECT_TASK_AGENDA_CHROMIUM_OK');
  }});
 }

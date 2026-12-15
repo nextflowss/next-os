@@ -11,7 +11,7 @@ const make=(resource,id,company,fields={})=>({resource,id,company,payload:{id,em
 async function harness(t){
  const engine=new PGlite();t.after(()=>engine.close());
  const db={async query(sql,params){const result=await engine.query(sql,params);return {...result,rowCount:result.affectedRows??result.rows.length};}};
- for(const name of ['schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-operational-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema'])
+ for(const name of ['schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-operational-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-daily-scheduler-schema','native-maintenance-schema'])
   await engine.exec(await readFile(new URL('./'+name+'.sql',import.meta.url),'utf8'));
  for(const [id,email,role] of [['prod','prod@example.invalid','operations'],['fin','fin@example.invalid','finance']]){
   await db.query('INSERT INTO nextos_auth.identity(id,email,password_hash,enabled) VALUES($1,$2,$3,true)',[id,email,'scrypt.v1.'+'a'.repeat(32)+'.'+'b'.repeat(64)]);
@@ -271,4 +271,28 @@ test('original React session and workspace bridge only returns ready linked prof
  h.failAudit();assert.equal((await h.call({operation:'native_session',empresaId:undefined})).status,503);h.restoreAudit();
  await h.db.query("UPDATE nextos_native.operational_company SET read_ready=false WHERE company_id=$1",[scopeId]);
  assert.equal((await h.call({operation:'native_session',empresaId:undefined})).status,401);
+});
+
+test('original responsible directory and script evidence preserve role, plan and tenant projections',async t=>{
+ const h=await harness(t);
+ const directory=await h.call({operation:'list_responsible_directory',resource:'Tarefa'});
+ assert.equal(directory.status,200);
+ assert.deepEqual(directory.body.profiles.map(x=>x.id).sort(),['access-fin','access-prod']);
+ assert.ok(directory.body.profiles.every(x=>x.email===undefined&&x.email_normalizado===undefined&&x.whatsapp_numero_autorizado===undefined));
+ assert.ok(directory.body.profiles.find(x=>x.id==='access-prod').eligibleResources.includes('Tarefa'));
+ assert.equal((await h.call({operation:'list_responsible_directory',resource:'Tarefa'},h.finance)).status,403);
+ assert.equal((await h.call({operation:'list_responsible_directory',resource:'Tarefa',empresaId:otherId})).status,403);
+ assert.equal((await h.call({operation:'list_responsible_directory',resource:'UsuarioAcesso'})).status,400);
+ await h.db.query("UPDATE nextos_auth.membership SET enabled=false WHERE identity_id='fin' AND company_id=$1",[scopeId]);
+ assert.deepEqual((await h.call({operation:'list_responsible_directory',resource:'Tarefa'})).body.profiles.map(x=>x.id),['access-prod']);
+ h.failAudit();assert.equal((await h.call({operation:'list_responsible_directory',resource:'Tarefa'})).status,503);h.restoreAudit();
+ for(const [id,company] of [['script-owned',scopeId],['script-foreign',otherId]]){
+  await h.db.query("INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES($1,'RoteiroGeracao',$2,$3::jsonb)",[company,id,JSON.stringify({id,empresa_id:company,ciclo_mensal_id:'cycle',quantidade_roteiros:2,titulos:['A','B'],fixture_private:'not projected'})]);
+ }
+ assert.equal((await h.call({operation:'list_resources',resources:['RoteiroGeracao']})).status,403);
+ await h.db.query("UPDATE nextos_native.operational_profile SET payload=jsonb_set(payload,'{modulos_habilitados}','[\"tarefas\",\"ciclos\",\"roteiros_ia\"]'::jsonb) WHERE profile_id='access-prod'");
+ const scripts=await h.call({operation:'list_resources',resources:['RoteiroGeracao'],filters:{RoteiroGeracao:{ciclo_mensal_id:'cycle'}}});
+ assert.equal(scripts.status,200,JSON.stringify(scripts.body));assert.deepEqual(scripts.body.resources.RoteiroGeracao.map(r=>r.id),['script-owned']);
+ assert.equal(scripts.body.resources.RoteiroGeracao[0].fixture_private,undefined);
+ assert.equal((await h.call({operation:'get_record',resource:'RoteiroGeracao',id:'script-foreign'})).status,404);
 });

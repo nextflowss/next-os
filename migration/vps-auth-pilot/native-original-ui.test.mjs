@@ -21,3 +21,10 @@ test('native React facade never substitutes success for expired session or refus
  assert.equal(await c.auth.isAuthenticated(),false);
  await assert.rejects(c.functions.invoke('nextosAuthorizedData',{operation:'settle_financial',empresaId:'a'}),{status:401});
 });
+
+test('native directory bridge forwards only the selected tenant and eligible resource',async()=>{
+ let sent;
+ const c=createNativeClient({transport:async(path,init)=>{sent={path,body:JSON.parse(init.body)};return Response.json({profiles:[]});}});
+ assert.deepEqual(await c.functions.invoke('manageNextOSAccess',{operation:'list_responsible_directory',empresaId:'tenant',resource:'Tarefa',untrusted:'ignored'}),{data:{profiles:[]}});
+ assert.deepEqual(sent,{path:'/api/v1/native/authorized-data',body:{operation:'list_responsible_directory',empresaId:'tenant',resource:'Tarefa'}});
+});

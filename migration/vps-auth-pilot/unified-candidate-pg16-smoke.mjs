@@ -521,7 +521,7 @@ try {
  }
  if(process.env.NEXTOS_QA_ORIGINAL_CHROME||process.env.NEXTOS_QA_ORIGINAL_UI_DIR){
   if(!process.env.NEXTOS_QA_ORIGINAL_CHROME||!process.env.NEXTOS_QA_ORIGINAL_UI_DIR)throw Error('Both original-browser QA settings required');
-  const {mountOriginalUiQa,checkOriginalFinanceInChromium,checkOriginalDeliveriesInChromium}=await import('./original-finance-browser-qa.mjs');
+  const {mountOriginalUiQa,checkOriginalFinanceInChromium,checkOriginalDeliveriesInChromium,checkOriginalOperationalReadsInChromium}=await import('./original-finance-browser-qa.mjs');
   for(const [id,title,nature,direction,value,due] of [
    ['ui-account-a','UI Conta A','conta_receber','entrada',100,'2026-12-01'],
    ['ui-account-b','UI Conta B','conta_receber','entrada',200,'2026-12-02'],
@@ -570,6 +570,34 @@ try {
   const deliveryCookie=deliveryLogin.headers['set-cookie'][0].split(';')[0];
   await checkOriginalDeliveriesInChromium({origin,cert,chrome:process.env.NEXTOS_QA_ORIGINAL_CHROME,cookie:deliveryCookie});
   assert.equal((await call('/pilot/staff/logout',{method:'POST',cookie:deliveryCookie})).status,200);
+  // Dedicated admin fixture; no reuse of a real identity or production data.
+  const opUiEmail='original-ui-admin@example.invalid',opUiPassword=randomBytes(24).toString('hex');
+  await q("INSERT INTO nextos_auth.identity(id,email,password_hash,enabled) VALUES('qa-original-ui-admin',$1,$2,true)",[opUiEmail,await hashPassword(opUiPassword)]);
+  await q("INSERT INTO nextos_auth.membership VALUES ('qa-original-ui-admin','QA-A','admin',true)");
+  const uiProfile={id:'original-ui-admin-profile',empresa_id:'QA-A',user_id:'qa-original-ui-admin',email_normalizado:opUiEmail,nome:'UI Responsavel',status:'ativo',arquivado:false,papel:'admin',modulos_habilitados:['clientes','contratos','projetos','tarefas','ciclos','pecas','roteiros_ia','catalogo'],categorias_responsabilidade:[]};
+  await q('INSERT INTO nextos_native.operational_profile VALUES($1,$2,$3,$4::jsonb)',['QA-A','qa-original-ui-admin',uiProfile.id,JSON.stringify(uiProfile)]);
+  for(const [id,company,name] of [['ui-crm-check','QA-A','UI CRM Cliente'],['ui-crm-other','QA-B','UI Outro Tenant']]){
+   const c={id,empresa_id:company,nome:name,tipo_pessoa:'pf',status:'ativo',arquivado:false};
+   await q('INSERT INTO nextos_native.client(company_id,client_id,payload) VALUES($1,$2,$3::jsonb)',[company,id,JSON.stringify(c)]);
+   await q('INSERT INTO nextos_read_model.client_summary(company_id,client_id,display_name,person_type,status,archived) VALUES($1,$2,$3,\'pf\',\'ativo\',false)',[company,id,name]);
+  }
+  for(const [resource,id,company,fields] of [
+   ['Contrato','ui-contract-check','QA-A',{nome_contrato:'UI Contrato Ativo',cliente_id:'ui-crm-check',status_contrato:'ativo',valor_mensal:100,tipo_valor:'mensal',data_inicio:'2026-12-01',data_fim:'2027-12-31'}],
+   ['Projeto','ui-project-check','QA-A',{nome_projeto:'UI Projeto Ativo',cliente_id:'ui-crm-check',status:'planejamento',tipo_projeto:'servico_avulso',prazo:'2026-12-31'}],
+   ['Tarefa','ui-task-check','QA-A',{titulo:'UI Tarefa Operacional',cliente_id:'ui-crm-check',projeto_id:'ui-project-check',tipo:'outro',status:'pendente',prioridade:'normal',responsavel_id:uiProfile.id,prazo:'2026-12-31'}],
+   ['Agenda','ui-agenda-check','QA-A',{titulo:'UI Agenda Reuniao',cliente_id:'ui-crm-check',projeto_id:'ui-project-check',tarefa_id:'ui-task-check',responsavel_id:uiProfile.id,tipo:'reuniao',status:'agendado',data:'2026-12-31',hora_inicio:'09:00'}],
+   ['Projeto','ui-project-other','QA-B',{nome_projeto:'UI Outro Tenant',cliente_id:'ui-crm-other',status:'planejamento'}],
+   ['Contrato','ui-contract-other','QA-B',{nome_contrato:'UI Outro Tenant',cliente_id:'ui-crm-other',status_contrato:'ativo'}],
+   ['Tarefa','ui-task-other','QA-B',{titulo:'UI Outro Tenant',cliente_id:'ui-crm-other',status:'pendente'}],
+   ['Agenda','ui-agenda-other','QA-B',{titulo:'UI Outro Tenant',cliente_id:'ui-crm-other',data:'2026-12-31',hora_inicio:'09:00'}]
+  ]){
+   await q('INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES($1,$2,$3,$4::jsonb)',[company,resource,id,JSON.stringify({id,empresa_id:company,arquivado:false,...fields})]);
+  }
+  const opUiLogin=await call('/pilot/staff/login',{body:{email:opUiEmail,password:opUiPassword}});
+  assert.equal(opUiLogin.status,200);
+  const opUiCookie=opUiLogin.headers['set-cookie'][0].split(';')[0];
+  await checkOriginalOperationalReadsInChromium({origin,cert,chrome:process.env.NEXTOS_QA_ORIGINAL_CHROME,cookie:opUiCookie});
+  assert.equal((await call('/pilot/staff/logout',{method:'POST',cookie:opUiCookie})).status,200);
  }
  // Test the worker with the disposable database owner. Production still
  // requires a dedicated reviewed role; no real worker or provider is started.

@@ -87,7 +87,7 @@ jobs:
           NEXTOS_QA_PASSWORD_FILE="$work/pgpass" NEXTOS_QA_PORT="${bind##*:}" \
             NEXTOS_QA_ORIGINAL_CHROME="$(command -v google-chrome)" \
             NEXTOS_QA_ORIGINAL_UI_DIR="$GITHUB_WORKSPACE/migration/vps-auth-pilot/original-ui/dist" \
-            timeout 180 node "$work/migration/vps-auth-pilot/unified-candidate-pg16-smoke.mjs"
+            timeout 240 node "$work/migration/vps-auth-pilot/unified-candidate-pg16-smoke.mjs"
   native-login-build:
     runs-on: ubuntu-latest
     timeout-minutes: 9

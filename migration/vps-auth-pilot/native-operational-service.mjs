@@ -1,6 +1,7 @@
 import {createHash,createHmac} from 'node:crypto';
 import {handleRequest} from '../../base44/shared/function-handlers/nextosAuthorizedDataCore.ts';
-import {NEXTOS_MODULES,PLAN_MAX_MODULES,resolveAccessProfile,policyMetadata} from '../../base44/shared/nextos-access.ts';
+import {NEXTOS_MODULES,PLAN_MAX_MODULES,resolveAccessProfile,policyMetadata,canPerform} from '../../base44/shared/nextos-access.ts';
+import {publicResponsibleProfile} from '../../base44/shared/responsible-users.ts';
 import {createFinanceSettlementAdapter,normalizeNativeSettlement,normalizeNativeReversal} from './native-finance-settlement.mjs';
 import {normalizeFinanceBatch,executeNativeFinanceBatch} from './native-finance-batch.mjs';
 import {normalizeNativeAutomation,prepareNativeAutomation} from './native-automation.mjs';
@@ -10,7 +11,8 @@ const tokenPattern=/^[A-Za-z0-9_-]{43}$/;
 const commandPattern=/^[A-Za-z0-9:_-]{8,128}$/;
 const sortPattern=/^-?[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const fieldsPattern=/^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
-const resources=new Set(['Cliente','Catalogo','Projeto','CicloMensal','Tarefa','PecaConteudo','Agenda','Contrato','Financeiro','ApontamentoHora','Patrimonio','SimulacaoDivisao']);
+const resources=new Set(['Cliente','Catalogo','Projeto','CicloMensal','Tarefa','PecaConteudo','Agenda','Contrato','Financeiro','ApontamentoHora','Patrimonio','SimulacaoDivisao','RoteiroGeracao']);
+const responsibleResources=new Set(['Tarefa','PecaConteudo','Projeto','CicloMensal','Cliente','Contrato','Financeiro']);
 const reads=new Set(['list_resources','list_related_records','get_record','list_financial_settlements','list_time_entries','get_company_branding','get_proposal_company_identity']);
 const roles={admin:'admin',commercial:'comercial',finance:'financeiro',operations:'producao'};
 const moduleSet=new Set(NEXTOS_MODULES);
@@ -40,6 +42,10 @@ function validatedScope(row,companyId){
 function checkedBody(body){
  if(!plain(body)||!validId(body.empresaId))throw fail(400,'INVALID_NATIVE_SCOPE');
  if(body.operation==='resolve_current_access'&&Object.keys(body).every(k=>['operation','empresaId'].includes(k)))return false;
+ if(body.operation==='list_responsible_directory'){
+  if(!responsibleResources.has(body.resource)||Object.keys(body).some(k=>!['operation','empresaId','resource'].includes(k)))throw fail(400,'INVALID_RESPONSIBLE_RESOURCE');
+  return false;
+ }
  if(reads.has(body.operation)){
   if(body.operation==='list_resources'&&(!Array.isArray(body.resources)||!body.resources.length||body.resources.length>10||body.resources.some(r=>!resources.has(r))))throw fail(400,'NATIVE_RESOURCE_NOT_AVAILABLE');
   if(['list_related_records','get_record'].includes(body.operation)&&!resources.has(body.resource))throw fail(400,'NATIVE_RESOURCE_NOT_AVAILABLE');
@@ -168,6 +174,24 @@ export function createNativeOperationalService({withTransaction,record,key}){
     const {rows}=await db.query(nativeScopeSql,[hash(token),body.empresaId]);
     const scope=rows.length===1?validatedScope(rows[0],body.empresaId):null;
     if(!scope){await record({action:'access',outcome:'denied'});return reply(403,'FORBIDDEN');}
+    if(body.operation==='list_responsible_directory'){
+     const profile={...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true};
+     if(!canPerform(profile,'read',body.resource))throw fail(403,'FORBIDDEN');
+     const {rows:linked}=await db.query(`SELECT i.id,i.email,m.role,p.payload AS profile
+      FROM nextos_native.operational_profile p
+      JOIN nextos_auth.membership m ON m.company_id=p.company_id AND m.identity_id=p.identity_id AND m.enabled
+      JOIN nextos_auth.identity i ON i.id=p.identity_id AND i.enabled
+      WHERE p.company_id=$1 AND p.payload->>'status'='ativo' AND p.payload->'arquivado'='false'::jsonb
+      ORDER BY p.profile_id LIMIT 501`,[body.empresaId]);
+     if(linked.length>=500)throw fail(503,'NATIVE_SCOPE_INCOMPLETE');
+     const profiles=linked.map(row=>{
+      const checked=validatedScope({...row,company:scope.company,manualTaskReady:scope.manualTaskReady},body.empresaId);
+      if(!checked)throw fail(503,'NATIVE_SCOPE_MISMATCH');
+      return publicResponsibleProfile({...checked.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true});
+     }).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
+     await record({action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId});
+     return Response.json({profiles,policy:policyMetadata(scope.company.plano)});
+    }
     if(body.operation==='resolve_current_access'){
      const {entities}=makeEntities({db,scope,companyId:body.empresaId,write:false,body,key:secret});
      const access=await resolveAccessProfile(scope.user,entities,{empresaId:body.empresaId,allowBootstrap:false,touchLastAccess:false});
