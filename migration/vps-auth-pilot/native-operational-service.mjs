@@ -1,6 +1,7 @@
 import {createHash,createHmac} from 'node:crypto';
 import {handleRequest} from '../../base44/shared/function-handlers/nextosAuthorizedDataCore.ts';
 import {NEXTOS_MODULES,PLAN_MAX_MODULES} from '../../base44/shared/nextos-access.ts';
+import {createFinanceSettlementAdapter,normalizeNativeSettlement} from './native-finance-settlement.mjs';
 
 const scopePattern=/^[A-Za-z0-9_-]{1,120}$/;
 const tokenPattern=/^[A-Za-z0-9_-]{43}$/;
@@ -45,7 +46,8 @@ function checkedBody(body){
  }
  if(body.operation==='command'&&body.resource==='Tarefa'&&body.action==='update'&&validId(body.id)&&
    typeof body.commandId==='string'&&commandPattern.test(body.commandId)&&plain(body.data)&&
-   Object.keys(body.data).length===2&&body.data.status_manual_ativo===true&&states.has(body.data.status))return true;
+   Object.keys(body.data).length===2&&body.data.status_manual_ativo===true&&states.has(body.data.status))return 'task';
+ if(body.operation==='settle_financial')return 'finance';
  // Never send unsupported commands to the core: no bypass, synthetic writes,
  // finance settlement or external integration until their adapters are ready.
  throw fail(503,'NATIVE_OPERATION_NOT_READY');
@@ -129,7 +131,7 @@ function makeEntities({db,scope,companyId,write,body,key}){
   if(rowCount!==1)throw fail(503,'NATIVE_WRITE_UNCONFIRMED');
   mutationWritten=true;return checkedRecord(rows[0].payload,companyId,id);
  };
- return {entities,confirmed:()=>mutationWritten&&eventWritten};
+ return {entities,readRecord,confirmed:()=>mutationWritten&&eventWritten};
 }
 // A real PostgreSQL transaction, supplied by the existing native driver adapter.
 // The browser only talks to the same-origin service, not a generic entity API.
@@ -138,30 +140,36 @@ export function createNativeOperationalService({withTransaction,record,key}){
  const secret=Buffer.from(key);
  return async({token,body})=>{
   if(typeof token!=='string'||!tokenPattern.test(token))return reply(401,'UNAUTHENTICATED');
-  let write;try{write=checkedBody(body);}catch(e){return reply(e.status,e.code);}
+  let write;try{write=checkedBody(body);if(write==='finance')body=normalizeNativeSettlement(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
   try{
    return await withTransaction(async db=>{
     const {rows}=await db.query(nativeScopeSql,[hash(token),body.empresaId]);
     const scope=rows.length===1?validatedScope(rows[0],body.empresaId):null;
     if(!scope){await record({action:'access',outcome:'denied'});return reply(403,'FORBIDDEN');}
-    if(write&&!scope.manualTaskReady)return reply(503,'NATIVE_OPERATION_NOT_READY');
+    if(write==='task'&&!scope.manualTaskReady)return reply(503,'NATIVE_OPERATION_NOT_READY');
     // Serialize manual commands per company in PostgreSQL. No process-local
     // lock as the sole protection across replicas. Recheck the session after lock.
     if(write){
      await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[body.empresaId]);
      const check=await db.query(nativeScopeSql,[hash(token),body.empresaId]);
      const renewed=check.rows.length===1?validatedScope(check.rows[0],body.empresaId):null;
-     if(!renewed||!renewed.manualTaskReady||JSON.stringify(renewed)!==JSON.stringify(scope))throw fail(403,'FORBIDDEN');
-     const previous=await db.query('SELECT fingerprint FROM nextos_native.operational_task_command WHERE company_id=$1 AND command_id=$2',[body.empresaId,body.commandId]);
-     const fingerprint=createHmac('sha256',secret).update(JSON.stringify([body.empresaId,scope.user.id,body.id,body.data.status])).digest('hex');
-     if(previous.rows.length&&previous.rows[0].fingerprint!==fingerprint)throw fail(409,'COMMAND_REPLAY_CONFLICT');
+     if(!renewed||(write==='task'&&!renewed.manualTaskReady)||JSON.stringify(renewed)!==JSON.stringify(scope))throw fail(403,'FORBIDDEN');
+     if(write==='task'){
+      const previous=await db.query('SELECT fingerprint FROM nextos_native.operational_task_command WHERE company_id=$1 AND command_id=$2',[body.empresaId,body.commandId]);
+      const fingerprint=createHmac('sha256',secret).update(JSON.stringify([body.empresaId,scope.user.id,body.id,body.data.status])).digest('hex');
+      if(previous.rows.length&&previous.rows[0].fingerprint!==fingerprint)throw fail(409,'COMMAND_REPLAY_CONFLICT');
+      if((await db.query('SELECT 1 FROM nextos_native.operational_finance_command WHERE company_id=$1 AND command_id=$2',[body.empresaId,body.commandId])).rows.length)throw fail(409,'COMMAND_REPLAY_CONFLICT');
+     }
     }
-    const {entities,confirmed}=makeEntities({db,scope,companyId:body.empresaId,write,body,key:secret});
+    const {entities,readRecord,confirmed}=makeEntities({db,scope,companyId:body.empresaId,write:write==='task',body,key:secret});
+    const finance=write==='finance'?await createFinanceSettlementAdapter({db,scope,body,key:secret,readRecord,finance:entities.Financeiro}):null;
+    if(finance)entities.EventoSistema.create=finance.capture;
     const result=await handleRequest(new Request('https://nextflowss.com/api/v1/native/authorized-data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),
       {createClient:()=>({auth:{me:async()=>scope.user},asServiceRole:{entities}})});
     const payload=await result.json();
-    if(write&&(!result.ok||payload.auditRecorded!==true||(!payload.idempotentReplay&&!confirmed())))
+    if(write&&(!result.ok||payload.auditRecorded!==true||(write==='task'&&!payload.idempotentReplay&&!confirmed())))
       throw fail(result.ok?503:result.status,result.ok?'NATIVE_WRITE_UNCONFIRMED':(payload.code??'NATIVE_COMMAND_REJECTED'));
+    if(finance)await finance.confirm(payload);
     // No raw names, document values, session tokens or event payloads in the
     // privacy audit. A failed sink prevents data delivery/command confirmation.
     await record(!result.ok?{action:'access',outcome:'denied'}:{action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId});
@@ -169,6 +177,7 @@ export function createNativeOperationalService({withTransaction,record,key}){
    });
   }catch(e){
    const status=[400,401,403,404,409,422].includes(e?.status)?e.status:503;
+   if(status===403){try{await record({action:'access',outcome:'denied'});}catch{return reply(503,'NATIVE_SERVICE_UNAVAILABLE');}}
    return reply(status,status===503?'NATIVE_SERVICE_UNAVAILABLE':String(e?.code??'NATIVE_COMMAND_REJECTED').replace(/[^A-Z0-9_]/g,'').slice(0,80)||'NATIVE_COMMAND_REJECTED');
   }
  };

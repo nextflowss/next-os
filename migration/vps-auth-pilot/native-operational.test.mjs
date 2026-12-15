@@ -11,7 +11,7 @@ const make=(resource,id,company,fields={})=>({resource,id,company,payload:{id,em
 async function harness(t){
  const engine=new PGlite();t.after(()=>engine.close());
  const db={async query(sql,params){const result=await engine.query(sql,params);return {...result,rowCount:result.affectedRows??result.rows.length};}};
- for(const name of ['schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-operational-schema'])
+ for(const name of ['schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-operational-schema','native-finance-schema'])
   await engine.exec(await readFile(new URL('./'+name+'.sql',import.meta.url),'utf8'));
  for(const [id,email,role] of [['prod','prod@example.invalid','operations'],['fin','fin@example.invalid','finance']]){
   await db.query('INSERT INTO nextos_auth.identity(id,email,password_hash,enabled) VALUES($1,$2,$3,true)',[id,email,'scrypt.v1.'+'a'.repeat(32)+'.'+'b'.repeat(64)]);
@@ -23,6 +23,7 @@ async function harness(t){
   const profile={id:'access-'+identity,empresa_id:scopeId,user_id:identity,email_normalizado:identity+'@example.invalid',status:'ativo',arquivado:false,papel,modulos_habilitados:modules,categorias_responsabilidade:[]};
   await db.query('INSERT INTO nextos_native.operational_profile VALUES($1,$2,$3,$4::jsonb)',[scopeId,identity,profile.id,JSON.stringify(profile)]);
  }
+ await db.query('INSERT INTO nextos_native.operational_finance_gate VALUES($1,true)',[scopeId]);
  const t2='F'.repeat(43);
  for(const [id,raw] of [['prod',token],['fin',t2]])
   await db.query("INSERT INTO nextos_auth.session(token_hash,identity_id,credential_version,expires_at) SELECT $1,id,credential_version,now()+interval '1 hour' FROM nextos_auth.identity WHERE id=$2",[createHash('sha256').update(raw).digest('hex'),id]);
@@ -32,14 +33,14 @@ async function harness(t){
   make('Tarefa','foreign-task',otherId,{titulo:'Privado',status:'pendente'}),
   make('CicloMensal','cycle',scopeId,{nome_ciclo:'Ciclo teste',status_do_ciclo:'ativo',responsavel_id:'access-prod',orcamento:99}),
   make('Contrato','contract',scopeId,{nome_contrato:'Contrato teste',cliente_id:'c1',status_contrato:'ativo',valor_mensal:500,custo_interno:80}),
-  make('Financeiro','invoice',scopeId,{registro_financeiro:'Conta teste',natureza:'conta_receber',status_pagamento:'pendente',total_previsto:500}),
+  make('Financeiro','invoice',scopeId,{registro_financeiro:'Conta teste',natureza:'conta_receber',status_pagamento:'pendente',total_previsto:500,tipo_movimento:'entrada',total_baixado:0,saldo_aberto:500,data_vencimento:'2026-12-31'}),
   make('Financeiro','cash',scopeId,{registro_financeiro:'Caixa teste',natureza:'entrada_avulsa',total_previsto:300})
  ])await db.query('INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES($1,$2,$3,$4::jsonb)',[item.company,item.resource,item.id,JSON.stringify(item.payload)]);
  const audit=[];let failAudit=false;
  const tx=async fn=>{await db.query('BEGIN');try{const value=await fn(db);await db.query('COMMIT');return value;}catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}};
  const execute=createNativeOperationalService({withTransaction:tx,key:Buffer.alloc(32,7),record:async event=>{if(failAudit)throw Error('offline');audit.push(event);}});
  const call=async(body,raw=token)=>{const r=await execute({token:raw,body:{empresaId:scopeId,...body}});return {status:r.status,body:await r.json()};};
- return {db,call,finance:t2,audit,failAudit:()=>failAudit=true};
+ return {db,call,finance:t2,audit,failAudit:()=>failAudit=true,restoreAudit:()=>failAudit=false};
 }
 test('original rules on native SQL preserve scoped tasks, cycles, contracts and finance',async t=>{
  const h=await harness(t);
@@ -71,4 +72,35 @@ test('manual task status uses original responsibility and status rules with SQL 
  h.failAudit();const failure=await h.call({...command,commandId:'task-command-003',data:{status_manual_ativo:true,status:'pendente'}});
  assert.equal(failure.status,503);
  assert.equal((await h.db.query("SELECT payload FROM nextos_native.operational_record WHERE record_id='task'")).rows[0].payload.status,'concluida');
+});
+
+test('native settlement uses original ledger rules and atomic replay for partial Pix and total cash',async t=>{
+ const h=await harness(t);
+ const command={operation:'settle_financial',id:'invoice',commandId:'finance-command-001',data:{valor:120,data_pagamento:'2026-12-14',metodo_pagamento:'pix',observacao:'fixture-private-note'}};
+ assert.equal((await h.call(command)).status,403);
+ await h.db.query("UPDATE nextos_native.operational_finance_gate SET settlement_ready=false");
+ assert.equal((await h.call(command,h.finance)).status,503);
+ await h.db.query("UPDATE nextos_native.operational_finance_gate SET settlement_ready=true");
+ assert.equal((await h.call({...command,empresaId:otherId},h.finance)).status,403);
+ assert.equal((await h.call({...command,data:{...command.data,valor:501}},h.finance)).status,409);
+ const first=await h.call(command,h.finance);
+ assert.equal(first.status,200,JSON.stringify(first.body));assert.equal(first.body.record.total_baixado,120);assert.equal(first.body.record.saldo_aberto,380);
+ assert.equal(first.body.settlement.baixa_tipo,'parcial');assert.equal(first.body.settlement.metodo_pagamento,'pix');assert.equal(first.body.idempotentReplay,false);
+ const replay=await h.call(command,h.finance);assert.equal(replay.status,200);assert.equal(replay.body.idempotentReplay,true);assert.equal(replay.body.settlement.id,first.body.settlement.id);
+ assert.equal((await h.call({...command,data:{...command.data,valor:130}},h.finance)).status,409);
+ const total={...command,commandId:'finance-command-002',data:{valor:380,data_pagamento:'2026-12-14',metodo_pagamento:'dinheiro'}};
+ h.failAudit();
+ assert.equal((await h.call(total,h.finance)).status,503);
+ assert.equal((await h.db.query("SELECT payload FROM nextos_native.operational_record WHERE record_id='invoice'")).rows[0].payload.saldo_aberto,380);
+ assert.equal((await h.db.query('SELECT count(*)::int AS n FROM nextos_native.operational_finance_command')).rows[0].n,1);
+ assert.equal((await h.db.query("SELECT count(*)::int AS n FROM nextos_native.operational_record WHERE payload->>'financeiro_origem_id'='invoice'")).rows[0].n,1);
+ h.restoreAudit();
+ const last=await h.call(total,h.finance);assert.equal(last.status,200,JSON.stringify(last.body));assert.equal(last.body.record.status_pagamento,'pago');assert.equal(last.body.record.saldo_aberto,0);assert.equal(last.body.settlement.baixa_tipo,'total');
+ assert.equal((await h.call(total,h.finance)).body.idempotentReplay,true);
+ const receipts=(await h.db.query('SELECT * FROM nextos_native.operational_finance_command')).rows;
+ assert.equal(receipts.length,2);assert.ok(!JSON.stringify(receipts).includes('fixture-private-note'));assert.ok(!JSON.stringify(receipts).includes(h.finance));
+ assert.equal((await h.db.query("SELECT revision::int AS revision FROM nextos_native.operational_record WHERE record_id='invoice'")).rows[0].revision,3);
+ const history=await h.call({operation:'list_financial_settlements',id:'invoice'},h.finance);
+ assert.equal(history.status,200);assert.equal(history.body.settlements.length,2);
+ assert.deepEqual(new Set(history.body.settlements.map(x=>x.metodo_pagamento)),new Set(['pix','dinheiro']));
 });
