@@ -1,0 +1,40 @@
+// Build-time native substitute for the original SDK facade. Unsupported calls fail closed.
+const denied=()=>Object.assign(new Error('Operação ainda não integrada ao Next OS independente.'),{status:503,code:'NATIVE_OPERATION_NOT_READY'});
+const unavailable=()=>Promise.reject(denied());
+const validObject=v=>v&&typeof v==='object'&&!Array.isArray(v);
+const api='/api/v1/native/authorized-data';
+const operations=new Set(['list_resources','list_related_records','get_record','list_financial_settlements','list_time_entries','settle_financial','reverse_financial','settle_financial_batch','generate_contract_financial','create_recurring_tasks','command']);
+export function createNativeClient({transport=globalThis.fetch?.bind(globalThis),navigate=path=>window.location.assign(path)}={}){
+ async function post(path,payload){
+  if(typeof transport!=='function')throw denied();
+  const r=await transport(path,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  let value;try{value=await r.json();}catch{throw Object.assign(new Error('Resposta inválida do servidor independente.'),{status:503,code:'INVALID_DATA_RESPONSE'});}
+  if(!r.ok)throw Object.assign(new Error(typeof value?.error==='string'?value.error:'Solicitação recusada.'),{status:r.status,code:typeof value?.code==='string'?value.code:'NATIVE_REQUEST_FAILED'});
+  if(!validObject(value)||value.error)throw denied();
+  return value;
+ }
+ const unsupported=new Proxy(Object.create(null),{get:(_t,key)=>key==='then'?undefined:unavailable});
+ const namespace=new Proxy(Object.create(null),{get:(_t,key)=>key==='then'?undefined:unsupported});
+ const auth={
+  async me(){const r=await post(api,{operation:'native_session'});if(!r.user?.id)throw denied();return r.user;},
+  async isAuthenticated(){try{await auth.me();return true;}catch(e){if(e.status===401)return false;throw e;}},
+  redirectToLogin(){navigate('/entrar');},
+  async logout(){try{await post('/pilot/staff/logout',{});navigate('/entrar');}catch(e){console.error('Não foi possível confirmar o encerramento da sessão nativa.',e.code||'NATIVE_LOGOUT_FAILED');}}
+ };
+ return {auth,entities:namespace,integrations:namespace,appLogs:unsupported,users:unsupported,agents:unsupported,
+  functions:{
+   async invoke(name,payload={}){
+    if(!validObject(payload))throw denied();
+    if(name==='manageNextOSAccess'){
+     if(payload.operation==='list_my_workspaces')return {data:await post(api,{operation:'native_workspaces'})};
+     if(payload.operation==='resolve_current_access')return {data:await post(api,{operation:'resolve_current_access',empresaId:payload.empresaId})};
+     throw denied();
+    }
+    if(name!=='nextosAuthorizedData'||!operations.has(payload.operation))throw denied();
+    return {data:await post(api,payload)};
+   },
+   fetch:unavailable
+  }
+ };
+}
+export const base44=createNativeClient();

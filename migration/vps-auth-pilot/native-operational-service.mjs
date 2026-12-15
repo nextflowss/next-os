@@ -1,6 +1,6 @@
 import {createHash,createHmac} from 'node:crypto';
 import {handleRequest} from '../../base44/shared/function-handlers/nextosAuthorizedDataCore.ts';
-import {NEXTOS_MODULES,PLAN_MAX_MODULES} from '../../base44/shared/nextos-access.ts';
+import {NEXTOS_MODULES,PLAN_MAX_MODULES,resolveAccessProfile,policyMetadata} from '../../base44/shared/nextos-access.ts';
 import {createFinanceSettlementAdapter,normalizeNativeSettlement,normalizeNativeReversal} from './native-finance-settlement.mjs';
 import {normalizeFinanceBatch,executeNativeFinanceBatch} from './native-finance-batch.mjs';
 import {normalizeNativeAutomation,prepareNativeAutomation} from './native-automation.mjs';
@@ -39,6 +39,7 @@ function validatedScope(row,companyId){
 }
 function checkedBody(body){
  if(!plain(body)||!validId(body.empresaId))throw fail(400,'INVALID_NATIVE_SCOPE');
+ if(body.operation==='resolve_current_access'&&Object.keys(body).every(k=>['operation','empresaId'].includes(k)))return false;
  if(reads.has(body.operation)){
   if(body.operation==='list_resources'&&(!Array.isArray(body.resources)||!body.resources.length||body.resources.length>10||body.resources.some(r=>!resources.has(r))))throw fail(400,'NATIVE_RESOURCE_NOT_AVAILABLE');
   if(['list_related_records','get_record'].includes(body.operation)&&!resources.has(body.resource))throw fail(400,'NATIVE_RESOURCE_NOT_AVAILABLE');
@@ -144,12 +145,36 @@ export function createNativeOperationalService({withTransaction,record,key}){
  const secret=Buffer.from(key);
  return async({token,body})=>{
   if(typeof token!=='string'||!tokenPattern.test(token))return reply(401,'UNAUTHENTICATED');
+  if(['native_session','native_workspaces'].includes(body?.operation)){
+   if(!plain(body)||Object.keys(body).some(k=>k!=='operation'))return reply(400,'INVALID_NATIVE_REQUEST');
+   try{
+    return await withTransaction(async db=>{
+     const {rows}=await db.query(nativeScopeSql.replace(' AND m.company_id=$2','')+' ORDER BY m.company_id LIMIT 501',[hash(token)]);
+     if(rows.length>500)throw fail(503,'NATIVE_SCOPE_INCOMPLETE');
+     const scopes=rows.map(row=>validatedScope(row,row.company?.id));
+     if(scopes.some(s=>!s)||new Set(scopes.map(s=>s.company.id)).size!==scopes.length)throw fail(503,'NATIVE_SCOPE_MISMATCH');
+     if(!scopes.length){await record({action:'access',outcome:'denied'});return reply(401,'UNAUTHENTICATED');}
+     for(const s of scopes)await record({action:'access',outcome:'allowed',actorId:s.user.id,companyId:s.company.id});
+     return Response.json(body.operation==='native_session'?{user:scopes[0].user}:{workspaces:scopes.map(s=>({
+      empresaId:s.company.id,nome:s.company.nome_fantasia||s.company.nome||'Empresa',plano:s.company.plano,status:s.company.status,
+      billingRecoveryOnly:false,papel:s.profile.papel,profileStatus:s.profile.status
+     }))});
+    });
+   }catch{return reply(503,'NATIVE_SERVICE_UNAVAILABLE');}
+  }
   let write,batch,automation;try{write=checkedBody(body);if(write==='finance')body=body.operation==='reverse_financial'?normalizeNativeReversal(body):normalizeNativeSettlement(body);if(write==='batch')batch=normalizeFinanceBatch(body);if(write==='automation')automation=normalizeNativeAutomation(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
   try{
    return await withTransaction(async db=>{
     const {rows}=await db.query(nativeScopeSql,[hash(token),body.empresaId]);
     const scope=rows.length===1?validatedScope(rows[0],body.empresaId):null;
     if(!scope){await record({action:'access',outcome:'denied'});return reply(403,'FORBIDDEN');}
+    if(body.operation==='resolve_current_access'){
+     const {entities}=makeEntities({db,scope,companyId:body.empresaId,write:false,body,key:secret});
+     const access=await resolveAccessProfile(scope.user,entities,{empresaId:body.empresaId,allowBootstrap:false,touchLastAccess:false});
+     await record(access.allowed?{action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId}:{action:'access',outcome:'denied'});
+     return Response.json({allowed:access.allowed,reason:access.reason,accessProfile:access.profile,policy:policyMetadata(scope.company.plano),
+      nativeAdmin:false,nativeInviteSupported:false,nativeInviteRequiresNativeAdmin:true,nativeResendSupported:false,nativeRemovalSupported:false});
+    }
     if(write==='task'&&!scope.manualTaskReady)return reply(503,'NATIVE_OPERATION_NOT_READY');
     // Serialize manual commands per company in PostgreSQL. No process-local
     // lock as the sole protection across replicas. Recheck the session after lock.

@@ -158,7 +158,7 @@ export const AuthProvider = ({ children }) => {
   }, [applyAccessFailure, applyAccessResolution]);
 
   useEffect(() => {
-    if (appParams.token) void checkUserAuth();
+    if (appParams.token || appParams.nativeSession === true) void checkUserAuth();
     else {
       setAuthChecked(true);
       setIsLoadingAuth(false);

@@ -5,7 +5,7 @@ on:
     paths:
       - 'migration/vps-auth-pilot/**'
       - 'base44/shared/**'
-      - 'src/features/os/financeiro/batchSettlement.js'
+      - 'src/**'
       - 'src/services/contratos/contract-*.js'
       - 'src/lib/financial-display.js'
       - 'src/lib/client-display.js'
@@ -107,3 +107,11 @@ jobs:
           node --test migration/vps-auth-pilot/native-login-ui.test.mjs
       - name: Regression of the original shared frontend planners
         run: npm run test:frontend -- src/features/os/financeiro/batchSettlement.test.js src/services/contratos/contract-cycle-period.test.js src/services/contratos/contract-financial-schedule.matching.test.js src/services/contratos/contract-financial-schedule.test.js
+      - name: Compile original React application with native adapter and no Base44 SDK
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/vite build --config migration/vps-auth-pilot/original-ui/vite.config.mjs
+          test -s migration/vps-auth-pilot/original-ui/dist/index.html
+          grep -Fq '/nextos-ui/assets/' migration/vps-auth-pilot/original-ui/dist/index.html
+      - name: Regression of original authentication and gateway
+        run: npm run test:frontend -- src/lib/AuthContext.test.jsx src/lib/AuthContext.function-bridge.test.jsx src/services/base44/function-gateway.test.js

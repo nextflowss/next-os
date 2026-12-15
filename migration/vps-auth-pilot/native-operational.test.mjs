@@ -40,7 +40,7 @@ async function harness(t){
  const audit=[];let failAudit=false;
  const tx=async fn=>{await db.query('BEGIN');try{const value=await fn(db);await db.query('COMMIT');return value;}catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}};
  const execute=createNativeOperationalService({withTransaction:tx,key:Buffer.alloc(32,7),record:async event=>{if(failAudit)throw Error('offline');audit.push(event);}});
- const call=async(body,raw=token)=>{const r=await execute({token:raw,body:{empresaId:scopeId,...body}});return {status:r.status,body:await r.json()};};
+ const call=async(body,raw=token)=>{const r=await execute({token:raw,body:Object.fromEntries(Object.entries({empresaId:scopeId,...body}).filter(([,v])=>v!==undefined))});return {status:r.status,body:await r.json()};};
  return {db,call,finance:t2,audit,failAudit:()=>failAudit=true,restoreAudit:()=>failAudit=false};
 }
 test('original rules on native SQL preserve scoped tasks, cycles, contracts and finance',async t=>{
@@ -240,4 +240,21 @@ test('native task recurrence reuses calendar and responsible rules, retries with
  await h.db.query("UPDATE nextos_native.operational_record SET payload=jsonb_set(payload,'{contrato_id}','\"contract\"'::jsonb) WHERE record_id='cycle'");
  await h.db.query("UPDATE nextos_native.operational_record SET payload=jsonb_set(payload,'{status_contrato}','\"pausado\"'::jsonb) WHERE record_id='contract'");
  assert.equal((await h.call({...cmd,commandId:'recurrence-fixture-003'})).status,409);
+});
+
+test('original React session and workspace bridge only returns ready linked profiles',async t=>{
+ const h=await harness(t);
+ const session=await h.call({operation:'native_session',empresaId:undefined});
+ assert.equal(session.status,200);
+ assert.deepEqual(session.body.user,{id:'prod',email:'prod@example.invalid',role:'user'});
+ const workspaces=await h.call({operation:'native_workspaces',empresaId:undefined});
+ assert.equal(workspaces.status,200);assert.deepEqual(workspaces.body.workspaces.map(w=>w.empresaId),[scopeId]);
+ const profile=await h.call({operation:'resolve_current_access'});
+ assert.equal(profile.status,200);assert.equal(profile.body.allowed,true);assert.equal(profile.body.accessProfile.empresa_id,scopeId);assert.equal(profile.body.accessProfile.papel,'producao');assert.equal(profile.body.nativeAdmin,false);
+ assert.equal((await h.call({operation:'resolve_current_access',empresaId:otherId})).status,403);
+ assert.equal((await h.call({operation:'native_session',empresaId:undefined},'Z'.repeat(43))).status,401);
+ assert.equal((await h.call({operation:'native_workspaces'})).status,400);
+ h.failAudit();assert.equal((await h.call({operation:'native_session',empresaId:undefined})).status,503);h.restoreAudit();
+ await h.db.query("UPDATE nextos_native.operational_company SET read_ready=false WHERE company_id=$1",[scopeId]);
+ assert.equal((await h.call({operation:'native_session',empresaId:undefined})).status,401);
 });

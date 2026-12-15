@@ -397,6 +397,14 @@ try {
  const opCookie=opLogin.headers['set-cookie'][0].split(';')[0];
  const opPath='/api/v1/native/authorized-data';
  const op=(body,cookie=opCookie)=>call(opPath,{cookie,body:{empresaId:'QA-A',...body}});
+ const nativeMe=await call(opPath,{cookie:opCookie,body:{operation:'native_session'}});
+ assert.equal(nativeMe.status,200);assert.equal(nativeMe.body.user.id,'qa-staff');assert.equal(nativeMe.body.user.role,'user');
+ const nativeWorkspaces=await call(opPath,{cookie:opCookie,body:{operation:'native_workspaces'}});
+ assert.equal(nativeWorkspaces.status,200);assert.deepEqual(nativeWorkspaces.body.workspaces.map(w=>w.empresaId),['QA-A']);
+ const nativeProfile=await op({operation:'resolve_current_access'});
+ assert.equal(nativeProfile.status,200);assert.equal(nativeProfile.body.allowed,true);assert.equal(nativeProfile.body.accessProfile.papel,'producao');assert.equal(nativeProfile.body.nativeAdmin,false);
+ assert.equal((await op({operation:'resolve_current_access',empresaId:'QA-B'})).status,403);
+ console.log('NEXTOS_ORIGINAL_UI_AUTH_BRIDGE_OK');
  const opList=await op({operation:'list_resources',resources:['Tarefa','CicloMensal','Contrato','Financeiro'],allow_partial:true});
  assert.equal(opList.status,200);
  assert.deepEqual(opList.body.resources.Tarefa.map(r=>r.id),['op-task']);

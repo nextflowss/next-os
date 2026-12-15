@@ -70,5 +70,6 @@ const getAppParams = () => {
 
 
 export const appParams = {
+	nativeSession: false,
 	...getAppParams()
 }

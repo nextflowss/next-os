@@ -1,0 +1,23 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createNativeClient} from './original-ui/native-client.mjs';
+
+test('native React facade uses same-origin cookie requests and blocks unsupported operations',async()=>{
+ const calls=[];const routes=[];
+ const c=createNativeClient({navigate:p=>routes.push(p),transport:async(path,init)=>{const body=JSON.parse(init.body);calls.push({path,init,body});return Response.json(body.operation==='native_session'?{user:{id:'u'}}:body.operation==='native_workspaces'?{workspaces:[]}:{allowed:true});}});
+ assert.equal((await c.auth.me()).id,'u');
+ await c.functions.invoke('manageNextOSAccess',{operation:'list_my_workspaces',empresaId:'stale'});
+ assert.deepEqual(calls[1].body,{operation:'native_workspaces'});
+ await c.functions.invoke('manageNextOSAccess',{operation:'resolve_current_access',empresaId:'a'});
+ await c.functions.invoke('nextosAuthorizedData',{operation:'settle_financial_batch',empresaId:'a',batchId:'test'});
+ assert.ok(calls.every(x=>x.path==='/api/v1/native/authorized-data'&&x.init.credentials==='same-origin'&&x.init.redirect==='error'));
+ await assert.rejects(c.functions.invoke('other',{operation:'anything'}),{code:'NATIVE_OPERATION_NOT_READY'});
+ await assert.rejects(c.entities.Cliente.list(),{code:'NATIVE_OPERATION_NOT_READY'});
+ assert.equal(calls.length,4);
+ await c.auth.logout();assert.equal(calls[4].path,'/pilot/staff/logout');assert.deepEqual(routes,['/entrar']);
+});
+test('native React facade never substitutes success for expired session or refused writes',async()=>{
+ const c=createNativeClient({transport:async()=>Response.json({error:'UNAUTHENTICATED'},{status:401})});
+ assert.equal(await c.auth.isAuthenticated(),false);
+ await assert.rejects(c.functions.invoke('nextosAuthorizedData',{operation:'settle_financial',empresaId:'a'}),{status:401});
+});
