@@ -28,3 +28,11 @@ fallback for API or unknown paths. Static HTML contains no session data; APIs re
 all original tenant/session gates. The browser/PG16 smoke uses the unified handler,
 not the former QA-only wrapper. The portal and public institutional website are not
 replaced by this option; `/health/ready` remains 503. This is not the final deployment.
+
+## Self-contained frontend artifact
+The Vite native build emits an exact allowlist of original icons, logos and the scoped
+worker under `dist/native-static/`, together with index and compiled assets. The server
+loads these files from the supplied dist only, and generates the manifest locally. No
+source checkout, sibling public folder, or legacy root worker is required at runtime.
+The isolated PostgreSQL browser workflow uses this artifact layout.
+Missing files or symlinks fail closed; do not substitute placeholders in deployments.

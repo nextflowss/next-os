@@ -1,8 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {runInNewContext} from 'node:vm';
-import {readFile} from 'node:fs/promises';
-import {createNativeStaffUi} from './native-staff-ui.mjs';
+import {readFile,mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createNativeStaffUi,loadNativeStaffUi,nativeStaffPackagedFiles} from './native-staff-ui.mjs';
 const origin='https://nextflowss.com';
 const fixture=()=>new Map([
  ['/index.html',['text/html',Buffer.from('<html>STATIC UI</html>')]],
@@ -42,4 +44,27 @@ test('native staff worker never caches data or displays provider payload, stays 
  assert.ok(!JSON.stringify(notifications).includes('PRIVATE'));assert.equal(notifications[0].options.data.path,'/os/');
  callbacks.notificationclick({notification:{data:{path:'https://evil.invalid'},close(){}},waitUntil:p=>pending=p});await pending;
  assert.deepEqual(opened,['/os/']);assert.deepEqual(focused,[]);
+});
+
+test('frontend package loads entirely from dist, missing or symlink assets fail closed',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'nextos-ui-package-'));
+ t.after(()=>rm(dir,{recursive:true,force:true}));
+ await mkdir(join(dir,'assets'));await mkdir(join(dir,'native-static'));
+ const source=fixture();
+ await writeFile(join(dir,'index.html'),source.get('/index.html')[1]);
+ await writeFile(join(dir,'assets/app.js'),source.get('/nextos-ui/assets/app.js')[1]);
+ await writeFile(join(dir,'assets/app.css'),source.get('/nextos-ui/assets/app.css')[1]);
+ for(const {route,file} of nativeStaffPackagedFiles)await writeFile(join(dir,file),source.get(route)[1]);
+ const loaded=await loadNativeStaffUi({dist:dir});
+ assert.equal(loaded.size,source.size);
+ assert.deepEqual(loaded.get('/next-os-n-v4-192.png'),source.get('/next-os-n-v4-192.png'));
+ assert.equal(JSON.parse(loaded.get('/nextos-ui/manifest.webmanifest')[1]).scope,'/os/');
+ assert.equal(loaded.has('/service-worker.js'),false);
+ assert.ok(createNativeStaffUi({origin,assets:loaded}).matches('/os/hoje'));
+ const required=join(dir,nativeStaffPackagedFiles[0].file);
+ await rm(required);
+ await assert.rejects(loadNativeStaffUi({dist:dir}),e=>e.code==='ENOENT');
+ const {symlink}=await import('node:fs/promises');
+ await symlink(join(dir,'index.html'),required);
+ await assert.rejects(loadNativeStaffUi({dist:dir}),/Invalid native UI artifact/);
 });

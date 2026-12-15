@@ -9,6 +9,8 @@ const staticPaths=new Map([
  ['/next-os-icon-192.png','image/png'],['/next-os-icon-512.png','image/png'],['/next-os-icon.webp','image/webp'],
  ['/next-logo-white.webp','image/webp'],['/next-logo-black.webp','image/webp']
 ]);
+// The build and runtime share one exact allowlist; no dependency on the source checkout.
+export const nativeStaffPackagedFiles=Object.freeze([...staticPaths.keys()].filter(path=>path!=='/nextos-ui/manifest.webmanifest').map(route=>Object.freeze({route,file:'native-static/'+route.split('/').at(-1),source:route==='/os/push-worker.js'?'migration/vps-auth-pilot/native-staff-push-worker.js':'public'+route})));
 const assetPattern=/^\/nextos-ui\/assets\/[A-Za-z0-9_-]+(?:[A-Za-z0-9_.-])*\.(?:js|css|svg|png|jpe?g|webp|woff2?|ttf|ico)$/;
 const assetType=path=>assetPattern.test(path)?mime[path.split('.').at(-1)]:null;
 const manifest=JSON.stringify({id:'/os/',name:'Next OS',short_name:'Next OS',start_url:'/os/',scope:'/os/',display:'standalone',background_color:'#050505',theme_color:'#050505',icons:[{src:'/next-os-n-v4-192.png',sizes:'192x192',type:'image/png'},{src:'/next-os-icon-512.png',sizes:'512x512',type:'image/png'}]});
@@ -28,9 +30,10 @@ export async function loadNativeStaffUi({dist}){
   if(!file.isFile()||!type)throw Error('Unexpected native UI artifact');
   assets.set(path,[type,await checkedFile(join(sub,file.name))]);
  }
- assets.set('/os/push-worker.js',['text/javascript',await checkedFile(new URL('./native-staff-push-worker.js',import.meta.url))]);
+ const staticDir=join(dir,'native-static');
+ if(!(await lstat(staticDir)).isDirectory())throw Error('Native UI static artifacts missing');
+ for(const {route,file} of nativeStaffPackagedFiles)assets.set(route,[staticPaths.get(route),await checkedFile(join(dir,file))]);
  assets.set('/nextos-ui/manifest.webmanifest',['application/manifest+json',Buffer.from(manifest)]);
- for(const [path,type] of staticPaths)if(!assets.has(path))assets.set(path,[type,await checkedFile(new URL('../../public'+path,import.meta.url))]);
  return assets;
 }
 export function createNativeStaffUi({origin,assets}){

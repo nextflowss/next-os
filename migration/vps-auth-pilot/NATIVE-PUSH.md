@@ -32,3 +32,6 @@ requires a user gesture, same-origin endpoint registration and confirmed server 
 Disabling updates the tenant binding; it does not remove a potentially shared browser
 subscription. No automatic registration, no legacy root worker replacement, no real
 VAPID secret, sender, portal Push or device proof. Keep gates off until delivery is ready.
+
+The scoped staff worker and reviewed icons are bundled in `dist/native-static/` by
+the native Vite build. Do not deploy the legacy root worker in place of this artifact.
