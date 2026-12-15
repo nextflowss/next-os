@@ -121,3 +121,22 @@ for the database transport.
 * Reversal: leave the new timers off, preserve the database volume, revert
   the socket mount/unit changes together and restore the preceding approved
   runtime. Do not run `compose down -v` on data.
+
+## Manual Google Drive provider check (no writes)
+
+The optional `nextos-drive-provider-check.service` is separate from the worker
+and uses no database or timer. Provision only after the native Drive OAuth
+consent has been obtained securely. Load the existing private
+`google-credentials.json` and a separate 0600 `drive-target.json`
+with exactly these fields: `companyId`, `credentialRef`,
+`expectedPermissionId` (the Google identity verified independently)
+and `rootFolderId` (the reconciled exact Drive folder ID). Never display those
+values, provider responses, refresh tokens or app secrets in logs/chat/Git.
+A marked root for a different company, an unmarked root, ambiguity, a
+public/domain grant, no direct permission to contribute, insufficient or unknown quota, or unexpected Google
+identity requires review; the check never changes a root or grants access.
+`drive.file` is sufficient for Drive `about.get` and for app-authorized files;
+do not widen scopes to force the check. The command emits booleans or a
+fixed reason code. It performs OAuth refresh and then only Drive reads. A
+successful check does not validate media upload, does not enqueue work and
+does not activate the integration. Do not enable a timer for this service.

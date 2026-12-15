@@ -7,6 +7,7 @@ import {createDailyMaintenanceScheduler} from './native-daily-scheduler.mjs';
 import {executeNativeDailyMaintenance} from './native-maintenance.mjs';
 import {createCycleDriveWorker} from './native-cycle-drive-worker.mjs';
 import {createCalendarWorker} from './native-calendar-worker.mjs';
+import {checkDriveProvider} from './native-drive-provider-preflight.mjs';
 import {createGoogleDriveCredentialResolver,createGoogleCalendarCredentialResolver,runWorkerTick} from './native-worker-tick.mjs';
 async function credential(dir,name,max){
  const f=await open(join(dir,name),constants.O_RDONLY|constants.O_NOFOLLOW);
@@ -18,13 +19,19 @@ async function credential(dir,name,max){
 }
 async function main(){
  const [kind,mode,...extra]=process.argv.slice(2);
- if(!['maintenance','drive','calendar'].includes(kind)||!['--check','--run'].includes(mode)||extra.length||typeof process.getuid!=='function'||process.getuid()===0)throw Error('WORKER_ARGUMENT_INVALID');
+ if(!['maintenance','drive','calendar'].includes(kind)||!(['--check','--run'].includes(mode)||kind==='drive'&&mode==='--provider-check')||extra.length||typeof process.getuid!=='function'||process.getuid()===0)throw Error('WORKER_ARGUMENT_INVALID');
  const runtimes={maintenance:['nextos-maintenance','nextos_scheduler'],drive:['nextos-cycle-drive','nextos_drive_worker'],calendar:['nextos-calendar','nextos_calendar_worker']};
- const [unit,role]=runtimes[kind];
+ const [defaultUnit,role]=runtimes[kind];
+ const unit=mode==='--provider-check'?'nextos-drive-provider-check':defaultUnit;
  const dir=process.env.CREDENTIALS_DIRECTORY;
  if(dir!=='/run/credentials/'+unit+'.service')throw Error('WORKER_CREDENTIAL_INVALID');
- const dbConfig=nativeWorkerDbConfig((await credential(dir,'db-uri',4096)).trim(),role);
  const resolver=kind==='maintenance'?null:(kind==='calendar'?createGoogleCalendarCredentialResolver:createGoogleDriveCredentialResolver)(JSON.parse(await credential(dir,'google-credentials',1024*1024)));
+ if(mode==='--provider-check'){
+  const target=JSON.parse(await credential(dir,'drive-target',4096));
+  console.log(JSON.stringify(await checkDriveProvider({target,getAccessToken:resolver})));
+  return true;
+ }
+ const dbConfig=nativeWorkerDbConfig((await credential(dir,'db-uri',4096)).trim(),role);
  const {default:pg}=await import('pg');
  const db=new pg.Pool({...dbConfig,max:1,connectionTimeoutMillis:3000,statement_timeout:30000,idleTimeoutMillis:5000});
  const withConnection=async fn=>{
@@ -67,4 +74,4 @@ async function main(){
  }finally{await db.end().catch(()=>{});}
 }
 try{if(!await main())process.exitCode=1;}
-catch(error){console.error(JSON.stringify({status:'blocked',code:['WORKER_ARGUMENT_INVALID','WORKER_CREDENTIAL_INVALID','WORKER_DATABASE_INVALID','WORKER_ROLE_INVALID','DRIVE_CREDENTIAL_UNAVAILABLE','CALENDAR_CREDENTIAL_UNAVAILABLE'].includes(error?.message)?error.message:'WORKER_UNAVAILABLE'}));process.exitCode=1;}
+catch(error){console.error(JSON.stringify({status:'blocked',code:['WORKER_ARGUMENT_INVALID','WORKER_CREDENTIAL_INVALID','WORKER_DATABASE_INVALID','WORKER_ROLE_INVALID','DRIVE_CREDENTIAL_UNAVAILABLE','CALENDAR_CREDENTIAL_UNAVAILABLE','DRIVE_PREFLIGHT_CONFIG','DRIVE_PREFLIGHT_OAUTH','DRIVE_PREFLIGHT_PROVIDER','DRIVE_PREFLIGHT_ACCOUNT','DRIVE_PREFLIGHT_QUOTA_UNKNOWN','DRIVE_PREFLIGHT_QUOTA_FULL','DRIVE_PREFLIGHT_ROOT'].includes(error?.message)?error.message:'WORKER_UNAVAILABLE'}));process.exitCode=1;}

@@ -1,0 +1,25 @@
+[Unit]
+Description=Next OS manual Google Drive provider check (read-only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=nextos-drive
+Group=nextos-drive
+WorkingDirectory=/opt/nextos/app
+ExecStart=/usr/bin/node /opt/nextos/app/migration/vps-auth-pilot/run-native-worker.mjs drive --provider-check
+LoadCredential=google-credentials:/etc/nextos/worker/google-credentials.json
+LoadCredential=drive-target:/etc/nextos/worker/drive-target.json
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+TimeoutStartSec=120s
