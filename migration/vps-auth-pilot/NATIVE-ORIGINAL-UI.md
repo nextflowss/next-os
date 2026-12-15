@@ -18,3 +18,13 @@ until functional parity and real-environment verification. No DNS, real data or 
 CI verifies original React compilation with a module-graph rejection of Base44 SDK/plugin,
 facade errors and same-origin requests, legacy auth/gateway regressions and native SQL
 session/workspace/profile isolation. Rollback is a candidate-branch revert only.
+
+## Staff runtime route integration
+The unified candidate optionally accepts nativeStaffAssets loaded from the reviewed local
+original React build via loadNativeStaffUi. The same handler now serves the allowlisted
+staff SPA routes and its exact assets; the old pilot routes remain when omitted. `/os`
+redirects to `/os/`; `/next-os/entrar` redirects to the separate login route. No generic
+fallback for API or unknown paths. Static HTML contains no session data; APIs retain
+all original tenant/session gates. The browser/PG16 smoke uses the unified handler,
+not the former QA-only wrapper. The portal and public institutional website are not
+replaced by this option; `/health/ready` remains 503. This is not the final deployment.

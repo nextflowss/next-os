@@ -534,7 +534,8 @@ try {
  }
  if(process.env.NEXTOS_QA_ORIGINAL_CHROME||process.env.NEXTOS_QA_ORIGINAL_UI_DIR){
   if(!process.env.NEXTOS_QA_ORIGINAL_CHROME||!process.env.NEXTOS_QA_ORIGINAL_UI_DIR)throw Error('Both original-browser QA settings required');
-  const {mountOriginalUiQa,checkOriginalFinanceInChromium,checkOriginalDeliveriesInChromium,checkOriginalOperationalReadsInChromium}=await import('./original-finance-browser-qa.mjs');
+  const {checkOriginalFinanceInChromium,checkOriginalDeliveriesInChromium,checkOriginalOperationalReadsInChromium}=await import('./original-finance-browser-qa.mjs');
+  const {loadNativeStaffUi}=await import('./native-staff-ui.mjs');
   for(const [id,title,nature,direction,value,due] of [
    ['ui-account-a','UI Conta A','conta_receber','entrada',100,'2026-12-01'],
    ['ui-account-b','UI Conta B','conta_receber','entrada',200,'2026-12-02'],
@@ -547,7 +548,13 @@ try {
   assert.equal(uiLogin.status,200);
   const uiCookie=uiLogin.headers['set-cookie'][0].split(';')[0];
   const beforeBatch=(await q('SELECT count(*)::int AS n FROM nextos_native.operational_finance_batch')).rows[0].n;
-  handler=await mountOriginalUiQa({origin,dist:process.env.NEXTOS_QA_ORIGINAL_UI_DIR,next:handler});
+  handler=await createUnifiedCandidate({...config,nativeStaffAssets:await loadNativeStaffUi({dist:process.env.NEXTOS_QA_ORIGINAL_UI_DIR})});
+  assert.equal((await call('/os')).headers.location,'/os/');
+  assert.match((await call('/os/hoje',{cookie:uiCookie})).headers['content-type'],/^text\/html/);
+  assert.equal((await call('/os/push-worker.js')).headers['service-worker-allowed'],'/os/');
+  assert.equal((await call('/nextos-ui/manifest.webmanifest')).headers['cache-control'],'no-store');
+  assert.equal((await call('/os/unknown')).status,404);
+  assert.equal((await call('/health/ready')).status,503);
   try{
    await checkOriginalFinanceInChromium({origin,cert,chrome:process.env.NEXTOS_QA_ORIGINAL_CHROME,cookie:uiCookie});
   }catch(error){

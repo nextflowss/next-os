@@ -23,3 +23,12 @@ the public product page `/next-os`; client notifications remain under
 This does not register the worker in the independent build or enable delivery.
 Review what the native build can cache before registering any root worker and
 validate click, authentication redirect and idle/closed-app behavior on devices.
+
+## Independent staff PWA
+When nativeStaffAssets is supplied, the unified candidate serves a dedicated `/os/push-worker.js`
+with `/os/` scope, no fetch or cache handler, and a staff manifest. The native sidebar
+only offers opt-in/out after authenticated configuration reports enabled. Subscription
+requires a user gesture, same-origin endpoint registration and confirmed server response.
+Disabling updates the tenant binding; it does not remove a potentially shared browser
+subscription. No automatic registration, no legacy root worker replacement, no real
+VAPID secret, sender, portal Push or device proof. Keep gates off until delivery is ready.

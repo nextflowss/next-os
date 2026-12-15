@@ -33,6 +33,8 @@ import { authorizedDataService } from "@/services/access/access.service";
 import NextLogo from "../NextLogo";
 import ThemeToggle from "../ThemeToggle";
 import NotificationBell from "./NotificationBell";
+import NativePushControl from "./NativePushControl";
+import { appParams } from "@/lib/app-params";
 import UploadStatusPanel from "./UploadStatusPanel";
 import { installNextOSWheelScrollFallback } from "@/lib/nextos-wheel-scroll";
 import { installNextOSModalScrollLock } from "@/lib/nextos-modal-scroll";
@@ -306,6 +308,7 @@ export default function OSLayout() {
           <ThemeToggle />
           {!isCollapsed && !billingRecoveryOnly ? <NotificationBell mobile={mobileNotifications} /> : null}
         </div>
+        {appParams.nativeSession === true && user?.id && empresaId && !isCollapsed && !billingRecoveryOnly ? <NativePushControl key={empresaId + ":" + user.id} empresaId={empresaId} /> : null}
         {user && !isCollapsed ? (
           <div className="mb-3 flex items-center gap-3">
             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-next-pink/20 text-xs font-bold text-next-pink">

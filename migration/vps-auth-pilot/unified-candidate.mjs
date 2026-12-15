@@ -1,4 +1,5 @@
 import {createNativeLoginUi,nativeLoginRoutes} from './native-login-ui.mjs';
+import {createNativeStaffUi} from './native-staff-ui.mjs';
 import {createSocialProtocol} from './native-social-protocol.mjs';
 import {postgresSocialState,postgresSocialFederation} from './native-social-state.mjs';
 import {createNativeSocialHttp,socialRoutes} from './native-social-http.mjs';
@@ -34,7 +35,7 @@ function fail(res,status,error){
 }
 
 /** Internal HTTPS candidate. Never treats the two pilots as the complete /os application. */
-export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,identifierKey,portalCrypto,readPrivatePdf,reactAssets=new Map(),nativeLoginAssets,crmEdit,operational,social}){
+export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,identifierKey,portalCrypto,readPrivatePdf,reactAssets=new Map(),nativeLoginAssets,nativeStaffAssets,crmEdit,operational,social}){
  const expected=new URL(origin);
  if(expected.protocol!=='https:'||expected.origin!==origin||
   !['auth','audit','limiter','projects','portal'].every(k=>typeof pools?.[k]?.query==='function')||
@@ -75,6 +76,8 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
    record:createPrivacyAudit({key:staffKeys.auditKey,append:postgresAuditAppend(pools.audit)})});
  }
  const nativeLoginUi=nativeLoginAssets===undefined?null:createNativeLoginUi({origin,assets:nativeLoginAssets});
+ if(nativeStaffAssets!==undefined&&!operational)throw TypeError('Native operational API required for original staff UI');
+ const originalStaff=nativeStaffAssets===undefined?null:createNativeStaffUi({origin,assets:nativeStaffAssets});
  const readWorkspaces=createStaffWorkspaceReader(pools.projects);
  const panel=createStaffPanel({origin,readWorkspaces,crmEnabled:clientPool!==undefined,deliveriesEnabled:deliveries!==null});
  const team=createStaffWeb({origin,runtime,panelEnabled:true,staffProjects:createStaffProjects({origin,pool:pools.projects}),
@@ -98,6 +101,7 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
   if(target.length>(socialAuth&&socialRoutes.has(path)?6144:2048)||!path.startsWith('/')||path.startsWith('//')||/[\\%#\x00-\x20]/.test(path))
    return fail(res,400,'invalid_request');
   if(socialAuth&&socialRoutes.has(path))return socialAuth(req,res);
+  if(originalStaff?.matches(path))return originalStaff.handle(req,res);
   // Unknown /os modules and shared webhooks remain deliberately unclaimed.
   if(crmPanelRoutes.has(path)&&crmPanel)return crmPanel(req,res);
   if((path==='/api/v1/staff/client'||path==='/api/v1/staff/client/edit')&&editor)return editor(req,res,()=>fail(res,404,'not_found'));
