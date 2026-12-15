@@ -11,7 +11,7 @@ const make=(resource,id,company,fields={})=>({resource,id,company,payload:{id,em
 async function harness(t){
  const engine=new PGlite();t.after(()=>engine.close());
  const db={async query(sql,params){const result=await engine.query(sql,params);return {...result,rowCount:result.affectedRows??result.rows.length};}};
- for(const name of ['schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-crm-lifecycle-schema','native-operational-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-daily-scheduler-schema','native-maintenance-schema','native-agenda-schema'])
+ for(const name of ['schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-crm-lifecycle-schema','native-operational-schema','native-module-lifecycle-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-daily-scheduler-schema','native-maintenance-schema','native-agenda-schema'])
   await engine.exec(await readFile(new URL('./'+name+'.sql',import.meta.url),'utf8'));
  for(const [id,email,role] of [['prod','prod@example.invalid','operations'],['fin','fin@example.invalid','finance']]){
   await db.query('INSERT INTO nextos_auth.identity(id,email,password_hash,enabled) VALUES($1,$2,$3,true)',[id,email,'scrypt.v1.'+'a'.repeat(32)+'.'+'b'.repeat(64)]);
@@ -363,4 +363,44 @@ test('original CRM lifecycle writes canonical and listing atomically with grants
  assert.deepEqual((await h.db.query('SELECT display_name,archived FROM nextos_read_model.client_summary WHERE client_id=$1',[id])).rows,[{display_name:'Nome atualizado',archived:false}]);
  assert.equal((await h.db.query('SELECT revision::int AS n FROM nextos_native.client WHERE client_id=$1',[id])).rows[0].n,4);
  assert.equal((await h.db.query('SELECT count(*)::int AS n FROM nextos_native.crm_lifecycle_command')).rows[0].n,4);
+});
+
+test('bounded contract, project and task lifecycle uses original authorization, projections and audit',async t=>{
+ const h=await harness(t),adminToken='M'.repeat(43),actor='module-admin',profileId='access-module-admin',email=actor+'@example.invalid';
+ await h.db.query('INSERT INTO nextos_auth.identity(id,email,password_hash,enabled) VALUES($1,$2,$3,true)',[actor,email,'scrypt.v1.'+'a'.repeat(32)+'.'+'b'.repeat(64)]);
+ await h.db.query('INSERT INTO nextos_auth.membership VALUES($1,$2,$3,true)',[actor,scopeId,'admin']);
+ await h.db.query('INSERT INTO nextos_native.operational_profile VALUES($1,$2,$3,$4::jsonb)',[scopeId,actor,profileId,JSON.stringify({id:profileId,empresa_id:scopeId,user_id:actor,email_normalizado:email,nome:'Admin QA',status:'ativo',arquivado:false,papel:'admin',modulos_habilitados:['clientes','contratos','projetos','tarefas','ciclos'],categorias_responsabilidade:[]})]);
+ await h.db.query("INSERT INTO nextos_auth.session(token_hash,identity_id,credential_version,expires_at) SELECT $1,id,credential_version,now()+interval '1 hour' FROM nextos_auth.identity WHERE id=$2",[createHash('sha256').update(adminToken).digest('hex'),actor]);
+ await h.db.query('INSERT INTO nextos_native.client(company_id,client_id,payload) VALUES($1,$2,$3::jsonb)',[scopeId,'module-client',JSON.stringify({id:'module-client',empresa_id:scopeId,nome:'Cliente QA',tipo_pessoa:'pf',status:'lead',arquivado:false})]);
+ const cmd=(resource,action,commandId,data,id)=>({operation:'command',resource,action,commandId,data,id});
+ const contract=cmd('Contrato','create','module-contract-01',{nome_contrato:'Contrato QA',cliente_id:'module-client',status_contrato:'proposta',valor_mensal:100});
+ assert.equal((await h.call(contract,adminToken)).status,503);
+ for(const resource of ['Contrato','Projeto','Tarefa'])await h.db.query('INSERT INTO nextos_native.module_lifecycle_gate VALUES($1,$2,true)',[scopeId,resource]);
+ assert.equal((await h.call({...contract,empresaId:otherId},adminToken)).status,403);
+ const saved=await h.call(contract,adminToken);assert.equal(saved.status,200,JSON.stringify(saved.body));
+ assert.equal((await h.call(contract,adminToken)).body.idempotentReplay,true);
+ const contractId=saved.body.record.id;
+ assert.equal((await h.call(cmd('Contrato','update','module-contract-02',{status_contrato:'ativo'},contractId),adminToken)).status,409);
+ const edited=await h.call(cmd('Contrato','update','module-contract-03',{observacoes:'Revisado'},contractId),adminToken);assert.equal(edited.status,200,JSON.stringify(edited.body));
+ const project=cmd('Projeto','create','module-project-01',{nome_projeto:'Projeto QA',cliente_id:'module-client',responsavel_id:profileId,status:'planejamento'});
+ const ps=await h.call(project,adminToken);assert.equal(ps.status,200,JSON.stringify(ps.body));const projectId=ps.body.record.id;
+ assert.equal((await h.call(project,adminToken)).body.idempotentReplay,true);
+ const pe=cmd('Projeto','update','module-project-02',{nome_projeto:'Projeto editado'},projectId);
+ h.failAudit();assert.equal((await h.call(pe,adminToken)).status,503);h.restoreAudit();
+ assert.equal((await h.db.query('SELECT title FROM nextos_read_model.project WHERE project_id=$1',[projectId])).rows[0].title,'Projeto QA');
+ assert.equal((await h.call(pe,adminToken)).status,200);
+ assert.equal((await h.call(cmd('Projeto','update','module-project-03',{status:'concluido'},projectId),adminToken)).status,409);
+ const task=cmd('Tarefa','create','module-task-01',{titulo:'Tarefa QA',projeto_id:projectId,cliente_id:'module-client',tipo:'outro',status:'pendente',prioridade:'normal',prazo:'2027-01-04',responsavel_id:profileId,concluida:false});
+ const ts=await h.call(task,adminToken);assert.equal(ts.status,200,JSON.stringify(ts.body));const taskId=ts.body.record.id;
+ assert.equal((await h.call(cmd('Tarefa','update','module-task-02',{descricao:'Texto QA'},taskId),adminToken)).status,200);
+ assert.equal((await h.call(cmd('Tarefa','update','module-task-03',{status:'concluida'},taskId),adminToken)).status,409);
+ assert.equal((await h.call(cmd('Tarefa','update','module-task-04',{titulo:'Não autorizado'},taskId))).status,403);
+ for(const [resource,id,tag] of [['Tarefa',taskId,'task'],['Projeto',projectId,'project'],['Contrato',contractId,'contract']]){
+  const archived=await h.call(cmd(resource,'archive','module-'+tag+'-archive',{arquivado:true,arquivado_por:'forged'},id),adminToken);
+  assert.equal(archived.status,200,JSON.stringify(archived.body));assert.equal(archived.body.record.arquivado_por,actor);
+  const restored=await h.call(cmd(resource,'restore','module-'+tag+'-restore',{arquivado:false},id),adminToken);
+  assert.equal(restored.status,200,JSON.stringify(restored.body));assert.equal(restored.body.record.arquivado,false);
+ }
+ assert.deepEqual((await h.db.query('SELECT title,archived FROM nextos_read_model.project WHERE project_id=$1',[projectId])).rows,[{title:'Projeto editado',archived:false}]);
+ assert.equal((await h.db.query('SELECT count(*)::int AS n FROM nextos_native.module_lifecycle_command WHERE responsible_after=$1',[profileId])).rows[0].n,2);
 });

@@ -39,7 +39,7 @@ let server;
 try {
  assert.match((await q('SELECT version()')).rows[0].version,/^PostgreSQL 16\./);
  assert.equal((await q("SELECT count(*)::int AS n FROM pg_namespace WHERE nspname IN ('nextos_auth','nextos_privacy')")).rows[0].n,0);
- for (const f of ['schema','privacy-schema','staff-federated-schema','staff-limiter-schema','staff-projects-schema','portal-schema','staff-clients-schema','native-crm-schema','native-crm-lifecycle-schema','staff-deliveries-schema','native-operational-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-social-schema','native-daily-scheduler-schema','native-maintenance-schema','native-cycle-drive-schema','native-agenda-schema','native-calendar-source-schema']) await q(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
+ for (const f of ['schema','privacy-schema','staff-federated-schema','staff-limiter-schema','staff-projects-schema','portal-schema','staff-clients-schema','native-crm-schema','native-crm-lifecycle-schema','staff-deliveries-schema','native-operational-schema','native-module-lifecycle-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-social-schema','native-daily-scheduler-schema','native-maintenance-schema','native-cycle-drive-schema','native-agenda-schema','native-calendar-source-schema']) await q(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
  await q(`CREATE ROLE qa_auth NOLOGIN;
  CREATE ROLE qa_audit NOLOGIN;
  CREATE ROLE qa_limit NOLOGIN;
@@ -63,6 +63,9 @@ try {
  GRANT INSERT(company_id,client_id,payload),UPDATE(payload,revision) ON nextos_native.client TO qa_operational;
  GRANT INSERT(company_id,client_id,display_name,person_type,status,archived),UPDATE(display_name,person_type,status,archived) ON nextos_read_model.client_summary TO qa_operational;
  GRANT INSERT(company_id,command_id,actor_id,action,client_id,fingerprint,revision) ON nextos_native.crm_lifecycle_command TO qa_operational;
+ GRANT SELECT ON nextos_native.module_lifecycle_gate,nextos_native.module_lifecycle_command,nextos_read_model.project TO qa_operational;
+ GRANT INSERT(company_id,resource,record_id,command_id,actor_id,action,fingerprint,revision,responsible_before,responsible_after) ON nextos_native.module_lifecycle_command TO qa_operational;
+ GRANT INSERT(company_id,project_id,title,status,archived),UPDATE(title,status,archived) ON nextos_read_model.project TO qa_operational;
  GRANT SELECT ON nextos_native.client,nextos_native.operational_company,nextos_native.operational_profile,nextos_native.operational_record,nextos_native.operational_task_command TO qa_operational;
  GRANT UPDATE(payload,revision) ON nextos_native.operational_record TO qa_operational;
  GRANT INSERT(company_id,resource,record_id,payload) ON nextos_native.operational_record TO qa_operational;
@@ -665,6 +668,17 @@ try {
  assert.deepEqual((await q('SELECT display_name,archived FROM nextos_read_model.client_summary WHERE company_id=$1 AND client_id=$2',['QA-A',newId])).rows,[{display_name:'Cadastro atualizado QA',archived:false}]);
  assert.equal((await call('/pilot/staff/logout',{method:'POST',cookie:lifecycleCookie})).status,200);
  console.log('NEXTOS_NATIVE_CRM_LIFECYCLE_PG16_OK');
+ await q("INSERT INTO nextos_native.module_lifecycle_gate VALUES('QA-A','Contrato',true)");
+ const draftLogin=await call('/pilot/staff/login',{body:{email:crmEmail,password:crmPassword}});
+ assert.equal(draftLogin.status,200);
+ const draftCookie=draftLogin.headers['set-cookie'][0].split(';')[0];
+ const draft={operation:'command',resource:'Contrato',action:'create',commandId:'native-contract-draft-qa-01',data:{nome_contrato:'Contrato nativo QA',cliente_id:newId,status_contrato:'proposta',valor_mensal:100}};
+ const draftResult=await op(draft,draftCookie);assert.equal(draftResult.status,200,JSON.stringify(draftResult.body));
+ assert.equal((await op(draft,draftCookie)).body.idempotentReplay,true);
+ assert.equal((await op({...draft,action:'update',id:draftResult.body.record.id,commandId:'native-contract-draft-qa-02',data:{observacoes:'QA revisado'}},draftCookie)).status,200);
+ assert.equal((await op({...draft,action:'update',id:draftResult.body.record.id,commandId:'native-contract-draft-qa-03',data:{status_contrato:'ativo'}},draftCookie)).status,409);
+ assert.equal((await call('/pilot/staff/logout',{method:'POST',cookie:draftCookie})).status,200);
+ console.log('NEXTOS_NATIVE_CONTRACT_DRAFT_PG16_OK');
 
  const {exerciseCalendarQueue}=await import('./native-calendar-qa.mjs');
  await q('CREATE ROLE nextos_calendar_worker NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS');
@@ -691,7 +705,7 @@ try {
  const isolated=new pg.Client({host:'127.0.0.1',port:portNumber,database:'nextos_migration_bootstrap_qa',user:'nextos_qa_owner',password:(await readFile(secretFile,'utf8')).trim(),connectionTimeoutMillis:3000,statement_timeout:3000});
  try{
   await isolated.connect();
-  for(const f of ['schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-crm-lifecycle-schema','staff-deliveries-schema','native-operational-schema','native-finance-schema','native-automation-schema','native-daily-scheduler-schema','native-maintenance-schema'])await isolated.query(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
+  for(const f of ['schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-crm-lifecycle-schema','staff-deliveries-schema','native-operational-schema','native-module-lifecycle-schema','native-finance-schema','native-automation-schema','native-daily-scheduler-schema','native-maintenance-schema'])await isolated.query(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
   const {exerciseOperationalBootstrap}=await import('./native-operational-bootstrap-qa.mjs');
   await exerciseOperationalBootstrap(isolated);
  }finally{await isolated.end().catch(()=>{});}

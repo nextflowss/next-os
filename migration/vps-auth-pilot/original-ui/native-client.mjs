@@ -32,7 +32,7 @@ export function createNativeClient({transport=globalThis.fetch?.bind(globalThis)
      throw denied();
     }
     if(name!=='nextosAuthorizedData'||!operations.has(payload.operation))throw denied();
-    const intent=payload.operation==='command'&&payload.resource==='Cliente'&&!payload.commandId&&['create','update','archive','restore'].includes(payload.action)
+    const intent=payload.operation==='command'&&['Cliente','Contrato','Projeto','Tarefa','Agenda'].includes(payload.resource)&&!payload.commandId&&['create','update','archive','restore'].includes(payload.action)
      ?{...payload,commandId:globalThis.crypto.randomUUID()}:payload;
     return {data:await post(api,intent)};
    },
