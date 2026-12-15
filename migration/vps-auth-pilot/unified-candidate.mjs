@@ -76,7 +76,7 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
  }
  const nativeLoginUi=nativeLoginAssets===undefined?null:createNativeLoginUi({origin,assets:nativeLoginAssets});
  const readWorkspaces=createStaffWorkspaceReader(pools.projects);
- const panel=createStaffPanel({origin,readWorkspaces,crmEnabled:clientPool!==undefined});
+ const panel=createStaffPanel({origin,readWorkspaces,crmEnabled:clientPool!==undefined,deliveriesEnabled:deliveries!==null});
  const team=createStaffWeb({origin,runtime,panelEnabled:true,staffProjects:createStaffProjects({origin,pool:pools.projects}),
   staffWorkspaces:createStaffWorkspaces({origin,readWorkspaces})});
  const clients=clientPool===undefined?null:createStaffClients({origin,pool:clientPool,record:createPrivacyAudit({key:staffKeys.auditKey,append:postgresAuditAppend(pools.audit)})});

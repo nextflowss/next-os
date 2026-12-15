@@ -37,8 +37,24 @@ export async function checkStaffPanelInChromium({origin,cert,email,password,play
   await page.getByRole('button',{name:'Carregar mais'}).click();
   await contains('32 projeto(s) carregado(s).');
   assert.equal(await page.getByRole('listitem').count(),32);
+  await page.getByRole('button',{name:'Entregáveis: Projeto 1',exact:true}).click();
+  const deliveries=page.getByRole('list',{name:'Entregáveis do projeto'});
+  await contains('2 entregável(is) carregado(s).');
+  assert.equal(await deliveries.getByRole('listitem').count(),2);
+  await deliveries.getByText(/^Produção · [0-9]{2}\/[0-9]{2}\/[0-9]{4}$/).waitFor();
+  await page.getByLabel('Filtrar entregáveis',{exact:true}).selectOption('hoje');
+  await deliveries.getByText('Hoje',{exact:true}).waitFor();
+  assert.equal(await deliveries.getByText('Atrasado',{exact:true}).count(),0);
+  await page.getByLabel('Filtrar entregáveis',{exact:true}).selectOption('atrasados');
+  await deliveries.getByText('Atrasado',{exact:true}).waitFor();
+  assert.equal(await deliveries.getByText('Hoje',{exact:true}).count(),0);
+  await page.getByRole('button',{name:'Entregáveis: Projeto 2',exact:true}).click();
+  await contains('Sem acesso aos entregáveis deste projeto ou sessão expirada.');
+  assert.equal(await deliveries.getByRole('listitem').count(),0);
+
   await page.getByLabel('Empresa',{exact:true}).selectOption('QA-C');
   await contains('Nenhum projeto ativo nesta empresa.');
+  assert.equal(await deliveries.count(),0);
   assert.equal(await page.getByRole('listitem').count(),0);
   await page.getByLabel('Empresa',{exact:true}).selectOption('QA-D');
   await contains('Teu perfil não tem acesso a Projetos nesta empresa.');
