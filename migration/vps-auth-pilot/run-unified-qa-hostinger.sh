@@ -4,8 +4,7 @@
 set -Eeuo pipefail
 umask 077
 [[ "$(hostname -s)" == srv2225762 ]] || { echo "VPS incorreta; nada feito." >&2; exit 1; }
-revision=${1:-db8d5417b8416cb51e07a63e24d2da5942bc27f8}
-[[ $# -le 1 && "$revision" =~ ^[a-f0-9]{40}$ ]] || { echo 'Informe um SHA completo e revisado.' >&2; exit 2; }
+revision=77610948d49e32a22effce96ee5dd9b5f0dafd5a
 # Previously available official Node 24 bookworm, fixed by content identity.
 node_image=sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb31fca16dd3e1dfe3624
 docker image inspect "$node_image" >/dev/null
