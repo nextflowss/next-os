@@ -1,17 +1,27 @@
+import {randomBytes,createHash} from 'node:crypto';
+export const portalSessionSeconds=900;
+const sessionHash=token=>typeof token==='string'&&/^[A-Za-z0-9_-]{43}$/.test(token)
+  ? createHash('sha256').update(token).digest('hex') : null;
 // Uses the existing Next OS cryptography via an injected adapter.
 // Repository methods must check tenant, client, contract validity and release state.
 export function createPilotPortal({ repository, crypto, secret, admitPinAttempt }) {
-  if (!secret || typeof admitPinAttempt !== 'function') throw new TypeError('PIN controls required');
+  if (!secret || typeof admitPinAttempt !== 'function' ||
+      !['createSession','scopeForSession','revokeSession'].every(name=>typeof repository?.[name]==='function')) throw new TypeError('PIN controls required');
   const valid = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(value);
   const matchesCycle=(scope, requestedCycle) => requestedCycle === undefined ||
     (valid(requestedCycle) && scope.scopeType === 'cycle' && scope.scopeId === requestedCycle);
   async function acceptedScope(session, link, requestedCycle) {
-    if (!session || !valid(link)) return null;
-    const scope=await repository.activeScope(link);
-    if (!scope || !await crypto.verifyPortalSession(session, {...scope, token:link}, secret)) return null;
+    const hash=sessionHash(session);
+    if (!hash || !valid(link)) return null;
+    const scope=await repository.scopeForSession(hash,link);
+    if (!scope) return null;
     return matchesCycle(scope,requestedCycle)?scope:null;
   }
   return {
+    async signOut(session){
+      const hash=sessionHash(session);
+      if(hash) await repository.revokeSession(hash);
+    },
     async canAccess(session,link,requestedCycle){ return Boolean(await acceptedScope(session,link,requestedCycle)); },
     async readAccess(session,link,requestedCycle){
       const scope=await acceptedScope(session,link,requestedCycle);
@@ -25,7 +35,8 @@ export function createPilotPortal({ repository, crypto, secret, admitPinAttempt 
       const scope = await repository.activeScope(link);
       if (!scope || !await crypto.verifyPortalPin(pin, scope.clientId, scope.pinHash, secret)) return null;
       if(!matchesCycle(scope,requestedCycle)) return null;
-      return crypto.issuePortalSession({...scope, token:link, secret, ttlSeconds:900});
+      const token=randomBytes(32).toString('base64url');
+      return await repository.createSession(sessionHash(token),link,scope,portalSessionSeconds)?token:null;
     },
     async currentContract(session,link,requestedCycle){
       const scope=await acceptedScope(session,link,requestedCycle);

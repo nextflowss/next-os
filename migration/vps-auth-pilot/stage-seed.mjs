@@ -21,6 +21,7 @@ GRANT CONNECT ON DATABASE nextos_stage TO nextos_stage_read;
 GRANT USAGE ON SCHEMA nextos_portal_pilot TO nextos_stage_read;
 GRANT SELECT ON nextos_portal_pilot.eligible_link,nextos_portal_pilot.file_binding,nextos_portal_pilot.login_identifier,nextos_portal_pilot.contract_snapshot,nextos_portal_pilot.contract_receipt TO nextos_stage_read;
 GRANT SELECT,INSERT,UPDATE ON nextos_portal_pilot.pin_attempt TO nextos_stage_read;
+ GRANT SELECT,INSERT,DELETE ON nextos_portal_pilot.portal_session TO nextos_stage_read;
 INSERT INTO nextos_portal_pilot.access_link(link_hash,company_id,client_id,scope_type,scope_id,pin_hash,expires_at,enabled,access_starts_on,access_ends_on,contract_state)
  VALUES ('${digest}','demo','${client}','project','demo-project','${pinHash}',now()+interval '14 days',true,current_date,current_date+30,'ativo');
 INSERT INTO nextos_portal_pilot.file_binding VALUES ('${digest}','demo','${client}','project','demo-project','client','demo-script',true);

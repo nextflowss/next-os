@@ -1,3 +1,4 @@
+import {portalSessionSeconds} from './portal.mjs';
 import { previewHTML,previewCSS,previewJS } from './portal-preview.mjs';
 // Pilot boundary only: TLS terminates here. Do not trust forwarded headers.
 // Not production-ready: durable login throttling and credential enrolment remain required.
@@ -58,6 +59,7 @@ export function createPilotHandler({ service, origin, portal, preview = false, r
         return reply(res,state.authenticated?200:403,state);
       }
       if (portal && req.method === 'POST' && pathname === '/pilot/portal/leave') {
+        await portal.signOut(sessionCookie(req,'__Host-nextos_portal_pilot'));
         res.setHeader('Set-Cookie',['__Host-nextos_portal_pilot='+attrs+'; Max-Age=0','__Host-nextos_portal_ref='+attrs+'; Max-Age=0']);
         return reply(res,200,{authenticated:false});
       }
@@ -69,8 +71,8 @@ export function createPilotHandler({ service, origin, portal, preview = false, r
         const link=byIdentifier?await identifierLogin(payload.identifier):payload.link;
         const token=link?await portal.signIn(link,payload.pin,requestedPortalCycle(searchParams)):null;
         if (!token) return reply(res,403,{error:'access_denied'});
-        res.setHeader('Set-Cookie',['__Host-nextos_portal_pilot='+token+attrs+'; Max-Age=900',
-          '__Host-nextos_portal_ref='+(byIdentifier?link+attrs+'; Max-Age=900':attrs+'; Max-Age=0')]);
+        res.setHeader('Set-Cookie',['__Host-nextos_portal_pilot='+token+attrs+'; Max-Age='+portalSessionSeconds,
+          '__Host-nextos_portal_ref='+(byIdentifier?link+attrs+'; Max-Age='+portalSessionSeconds:attrs+'; Max-Age=0')]);
         return reply(res,200,{authenticated:true});
       }
       if (portal && req.method === 'GET' && pathname === '/pilot/portal/contract') {

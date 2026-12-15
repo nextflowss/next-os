@@ -64,6 +64,7 @@ try{
   psql(`GRANT USAGE ON SCHEMA nextos_portal_pilot TO nextos_qa_portal;
   GRANT SELECT ON nextos_portal_pilot.eligible_link,nextos_portal_pilot.file_binding,nextos_portal_pilot.login_identifier,nextos_portal_pilot.contract_snapshot,nextos_portal_pilot.contract_receipt TO nextos_qa_portal;
   GRANT SELECT,INSERT,UPDATE ON nextos_portal_pilot.pin_attempt TO nextos_qa_portal;
+ GRANT SELECT,INSERT,DELETE ON nextos_portal_pilot.portal_session TO nextos_qa_portal;
   INSERT INTO nextos_portal_pilot.access_link(link_hash,company_id,client_id,scope_type,scope_id,pin_hash,expires_at,enabled,access_starts_on,access_ends_on,contract_state)
     VALUES (:'v0','A','client-a','cycle','shared-id',:'v2',now()+interval '1 hour',true,:'v12',NULL,'ativo'),(:'v1','B','client-b','project','shared-id',:'v3',now()+interval '1 hour',true,:'v12',:'v13','encerrado');
   INSERT INTO nextos_portal_pilot.file_binding VALUES

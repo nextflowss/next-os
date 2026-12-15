@@ -66,6 +66,14 @@ CREATE TABLE nextos_portal_pilot.pin_attempt (
   window_start timestamptz NOT NULL DEFAULT now(),
   attempted smallint NOT NULL DEFAULT 1 CHECK (attempted BETWEEN 1 AND 5)
 );
+-- Only SHA-256 digests of random browser session handles are stored.
+CREATE TABLE nextos_portal_pilot.portal_session (
+  session_hash text PRIMARY KEY CHECK (session_hash ~ '^[0-9a-f]{64}$'),
+  link_hash text NOT NULL REFERENCES nextos_portal_pilot.access_link(link_hash) ON DELETE CASCADE,
+  pin_version uuid NOT NULL,
+  expires_at timestamptz NOT NULL
+);
+CREATE INDEX portal_session_expiry ON nextos_portal_pilot.portal_session(expires_at,session_hash);
 CREATE FUNCTION nextos_portal_pilot.advance_pin_version() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF NEW.pin_hash IS DISTINCT FROM OLD.pin_hash OR NEW.enabled IS DISTINCT FROM OLD.enabled

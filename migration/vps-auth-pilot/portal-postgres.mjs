@@ -5,6 +5,17 @@ export const statements = Object.freeze({
     pin_hash AS "pinHash", pin_version AS "pinUpdatedAt", link_hash AS "linkHash"
     FROM nextos_portal_pilot.eligible_link
     WHERE link_hash=$1`,
+  sessionScope: `SELECT a.company_id AS "empresaId",a.client_id AS "clientId",
+    a.scope_type AS "scopeType",a.scope_id AS "scopeId",a.pin_version AS "pinUpdatedAt",a.link_hash AS "linkHash"
+    FROM nextos_portal_pilot.portal_session s JOIN nextos_portal_pilot.eligible_link a
+    ON a.link_hash=s.link_hash AND a.pin_version=s.pin_version
+    WHERE s.session_hash=$1 AND s.link_hash=$2 AND s.expires_at>now()`,
+  issueSession: `INSERT INTO nextos_portal_pilot.portal_session (session_hash,link_hash,pin_version,expires_at)
+    SELECT $1,link_hash,pin_version,LEAST(expires_at,now()+($4::integer * interval '1 second'))
+    FROM nextos_portal_pilot.eligible_link
+    WHERE link_hash=$2 AND pin_version=$3::uuid
+    RETURNING session_hash`,
+  revokeSession: `DELETE FROM nextos_portal_pilot.portal_session WHERE session_hash=$1`,
   file: `SELECT f.object_id AS "objectId"
     FROM nextos_portal_pilot.eligible_link a JOIN nextos_portal_pilot.file_binding f
     USING(link_hash,company_id,client_id,scope_type,scope_id)
@@ -34,6 +45,17 @@ export function postgresPortal(pool, readPrivatePdf) {
   }
   return {
     repository: {
+      async createSession(hash,link,scope,ttlSeconds) {
+        const {rows}=await pool.query(statements.issueSession,[hash,digest(link),scope.pinUpdatedAt,ttlSeconds]);
+        return rows.length===1;
+      },
+      async scopeForSession(hash,link) {
+        const {rows}=await pool.query(statements.sessionScope,[hash,digest(link)]);
+        return rows[0]??null;
+      },
+      async revokeSession(hash) {
+        await pool.query(statements.revokeSession,[hash]);
+      },
       async activeScope(link) {
         const {rows}=await pool.query(statements.scope,[digest(link)]);
         const row=rows[0];

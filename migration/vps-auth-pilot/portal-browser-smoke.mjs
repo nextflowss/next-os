@@ -25,8 +25,12 @@ try{
   while(pin===oldPin) pin=portalCrypto.generatePortalPin();
   const current={clientId:'client-a',empresaId:'A',cycleId:'cycle-a',pinUpdatedAt:'v2',pinHash:await portalCrypto.hashPortalPin(pin,'client-a',secret)};
   const content=Buffer.from('%PDF-1.7\nNext OS test file');
+  const portalSessions=new Map();
   const portal=createPilotPortal({secret,crypto:portalCrypto,admitPinAttempt:async()=>true,
-    repository:{async activeScope(link){return link==='demo-a'?current:null;},async approvedClientPdf(scope){return scope.empresaId==='A'?content:null;}}});
+    repository:{async activeScope(link){return link==='demo-a'?current:null;},async createSession(hash,link,scope){portalSessions.set(hash,{link,version:scope.pinUpdatedAt});return true;},
+    async scopeForSession(hash,link){const stored=portalSessions.get(hash);const scope=await this.activeScope(link);return stored?.link===link&&stored.version===scope?.pinUpdatedAt?scope:null;},
+    async revokeSession(hash){portalSessions.delete(hash);},
+    async approvedClientPdf(scope){return scope.empresaId==='A'?content:null;}}});
   let handler;
   server=createServer({cert,key:readFileSync(keyPath)},(req,res)=>handler(req,res));
   await new Promise((r,j)=>{server.once('error',j);server.listen(0,'127.0.0.1',r);});

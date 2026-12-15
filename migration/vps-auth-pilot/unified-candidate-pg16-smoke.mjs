@@ -91,6 +91,7 @@ try {
  GRANT USAGE ON SCHEMA nextos_portal_pilot TO qa_portal;
  GRANT SELECT ON nextos_portal_pilot.eligible_link,nextos_portal_pilot.file_binding,nextos_portal_pilot.login_identifier,nextos_portal_pilot.contract_snapshot,nextos_portal_pilot.contract_receipt TO qa_portal;
  GRANT SELECT,INSERT,UPDATE ON nextos_portal_pilot.pin_attempt TO qa_portal;
+ GRANT SELECT,INSERT,DELETE ON nextos_portal_pilot.portal_session TO qa_portal;
  GRANT USAGE ON SCHEMA nextos_auth TO qa_auth;
  GRANT SELECT ON nextos_auth.identity,nextos_auth.membership TO qa_auth;
  GRANT SELECT,INSERT,DELETE ON nextos_auth.session TO qa_auth;
@@ -382,7 +383,21 @@ try {
  assert.equal((await call('/os/projetos',{cookie:portalCookie})).headers.location,'/entrar');
  assert.equal((await call(clientPdf,{cookie:portalCookie})).body,fixture.toString());
  assert.equal((await call('/pilot/portal/production.pdf?link='+link,{cookie:portalCookie})).status,404);
+ const secondLogin=await call(portalPin,{body:{link,pin}});
+ assert.equal(secondLogin.status,200);
+ const secondPortalCookie=secondLogin.headers['set-cookie'][0].split(';')[0];
+ assert.notEqual(secondPortalCookie,portalCookie);
+ const accessRoute='/pilot/portal/access?link='+link;
+ const lookupHash=c=>createHash('sha256').update(c.slice(c.indexOf('=')+1)).digest('hex');
+ assert.equal((await q('SELECT COUNT(*)::integer AS n FROM nextos_portal_pilot.portal_session WHERE session_hash=$1',[lookupHash(portalCookie)])).rows[0].n,1);
  assert.equal((await call('/pilot/portal/leave',{method:'POST',cookie:cookie+'; '+portalCookie})).status,200);
+ assert.equal((await q('SELECT COUNT(*)::integer AS n FROM nextos_portal_pilot.portal_session WHERE session_hash=$1',[lookupHash(portalCookie)])).rows[0].n,0);
+ assert.equal((await call(accessRoute,{cookie:portalCookie})).status,403);
+ assert.equal((await call(accessRoute,{cookie:secondPortalCookie})).status,200);
+ await q("UPDATE nextos_portal_pilot.portal_session SET expires_at=now()-interval '1 second' WHERE session_hash=$1",[lookupHash(secondPortalCookie)]);
+ assert.equal((await call(accessRoute,{cookie:secondPortalCookie})).status,403);
+ assert.equal((await call('/pilot/portal/leave',{method:'POST',cookie:portalCookie})).status,200);
+ await q("TRUNCATE nextos_portal_pilot.pin_attempt");
  assert.equal((await call(route,{cookie})).status,200);
  assert.deepEqual(opened,['client-pdf']);
  if(portalDist){

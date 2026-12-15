@@ -32,8 +32,13 @@ test('HTTPS: test PIN reissue, scoped attachment and separate staff cookie', asy
   const other={clientId:'client-b',empresaId:'company-b',cycleId:'cycle-b',pinUpdatedAt:'v1',
     pinHash:await crypto.hashPortalPin(originalPin,'client-b',secret)};
   const files=Buffer.from('%PDF-1.7\nsynthetic file marker');
+  const portalSessions=new Map();
+  let storeUnavailable=false;
   const portal=createPilotPortal({secret,crypto,admitPinAttempt:async () => true /* fixture only */,repository:{
     async activeScope(link) {return link==='link-a'?{...scope}:link==='link-b'?{...other}:null;},
+    async createSession(hash,link,scope){portalSessions.set(hash,{link,version:scope.pinUpdatedAt});return true;},
+    async scopeForSession(hash,link){const stored=portalSessions.get(hash);const scope=await this.activeScope(link);return stored?.link===link&&stored.version===scope?.pinUpdatedAt?scope:null;},
+    async revokeSession(hash){if(storeUnavailable)throw Error("store unavailable");portalSessions.delete(hash);},
     async approvedClientPdf(s) {return s.clientId==='client-a'?files:null;},
   }});
   const password='Synthetic-only staff login';
@@ -71,6 +76,15 @@ test('HTTPS: test PIN reissue, scoped attachment and separate staff cookie', asy
   assert.equal((await read(cookieOf(fresh),'link-b')).status,403);
   assert.equal((await get('/pilot/portal/production.pdf?link=link-a',{cookie:cookieOf(fresh)})).status,404);
   assert.equal((await get('/pilot/access?company=company-a',{cookie:cookieOf(fresh)})).status,403);
+  const leave=()=>get('/pilot/portal/leave',{method:'POST',cookie:cookieOf(fresh)});
+  storeUnavailable=true;
+  const failedLeave=await leave();
+  assert.equal(failedLeave.status,500);
+  assert.equal(failedLeave.headers['set-cookie'],undefined);
+  storeUnavailable=false;
+  assert.equal((await leave()).status,200);
+  assert.equal((await read(cookieOf(fresh))).status,403);
+
   const staff=await get('/pilot/sign-in',{method:'POST',body:{email:'fixture@example.invalid',password}});
   assert.equal(staff.status,200);
   assert.equal((await get('/pilot/access?company=company-a',{cookie:cookieOf(staff)})).status,200);

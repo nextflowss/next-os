@@ -81,6 +81,7 @@ GRANT SELECT ON nextos_read_model.client_summary,nextos_read_model.staff_client_
 GRANT SELECT ON nextos_read_model.staff_delivery_item,nextos_read_model.staff_delivery_grant,nextos_read_model.staff_delivery_item_grant TO preview_deliveries;
 GRANT SELECT ON nextos_portal_pilot.eligible_link,nextos_portal_pilot.file_binding,nextos_portal_pilot.login_identifier,nextos_portal_pilot.contract_snapshot,nextos_portal_pilot.contract_receipt TO preview_portal;
 GRANT SELECT,INSERT,UPDATE ON nextos_portal_pilot.pin_attempt TO preview_portal;
+ GRANT SELECT,INSERT,DELETE ON nextos_portal_pilot.portal_session TO preview_portal;
 INSERT INTO nextos_auth.identity(id,email,password_hash,enabled) VALUES ('fixture-owner','${email}','${hash}',true);
 INSERT INTO nextos_auth.membership VALUES ('fixture-owner','DEMO-A','operations',true),('fixture-owner','DEMO-B','finance',true);
 INSERT INTO nextos_read_model.staff_project_grant VALUES ('DEMO-A','fixture-owner');
