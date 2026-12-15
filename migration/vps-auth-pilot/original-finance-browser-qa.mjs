@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const mime={js:'text/javascript',css:'text/css',svg:'image/svg+xml',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',woff:'font/woff',woff2:'font/woff2',ttf:'font/ttf',ico:'image/x-icon'};
-const uiPaths=new Set(['/os/financeiro/receber','/os/financeiro/pagar','/os/financeiro/caixa','/os/financeiro/relatorios']);
+const uiPaths=new Set(['/os/financeiro/receber','/os/financeiro/pagar','/os/financeiro/caixa','/os/financeiro/relatorios','/os/pecas']);
 // The original bundle is enabled ONLY in the QA server's local route wrapper.
 export async function mountOriginalUiQa({origin,dist,next}){
  const expected=new URL(origin);
@@ -25,7 +25,7 @@ export async function mountOriginalUiQa({origin,dist,next}){
  const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; worker-src 'none'; frame-ancestors 'none'; base-uri 'none'"};
  return async(req,res,other)=>{
   if(req.socket.encrypted&&req.headers.host===expected.host&&req.method==='GET'){
-   const asset=uiPaths.has(req.url)?['text/html',index]:files.get(req.url);
+   const asset=uiPaths.has(req.url.split('?')[0])?['text/html',index]:files.get(req.url);
    if(asset){res.writeHead(200,{...headers,'Content-Type':asset[0]});res.end(asset[1]);return;}
   }
   return next(req,res,other);
@@ -150,5 +150,28 @@ export async function checkOriginalFinanceInChromium({origin,cert,chrome,cookie}
   await send('Page.reload',{ignoreCache:true});
   await wait('Boolean('+visible('[aria-label="Selecionar UI Despesa"]')+')','reopened account after reload');
   console.log('NEXTOS_ORIGINAL_FINANCE_CHROMIUM_OK');
+ }});
+}
+
+export async function checkOriginalDeliveriesInChromium({origin,cert,chrome,cookie}){
+ await chromium({origin,cert,chrome,cookie,run:async({send,evaluate,viewport,wait})=>{
+  const bodyContains=text=>'Boolean(document.body?.innerText?.includes('+JSON.stringify(text)+'))';
+  await viewport(390,844);
+  await send('Page.navigate',{url:origin+'/os/pecas?ciclo=op-cycle&abrir=grupo'});
+  await wait(bodyContains('QA Entrega de ciclo'),'cycle-only delivery on mobile');
+  assert.equal(await evaluate(bodyContains('QA Entrega avulsa')),false);
+  await send('Page.reload',{ignoreCache:true});
+  await wait(bodyContains('QA Entrega de ciclo'),'cycle delivery after reload');
+  await viewport(1366,768);
+  await send('Page.navigate',{url:origin+'/os/pecas?mes=sem_ciclo&peca=ui-piece-standalone'});
+  const standalone=bodyContains('Editar entregável')+'&&('+bodyContains('QA Entrega avulsa')+'||Array.from(document.querySelectorAll("input")).some(el=>el.value==="QA Entrega avulsa"&&el.getClientRects().length))';
+  await wait(standalone,'standalone delivery on desktop').catch(async error=>{
+   console.error('DELIVERIES_SYNTHETIC_UI_DIAGNOSTIC',await evaluate('document.body?.innerText?.slice(-1600)'));
+   throw error;
+  });
+  assert.equal(await evaluate(bodyContains('QA Entrega de outro tenant')),false);
+  await send('Page.reload',{ignoreCache:true});
+  await wait(standalone,'standalone delivery after reload');
+  console.log('NEXTOS_ORIGINAL_CYCLE_AND_STANDALONE_CHROMIUM_OK');
  }});
 }

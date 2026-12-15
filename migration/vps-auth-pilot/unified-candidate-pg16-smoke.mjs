@@ -521,7 +521,7 @@ try {
  }
  if(process.env.NEXTOS_QA_ORIGINAL_CHROME||process.env.NEXTOS_QA_ORIGINAL_UI_DIR){
   if(!process.env.NEXTOS_QA_ORIGINAL_CHROME||!process.env.NEXTOS_QA_ORIGINAL_UI_DIR)throw Error('Both original-browser QA settings required');
-  const {mountOriginalUiQa,checkOriginalFinanceInChromium}=await import('./original-finance-browser-qa.mjs');
+  const {mountOriginalUiQa,checkOriginalFinanceInChromium,checkOriginalDeliveriesInChromium}=await import('./original-finance-browser-qa.mjs');
   for(const [id,title,nature,direction,value,due] of [
    ['ui-account-a','UI Conta A','conta_receber','entrada',100,'2026-12-01'],
    ['ui-account-b','UI Conta B','conta_receber','entrada',200,'2026-12-02'],
@@ -554,6 +554,22 @@ try {
   assert.equal((await q('SELECT count(*)::int AS n FROM nextos_native.operational_finance_batch')).rows[0].n,beforeBatch+1);
   assert.equal((await call('/pilot/staff/logout',{method:'POST',cookie:uiCookie})).status,200);
   console.log('NEXTOS_ORIGINAL_FINANCE_SQL_PERSISTENCE_OK');
+  // In the original Entregáveis view exercise records that cannot appear
+  // in the project-only read projection. Keep the nonmember tenant fixture.
+  await q("UPDATE nextos_native.operational_profile SET payload=jsonb_set(payload,'{modulos_habilitados}', '[\"tarefas\",\"ciclos\",\"pecas\"]'::jsonb) WHERE profile_id='op-profile'");
+  for(const [id,company,name,context] of [
+   ['ui-piece-cycle','QA-A','QA Entrega de ciclo',{ciclo_mensal_id:'op-cycle'}],
+   ['ui-piece-standalone','QA-A','QA Entrega avulsa',{}],
+   ['ui-piece-other','QA-B','QA Entrega de outro tenant',{}],
+  ]){
+   const payload={id,empresa_id:company,nome_peca:name,tipo_de_peca:'reel',status_da_peca:'producao',arquivado:false,...context};
+   await q('INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES($1,$2,$3,$4::jsonb)',[company,'PecaConteudo',id,JSON.stringify(payload)]);
+  }
+  const deliveryLogin=await call('/pilot/staff/login',{body:{email,password:pw}});
+  assert.equal(deliveryLogin.status,200);
+  const deliveryCookie=deliveryLogin.headers['set-cookie'][0].split(';')[0];
+  await checkOriginalDeliveriesInChromium({origin,cert,chrome:process.env.NEXTOS_QA_ORIGINAL_CHROME,cookie:deliveryCookie});
+  assert.equal((await call('/pilot/staff/logout',{method:'POST',cookie:deliveryCookie})).status,200);
  }
  // Test the worker with the disposable database owner. Production still
  // requires a dedicated reviewed role; no real worker or provider is started.
