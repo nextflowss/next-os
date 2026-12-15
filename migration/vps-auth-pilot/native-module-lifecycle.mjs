@@ -1,6 +1,7 @@
 // Deliberately bounded lifecycle: no unported billing, delivery or cascade side effects.
 import {createHmac,randomUUID} from 'node:crypto';
 import {canPerform} from '../../base44/shared/nextos-access.ts';
+import {createProjectCostAdapter} from './native-project-cost.mjs';
 const plain=v=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&[Object.prototype,null].includes(Object.getPrototypeOf(v));
 const validId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(v);
 const fail=(status,code)=>{throw Object.assign(Error(code),{status,code});};
@@ -73,6 +74,7 @@ export async function prepareModuleLifecycle({db,scope,body,key,entities,readRec
  const allowedProfiles=new Set([current?.responsavel_id,body.data.responsavel_id,...(Array.isArray(current?.responsaveis_ids)?current.responsaveis_ids:[]),...(body.data.responsaveis_ids??[])].filter(validId));
  const own=entities.UsuarioAcesso.get;
  entities.UsuarioAcesso.get=async id=>allowedProfiles.has(id)?lookupProfile(id):own(id);
+ const projectCost=resource==='Projeto'?createProjectCostAdapter({db,company,actor,action,entities}):null;
  let written=null,primary=false,responsibility=false,rejection=null,previousOwner='',nextOwner='';
  const save=async(id,patch,creating)=>{
   if(prior||written||!validId(id)||!plain(patch)||creating!==(action==='create')||!creating&&id!==body.id)fail(409,'MODULE_COMMAND_CONFLICT');
@@ -91,7 +93,7 @@ export async function prepareModuleLifecycle({db,scope,body,key,entities,readRec
    if(action!=='archive'&&(!row.nome_contrato?.trim()||!validId(row.cliente_id)||!enums.status_contrato.includes(row.status_contrato)))fail(422,'CONTRACT_DATA_INCOMPLETE');
   }
   if(resource==='Projeto'){
-   if(creating&&row.status!=='planejamento'||action==='update'&&row.status!==old.status&&['concluido','cancelado'].includes(row.status)||action==='update'&&row.status==='concluido'&&Number(row.custo_interno||0)>0)fail(409,'PROJECT_FINANCIAL_WORKFLOW_REQUIRED');
+   if(creating&&row.status!=='planejamento'||action==='update'&&row.status!==old.status&&row.status==='cancelado')fail(409,'PROJECT_FINANCIAL_WORKFLOW_REQUIRED');
    if(!row.nome_projeto?.trim()||row.nome_projeto.length>200||!projectStates.includes(row.status)||!validId(row.cliente_id))fail(422,'PROJECT_DATA_INCOMPLETE');
   }
   if(resource==='Tarefa'){
@@ -106,8 +108,8 @@ export async function prepareModuleLifecycle({db,scope,body,key,entities,readRec
     const linked=await readRecord(kind,row[k]);if(!linked||linked.arquivado===true)fail(409,'MODULE_REFERENCE_INVALID');
    }
   }
-  // The original core calls Financeiro.create on paid project completion. We
-  // intentionally do not provide that capability in this bounded adapter.
+  // Prepare the bounded original financial side effect before writing the project.
+  if(projectCost)await projectCost.prepare(row,old);
   const result=creating?await db.query('INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES($1,$2,$3,$4::jsonb) RETURNING payload,revision::text',[company,resource,id,JSON.stringify(row)]):
    await db.query('UPDATE nextos_native.operational_record SET payload=$4::jsonb,revision=revision+1 WHERE company_id=$1 AND resource=$2 AND record_id=$3 RETURNING payload,revision::text',[company,resource,id,JSON.stringify(row)]);
   if(result.rowCount!==1)fail(503,'MODULE_WRITE_UNCONFIRMED');
@@ -143,6 +145,7 @@ export async function prepareModuleLifecycle({db,scope,body,key,entities,readRec
   if(!written||!primary||payload.record.id!==written.payload.id||Boolean(nextOwner&&nextOwner!==previousOwner)!==responsibility)fail(503,'MODULE_WRITE_UNCONFIRMED');
   const receipt=await db.query('INSERT INTO nextos_native.module_lifecycle_command(company_id,resource,record_id,command_id,actor_id,action,fingerprint,revision,responsible_before,responsible_after) VALUES($1,$2,$3,$4,$5,$6,$7,$8::bigint,$9,$10)',[company,resource,written.payload.id,body.commandId,actor,action,fingerprint,written.revision,responsibility?previousOwner:null,responsibility?nextOwner:null]);
   if(receipt.rowCount!==1)fail(503,'MODULE_WRITE_UNCONFIRMED');
+  if(projectCost)await projectCost.confirm(body.commandId);
   return payload;
  }};
 }

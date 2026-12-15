@@ -11,7 +11,7 @@ const make=(resource,id,company,fields={})=>({resource,id,company,payload:{id,em
 async function harness(t,{push}={}){
  const engine=new PGlite();t.after(()=>engine.close());
  const db={async query(sql,params){const result=await engine.query(sql,params);return {...result,rowCount:result.affectedRows??result.rows.length};}};
- for(const name of ['schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-crm-lifecycle-schema','native-operational-schema','native-module-lifecycle-schema','native-push-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-daily-scheduler-schema','native-maintenance-schema','native-agenda-schema'])
+ for(const name of ['schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-crm-lifecycle-schema','native-operational-schema','native-module-lifecycle-schema','native-project-completion-schema','native-push-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-daily-scheduler-schema','native-maintenance-schema','native-agenda-schema'])
   await engine.exec(await readFile(new URL('./'+name+'.sql',import.meta.url),'utf8'));
  for(const [id,email,role] of [['prod','prod@example.invalid','operations'],['fin','fin@example.invalid','finance']]){
   await db.query('INSERT INTO nextos_auth.identity(id,email,password_hash,enabled) VALUES($1,$2,$3,true)',[id,email,'scrypt.v1.'+'a'.repeat(32)+'.'+'b'.repeat(64)]);
@@ -403,6 +403,28 @@ test('bounded contract, project and task lifecycle uses original authorization, 
  }
  assert.deepEqual((await h.db.query('SELECT title,archived FROM nextos_read_model.project WHERE project_id=$1',[projectId])).rows,[{title:'Projeto editado',archived:false}]);
  assert.equal((await h.db.query('SELECT count(*)::int AS n FROM nextos_native.module_lifecycle_command WHERE responsible_after=$1',[profileId])).rows[0].n,2);
+ // Explicit second gate: the original fixed-cost expense and project transition
+ // must either both persist with their receipts or both roll back.
+ const editCost=cmd('Projeto','update','module-project-cost-01',{custo_interno:125.75},projectId);
+ assert.equal((await h.call(editCost,adminToken)).status,200);
+ const close=cmd('Projeto','update','module-project-cost-02',{status:'concluido'},projectId);
+ assert.equal((await h.call(close,adminToken)).status,409);
+ await h.db.query('INSERT INTO nextos_native.project_completion_gate VALUES($1,true)',[scopeId]);
+ h.failAudit();assert.equal((await h.call(close,adminToken)).status,503);h.restoreAudit();
+ assert.equal((await h.db.query("SELECT count(*)::int AS n FROM nextos_native.operational_record WHERE resource='Financeiro' AND payload->>'projeto_id'=$1",[projectId])).rows[0].n,0);
+ assert.equal((await h.db.query('SELECT status FROM nextos_read_model.project WHERE project_id=$1',[projectId])).rows[0].status,'planejamento');
+ const closed=await h.call(close,adminToken);assert.equal(closed.status,200,JSON.stringify(closed.body));
+ assert.equal(closed.body.record.status,'concluido');
+ assert.equal((await h.call(close,adminToken)).body.idempotentReplay,true);
+ const note=await h.call(cmd('Projeto','update','module-project-cost-03',{observacoes:'Encerrado QA'},projectId),adminToken);assert.equal(note.status,200,JSON.stringify(note.body));
+ assert.equal((await h.call(cmd('Projeto','update','module-project-cost-04',{custo_interno:200},projectId),adminToken)).status,409);
+ assert.equal((await h.call(cmd('Projeto','update','module-project-cost-05',{status:'em_andamento'},projectId),adminToken)).status,409);
+ const expenses=(await h.db.query("SELECT payload FROM nextos_native.operational_record WHERE resource='Financeiro' AND payload->>'projeto_id'=$1",[projectId])).rows;
+ assert.equal(expenses.length,1);assert.equal(expenses[0].payload.total_previsto,125.75);assert.equal(expenses[0].payload.status_pagamento,'pago');
+ const rec=(await h.db.query('SELECT cost_cents::int AS cents,movement_id FROM nextos_native.project_completion_receipt WHERE project_id=$1',[projectId])).rows;
+ assert.deepEqual(rec,[{cents:12575,movement_id:expenses[0].payload.id}]);
+ assert.equal((await h.db.query('SELECT status FROM nextos_read_model.project WHERE project_id=$1',[projectId])).rows[0].status,'concluido');
+
 });
 
 test('native Push registers authorized devices and stores encrypted credentials',async t=>{

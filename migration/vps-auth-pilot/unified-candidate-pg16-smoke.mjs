@@ -39,7 +39,7 @@ let server;
 try {
  assert.match((await q('SELECT version()')).rows[0].version,/^PostgreSQL 16\./);
  assert.equal((await q("SELECT count(*)::int AS n FROM pg_namespace WHERE nspname IN ('nextos_auth','nextos_privacy')")).rows[0].n,0);
- for (const f of ['schema','privacy-schema','staff-federated-schema','staff-limiter-schema','staff-projects-schema','portal-schema','staff-clients-schema','native-crm-schema','native-crm-lifecycle-schema','staff-deliveries-schema','native-operational-schema','native-module-lifecycle-schema','native-push-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-social-schema','native-daily-scheduler-schema','native-maintenance-schema','native-cycle-drive-schema','native-agenda-schema','native-calendar-source-schema']) await q(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
+ for (const f of ['schema','privacy-schema','staff-federated-schema','staff-limiter-schema','staff-projects-schema','portal-schema','staff-clients-schema','native-crm-schema','native-crm-lifecycle-schema','staff-deliveries-schema','native-operational-schema','native-module-lifecycle-schema','native-project-completion-schema','native-push-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-social-schema','native-daily-scheduler-schema','native-maintenance-schema','native-cycle-drive-schema','native-agenda-schema','native-calendar-source-schema']) await q(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
  await q(`CREATE ROLE qa_auth NOLOGIN;
  CREATE ROLE qa_audit NOLOGIN;
  CREATE ROLE qa_limit NOLOGIN;
@@ -65,7 +65,8 @@ try {
  GRANT INSERT(company_id,command_id,actor_id,action,client_id,fingerprint,revision) ON nextos_native.crm_lifecycle_command TO qa_operational;
  GRANT SELECT ON nextos_native.push_gate,nextos_native.push_subscription TO qa_operational;
  GRANT INSERT(subscription_id,company_id,identity_id,endpoint_hash,encrypted_subscription,nonce,auth_tag),UPDATE(encrypted_subscription,nonce,auth_tag,active,disabled_at,last_seen_at) ON nextos_native.push_subscription TO qa_operational;
- GRANT SELECT ON nextos_native.module_lifecycle_gate,nextos_native.module_lifecycle_command,nextos_read_model.project TO qa_operational;
+ GRANT SELECT ON nextos_native.module_lifecycle_gate,nextos_native.module_lifecycle_command,nextos_read_model.project,nextos_native.project_completion_gate TO qa_operational;
+ GRANT INSERT(company_id,project_id,command_id,movement_id,cost_cents) ON nextos_native.project_completion_receipt TO qa_operational;
  GRANT INSERT(company_id,resource,record_id,command_id,actor_id,action,fingerprint,revision,responsible_before,responsible_after) ON nextos_native.module_lifecycle_command TO qa_operational;
  GRANT INSERT(company_id,project_id,title,status,archived),UPDATE(title,status,archived) ON nextos_read_model.project TO qa_operational;
  GRANT SELECT ON nextos_native.client,nextos_native.operational_company,nextos_native.operational_profile,nextos_native.operational_record,nextos_native.operational_task_command TO qa_operational;
@@ -688,6 +689,32 @@ try {
  assert.equal((await op({...draft,action:'update',id:draftResult.body.record.id,commandId:'native-contract-draft-qa-03',data:{status_contrato:'ativo'}},draftCookie)).status,409);
  assert.equal((await call('/pilot/staff/logout',{method:'POST',cookie:draftCookie})).status,200);
  console.log('NEXTOS_NATIVE_CONTRACT_DRAFT_PG16_OK');
+ // Confirm the original project completion and internal expense on the actual
+ // restricted PostgreSQL role, not a mocked Financeiro entity.
+ const completionEmail='project-completion-qa@example.invalid',completionPassword=randomBytes(24).toString('hex'),completionActor='qa-project-admin';
+ await q('INSERT INTO nextos_auth.identity(id,email,password_hash,enabled) VALUES($1,$2,$3,true)',[completionActor,completionEmail,await hashPassword(completionPassword)]);
+ await q('INSERT INTO nextos_auth.membership VALUES($1,$2,$3,true)',[completionActor,'QA-A','admin']);
+ const completionProfile={id:'qa-project-admin-profile',empresa_id:'QA-A',user_id:completionActor,email_normalizado:completionEmail,nome:'Admin Projeto QA',status:'ativo',arquivado:false,papel:'admin',modulos_habilitados:['clientes','projetos','tarefas'],categorias_responsabilidade:[]};
+ await q('INSERT INTO nextos_native.operational_profile VALUES($1,$2,$3,$4::jsonb)',['QA-A',completionActor,completionProfile.id,JSON.stringify(completionProfile)]);
+ await q("INSERT INTO nextos_native.module_lifecycle_gate VALUES('QA-A','Projeto',true)");
+ const completionLogin=await call('/pilot/staff/login',{body:{email:completionEmail,password:completionPassword}});
+ assert.equal(completionLogin.status,200);
+ const completionCookie=completionLogin.headers['set-cookie'][0].split(';')[0];
+ const createProject={operation:'command',resource:'Projeto',action:'create',commandId:'qa-project-completion-01',data:{nome_projeto:'Projeto custo QA',cliente_id:newId,responsavel_id:completionProfile.id,status:'planejamento',custo_interno:49.25,prazo:'2027-01-05'}};
+ const projectCreated=await op(createProject,completionCookie);assert.equal(projectCreated.status,200,JSON.stringify(projectCreated.body));
+ const completedId=projectCreated.body.record.id;
+ const complete={operation:'command',resource:'Projeto',action:'update',id:completedId,commandId:'qa-project-completion-02',data:{status:'concluido'}};
+ assert.equal((await op(complete,completionCookie)).status,409);
+ await q("INSERT INTO nextos_native.project_completion_gate VALUES('QA-A',true)");
+ const completed=await op(complete,completionCookie);assert.equal(completed.status,200,JSON.stringify(completed.body));
+ assert.equal((await op(complete,completionCookie)).body.idempotentReplay,true);
+ const costRows=(await q("SELECT payload FROM nextos_native.operational_record WHERE company_id='QA-A' AND resource='Financeiro' AND payload->>'projeto_id'=$1",[completedId])).rows;
+ assert.equal(costRows.length,1);assert.equal(costRows[0].payload.total_previsto,49.25);
+ assert.equal((await q('SELECT cost_cents::int AS n FROM nextos_native.project_completion_receipt WHERE project_id=$1',[completedId])).rows[0].n,4925);
+ assert.equal((await q('SELECT status FROM nextos_read_model.project WHERE project_id=$1',[completedId])).rows[0].status,'concluido');
+ assert.equal((await call('/pilot/staff/logout',{method:'POST',cookie:completionCookie})).status,200);
+ await assert.rejects(asRole('qa_operational').query('UPDATE nextos_native.project_completion_gate SET write_ready=true'),e=>e.code==='42501');
+ console.log('NEXTOS_NATIVE_PROJECT_COMPLETION_COST_PG16_OK');
 
  const {exerciseCalendarQueue}=await import('./native-calendar-qa.mjs');
  await q('CREATE ROLE nextos_calendar_worker NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS');
@@ -714,7 +741,7 @@ try {
  const isolated=new pg.Client({host:'127.0.0.1',port:portNumber,database:'nextos_migration_bootstrap_qa',user:'nextos_qa_owner',password:(await readFile(secretFile,'utf8')).trim(),connectionTimeoutMillis:3000,statement_timeout:3000});
  try{
   await isolated.connect();
-  for(const f of ['schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-crm-lifecycle-schema','staff-deliveries-schema','native-operational-schema','native-module-lifecycle-schema','native-push-schema','native-finance-schema','native-automation-schema','native-daily-scheduler-schema','native-maintenance-schema'])await isolated.query(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
+  for(const f of ['schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-crm-lifecycle-schema','staff-deliveries-schema','native-operational-schema','native-module-lifecycle-schema','native-project-completion-schema','native-push-schema','native-finance-schema','native-automation-schema','native-daily-scheduler-schema','native-maintenance-schema'])await isolated.query(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
   const {exerciseOperationalBootstrap}=await import('./native-operational-bootstrap-qa.mjs');
   await exerciseOperationalBootstrap(isolated);
  }finally{await isolated.end().catch(()=>{});}
