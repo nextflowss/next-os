@@ -11,7 +11,7 @@ const make=(resource,id,company,fields={})=>({resource,id,company,payload:{id,em
 async function harness(t){
  const engine=new PGlite();t.after(()=>engine.close());
  const db={async query(sql,params){const result=await engine.query(sql,params);return {...result,rowCount:result.affectedRows??result.rows.length};}};
- for(const name of ['schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-operational-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-daily-scheduler-schema','native-maintenance-schema','native-agenda-schema'])
+ for(const name of ['schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-crm-lifecycle-schema','native-operational-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-daily-scheduler-schema','native-maintenance-schema','native-agenda-schema'])
   await engine.exec(await readFile(new URL('./'+name+'.sql',import.meta.url),'utf8'));
  for(const [id,email,role] of [['prod','prod@example.invalid','operations'],['fin','fin@example.invalid','finance']]){
   await db.query('INSERT INTO nextos_auth.identity(id,email,password_hash,enabled) VALUES($1,$2,$3,true)',[id,email,'scrypt.v1.'+'a'.repeat(32)+'.'+'b'.repeat(64)]);
@@ -326,4 +326,41 @@ test('native Agenda creates, edits, archives and restores with atomic calendar q
  assert.equal((await h.db.query("SELECT payload FROM nextos_native.operational_record WHERE record_id='task'")).rows[0].payload.status,'pendente');
  assert.deepEqual((await h.db.query('SELECT revision::int AS rev,status,attempts FROM nextos_native.calendar_sync_job')).rows,[{rev:4,status:'pending',attempts:0}]);
  assert.equal((await h.db.query('SELECT count(*)::int AS n FROM nextos_native.agenda_command')).rows[0].n,4);
+});
+
+test('original CRM lifecycle writes canonical and listing atomically with grants and durable replay',async t=>{
+ const h=await harness(t),adminToken='A'.repeat(43),commercialToken='C'.repeat(43);
+ for(const [actor,role,papel,raw] of [['crm-admin','admin','admin',adminToken],['crm-commercial','commercial','comercial',commercialToken]]){
+  const email=actor+'@example.invalid',profile={id:'profile-'+actor,empresa_id:scopeId,user_id:actor,email_normalizado:email,status:'ativo',arquivado:false,papel,modulos_habilitados:['clientes'],categorias_responsabilidade:[]};
+  await h.db.query('INSERT INTO nextos_auth.identity(id,email,password_hash,enabled) VALUES($1,$2,$3,true)',[actor,email,'scrypt.v1.'+'a'.repeat(32)+'.'+'b'.repeat(64)]);
+  await h.db.query('INSERT INTO nextos_auth.membership VALUES($1,$2,$3,true)',[actor,scopeId,role]);
+  await h.db.query('INSERT INTO nextos_native.operational_profile VALUES($1,$2,$3,$4::jsonb)',[scopeId,actor,profile.id,JSON.stringify(profile)]);
+  await h.db.query("INSERT INTO nextos_auth.session(token_hash,identity_id,credential_version,expires_at) SELECT $1,id,credential_version,now()+interval '1 hour' FROM nextos_auth.identity WHERE id=$2",[createHash('sha256').update(raw).digest('hex'),actor]);
+  await h.db.query('INSERT INTO nextos_read_model.staff_client_grant VALUES($1,$2)',[scopeId,actor]);
+  await h.db.query('INSERT INTO nextos_native.crm_write_grant VALUES($1,$2)',[scopeId,actor]);
+ }
+ await h.db.query('INSERT INTO nextos_native.crm_gate VALUES($1,false)',[scopeId]);
+ const create={operation:'command',resource:'Cliente',action:'create',commandId:'crm-lifecycle-001',data:{nome:'Cliente teste',tipo_pessoa:'pf',status:'lead'}};
+ assert.equal((await h.call(create,adminToken)).status,503);
+ await h.db.query('UPDATE nextos_native.crm_gate SET write_ready=true WHERE company_id=$1',[scopeId]);
+ assert.equal((await h.call(create)).status,403);
+ assert.equal((await h.call({...create,empresaId:otherId},adminToken)).status,403);
+ assert.equal((await h.call({...create,data:{...create.data,status:'ativo'}},adminToken)).status,422);
+ const result=await h.call(create,commercialToken);assert.equal(result.status,200,JSON.stringify(result.body));
+ const id=result.body.record.id;
+ assert.equal((await h.call(create,commercialToken)).body.idempotentReplay,true);
+ assert.equal((await h.call({...create,data:{...create.data,nome:'Diferente'}},commercialToken)).status,409);
+ const edit={operation:'command',resource:'Cliente',action:'update',id,commandId:'crm-lifecycle-002',data:{nome:'Nome atualizado'}};
+ h.failAudit();assert.equal((await h.call(edit,commercialToken)).status,503);h.restoreAudit();
+ assert.equal((await h.db.query('SELECT display_name FROM nextos_read_model.client_summary WHERE client_id=$1',[id])).rows[0].display_name,'Cliente teste');
+ const edited=await h.call(edit,commercialToken);assert.equal(edited.status,200,JSON.stringify(edited.body));
+ const archive={operation:'command',resource:'Cliente',action:'archive',id,commandId:'crm-lifecycle-003',data:{arquivado:true,arquivado_por:'forged',motivo_arquivamento:'QA'}};
+ assert.equal((await h.call(archive,commercialToken)).status,403);
+ const archived=await h.call(archive,adminToken);assert.equal(archived.status,200,JSON.stringify(archived.body));assert.equal(archived.body.record.arquivado_por,'crm-admin');
+ assert.equal((await h.call({...edit,commandId:'crm-lifecycle-004'},adminToken)).status,409);
+ const restore={operation:'command',resource:'Cliente',action:'restore',id,commandId:'crm-lifecycle-005',data:{arquivado:false,arquivado_em:'',arquivado_por:'',motivo_arquivamento:''}};
+ const restored=await h.call(restore,adminToken);assert.equal(restored.status,200,JSON.stringify(restored.body));assert.equal(restored.body.record.arquivado,false);
+ assert.deepEqual((await h.db.query('SELECT display_name,archived FROM nextos_read_model.client_summary WHERE client_id=$1',[id])).rows,[{display_name:'Nome atualizado',archived:false}]);
+ assert.equal((await h.db.query('SELECT revision::int AS n FROM nextos_native.client WHERE client_id=$1',[id])).rows[0].n,4);
+ assert.equal((await h.db.query('SELECT count(*)::int AS n FROM nextos_native.crm_lifecycle_command')).rows[0].n,4);
 });

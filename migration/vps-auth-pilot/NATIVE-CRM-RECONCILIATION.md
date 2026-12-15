@@ -36,3 +36,23 @@ reconciliar os registros reais, permissões, política de retenção, papéis
 e controles de produção. Nenhum OAuth real, acesso ao terminal/DNS,
 backup real, RLS integral, site institucional ou publicação executado.
 O candidato mantém /health/ready = 503. NO-GO para produção.
+
+## Lifecycle follow-up candidate
+Original authorized-data Cliente create, update, archive and restore use the
+canonical client table, original access policy, CRM readiness gate and explicit
+read/write grants. Commercial can create/update; archive/restore require the
+original admin permission. Canonical data, listing projection and HMAC command
+receipt commit together; archive is soft. The native facade generates an ID
+when the original UI omits it. Replay with the same ID is safe; a new ID after
+an uncertain response is not automatically deduplicated.
+
+Apply native-crm-lifecycle-schema.sql after native-crm-schema.sql to a reviewed
+target. The restricted operational role additionally needs USAGE on
+nextos_read_model; SELECT on crm_gate, crm_write_grant, staff_client_grant,
+client_summary, crm_lifecycle_command; INSERT(company_id,client_id,payload)
+and UPDATE(payload,revision) on client; INSERT(company_id,client_id,
+display_name,person_type,status,archived) and UPDATE(display_name,person_type,
+status,archived) on client_summary; INSERT(company_id,command_id,actor_id,
+action,client_id,fingerprint,revision) on crm_lifecycle_command. Never grant
+gate changes, DELETE, or owner privileges. QA uses disposable PostgreSQL.
+No production schema, grants, Drive onboarding or browser mutation QA here.

@@ -17,7 +17,7 @@ const fields=new Set(clientEditFields);
 const enums={
  tipo_pessoa:typeValues,status:statusValues,
  faturamento_mensal:['','Até R$10.000','Entre R$10.000 a R$50.000','Entre R$50.000 a R$100.000','Entre R$100.000 a R$500.000','Acima de R$500.000'],
- investe_em_marketing:['','Ainda não','Sim, de R$500 a R$2.000 / mês','Sim, de R$2.000 a R$10.000 / mês','Sim, acima de R$10.000 / mês']
+ investe_em_marketing:['','Ainda não','Sim, de R$500 a R$2.000 / mês','Sim, de R$2.000 a R$10.000 / mês','Sim, de R$2.000 a R$5.000 / mês','Sim, de R$5.000 a R$10.000 / mês','Sim, acima de R$10.000 / mês']
 };
 class Rejection extends Error{constructor(status,code){super(code);this.status=status;this.code=code;}}
 const reject=(status,code)=>{throw new Rejection(status,code);};

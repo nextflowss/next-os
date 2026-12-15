@@ -6,6 +6,7 @@ import {createFinanceSettlementAdapter,normalizeNativeSettlement,normalizeNative
 import {normalizeFinanceBatch,executeNativeFinanceBatch} from './native-finance-batch.mjs';
 import {normalizeNativeAutomation,prepareNativeAutomation} from './native-automation.mjs';
 import {normalizeAgendaCommand,prepareAgendaCommand} from './native-agenda-command.mjs';
+import {normalizeCrmLifecycle,prepareCrmLifecycle} from './native-crm-lifecycle.mjs';
 
 const scopePattern=/^[A-Za-z0-9_-]{1,120}$/;
 const tokenPattern=/^[A-Za-z0-9_-]{43}$/;
@@ -55,6 +56,7 @@ function checkedBody(body){
   return false;
  }
  if(body.operation==='command'&&body.resource==='Agenda')return 'agenda';
+ if(body.operation==='command'&&body.resource==='Cliente'&&['create','update','archive','restore'].includes(body.action))return 'crm';
  if(body.operation==='command'&&body.resource==='Tarefa'&&body.action==='update'&&validId(body.id)&&
    typeof body.commandId==='string'&&commandPattern.test(body.commandId)&&plain(body.data)&&
    Object.keys(body.data).length===2&&body.data.status_manual_ativo===true&&states.has(body.data.status))return 'task';
@@ -170,7 +172,7 @@ export function createNativeOperationalService({withTransaction,record,key}){
     });
    }catch{return reply(503,'NATIVE_SERVICE_UNAVAILABLE');}
   }
-  let write,batch,automation;try{write=checkedBody(body);if(write==='finance')body=body.operation==='reverse_financial'?normalizeNativeReversal(body):normalizeNativeSettlement(body);if(write==='batch')batch=normalizeFinanceBatch(body);if(write==='automation')automation=normalizeNativeAutomation(body);if(write==='agenda')body=normalizeAgendaCommand(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
+  let write,batch,automation;try{write=checkedBody(body);if(write==='finance')body=body.operation==='reverse_financial'?normalizeNativeReversal(body):normalizeNativeSettlement(body);if(write==='batch')batch=normalizeFinanceBatch(body);if(write==='automation')automation=normalizeNativeAutomation(body);if(write==='agenda')body=normalizeAgendaCommand(body);if(write==='crm')body=normalizeCrmLifecycle(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
   try{
    return await withTransaction(async db=>{
     const {rows}=await db.query(nativeScopeSql,[hash(token),body.empresaId]);
@@ -229,7 +231,20 @@ export function createNativeOperationalService({withTransaction,record,key}){
      return {status:result.status,ok:result.ok,payload};
     };
     let result;
-    if(write==='agenda'){
+    if(write==='crm'){
+     const {entities}=makeEntities({db,scope,companyId:body.empresaId,write:false,body,key:secret});
+     const lookupProfile=async id=>{
+      const {rows}=await db.query('SELECT i.id,i.email,m.role,p.payload AS profile FROM nextos_native.operational_profile p JOIN nextos_auth.identity i ON i.id=p.identity_id AND i.enabled JOIN nextos_auth.membership m ON m.company_id=p.company_id AND m.identity_id=p.identity_id AND m.enabled WHERE p.company_id=$1 AND p.profile_id=$2',[body.empresaId,id]);
+      if(rows.length!==1)return null;
+      const verified=validatedScope({...rows[0],company:scope.company,manualTaskReady:scope.manualTaskReady},body.empresaId);
+      return verified?{...verified.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true}:null;
+     };
+     const op=await prepareCrmLifecycle({db,scope,body,key:secret,entities,lookupProfile});
+     const response=await handleRequest(new Request('https://nextflowss.com/api/v1/native/authorized-data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),{createClient:()=>({auth:{me:async()=>scope.user},asServiceRole:{entities}})});
+     const payload=await response.json();
+     if(!response.ok)throw op.rejection()??fail(response.status,payload.code??'NATIVE_COMMAND_REJECTED');
+     result={status:200,ok:true,payload:op.confirm(payload)};
+    }else if(write==='agenda'){
      const {entities,readRecord}=makeEntities({db,scope,companyId:body.empresaId,write:false,body,key:secret});
      const op=await prepareAgendaCommand({db,scope,body,key:secret,entities,readRecord});
      const response=await handleRequest(new Request('https://nextflowss.com/api/v1/native/authorized-data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),{createClient:()=>({auth:{me:async()=>scope.user},asServiceRole:{entities},functions:op.functions})});
