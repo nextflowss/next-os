@@ -31,6 +31,10 @@ export function createNativeClient({transport=globalThis.fetch?.bind(globalThis)
      if(payload.operation==='list_responsible_directory')return {data:await post(api,{operation:'list_responsible_directory',empresaId:payload.empresaId,resource:payload.resource})};
      throw denied();
     }
+    if(name==='manageWebPush'&&['config','subscribe','unsubscribe'].includes(payload.operation)){
+     const {operation,...rest}=payload;
+     return {data:await post(api,{...rest,operation:'native_push',pushOperation:operation})};
+    }
     if(name!=='nextosAuthorizedData'||!operations.has(payload.operation))throw denied();
     const intent=payload.operation==='command'&&['Cliente','Contrato','Projeto','Tarefa','Agenda'].includes(payload.resource)&&!payload.commandId&&['create','update','archive','restore'].includes(payload.action)
      ?{...payload,commandId:globalThis.crypto.randomUUID()}:payload;

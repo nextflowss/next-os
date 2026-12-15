@@ -24,11 +24,11 @@ export async function handleRequest(request: Request) {
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: "Authentication required." }, { status: 401 });
 
+    const body = await request.json().catch(() => ({}));
     const entities = base44.asServiceRole.entities;
     const access = await resolveAccessProfile(user, entities, { allowBootstrap: true, touchLastAccess: false, empresaId: String(body?.empresaId || "") });
     if (!access.allowed || !access.rawProfile) return Response.json({ error: "Access denied." }, { status: 403 });
 
-    const body = await request.json().catch(() => ({}));
     const operation = safeText(body?.operation, 80);
     const key = publicKey();
 
@@ -50,7 +50,7 @@ export async function handleRequest(request: Request) {
         { empresa_id: empresaId, usuario_id: usuarioId, audience: "internal" },
         "-last_seen_at",
         100,
-      ).catch(() => []);
+      );
       const current = (Array.isArray(rows) ? rows : []).find((item: any) => safeText(item.endpoint, 5000) === parsed.endpoint);
       const payload = {
         empresa_id: empresaId,
@@ -82,13 +82,13 @@ export async function handleRequest(request: Request) {
         { empresa_id: empresaId, usuario_id: usuarioId, audience: "internal" },
         "-last_seen_at",
         100,
-      ).catch(() => []);
+      );
       const now = new Date().toISOString();
       let updated = 0;
       for (const item of (Array.isArray(rows) ? rows : [])) {
         if (endpoint && safeText(item.endpoint, 5000) !== endpoint) continue;
         if (item.active !== false) {
-          await entities.WebPushSubscription.update(item.id, { active: false, disabled_at: now, last_seen_at: now }).catch(() => undefined);
+          await entities.WebPushSubscription.update(item.id, { active: false, disabled_at: now, last_seen_at: now });
           updated += 1;
         }
       }

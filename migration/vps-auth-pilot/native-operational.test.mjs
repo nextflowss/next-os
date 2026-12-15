@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {createHash,createECDH,randomBytes} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 import {createNativeOperationalService} from './native-operational-service.mjs';
@@ -8,10 +8,10 @@ import {createNativeOperationalService} from './native-operational-service.mjs';
 const scopeId='tenant-a',otherId='tenant-b',token='T'.repeat(43);
 const hash=createHash('sha256').update(token).digest('hex');
 const make=(resource,id,company,fields={})=>({resource,id,company,payload:{id,empresa_id:company,arquivado:false,...fields}});
-async function harness(t){
+async function harness(t,{push}={}){
  const engine=new PGlite();t.after(()=>engine.close());
  const db={async query(sql,params){const result=await engine.query(sql,params);return {...result,rowCount:result.affectedRows??result.rows.length};}};
- for(const name of ['schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-crm-lifecycle-schema','native-operational-schema','native-module-lifecycle-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-daily-scheduler-schema','native-maintenance-schema','native-agenda-schema'])
+ for(const name of ['schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-crm-lifecycle-schema','native-operational-schema','native-module-lifecycle-schema','native-push-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-daily-scheduler-schema','native-maintenance-schema','native-agenda-schema'])
   await engine.exec(await readFile(new URL('./'+name+'.sql',import.meta.url),'utf8'));
  for(const [id,email,role] of [['prod','prod@example.invalid','operations'],['fin','fin@example.invalid','finance']]){
   await db.query('INSERT INTO nextos_auth.identity(id,email,password_hash,enabled) VALUES($1,$2,$3,true)',[id,email,'scrypt.v1.'+'a'.repeat(32)+'.'+'b'.repeat(64)]);
@@ -39,7 +39,7 @@ async function harness(t){
  ])await db.query('INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES($1,$2,$3,$4::jsonb)',[item.company,item.resource,item.id,JSON.stringify(item.payload)]);
  const audit=[];let failAudit=false;
  const tx=async fn=>{await db.query('BEGIN');try{const value=await fn(db);await db.query('COMMIT');return value;}catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}};
- const execute=createNativeOperationalService({withTransaction:tx,key:Buffer.alloc(32,7),record:async event=>{if(failAudit)throw Error('offline');audit.push(event);}});
+ const execute=createNativeOperationalService({withTransaction:tx,key:Buffer.alloc(32,7),push,record:async event=>{if(failAudit)throw Error('offline');audit.push(event);}});
  const call=async(body,raw=token)=>{const r=await execute({token:raw,body:Object.fromEntries(Object.entries({empresaId:scopeId,...body}).filter(([,v])=>v!==undefined))});return {status:r.status,body:await r.json()};};
  return {db,call,finance:t2,audit,failAudit:()=>failAudit=true,restoreAudit:()=>failAudit=false};
 }
@@ -403,4 +403,28 @@ test('bounded contract, project and task lifecycle uses original authorization, 
  }
  assert.deepEqual((await h.db.query('SELECT title,archived FROM nextos_read_model.project WHERE project_id=$1',[projectId])).rows,[{title:'Projeto editado',archived:false}]);
  assert.equal((await h.db.query('SELECT count(*)::int AS n FROM nextos_native.module_lifecycle_command WHERE responsible_after=$1',[profileId])).rows[0].n,2);
+});
+
+test('native Push registers authorized devices and stores encrypted credentials',async t=>{
+ const ecdh=createECDH('prime256v1');ecdh.generateKeys();
+ const publicKey=ecdh.getPublicKey().toString('base64url'),h=await harness(t,{push:{key:Buffer.alloc(32,8),publicKey}});
+ const cmd=(pushOperation,other={})=>({operation:'native_push',pushOperation,...other});
+ assert.deepEqual((await h.call(cmd('config'))).body,{configured:false,publicKey:''});
+ const subscription={endpoint:'https://fcm.googleapis.com/fcm/send/qa-device',keys:{p256dh:publicKey,auth:randomBytes(16).toString('base64url')}};
+ assert.equal((await h.call(cmd('subscribe',{subscription}))).status,503);
+ await h.db.query('INSERT INTO nextos_native.push_gate VALUES($1,true)',[scopeId]);
+ assert.deepEqual((await h.call(cmd('config'))).body,{configured:true,publicKey});
+ assert.equal((await h.call(cmd('subscribe',{subscription:{...subscription,endpoint:'https://127.0.0.1/admin'}}))).status,400);
+ assert.equal((await h.call(cmd('subscribe',{subscription:{...subscription,keys:{...subscription.keys,auth:'bad'}}}))).status,400);
+ const first=await h.call(cmd('subscribe',{subscription}));assert.equal(first.status,200,JSON.stringify(first.body));
+ const replay=await h.call(cmd('subscribe',{subscription}));assert.equal(replay.body.subscriptionId,first.body.subscriptionId);
+ assert.equal((await h.call(cmd('subscribe',{subscription}),h.finance)).status,409);
+ assert.equal((await h.call(cmd('unsubscribe',{endpoint:subscription.endpoint}),h.finance)).body.updated,0);
+ const rows=(await h.db.query('SELECT * FROM nextos_native.push_subscription')).rows;
+ assert.equal(rows.length,1);assert.equal(rows[0].active,true);
+ assert.ok(!JSON.stringify(rows).includes(subscription.endpoint));assert.ok(!JSON.stringify(rows).includes(subscription.keys.auth));
+ h.failAudit();assert.equal((await h.call(cmd('unsubscribe',{endpoint:subscription.endpoint}))).status,503);h.restoreAudit();
+ assert.equal((await h.db.query('SELECT active FROM nextos_native.push_subscription')).rows[0].active,true);
+ assert.equal((await h.call(cmd('unsubscribe',{endpoint:subscription.endpoint}))).body.updated,1);
+ assert.equal((await h.call(cmd('unsubscribe',{endpoint:subscription.endpoint}))).body.updated,0);
 });

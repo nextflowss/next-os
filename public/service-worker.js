@@ -48,3 +48,27 @@ self.addEventListener("fetch", (event) => {
   }
   event.respondWith(fetch(event.request).catch(() => caches.match(event.request)));
 });
+
+// Never expose personal data on the lock screen or follow provider URLs.
+self.addEventListener("push", (event) => {
+  let path = "/next-os";
+  try { if (event.data?.json()?.audience === "portal") path = "/portal"; } catch { /* generic notification */ }
+  event.waitUntil(self.registration.showNotification("Next OS", {
+    body: "Você tem uma nova atualização. Abra o aplicativo para consultar.",
+    tag: path === "/portal" ? "nextos-portal-update" : "nextos-staff-update",
+    icon: "/next-os-icon-192.png",
+    data: { path },
+  }));
+});
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const path = event.notification.data?.path === "/portal" ? "/portal" : "/next-os";
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const client of windows) {
+      const url = new URL(client.url);
+      if (url.origin === self.location.origin && (url.pathname === path || url.pathname.startsWith(path + "/")) && typeof client.focus === "function") return client.focus();
+    }
+    return self.clients.openWindow(path);
+  })());
+});

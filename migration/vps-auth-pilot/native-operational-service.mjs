@@ -8,6 +8,7 @@ import {normalizeNativeAutomation,prepareNativeAutomation} from './native-automa
 import {normalizeAgendaCommand,prepareAgendaCommand} from './native-agenda-command.mjs';
 import {normalizeCrmLifecycle,prepareCrmLifecycle} from './native-crm-lifecycle.mjs';
 import {normalizeModuleLifecycle,prepareModuleLifecycle} from './native-module-lifecycle.mjs';
+import {normalizePushRequest,createNativePushRegistry} from './native-push-registration.mjs';
 
 const scopePattern=/^[A-Za-z0-9_-]{1,120}$/;
 const tokenPattern=/^[A-Za-z0-9_-]{43}$/;
@@ -43,6 +44,7 @@ function validatedScope(row,companyId){
  return {company:c,profile:p,user:{id:row.id,email:row.email,role:'user'},manualTaskReady:row.manualTaskReady};
 }
 function checkedBody(body){
+ if(body?.operation==='native_push')return 'push';
  if(!plain(body)||!validId(body.empresaId))throw fail(400,'INVALID_NATIVE_SCOPE');
  if(body.operation==='resolve_current_access'&&Object.keys(body).every(k=>['operation','empresaId'].includes(k)))return false;
  if(body.operation==='list_responsible_directory'){
@@ -152,9 +154,11 @@ function makeEntities({db,scope,companyId,write,body,key}){
 }
 // A real PostgreSQL transaction, supplied by the existing native driver adapter.
 // The browser only talks to the same-origin service, not a generic entity API.
-export function createNativeOperationalService({withTransaction,record,key}){
+export function createNativeOperationalService({withTransaction,record,key,push}){
  if(typeof withTransaction!=='function'||typeof record!=='function'||!Buffer.isBuffer(key)||key.length!==32)throw TypeError('Dedicated storage, privacy audit and key required');
  const secret=Buffer.from(key);
+ if(push&&Buffer.isBuffer(push.key)&&push.key.equals(secret))throw TypeError('Independent push key required');
+ const pushRegistry=push===undefined?null:createNativePushRegistry(push);
  return async({token,body})=>{
   if(typeof token!=='string'||!tokenPattern.test(token))return reply(401,'UNAUTHENTICATED');
   if(['native_session','native_workspaces'].includes(body?.operation)){
@@ -174,7 +178,7 @@ export function createNativeOperationalService({withTransaction,record,key}){
     });
    }catch{return reply(503,'NATIVE_SERVICE_UNAVAILABLE');}
   }
-  let write,batch,automation;try{write=checkedBody(body);if(write==='finance')body=body.operation==='reverse_financial'?normalizeNativeReversal(body):normalizeNativeSettlement(body);if(write==='batch')batch=normalizeFinanceBatch(body);if(write==='automation')automation=normalizeNativeAutomation(body);if(write==='agenda')body=normalizeAgendaCommand(body);if(write==='crm')body=normalizeCrmLifecycle(body);if(write==='module')body=normalizeModuleLifecycle(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
+  let write,batch,automation;try{write=checkedBody(body);if(write==='finance')body=body.operation==='reverse_financial'?normalizeNativeReversal(body):normalizeNativeSettlement(body);if(write==='batch')batch=normalizeFinanceBatch(body);if(write==='automation')automation=normalizeNativeAutomation(body);if(write==='agenda')body=normalizeAgendaCommand(body);if(write==='crm')body=normalizeCrmLifecycle(body);if(write==='module')body=normalizeModuleLifecycle(body);if(write==='push')body=normalizePushRequest(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
   try{
    return await withTransaction(async db=>{
     const {rows}=await db.query(nativeScopeSql,[hash(token),body.empresaId]);
@@ -233,7 +237,11 @@ export function createNativeOperationalService({withTransaction,record,key}){
      return {status:result.status,ok:result.ok,payload};
     };
     let result;
-    if(write==='crm'||write==='module'){
+    if(write==='push'){
+     const payload=pushRegistry?await pushRegistry.execute({db,scope,body}):body.pushOperation==='config'?{configured:false,publicKey:''}:null;
+     if(!payload)throw fail(503,'PUSH_NOT_READY');
+     result={status:200,ok:true,payload};
+    }else if(write==='crm'||write==='module'){
      const {entities,readRecord}=makeEntities({db,scope,companyId:body.empresaId,write:false,body,key:secret});
      const lookupProfile=async id=>{
       const {rows}=await db.query('SELECT i.id,i.email,m.role,p.payload AS profile FROM nextos_native.operational_profile p JOIN nextos_auth.identity i ON i.id=p.identity_id AND i.enabled JOIN nextos_auth.membership m ON m.company_id=p.company_id AND m.identity_id=p.identity_id AND m.enabled WHERE p.company_id=$1 AND p.profile_id=$2',[body.empresaId,id]);

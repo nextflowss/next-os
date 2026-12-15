@@ -51,7 +51,7 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
  const deliveries=deliveryPool===undefined?null:createStaffDeliveries({origin,pool:deliveryPool});
  if(crmEdit!==undefined&&(!clientPool||typeof crmEdit?.withTransaction!=='function'))throw TypeError('Canonical CRM capability required');
  if(operational!==undefined&&typeof operational?.withTransaction!=='function')throw TypeError('Dedicated native operational transaction required');
- const keys=[staffKeys?.auditKey,staffKeys?.limiterKey,identifierKey,Buffer.from(portalKey,'hex'),...(crmEdit===undefined?[]:[crmEdit.key]),...(operational===undefined?[]:[operational.key])];
+ const keys=[staffKeys?.auditKey,staffKeys?.limiterKey,identifierKey,Buffer.from(portalKey,'hex'),...(crmEdit===undefined?[]:[crmEdit.key]),...(operational===undefined?[]:[operational.key]),...(operational?.push===undefined?[]:[operational.push.key])];
  if(keys.some(k=>!Buffer.isBuffer(k)||k.length!==32)||new Set(keys.map(k=>k.toString('hex'))).size!==keys.length)
   throw TypeError('All session and privacy keys must be independent');
  const verifiedAssets=new Map();
@@ -87,7 +87,7 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
  if(operational!==undefined){
   const {createNativeOperationalService}=await import('./native-operational-service.mjs');
   const {createNativeOperationalHttp}=await import('./native-operational-http.mjs');
-  nativeOperational=createNativeOperationalHttp({origin,execute:createNativeOperationalService({withTransaction:operational.withTransaction,key:operational.key,
+  nativeOperational=createNativeOperationalHttp({origin,execute:createNativeOperationalService({withTransaction:operational.withTransaction,key:operational.key,push:operational.push,
    record:createPrivacyAudit({key:staffKeys.auditKey,append:postgresAuditAppend(pools.audit)})})});
  }
  const portal=createPilotHandler({origin,preview:true,reactAssets:verifiedAssets,identifierLogin:createIdentifierLogin(pools.portal,identifierKey),
