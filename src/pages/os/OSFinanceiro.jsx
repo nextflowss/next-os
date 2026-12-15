@@ -1501,7 +1501,7 @@ function FinancialSettlementModal({ item, empresaId = "", clientes = [], contrat
                             <MessageCircle className="h-3 w-3" /> {receiptBusyId === `client:${entry.id}` ? "Abrindo..." : "WhatsApp cliente"}
                           </button> : null}
                         </> : null}
-                        <button type="button" onClick={() => void reverseSettlement(entry)} disabled={Boolean(reversingId) || Boolean(receiptBusyId) || (native && Boolean(pending))} className="inline-flex min-h-9 items-center justify-center rounded-lg border border-amber-500/20 bg-amber-500/10 px-2.5 py-1.5 text-[10px] font-bold text-amber-400 disabled:opacity-40">
+                        <button type="button" onClick={() => void reverseSettlement(entry)} disabled={saving || Boolean(reversingId) || Boolean(receiptBusyId) || (native && Boolean(pending))} className="inline-flex min-h-9 items-center justify-center rounded-lg border border-amber-500/20 bg-amber-500/10 px-2.5 py-1.5 text-[10px] font-bold text-amber-400 disabled:opacity-40">
                           {reversingId === entry.id ? "Estornando..." : "Estornar"}
                         </button>
                       </div>

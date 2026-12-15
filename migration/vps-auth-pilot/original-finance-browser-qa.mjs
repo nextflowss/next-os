@@ -130,7 +130,7 @@ export async function checkOriginalFinanceInChromium({origin,cert,chrome,cookie}
   await wait('document.body.innerText.includes("Todas as baixas do lote foram confirmadas.")','confirmed original batch dialog');
   await click(byText('Concluir',dialog));
   await send('Page.reload',{ignoreCache:true});
-  await wait('document.body.innerText.includes("Cobranças")&&!document.querySelector(".animate-spin")','reload after batch');
+  await wait('document.body?.innerText?.includes("Cobranças")&&!document.querySelector(".animate-spin")','reload after batch');
   assert.equal(await evaluate('Boolean('+a+')||Boolean('+b+')'),false);
   await viewport(1366,768);
   await send('Page.navigate',{url:origin+'/os/financeiro/pagar'});
@@ -143,7 +143,9 @@ export async function checkOriginalFinanceInChromium({origin,cert,chrome,cookie}
   await setField(modal+'.querySelector("select")','pix');
   await click(byText('Registrar pagamento parcial',modal));
   await wait(modal+'.textContent.includes("Parcial")&&Boolean('+byText('Estornar',modal)+')','individual payment persisted');
-  await click(byText('Estornar',modal));
+  const reverse=byText('Estornar',modal);
+  await wait('Boolean('+reverse+')&&!'+reverse+'.disabled','reversal available after confirming payment');
+  await click(reverse);
   await wait(modal+'.textContent.includes("Estornada")','original reversal persisted');
   await send('Page.reload',{ignoreCache:true});
   await wait('Boolean('+visible('[aria-label="Selecionar UI Despesa"]')+')','reopened account after reload');
