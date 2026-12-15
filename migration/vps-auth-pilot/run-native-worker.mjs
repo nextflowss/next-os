@@ -5,7 +5,8 @@ import {join} from 'node:path';
 import {createDailyMaintenanceScheduler} from './native-daily-scheduler.mjs';
 import {executeNativeDailyMaintenance} from './native-maintenance.mjs';
 import {createCycleDriveWorker} from './native-cycle-drive-worker.mjs';
-import {createGoogleDriveCredentialResolver,runWorkerTick} from './native-worker-tick.mjs';
+import {createCalendarWorker} from './native-calendar-worker.mjs';
+import {createGoogleDriveCredentialResolver,createGoogleCalendarCredentialResolver,runWorkerTick} from './native-worker-tick.mjs';
 async function credential(dir,name,max){
  const f=await open(join(dir,name),constants.O_RDONLY|constants.O_NOFOLLOW);
  try{
@@ -16,14 +17,15 @@ async function credential(dir,name,max){
 }
 async function main(){
  const [kind,mode,...extra]=process.argv.slice(2);
- if(!['maintenance','drive'].includes(kind)||!['--check','--run'].includes(mode)||extra.length||typeof process.getuid!=='function'||process.getuid()===0)throw Error('WORKER_ARGUMENT_INVALID');
- const unit=kind==='drive'?'nextos-cycle-drive':'nextos-maintenance',role=kind==='drive'?'nextos_drive_worker':'nextos_scheduler';
+ if(!['maintenance','drive','calendar'].includes(kind)||!['--check','--run'].includes(mode)||extra.length||typeof process.getuid!=='function'||process.getuid()===0)throw Error('WORKER_ARGUMENT_INVALID');
+ const runtimes={maintenance:['nextos-maintenance','nextos_scheduler'],drive:['nextos-cycle-drive','nextos_drive_worker'],calendar:['nextos-calendar','nextos_calendar_worker']};
+ const [unit,role]=runtimes[kind];
  const dir=process.env.CREDENTIALS_DIRECTORY;
  if(dir!=='/run/credentials/'+unit+'.service')throw Error('WORKER_CREDENTIAL_INVALID');
  const connectionString=(await credential(dir,'db-uri',4096)).trim(),url=new URL(connectionString);
  if(!['postgres:','postgresql:'].includes(url.protocol)||!['127.0.0.1','localhost','[::1]'].includes(url.hostname)||
    decodeURIComponent(url.username)!==role||!url.password||!/^\/nextos_[a-z0-9_]{3,60}$/.test(url.pathname)||url.search||url.hash)throw Error('WORKER_DATABASE_INVALID');
- const resolver=kind==='drive'?createGoogleDriveCredentialResolver(JSON.parse(await credential(dir,'google-credentials',1024*1024))):null;
+ const resolver=kind==='maintenance'?null:(kind==='calendar'?createGoogleCalendarCredentialResolver:createGoogleDriveCredentialResolver)(JSON.parse(await credential(dir,'google-credentials',1024*1024)));
  const {default:pg}=await import('pg');
  const db=new pg.Pool({connectionString,max:1,connectionTimeoutMillis:3000,statement_timeout:30000,idleTimeoutMillis:5000});
  const withConnection=async fn=>{
@@ -43,12 +45,27 @@ async function main(){
    FROM pg_roles r WHERE r.rolname=current_user`);
   const policy=r.rows[0];
   if(r.rows.length!==1||policy.name!==role||Object.entries(policy).some(([k,v])=>k!=='name'&&v!==false))throw Error('WORKER_ROLE_INVALID');
+  if(kind==='calendar'){
+   const {rows}=await db.query(`SELECT
+    has_any_column_privilege(current_user,'nextos_native.agenda_gate','UPDATE') AS agenda_gate_write,
+    has_any_column_privilege(current_user,'nextos_native.calendar_sync_gate','UPDATE') AS calendar_gate_write,
+    has_any_column_privilege(current_user,'nextos_native.operational_record','SELECT') AS raw_record_read,
+    has_any_column_privilege(current_user,'nextos_native.operational_company','SELECT') AS raw_company_read,
+    has_any_column_privilege(current_user,'nextos_native.operational_record','UPDATE') AS source_write,
+    has_any_column_privilege(current_user,'nextos_native.operational_record','INSERT') AS source_insert,
+    has_column_privilege(current_user,'nextos_native.calendar_sync_job','revision','UPDATE') AS revision_write,
+    has_table_privilege(current_user,'nextos_native.calendar_sync_job','DELETE') AS job_delete,
+    NOT has_table_privilege(current_user,'nextos_native.calendar_agenda_source','SELECT') AS missing_agenda_source,
+    NOT has_table_privilege(current_user,'nextos_native.calendar_company_source','SELECT') AS missing_company_source,
+    NOT has_column_privilege(current_user,'nextos_native.calendar_sync_job','status','UPDATE') AS missing_job_write`);
+   if(rows.length!==1||Object.values(rows[0]).some(v=>v!==false))throw Error('WORKER_ROLE_INVALID');
+  }
   if(mode==='--check'){console.log(JSON.stringify({kind,status:'configuration_checked',providerVerified:false,activated:false}));return true;}
-  const worker=kind==='maintenance'?createDailyMaintenanceScheduler({withTransaction,maintenance:executeNativeDailyMaintenance}):createCycleDriveWorker({withConnection,getAccessToken:resolver});
+  const worker=kind==='maintenance'?createDailyMaintenanceScheduler({withTransaction,maintenance:executeNativeDailyMaintenance}):kind==='drive'?createCycleDriveWorker({withConnection,getAccessToken:resolver}):createCalendarWorker({withConnection,getAccessToken:resolver});
   const report=await runWorkerTick({kind,worker});
   console.log(JSON.stringify(report));
   return report.blocked===0;
  }finally{await db.end().catch(()=>{});}
 }
 try{if(!await main())process.exitCode=1;}
-catch(error){console.error(JSON.stringify({status:'blocked',code:['WORKER_ARGUMENT_INVALID','WORKER_CREDENTIAL_INVALID','WORKER_DATABASE_INVALID','WORKER_ROLE_INVALID','DRIVE_CREDENTIAL_UNAVAILABLE'].includes(error?.message)?error.message:'WORKER_UNAVAILABLE'}));process.exitCode=1;}
+catch(error){console.error(JSON.stringify({status:'blocked',code:['WORKER_ARGUMENT_INVALID','WORKER_CREDENTIAL_INVALID','WORKER_DATABASE_INVALID','WORKER_ROLE_INVALID','DRIVE_CREDENTIAL_UNAVAILABLE','CALENDAR_CREDENTIAL_UNAVAILABLE'].includes(error?.message)?error.message:'WORKER_UNAVAILABLE'}));process.exitCode=1;}

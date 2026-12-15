@@ -22,7 +22,7 @@ const db=new pg.Pool({host:'127.0.0.1',password:(await readFile(secretFile,'utf8
 const pw=randomBytes(24).toString('hex'), email='staff-qa@example.invalid';
 const q=(...args)=>db.query(...args);
 const asRole=role=>({async query(sql,args){
-  if (!['qa_auth','qa_audit','qa_limit','qa_projects','qa_portal','qa_clients','qa_deliveries','qa_operational','qa_social_state','qa_social_federation','nextos_scheduler','nextos_drive_worker'].includes(role)) throw Error('Role not allowed');
+  if (!['qa_auth','qa_audit','qa_limit','qa_projects','qa_portal','qa_clients','qa_deliveries','qa_operational','qa_social_state','qa_social_federation','nextos_scheduler','nextos_drive_worker','nextos_calendar_worker'].includes(role)) throw Error('Role not allowed');
   const client=await db.connect();
   try {
     await client.query('BEGIN');
@@ -39,7 +39,7 @@ let server;
 try {
  assert.match((await q('SELECT version()')).rows[0].version,/^PostgreSQL 16\./);
  assert.equal((await q("SELECT count(*)::int AS n FROM pg_namespace WHERE nspname IN ('nextos_auth','nextos_privacy')")).rows[0].n,0);
- for (const f of ['schema','privacy-schema','staff-federated-schema','staff-limiter-schema','staff-projects-schema','portal-schema','staff-clients-schema','native-crm-schema','staff-deliveries-schema','native-operational-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-social-schema','native-daily-scheduler-schema','native-maintenance-schema','native-cycle-drive-schema','native-agenda-schema']) await q(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
+ for (const f of ['schema','privacy-schema','staff-federated-schema','staff-limiter-schema','staff-projects-schema','portal-schema','staff-clients-schema','native-crm-schema','staff-deliveries-schema','native-operational-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-social-schema','native-daily-scheduler-schema','native-maintenance-schema','native-cycle-drive-schema','native-agenda-schema','native-calendar-source-schema']) await q(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
  await q(`CREATE ROLE qa_auth NOLOGIN;
  CREATE ROLE qa_audit NOLOGIN;
  CREATE ROLE qa_limit NOLOGIN;
@@ -646,7 +646,23 @@ try {
  assert.equal((await call('/pilot/staff/logout',{method:'POST',cookie:agendaCookie})).status,200);
  console.log('NEXTOS_NATIVE_AGENDA_COMMANDS_PG16_OK');
  const {exerciseCalendarQueue}=await import('./native-calendar-qa.mjs');
- await exerciseCalendarQueue({query:q,withConnection:async fn=>{const c=await db.connect();try{return await fn(c);}finally{c.release();}}});
+ await q('CREATE ROLE nextos_calendar_worker NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS');
+  await q(await readFile(new URL('./native-calendar-worker-grants.sql',import.meta.url),'utf8'));
+  for(const denied of [
+   'SELECT password_hash FROM nextos_auth.identity',
+   'SELECT payload FROM nextos_native.operational_record',
+   'SELECT payload FROM nextos_native.operational_company',
+   'UPDATE nextos_native.agenda_gate SET write_ready=true',
+   'UPDATE nextos_native.calendar_sync_gate SET enabled=true',
+   'UPDATE nextos_native.calendar_sync_job SET revision=revision',
+   'DELETE FROM nextos_native.calendar_sync_job',
+   'UPDATE nextos_native.operational_record SET payload=payload'
+  ])await assert.rejects(asRole('nextos_calendar_worker').query(denied),e=>e.code==='42501');
+  assert.equal((await asRole('nextos_calendar_worker').query("SELECT count(*)::int AS n FROM nextos_native.calendar_agenda_source WHERE resource<>'Agenda'")).rows[0].n,0);
+  await exerciseCalendarQueue({query:q,withConnection:async fn=>{
+   const dbClient=await db.connect();
+   try{await dbClient.query('SET ROLE nextos_calendar_worker');return await fn(dbClient);}finally{try{await dbClient.query('RESET ROLE');dbClient.release();}catch(e){dbClient.release(true);throw e;}}
+  }});
  console.log('NEXTOS_NATIVE_CALENDAR_QUEUE_PG16_OK');
  // Separate pristine database within this throwaway cluster, never the
  // populated integration-test database or a production installation.

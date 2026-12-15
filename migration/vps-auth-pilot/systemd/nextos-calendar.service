@@ -1,0 +1,25 @@
+[Unit]
+Description=Next OS Calendar queue (reviewed native runtime)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=nextos-calendar
+Group=nextos-calendar
+WorkingDirectory=/opt/nextos/app
+ExecStart=/usr/bin/node /opt/nextos/app/migration/vps-auth-pilot/run-native-worker.mjs calendar --run
+LoadCredential=db-uri:/etc/nextos/worker/calendar-db-uri
+LoadCredential=google-credentials:/etc/nextos/worker/calendar-google-credentials.json
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+TimeoutStartSec=5min

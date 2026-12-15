@@ -75,12 +75,12 @@ export function createCalendarWorker({withConnection,getAccessToken,fetchImpl=gl
    async function load(){
     const rows=(await db.query(`SELECT g.calendar_id,g.credential_ref,r.payload,r.revision::text
      FROM nextos_native.calendar_sync_gate g JOIN nextos_native.agenda_gate a USING(company_id)
-     JOIN nextos_native.operational_company c USING(company_id)
-     JOIN nextos_native.operational_record r USING(company_id)
+     JOIN nextos_native.calendar_company_source c USING(company_id)
+     JOIN nextos_native.calendar_agenda_source r USING(company_id)
      JOIN nextos_native.calendar_sync_job j ON j.company_id=r.company_id AND j.agenda_id=r.record_id
      WHERE g.company_id=$1 AND r.record_id=$2 AND r.resource='Agenda' AND r.revision=$3::bigint AND j.revision=r.revision
      AND j.status='pending' AND g.enabled AND g.destination_reviewed AND a.write_ready AND c.read_ready
-     AND c.payload->>'status'='ativa' AND c.payload->'arquivado'='false'::jsonb`,keys)).rows;
+     AND c.active`,keys)).rows;
     if(rows.length!==1)throw changed();
     const s=rows[0];
     if(s.payload.id!==job.agenda_id||s.payload.empresa_id!==job.company_id||!id(job.agenda_id)||!id(job.company_id))throw review();

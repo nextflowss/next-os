@@ -62,3 +62,31 @@ candidate code if safe. Never delete remote folders or production records
 as an automatic rollback. No service installed or activated by this commit,
 no real credentials, no provider calls, no DNS changes. Other integrations
 and full module mutation/portal parity remain incomplete.
+
+## Calendar service extension (candidate)
+Apply native-calendar-source-schema.sql and native-calendar-worker-grants.sql
+once, after the Agenda schema, to the reviewed target. Provision a dedicated
+non-owner nextos_calendar_worker LOGIN without elevated memberships and an
+unprivileged nextos-calendar OS user. The role can read Agenda-only projections
+and minimal company readiness plus the Calendar queue; it cannot read raw
+operational/company records, read passwords, mutate source records, change job
+revisions, enable gates or delete jobs. This service-level role processes all
+approved tenant queues; it is not full tenant-level database RLS.
+
+Store the local connection URI in /etc/nextos/worker/calendar-db-uri and a
+separate protected Calendar credential array in
+/etc/nextos/worker/calendar-google-credentials.json (same five explicit fields
+as Drive). Provision refresh tokens with calendar.events or
+calendar.events.owned only; do not reuse Drive credentials. If Google omits the
+scope in its refresh response, the originally approved credential grant is the
+trust boundary. Run configuration checks before provider operations. Review
+the actual local database topology: the current CLI requires a loopback URI
+and nextos_* database name, whereas the draft Compose database is internal.
+Do not expose PostgreSQL publicly or bypass that check to force deployment.
+
+Install nextos-calendar.service and nextos-calendar.timer only after approval
+of the host configuration. The timer is deliberately inactive in this commit.
+Test a separately approved non-primary synthetic calendar; confirm ownership,
+retries and create/edit/archive/restore receipts before enabling production
+company gates. Rollback: disable the timer, close gates, preserve job bindings
+and do not automatically delete remote events.
