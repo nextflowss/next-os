@@ -63,6 +63,9 @@ jobs:
           mkdir -p "$work/migration" "$work/base44/shared"
           cp -a migration/vps-auth-pilot "$work/migration/"
           cp -a base44/shared/. "$work/base44/shared/"
+          # Exact native staff loader allowlist; do not stage the entire public tree.
+          mkdir -p "$work/public"
+          cp public/{next-os-n-v4-192.png,next-os-n-v4-180.png,next-os-n-v4-32.png,next-os-icon-192.png,next-os-icon-512.png,next-os-icon.webp,next-logo-white.webp,next-logo-black.webp} "$work/public/"
           mkdir -p "$work/src/features/os/financeiro"
           cp src/features/os/financeiro/batchSettlement.js "$work/src/features/os/financeiro/"
           mkdir -p "$work/src/services/contratos" "$work/src/lib"

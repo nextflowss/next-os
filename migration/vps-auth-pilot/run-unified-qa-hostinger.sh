@@ -28,7 +28,8 @@ git -C "$work/repo" init -q
 timeout 45 git -C "$work/repo" -c credential.helper= fetch -q --depth=1 https://github.com/nextflowss/next-os.git "$revision"
 [[ "$(git -C "$work/repo" rev-parse FETCH_HEAD)" == "$revision" ]]
 git -C "$work/repo" archive FETCH_HEAD migration/vps-auth-pilot \
-  base44/shared src |
+  base44/shared src \
+  public/{next-os-n-v4-192.png,next-os-n-v4-180.png,next-os-n-v4-32.png,next-os-icon-192.png,next-os-icon-512.png,next-os-icon.webp,next-logo-white.webp,next-logo-black.webp} |
   tar -xf - --directory "$work/test"
 # Prepare the test-only pinned package in a disposable sandbox without DB or credentials.
 printf '%s\n' '{"private":true,"dependencies":{"pg":"8.16.3"}}' > "$work/test/package.json"
