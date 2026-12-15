@@ -11,7 +11,7 @@ const make=(resource,id,company,fields={})=>({resource,id,company,payload:{id,em
 async function harness(t){
  const engine=new PGlite();t.after(()=>engine.close());
  const db={async query(sql,params){const result=await engine.query(sql,params);return {...result,rowCount:result.affectedRows??result.rows.length};}};
- for(const name of ['schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-operational-schema','native-finance-schema'])
+ for(const name of ['schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-operational-schema','native-finance-schema','native-finance-batch-schema'])
   await engine.exec(await readFile(new URL('./'+name+'.sql',import.meta.url),'utf8'));
  for(const [id,email,role] of [['prod','prod@example.invalid','operations'],['fin','fin@example.invalid','finance']]){
   await db.query('INSERT INTO nextos_auth.identity(id,email,password_hash,enabled) VALUES($1,$2,$3,true)',[id,email,'scrypt.v1.'+'a'.repeat(32)+'.'+'b'.repeat(64)]);
@@ -139,4 +139,39 @@ test('native reversal reopens balance, preserves original cash history and rolls
  const last=await h.call({...reverse,commandId:'reversal-command-003',data:{...reverse.data,movementId:second.body.settlement.id}},h.finance);
  assert.equal(last.status,200,JSON.stringify(last.body));assert.equal(last.body.record.total_baixado,0);assert.equal(last.body.record.saldo_aberto,500);
  assert.equal(last.body.record.status_pagamento,'pendente');
+});
+
+test('native batch reuses original allocation, mixed methods, atomic rollback and stable retry',async t=>{
+ const h=await harness(t);
+ const original={id:'invoice-early',empresa_id:scopeId,arquivado:false,registro_financeiro:'Conta antiga',natureza:'conta_receber',status_pagamento:'pendente',total_previsto:100,tipo_movimento:'entrada',total_baixado:0,saldo_aberto:100,data_vencimento:'2026-12-01'};
+ await h.db.query("INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES($1,'Financeiro',$2,$3::jsonb)",[scopeId,original.id,JSON.stringify(original)]);
+ const batch={operation:'settle_financial_batch',batchId:'batch-fixture-001',date:'2026-12-14',accounts:[
+  {id:'invoice',natureza:'conta_receber',saldo_aberto:500,data_vencimento:'2026-12-31'},
+  {id:original.id,natureza:'conta_receber',saldo_aberto:100,data_vencimento:'2026-12-01'}
+ ],methods:[{method:'dinheiro',amount:50},{method:'pix',amount:200}]};
+ assert.equal((await h.call(batch)).status,403);
+ assert.equal((await h.call({...batch,empresaId:otherId},h.finance)).status,403);
+ assert.equal((await h.call({...batch,methods:[{method:'pix',amount:700}]},h.finance)).status,400);
+ assert.equal((await h.call({...batch,accounts:[...batch.accounts,batch.accounts[0]]},h.finance)).status,400);
+ assert.equal((await h.call({...batch,accounts:[{...batch.accounts[0],saldo_aberto:501},batch.accounts[1]]},h.finance)).status,409);
+ // First two allocated movements belong to the oldest invoice; the final
+ // account has a corrupt stored total but matching balance. All writes roll back.
+ await h.db.query("UPDATE nextos_native.operational_record SET payload=jsonb_set(payload,'{total_previsto}','1'::jsonb) WHERE record_id='invoice'");
+ assert.equal((await h.call(batch,h.finance)).status,409);
+ assert.equal((await h.db.query('SELECT count(*)::int AS n FROM nextos_native.operational_finance_command')).rows[0].n,0);
+ assert.equal((await h.db.query("SELECT revision::int AS n FROM nextos_native.operational_record WHERE record_id=$1",[original.id])).rows[0].n,1);
+ await h.db.query("UPDATE nextos_native.operational_record SET payload=jsonb_set(payload,'{total_previsto}','500'::jsonb) WHERE record_id='invoice'");
+ h.failAudit();assert.equal((await h.call(batch,h.finance)).status,503);h.restoreAudit();
+ assert.equal((await h.db.query('SELECT count(*)::int AS n FROM nextos_native.operational_finance_batch')).rows[0].n,0);
+ const done=await h.call(batch,h.finance);
+ assert.equal(done.status,200,JSON.stringify(done.body));
+ assert.deepEqual(done.body.summary,{accounts:2,lines:3,totalCents:60000,receivedCents:25000,remainingCents:35000});
+ assert.deepEqual(done.body.results.map(x=>[x.record.id,x.settlement.total_previsto,x.settlement.metodo_pagamento]),[[original.id,50,'dinheiro'],[original.id,50,'pix'],['invoice',150,'pix']]);
+ assert.equal((await h.db.query("SELECT payload FROM nextos_native.operational_record WHERE record_id='invoice'")).rows[0].payload.saldo_aberto,350);
+ assert.equal((await h.db.query("SELECT payload FROM nextos_native.operational_record WHERE record_id=$1",[original.id])).rows[0].payload.status_pagamento,'pago');
+ const again=await h.call({...batch,accounts:[...batch.accounts].reverse()},h.finance);assert.equal(again.status,200,JSON.stringify(again.body));assert.equal(again.body.idempotentReplay,true);
+ assert.deepEqual(again.body.results.map(x=>x.settlement.id),done.body.results.map(x=>x.settlement.id));
+ assert.equal((await h.call({...batch,methods:[{method:'pix',amount:250}]},h.finance)).status,409);
+ assert.equal((await h.db.query('SELECT count(*)::int AS n FROM nextos_native.operational_finance_command')).rows[0].n,3);
+ assert.equal((await h.db.query("SELECT revision::int AS n FROM nextos_native.operational_record WHERE record_id='invoice'")).rows[0].n,2);
 });

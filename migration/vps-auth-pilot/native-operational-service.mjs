@@ -2,6 +2,7 @@ import {createHash,createHmac} from 'node:crypto';
 import {handleRequest} from '../../base44/shared/function-handlers/nextosAuthorizedDataCore.ts';
 import {NEXTOS_MODULES,PLAN_MAX_MODULES} from '../../base44/shared/nextos-access.ts';
 import {createFinanceSettlementAdapter,normalizeNativeSettlement,normalizeNativeReversal} from './native-finance-settlement.mjs';
+import {normalizeFinanceBatch,executeNativeFinanceBatch} from './native-finance-batch.mjs';
 
 const scopePattern=/^[A-Za-z0-9_-]{1,120}$/;
 const tokenPattern=/^[A-Za-z0-9_-]{43}$/;
@@ -48,6 +49,7 @@ function checkedBody(body){
    typeof body.commandId==='string'&&commandPattern.test(body.commandId)&&plain(body.data)&&
    Object.keys(body.data).length===2&&body.data.status_manual_ativo===true&&states.has(body.data.status))return 'task';
  if(['settle_financial','reverse_financial'].includes(body.operation))return 'finance';
+ if(body.operation==='settle_financial_batch')return 'batch';
  // Never send unsupported commands to the core: no bypass, synthetic writes,
  // finance settlement or external integration until their adapters are ready.
  throw fail(503,'NATIVE_OPERATION_NOT_READY');
@@ -140,7 +142,7 @@ export function createNativeOperationalService({withTransaction,record,key}){
  const secret=Buffer.from(key);
  return async({token,body})=>{
   if(typeof token!=='string'||!tokenPattern.test(token))return reply(401,'UNAUTHENTICATED');
-  let write;try{write=checkedBody(body);if(write==='finance')body=body.operation==='reverse_financial'?normalizeNativeReversal(body):normalizeNativeSettlement(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
+  let write,batch;try{write=checkedBody(body);if(write==='finance')body=body.operation==='reverse_financial'?normalizeNativeReversal(body):normalizeNativeSettlement(body);if(write==='batch')batch=normalizeFinanceBatch(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
   try{
    return await withTransaction(async db=>{
     const {rows}=await db.query(nativeScopeSql,[hash(token),body.empresaId]);
@@ -161,15 +163,21 @@ export function createNativeOperationalService({withTransaction,record,key}){
       if((await db.query('SELECT 1 FROM nextos_native.operational_finance_command WHERE company_id=$1 AND command_id=$2',[body.empresaId,body.commandId])).rows.length)throw fail(409,'COMMAND_REPLAY_CONFLICT');
      }
     }
-    const {entities,readRecord,confirmed}=makeEntities({db,scope,companyId:body.empresaId,write:write==='task',body,key:secret});
-    const finance=write==='finance'?await createFinanceSettlementAdapter({db,scope,body,key:secret,readRecord,finance:entities.Financeiro}):null;
-    if(finance)entities.EventoSistema.create=finance.capture;
-    const result=await handleRequest(new Request('https://nextflowss.com/api/v1/native/authorized-data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),
-      {createClient:()=>({auth:{me:async()=>scope.user},asServiceRole:{entities}}),nativeFinancialReversal:write==='finance'&&body.operation==='reverse_financial'});
-    const payload=await result.json();
-    if(write&&(!result.ok||payload.auditRecorded!==true||(write==='task'&&!payload.idempotentReplay&&!confirmed())))
+    const runCore=async(operationBody,kind)=>{
+     const {entities,readRecord,confirmed}=makeEntities({db,scope,companyId:operationBody.empresaId,write:kind==='task',body:operationBody,key:secret});
+     const finance=kind==='finance'?await createFinanceSettlementAdapter({db,scope,body:operationBody,key:secret,readRecord,finance:entities.Financeiro}):null;
+     if(finance)entities.EventoSistema.create=finance.capture;
+     const result=await handleRequest(new Request('https://nextflowss.com/api/v1/native/authorized-data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(operationBody)}),
+      {createClient:()=>({auth:{me:async()=>scope.user},asServiceRole:{entities}}),nativeFinancialReversal:kind==='finance'&&operationBody.operation==='reverse_financial'});
+     const payload=await result.json();
+     if(kind&&(!result.ok||payload.auditRecorded!==true||(kind==='task'&&!payload.idempotentReplay&&!confirmed())))
       throw fail(result.ok?503:result.status,result.ok?'NATIVE_WRITE_UNCONFIRMED':(payload.code??'NATIVE_COMMAND_REJECTED'));
-    if(finance)await finance.confirm(payload);
+     if(finance)await finance.confirm(payload);
+     return {status:result.status,ok:result.ok,payload};
+    };
+    const result=write==='batch'?{status:200,ok:true,payload:await executeNativeFinanceBatch({db,scope,intent:batch,key:secret,
+     executeLine:async line=>(await runCore(normalizeNativeSettlement(line),'finance')).payload})}:await runCore(body,write);
+    const payload=result.payload;
     // No raw names, document values, session tokens or event payloads in the
     // privacy audit. A failed sink prevents data delivery/command confirmation.
     await record(!result.ok?{action:'access',outcome:'denied'}:{action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId});

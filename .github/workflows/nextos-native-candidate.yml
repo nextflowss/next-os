@@ -5,6 +5,7 @@ on:
     paths:
       - 'migration/vps-auth-pilot/**'
       - 'base44/shared/**'
+      - 'src/features/os/financeiro/batchSettlement.js'
       - '.github/workflows/nextos-native-candidate.yml'
 permissions:
   contents: read
@@ -54,6 +55,8 @@ jobs:
           mkdir -p "$work/migration" "$work/base44/shared"
           cp -a migration/vps-auth-pilot "$work/migration/"
           cp -a base44/shared/. "$work/base44/shared/"
+          mkdir -p "$work/src/features/os/financeiro"
+          cp src/features/os/financeiro/batchSettlement.js "$work/src/features/os/financeiro/"
           npm install --prefix "$work" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund pg@8.16.3
           openssl rand -hex 32 > "$work/pgpass"
           docker run -d --name "$p" --publish 127.0.0.1::5432 --log-driver none \

@@ -39,7 +39,7 @@ let server;
 try {
  assert.match((await q('SELECT version()')).rows[0].version,/^PostgreSQL 16\./);
  assert.equal((await q("SELECT count(*)::int AS n FROM pg_namespace WHERE nspname IN ('nextos_auth','nextos_privacy')")).rows[0].n,0);
- for (const f of ['schema','privacy-schema','staff-federated-schema','staff-limiter-schema','staff-projects-schema','portal-schema','staff-clients-schema','native-crm-schema','staff-deliveries-schema','native-operational-schema','native-finance-schema','native-social-schema']) await q(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
+ for (const f of ['schema','privacy-schema','staff-federated-schema','staff-limiter-schema','staff-projects-schema','portal-schema','staff-clients-schema','native-crm-schema','staff-deliveries-schema','native-operational-schema','native-finance-schema','native-finance-batch-schema','native-social-schema']) await q(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
  await q(`CREATE ROLE qa_auth NOLOGIN;
  CREATE ROLE qa_audit NOLOGIN;
  CREATE ROLE qa_limit NOLOGIN;
@@ -61,7 +61,8 @@ try {
  GRANT SELECT ON nextos_native.client,nextos_native.operational_company,nextos_native.operational_profile,nextos_native.operational_record,nextos_native.operational_task_command TO qa_operational;
  GRANT UPDATE(payload,revision) ON nextos_native.operational_record TO qa_operational;
  GRANT INSERT(company_id,resource,record_id,payload) ON nextos_native.operational_record TO qa_operational;
- GRANT SELECT ON nextos_native.operational_finance_gate,nextos_native.operational_finance_command TO qa_operational;
+ GRANT SELECT ON nextos_native.operational_finance_gate,nextos_native.operational_finance_command,nextos_native.operational_finance_batch TO qa_operational;
+ GRANT INSERT(company_id,batch_id,actor_id,fingerprint,line_count) ON nextos_native.operational_finance_batch TO qa_operational;
  GRANT INSERT(company_id,command_id,actor_id,source_id,movement_id,fingerprint) ON nextos_native.operational_finance_command TO qa_operational;
  GRANT INSERT(company_id,command_id,actor_id,task_id,fingerprint,event_status) ON nextos_native.operational_task_command TO qa_operational;
  CREATE ROLE qa_deliveries NOLOGIN;
@@ -436,6 +437,20 @@ try {
  assert.equal((await q("SELECT revision::int AS n FROM nextos_native.operational_record WHERE record_id='op-invoice'")).rows[0].n,4);
  assert.equal((await q("SELECT payload->>'baixa_tipo' AS type FROM nextos_native.operational_record WHERE record_id=$1",[paid.body.settlement.id])).rows[0].type,'parcial');
  console.log('NEXTOS_NATIVE_FINANCE_REVERSAL_OK');
+ const batchRow={id:'op-invoice-early',empresa_id:'QA-A',arquivado:false,registro_financeiro:'Conta anterior',natureza:'conta_receber',tipo_movimento:'entrada',status_pagamento:'pendente',total_previsto:100,total_baixado:0,saldo_aberto:100,data_vencimento:'2026-12-01'};
+ await q("INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES('QA-A','Financeiro',$1,$2::jsonb)",[batchRow.id,JSON.stringify(batchRow)]);
+ const batch={operation:'settle_financial_batch',batchId:'native-fin-batch-001',date:'2026-12-14',accounts:[
+  {id:'op-invoice',natureza:'conta_receber',saldo_aberto:25,data_vencimento:'2026-12-31'},
+  {id:batchRow.id,natureza:'conta_receber',saldo_aberto:100,data_vencimento:'2026-12-01'}
+ ],methods:[{method:'dinheiro',amount:50},{method:'pix',amount:75}]};
+ const batchDone=await op(batch,finCookie);
+ assert.equal(batchDone.status,200,JSON.stringify(batchDone.body));assert.equal(batchDone.body.summary.remainingCents,0);
+ assert.deepEqual(batchDone.body.results.map(x=>[x.record.id,x.settlement.total_previsto,x.settlement.metodo_pagamento]),[[batchRow.id,50,'dinheiro'],[batchRow.id,50,'pix'],['op-invoice',25,'pix']]);
+ assert.equal((await op(batch,finCookie)).body.idempotentReplay,true);
+ assert.equal((await op({...batch,methods:[{method:'pix',amount:125}]},finCookie)).status,409);
+ assert.equal((await q('SELECT count(*)::int AS n FROM nextos_native.operational_finance_batch')).rows[0].n,1);
+ assert.equal((await q('SELECT count(*)::int AS n FROM nextos_native.operational_finance_command')).rows[0].n,6);
+ console.log('NEXTOS_NATIVE_FINANCE_BATCH_OK');
  assert.equal((await call('/pilot/staff/logout',{method:'POST',cookie:finCookie})).status,200);
  console.log('NEXTOS_NATIVE_FINANCE_SETTLEMENT_OK');
  assert.deepEqual((await call('/auth/providers')).body,{providers:['google']});
