@@ -166,6 +166,7 @@ Deno.test("shared helpers remain canonical and the registered host copies stay s
     ["compat/manageContractDocument.ts", "function-handlers/manageContractDocument.ts"],
     ["compat/manageNextOSAccess.ts", "function-handlers/manageNextOSAccess.ts"],
     ["compat/nextosAuthorizedData.ts", "function-handlers/nextosAuthorizedData.ts"],
+    ["compat/nextosAuthorizedDataCore.ts", "function-handlers/nextosAuthorizedDataCore.ts"],
     ["compat/nextosAI.ts", "function-handlers/nextosAI.ts"],
   ] as const;
   for (const [localPath, canonicalPath] of synchronizedCopies) {
