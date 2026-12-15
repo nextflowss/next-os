@@ -7,6 +7,7 @@ Wants=network-online.target
 Type=oneshot
 User=nextos-maint
 Group=nextos-maint
+SupplementaryGroups=nextos-db-socket
 WorkingDirectory=/opt/nextos/app
 ExecStart=/usr/bin/node /opt/nextos/app/migration/vps-auth-pilot/run-native-worker.mjs maintenance --run
 LoadCredential=db-uri:/etc/nextos/worker/maintenance-db-uri

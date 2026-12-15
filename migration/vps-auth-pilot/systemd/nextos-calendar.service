@@ -7,6 +7,7 @@ Wants=network-online.target
 Type=oneshot
 User=nextos-calendar
 Group=nextos-calendar
+SupplementaryGroups=nextos-db-socket
 WorkingDirectory=/opt/nextos/app
 ExecStart=/usr/bin/node /opt/nextos/app/migration/vps-auth-pilot/run-native-worker.mjs calendar --run
 LoadCredential=db-uri:/etc/nextos/worker/calendar-db-uri

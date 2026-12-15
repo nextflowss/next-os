@@ -2,6 +2,7 @@
 import {open} from 'node:fs/promises';
 import {constants} from 'node:fs';
 import {join} from 'node:path';
+import {nativeWorkerDbConfig} from './native-worker-db-config.mjs';
 import {createDailyMaintenanceScheduler} from './native-daily-scheduler.mjs';
 import {executeNativeDailyMaintenance} from './native-maintenance.mjs';
 import {createCycleDriveWorker} from './native-cycle-drive-worker.mjs';
@@ -22,12 +23,10 @@ async function main(){
  const [unit,role]=runtimes[kind];
  const dir=process.env.CREDENTIALS_DIRECTORY;
  if(dir!=='/run/credentials/'+unit+'.service')throw Error('WORKER_CREDENTIAL_INVALID');
- const connectionString=(await credential(dir,'db-uri',4096)).trim(),url=new URL(connectionString);
- if(!['postgres:','postgresql:'].includes(url.protocol)||!['127.0.0.1','localhost','[::1]'].includes(url.hostname)||
-   decodeURIComponent(url.username)!==role||!url.password||!/^\/nextos_[a-z0-9_]{3,60}$/.test(url.pathname)||url.search||url.hash)throw Error('WORKER_DATABASE_INVALID');
+ const dbConfig=nativeWorkerDbConfig((await credential(dir,'db-uri',4096)).trim(),role);
  const resolver=kind==='maintenance'?null:(kind==='calendar'?createGoogleCalendarCredentialResolver:createGoogleDriveCredentialResolver)(JSON.parse(await credential(dir,'google-credentials',1024*1024)));
  const {default:pg}=await import('pg');
- const db=new pg.Pool({connectionString,max:1,connectionTimeoutMillis:3000,statement_timeout:30000,idleTimeoutMillis:5000});
+ const db=new pg.Pool({...dbConfig,max:1,connectionTimeoutMillis:3000,statement_timeout:30000,idleTimeoutMillis:5000});
  const withConnection=async fn=>{
   const client=await db.connect();let broken=false;
   try{return await fn(client);}catch(error){broken=true;throw error;}finally{client.release(broken);}

@@ -35,7 +35,7 @@ approved pg driver (8.16.3) in the installed runtime, Node 24.
    Check that the reviewed code and Node/pg are available in /opt/nextos/app.
    Store connection URIs for the respective roles in private files
    /etc/nextos/worker/maintenance-db-uri and drive-db-uri; database must be
-   private and loopback-accessible. Prepare google-credentials.json as a
+   private; use the Unix socket below for Compose. Prepare google-credentials.json as a
    protected JSON array of explicit companyId, credentialRef, clientId,
    clientSecret, refreshToken objects; never paste or commit real values.
    Restrict provider scopes and reconcile the roots and existing ACLs.
@@ -80,9 +80,8 @@ as Drive). Provision refresh tokens with calendar.events or
 calendar.events.owned only; do not reuse Drive credentials. If Google omits the
 scope in its refresh response, the originally approved credential grant is the
 trust boundary. Run configuration checks before provider operations. Review
-the actual local database topology: the current CLI requires a loopback URI
-and nextos_* database name, whereas the draft Compose database is internal.
-Do not expose PostgreSQL publicly or bypass that check to force deployment.
+the local database topology and use the dedicated Unix socket for Compose.
+Do not expose PostgreSQL publicly or bypass role checks to force deployment.
 
 Install nextos-calendar.service and nextos-calendar.timer only after approval
 of the host configuration. The timer is deliberately inactive in this commit.
@@ -90,3 +89,35 @@ Test a separately approved non-primary synthetic calendar; confirm ownership,
 retries and create/edit/archive/restore receipts before enabling production
 company gates. Rollback: disable the timer, close gates, preserve job bindings
 and do not automatically delete remote events.
+
+## Private PostgreSQL transport for the dedicated Compose stack
+
+The application continues to use `db:5432` on the internal Compose network.
+Host systemd workers instead connect through a PostgreSQL Unix socket. Do not
+publish port 5432, attach the database to an egress network, use the Docker
+socket, or run the workers as root. No proxy or provider secrets are needed
+for the database transport.
+
+* Provision a dedicated host group `nextos-db-socket`. Grant it only to the
+  three worker units through `SupplementaryGroups`. Create
+  `/run/nextos` root-owned and not writable by services, and
+  `/run/nextos/postgres` mode `0710`, owned by the pinned image's actual
+  host-mapped postgres UID with group `nextos-db-socket`. Resolve the UID
+  from the selected image and the host namespace, not by assuming 999;
+  use a boot-time tmpfiles rule (or equivalent) before Compose starts.
+  Preserve the image’s original socket directory for its initialization; the additional socket is mounted by the database container only. A missing
+  directory fails closed; do not let Docker create a permissive fallback.
+* Each protected `db-uri` uses its own role and password. Format only:
+  `postgresql://nextos_calendar_worker:<percent-encoded-password>@localhost/nextos?host=%2Frun%2Fnextos%2Fpostgres`.
+  The local hostname is a marker; the driver receives the fixed Unix socket
+  path, not a TCP host. App credentials and the owner password stay separate.
+* The directory controls host access; PostgreSQL must still authenticate local
+  sessions with SCRAM. The fresh Compose volume initializes local SCRAM.
+  For a restored cluster verify the effective ordered `pg_hba.conf` and
+  SCRAM role credentials separately; initialization flags do not modify an
+  existing cluster. Verify wrong-password and unrelated-local-user denial,
+  absence of a published database port, and all three `--check` role checks
+  before testing provider effects or enabling any timer.
+* Reversal: leave the new timers off, preserve the database volume, revert
+  the socket mount/unit changes together and restore the preceding approved
+  runtime. Do not run `compose down -v` on data.
