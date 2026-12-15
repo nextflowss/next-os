@@ -88,9 +88,16 @@ INSERT INTO nextos_read_model.staff_delivery_grant VALUES ('DEMO-A','p01','fixtu
 INSERT INTO nextos_read_model.staff_delivery_item_grant VALUES ('DEMO-A','p01','d01','fixture-owner');
 COMMIT;\n`);
 SEED
-# Copy only the existing owner's Access policy fields into the preview config.
+# Extract only existing owner policy fields on host; never mount old runtime credentials.
+python3 - "$base/private/owner-access.json" <<'ACCESS'
+import json, sys
+with open('/opt/nextos-staging/runtime/runtime.json', encoding='utf-8') as f:
+    source = json.load(f)['access']
+with open(sys.argv[1], 'x', encoding='utf-8') as f:
+    json.dump({'access': {key: source[key] for key in ('issuer', 'audience', 'email')}}, f)
+ACCESS
 docker run --rm --pull=never --network none --cap-drop ALL --security-opt no-new-privileges --read-only --memory 200m \
- --mount "type=bind,src=/opt/nextos-staging/runtime/runtime.json,dst=/existing/runtime.json,readonly" \
+ --mount "type=bind,src=$base/private/owner-access.json,dst=/existing/runtime.json,readonly" \
  --mount "type=bind,src=$base/src,dst=/src,readonly" --mount "type=bind,src=$base/config,dst=/out" \
  "$nodeimg" node /src/seed-owner-preview.mjs > "$base/private/seed.sql"
 cat > "$base/src/run-owner-preview.mjs" <<'APP'
