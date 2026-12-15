@@ -39,7 +39,7 @@ let server;
 try {
  assert.match((await q('SELECT version()')).rows[0].version,/^PostgreSQL 16\./);
  assert.equal((await q("SELECT count(*)::int AS n FROM pg_namespace WHERE nspname IN ('nextos_auth','nextos_privacy')")).rows[0].n,0);
- for (const f of ['schema','privacy-schema','staff-federated-schema','staff-limiter-schema','staff-projects-schema','portal-schema','staff-clients-schema','native-crm-schema','staff-deliveries-schema','native-operational-schema','native-finance-schema','native-finance-batch-schema','native-social-schema']) await q(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
+ for (const f of ['schema','privacy-schema','staff-federated-schema','staff-limiter-schema','staff-projects-schema','portal-schema','staff-clients-schema','native-crm-schema','staff-deliveries-schema','native-operational-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-social-schema']) await q(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
  await q(`CREATE ROLE qa_auth NOLOGIN;
  CREATE ROLE qa_audit NOLOGIN;
  CREATE ROLE qa_limit NOLOGIN;
@@ -63,6 +63,8 @@ try {
  GRANT INSERT(company_id,resource,record_id,payload) ON nextos_native.operational_record TO qa_operational;
  GRANT SELECT ON nextos_native.operational_finance_gate,nextos_native.operational_finance_command,nextos_native.operational_finance_batch TO qa_operational;
  GRANT INSERT(company_id,batch_id,actor_id,fingerprint,line_count) ON nextos_native.operational_finance_batch TO qa_operational;
+ GRANT SELECT ON nextos_native.operational_automation_gate,nextos_native.operational_automation_command TO qa_operational;
+ GRANT INSERT(company_id,kind,command_id,actor_id,source_id,fingerprint,created_ids,event_count) ON nextos_native.operational_automation_command TO qa_operational;
  GRANT INSERT(company_id,command_id,actor_id,source_id,movement_id,fingerprint) ON nextos_native.operational_finance_command TO qa_operational;
  GRANT INSERT(company_id,command_id,actor_id,task_id,fingerprint,event_status) ON nextos_native.operational_task_command TO qa_operational;
  CREATE ROLE qa_deliveries NOLOGIN;
@@ -175,6 +177,7 @@ try {
  await q("INSERT INTO nextos_auth.membership VALUES ('qa-fin','QA-A','finance',true)");
  const finProfile={id:'fin-profile',empresa_id:'QA-A',user_id:'qa-fin',email_normalizado:finEmail,status:'ativo',arquivado:false,papel:'financeiro',modulos_habilitados:['financeiro'],categorias_responsabilidade:[]};
  await q('INSERT INTO nextos_native.operational_profile VALUES($1,$2,$3,$4::jsonb)',['QA-A','qa-fin',finProfile.id,JSON.stringify(finProfile)]);
+ await q("INSERT INTO nextos_native.operational_automation_gate VALUES ('QA-A',true,true)");
  const opProfile={id:'op-profile',empresa_id:'QA-A',user_id:'qa-staff',email_normalizado:email,status:'ativo',arquivado:false,papel:'producao',modulos_habilitados:['tarefas','ciclos'],categorias_responsabilidade:[]};
  await q('INSERT INTO nextos_native.operational_profile VALUES($1,$2,$3,$4::jsonb)',['QA-A','qa-staff',opProfile.id,JSON.stringify(opProfile)]);
  for(const [resource,recordId,company,fields] of [
@@ -451,6 +454,34 @@ try {
  assert.equal((await q('SELECT count(*)::int AS n FROM nextos_native.operational_finance_batch')).rows[0].n,1);
  assert.equal((await q('SELECT count(*)::int AS n FROM nextos_native.operational_finance_command')).rows[0].n,6);
  console.log('NEXTOS_NATIVE_FINANCE_BATCH_OK');
+ // Keep this fixture separate from the earlier list and CRM assertions.
+ await q("UPDATE nextos_native.client SET payload=jsonb_set(payload,'{status}','\"ativo\"'::jsonb) WHERE company_id='QA-A' AND client_id='c01'");
+ const scheduleContract={id:'auto-contract',empresa_id:'QA-A',nome_contrato:'Contrato automático',cliente_id:'c01',status_contrato:'ativo',arquivado:false,valor_mensal:100,tipo_valor:'total',numero_parcelas:1,data_inicio:'2026-12-14',data_fim:'2026-12-31',condicoes_pagamento:'Pagamento integral no vencimento ao final do contrato.',verba_anuncio:0};
+ await q("INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES('QA-A','Contrato',$1,$2::jsonb)",[scheduleContract.id,JSON.stringify(scheduleContract)]);
+ const autoProfile={id:'crm-op-profile',empresa_id:'QA-A',user_id:'qa-crm',email_normalizado:crmEmail,nome:'Comercial QA',status:'ativo',arquivado:false,papel:'comercial',modulos_habilitados:['contratos'],categorias_responsabilidade:[]};
+ await q('INSERT INTO nextos_native.operational_profile VALUES($1,$2,$3,$4::jsonb)',['QA-A','qa-crm',autoProfile.id,JSON.stringify(autoProfile)]);
+ const autoLogin=await call('/pilot/staff/login',{body:{email:crmEmail,password:crmPassword}});
+ assert.equal(autoLogin.status,200);
+ const autoCookie=autoLogin.headers['set-cookie'][0].split(';')[0];
+ const autoCmd={operation:'generate_contract_financial',contractId:scheduleContract.id,commandId:'native-contract-qa-001'};
+ const auto=await op(autoCmd,autoCookie);assert.equal(auto.status,200,JSON.stringify(auto.body));assert.equal(auto.body.summary.created,1);
+ assert.equal((await op(autoCmd,autoCookie)).body.idempotentReplay,true);
+ const generated=(await q("SELECT payload FROM nextos_native.operational_record WHERE resource='Financeiro' AND payload->>'contrato_id'='auto-contract'")).rows;
+ assert.equal(generated.length,1);assert.equal(generated[0].payload.data_vencimento,'2026-12-31');assert.equal(generated[0].payload.total_previsto,100);
+ assert.equal((await call('/pilot/staff/logout',{method:'POST',cookie:autoCookie})).status,200);
+ const recLogin=await call('/pilot/staff/login',{body:{email,password:pw}});
+ assert.equal(recLogin.status,200);
+ const recCookie=recLogin.headers['set-cookie'][0].split(';')[0];
+ const recurrence={operation:'create_recurring_tasks',sourceTaskId:'op-task',commandId:'native-recurrence-qa-001',data:{frequency:'weekly',interval:1,start_date:'2027-01-04',end_date:'2027-01-11',weekdays:[1]}};
+ assert.equal((await op(recurrence,recCookie)).status,409);
+ await q("UPDATE nextos_native.operational_record SET payload=jsonb_set(payload-'orcamento','{tipo}','\"outro\"'::jsonb) WHERE record_id='op-task'");
+ const recurring=await op(recurrence,recCookie);assert.equal(recurring.status,200,JSON.stringify(recurring.body));assert.equal(recurring.body.summary.created,2);
+ assert.deepEqual(recurring.body.records.map(x=>x.prazo),['2027-01-04','2027-01-11']);
+ assert.equal((await op(recurrence,recCookie)).body.idempotentReplay,true);
+ assert.equal((await q('SELECT count(*)::int AS n FROM nextos_native.operational_automation_command')).rows[0].n,2);
+ await assert.rejects(asRole('qa_operational').query('UPDATE nextos_native.operational_automation_gate SET recurrence_ready=true'),e=>e.code==='42501');
+ assert.equal((await call('/pilot/staff/logout',{method:'POST',cookie:recCookie})).status,200);
+ console.log('NEXTOS_NATIVE_AUTOMATION_OK');
  assert.equal((await call('/pilot/staff/logout',{method:'POST',cookie:finCookie})).status,200);
  console.log('NEXTOS_NATIVE_FINANCE_SETTLEMENT_OK');
  assert.deepEqual((await call('/auth/providers')).body,{providers:['google']});

@@ -1,6 +1,6 @@
-import { clientDisplayName } from "@/lib/client-display";
-import { humanizeFinancialScheduleLabel } from "@/lib/financial-display";
-import { contractCyclePeriods, paymentDueDateAfterPeriod } from "@/services/contratos/contract-cycle-period";
+import { clientDisplayName } from "../../lib/client-display.js";
+import { humanizeFinancialScheduleLabel } from "../../lib/financial-display.js";
+import { contractCyclePeriods, paymentDueDateAfterPeriod } from "./contract-cycle-period.js";
 
 export const MONTHLY_PAYMENT_CONDITION = "Pagamento mensal conforme o vencimento cadastrado.";
 export const UPFRONT_PAYMENT_CONDITION = "Pagamento integral no início.";

@@ -1,4 +1,4 @@
-import { clientDisplayName } from "@/lib/client-display";
+import { clientDisplayName } from "./client-display.js";
 
 function clean(value) {
   return String(value || "").trim();

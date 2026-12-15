@@ -11,7 +11,7 @@ const make=(resource,id,company,fields={})=>({resource,id,company,payload:{id,em
 async function harness(t){
  const engine=new PGlite();t.after(()=>engine.close());
  const db={async query(sql,params){const result=await engine.query(sql,params);return {...result,rowCount:result.affectedRows??result.rows.length};}};
- for(const name of ['schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-operational-schema','native-finance-schema','native-finance-batch-schema'])
+ for(const name of ['schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-operational-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema'])
   await engine.exec(await readFile(new URL('./'+name+'.sql',import.meta.url),'utf8'));
  for(const [id,email,role] of [['prod','prod@example.invalid','operations'],['fin','fin@example.invalid','finance']]){
   await db.query('INSERT INTO nextos_auth.identity(id,email,password_hash,enabled) VALUES($1,$2,$3,true)',[id,email,'scrypt.v1.'+'a'.repeat(32)+'.'+'b'.repeat(64)]);
@@ -24,6 +24,7 @@ async function harness(t){
   await db.query('INSERT INTO nextos_native.operational_profile VALUES($1,$2,$3,$4::jsonb)',[scopeId,identity,profile.id,JSON.stringify(profile)]);
  }
  await db.query('INSERT INTO nextos_native.operational_finance_gate VALUES($1,true)',[scopeId]);
+ await db.query('INSERT INTO nextos_native.operational_automation_gate VALUES($1,true,true)',[scopeId]);
  const t2='F'.repeat(43);
  for(const [id,raw] of [['prod',token],['fin',t2]])
   await db.query("INSERT INTO nextos_auth.session(token_hash,identity_id,credential_version,expires_at) SELECT $1,id,credential_version,now()+interval '1 hour' FROM nextos_auth.identity WHERE id=$2",[createHash('sha256').update(raw).digest('hex'),id]);
@@ -174,4 +175,67 @@ test('native batch reuses original allocation, mixed methods, atomic rollback an
  assert.equal((await h.call({...batch,methods:[{method:'pix',amount:250}]},h.finance)).status,409);
  assert.equal((await h.db.query('SELECT count(*)::int AS n FROM nextos_native.operational_finance_command')).rows[0].n,3);
  assert.equal((await h.db.query("SELECT revision::int AS n FROM nextos_native.operational_record WHERE record_id='invoice'")).rows[0].n,2);
+});
+
+async function automationFixture(h){
+ const client={id:'c1',empresa_id:scopeId,nome:'Cliente teste',tipo_pessoa:'pf',status:'ativo',arquivado:false};
+ await h.db.query('INSERT INTO nextos_native.client(company_id,client_id,payload) VALUES($1,$2,$3::jsonb)',[scopeId,client.id,JSON.stringify(client)]);
+ const contract={id:'contract',empresa_id:scopeId,nome_contrato:'Contrato teste',cliente_id:'c1',status_contrato:'ativo',arquivado:false,valor_mensal:500,tipo_valor:'total',numero_parcelas:2,dia_vencimento:15,data_inicio:'2026-12-14',data_fim:'2027-01-31',condicoes_pagamento:'2 parcelas mensais iguais conforme o vencimento cadastrado.',verba_anuncio:50};
+ await h.db.query("UPDATE nextos_native.operational_record SET payload=$1::jsonb WHERE record_id='contract'",[JSON.stringify(contract)]);
+ const comm='C'.repeat(43),profile={id:'access-comm',empresa_id:scopeId,user_id:'comm',email_normalizado:'comm@example.invalid',nome:'Comercial teste',status:'ativo',arquivado:false,papel:'comercial',modulos_habilitados:['contratos'],categorias_responsabilidade:[]};
+ await h.db.query("INSERT INTO nextos_auth.identity(id,email,password_hash,enabled) VALUES('comm','comm@example.invalid',$1,true)",['scrypt.v1.'+'a'.repeat(32)+'.'+'b'.repeat(64)]);
+ await h.db.query("INSERT INTO nextos_auth.membership VALUES ('comm',$1,'commercial',true)",[scopeId]);
+ await h.db.query('INSERT INTO nextos_native.operational_profile VALUES($1,$2,$3,$4::jsonb)',[scopeId,'comm',profile.id,JSON.stringify(profile)]);
+ await h.db.query("INSERT INTO nextos_auth.session(token_hash,identity_id,credential_version,expires_at) SELECT $1,id,credential_version,now()+interval '1 hour' FROM nextos_auth.identity WHERE id='comm'",[createHash('sha256').update(comm).digest('hex')]);
+ return {comm,contract};
+}
+test('native contract generation derives amounts and dates, preserves payments and refuses destructive reconciliation',async t=>{
+ const h=await harness(t),{comm,contract}=await automationFixture(h);
+ const cmd={operation:'generate_contract_financial',contractId:contract.id,commandId:'contract-schedule-001'};
+ assert.equal((await h.call(cmd,h.finance)).status,403);
+ await h.db.query("UPDATE nextos_native.operational_automation_gate SET contract_schedule_ready=false");
+ assert.equal((await h.call(cmd,comm)).status,503);
+ await h.db.query("UPDATE nextos_native.operational_automation_gate SET contract_schedule_ready=true");
+ assert.equal((await h.call({...cmd,installments:[]},comm)).status,400);
+ h.failAudit();assert.equal((await h.call(cmd,comm)).status,503);h.restoreAudit();
+ assert.equal((await h.db.query("SELECT count(*)::int AS n FROM nextos_native.operational_record WHERE resource='Financeiro' AND payload->>'contrato_id'='contract'")).rows[0].n,0);
+ const created=await h.call(cmd,comm);assert.equal(created.status,200,JSON.stringify(created.body));
+ assert.equal(created.body.summary.created,2);assert.equal(created.body.summary.expectedTotal,550);assert.equal(created.body.auditRecorded,true);
+ const rows=(await h.db.query("SELECT payload FROM nextos_native.operational_record WHERE resource='Financeiro' AND payload->>'contrato_id'='contract' ORDER BY payload->>'data_vencimento'")).rows.map(x=>x.payload);
+ assert.deepEqual(rows.map(x=>[x.data_vencimento,x.total_previsto]),[['2026-12-15',300],['2027-01-15',250]]);
+ assert.equal((await h.call(cmd,comm)).body.idempotentReplay,true);
+ assert.equal((await h.call({...cmd,commandId:'contract-schedule-002'},comm)).body.summary.created,0);
+ const settled=await h.call({operation:'settle_financial',id:rows[0].id,commandId:'contract-paid-001',data:{valor:100,data_pagamento:'2026-12-14',metodo_pagamento:'pix'}},h.finance);
+ assert.equal(settled.status,200,JSON.stringify(settled.body));
+ const before=(await h.db.query("SELECT payload FROM nextos_native.operational_record WHERE resource='Financeiro' AND payload->>'contrato_id'='contract' ORDER BY record_id")).rows;
+ const changed=await h.call({...cmd,commandId:'contract-schedule-003'},comm);
+ assert.equal(changed.status,409);assert.deepEqual((await h.db.query("SELECT payload FROM nextos_native.operational_record WHERE resource='Financeiro' AND payload->>'contrato_id'='contract' ORDER BY record_id")).rows,before);
+ await h.db.query("UPDATE nextos_native.operational_record SET payload=jsonb_set(payload,'{status_contrato}','\"pausado\"'::jsonb) WHERE record_id='contract'");
+ assert.equal((await h.call({...cmd,commandId:'contract-schedule-004'},comm)).status,409);
+});
+test('native task recurrence reuses calendar and responsible rules, retries without duplication',async t=>{
+ const h=await harness(t);
+ const cmd={operation:'create_recurring_tasks',sourceTaskId:'task',commandId:'recurrence-fixture-001',data:{frequency:'monthly',interval:1,start_date:'2027-01-31',end_date:'2027-03-31',day_of_month:31}};
+ assert.equal((await h.call(cmd)).status,409); // recording workflow is not repeatable
+ await h.db.query("UPDATE nextos_native.operational_record SET payload=jsonb_set(payload,'{tipo}','\"outro\"'::jsonb) WHERE record_id='task'");
+ assert.equal((await h.call(cmd)).status,403); // do not clone a budget as production
+ await h.db.query("UPDATE nextos_native.operational_record SET payload=payload-'orcamento' WHERE record_id='task'");
+ assert.equal((await h.call({...cmd,sourceTaskId:'not-mine'})).status,403);
+ assert.equal((await h.call({...cmd,empresaId:otherId})).status,403);
+ h.failAudit();assert.equal((await h.call(cmd)).status,503);h.restoreAudit();
+ assert.equal((await h.db.query("SELECT count(*)::int AS n FROM nextos_native.operational_record WHERE resource='Tarefa' AND payload ? 'prazo'")).rows[0].n,0);
+ const r=await h.call(cmd);assert.equal(r.status,200,JSON.stringify(r.body));
+ assert.equal(r.body.summary.created,3);
+ assert.deepEqual(r.body.records.map(x=>x.prazo),['2027-01-31','2027-02-28','2027-03-31']);
+ assert.ok(r.body.records.every(x=>x.status==='pendente'&&x.responsavel_id==='access-prod'&&x.orcamento===undefined));
+ const receipt=(await h.db.query("SELECT event_count,created_ids FROM nextos_native.operational_automation_command WHERE kind='task_recurrence'")).rows[0];
+ assert.equal(receipt.event_count,6);assert.equal(receipt.created_ids.length,3);
+ const retry=await h.call(cmd);assert.equal(retry.status,200,JSON.stringify(retry.body));assert.equal(retry.body.idempotentReplay,true);assert.equal(retry.body.summary.created,0);
+ assert.equal((await h.call({...cmd,commandId:'recurrence-fixture-002'})).body.summary.created,0);
+ assert.equal((await h.call({...cmd,data:{...cmd.data,end_date:'2027-04-30'}})).status,409);
+ assert.equal((await h.db.query("SELECT count(*)::int AS n FROM nextos_native.operational_record WHERE resource='Tarefa' AND payload ? 'prazo'")).rows[0].n,3);
+ await h.db.query("UPDATE nextos_native.operational_record SET payload=jsonb_set(payload,'{ciclo_mensal_id}','\"cycle\"'::jsonb) WHERE record_id='task'");
+ await h.db.query("UPDATE nextos_native.operational_record SET payload=jsonb_set(payload,'{contrato_id}','\"contract\"'::jsonb) WHERE record_id='cycle'");
+ await h.db.query("UPDATE nextos_native.operational_record SET payload=jsonb_set(payload,'{status_contrato}','\"pausado\"'::jsonb) WHERE record_id='contract'");
+ assert.equal((await h.call({...cmd,commandId:'recurrence-fixture-003'})).status,409);
 });

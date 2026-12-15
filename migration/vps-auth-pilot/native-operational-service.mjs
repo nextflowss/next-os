@@ -3,6 +3,7 @@ import {handleRequest} from '../../base44/shared/function-handlers/nextosAuthori
 import {NEXTOS_MODULES,PLAN_MAX_MODULES} from '../../base44/shared/nextos-access.ts';
 import {createFinanceSettlementAdapter,normalizeNativeSettlement,normalizeNativeReversal} from './native-finance-settlement.mjs';
 import {normalizeFinanceBatch,executeNativeFinanceBatch} from './native-finance-batch.mjs';
+import {normalizeNativeAutomation,prepareNativeAutomation} from './native-automation.mjs';
 
 const scopePattern=/^[A-Za-z0-9_-]{1,120}$/;
 const tokenPattern=/^[A-Za-z0-9_-]{43}$/;
@@ -50,6 +51,7 @@ function checkedBody(body){
    Object.keys(body.data).length===2&&body.data.status_manual_ativo===true&&states.has(body.data.status))return 'task';
  if(['settle_financial','reverse_financial'].includes(body.operation))return 'finance';
  if(body.operation==='settle_financial_batch')return 'batch';
+ if(['generate_contract_financial','create_recurring_tasks'].includes(body.operation))return 'automation';
  // Never send unsupported commands to the core: no bypass, synthetic writes,
  // finance settlement or external integration until their adapters are ready.
  throw fail(503,'NATIVE_OPERATION_NOT_READY');
@@ -142,7 +144,7 @@ export function createNativeOperationalService({withTransaction,record,key}){
  const secret=Buffer.from(key);
  return async({token,body})=>{
   if(typeof token!=='string'||!tokenPattern.test(token))return reply(401,'UNAUTHENTICATED');
-  let write,batch;try{write=checkedBody(body);if(write==='finance')body=body.operation==='reverse_financial'?normalizeNativeReversal(body):normalizeNativeSettlement(body);if(write==='batch')batch=normalizeFinanceBatch(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
+  let write,batch,automation;try{write=checkedBody(body);if(write==='finance')body=body.operation==='reverse_financial'?normalizeNativeReversal(body):normalizeNativeSettlement(body);if(write==='batch')batch=normalizeFinanceBatch(body);if(write==='automation')automation=normalizeNativeAutomation(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
   try{
    return await withTransaction(async db=>{
     const {rows}=await db.query(nativeScopeSql,[hash(token),body.empresaId]);
@@ -175,7 +177,28 @@ export function createNativeOperationalService({withTransaction,record,key}){
      if(finance)await finance.confirm(payload);
      return {status:result.status,ok:result.ok,payload};
     };
-    const result=write==='batch'?{status:200,ok:true,payload:await executeNativeFinanceBatch({db,scope,intent:batch,key:secret,
+    let result;
+    if(write==='automation'){
+     const {entities,readRecord}=makeEntities({db,scope,companyId:body.empresaId,write:false,body,key:secret});
+     // Only already linked active profiles may be looked up by the recurrence
+     // core for assignment; no directory/profile data returned to the client.
+     if(automation.kind==='task_recurrence'){
+      const source=await readRecord('Tarefa',automation.sourceId);
+      const allowed=new Set([source?.responsavel_id,...(Array.isArray(source?.responsaveis_ids)?source.responsaveis_ids:[])].filter(validId));
+      entities.UsuarioAcesso.get=async id=>{
+       if(!allowed.has(id))return null;
+       const {rows}=await db.query("SELECT i.id,i.email,m.role,p.payload AS profile FROM nextos_native.operational_profile p JOIN nextos_auth.identity i ON i.id=p.identity_id AND i.enabled JOIN nextos_auth.membership m ON m.identity_id=p.identity_id AND m.company_id=p.company_id AND m.enabled WHERE p.company_id=$1 AND p.profile_id=$2",[body.empresaId,id]);
+       if(rows.length!==1)return null;
+       const verified=validatedScope({...rows[0],company:scope.company,manualTaskReady:scope.manualTaskReady},body.empresaId);
+       return verified?{...verified.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true}:null;
+      };
+     }
+     const op=await prepareNativeAutomation({db,scope,intent:automation,key:secret,entities,readRecord});
+     const response=await handleRequest(new Request('https://nextflowss.com/api/v1/native/authorized-data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(op.body)}),{createClient:()=>({auth:{me:async()=>scope.user},asServiceRole:{entities}})});
+     const payload=await response.json();
+     if(!response.ok)throw fail(op.reconciliationBlocked()?409:response.status,op.reconciliationBlocked()?'AUTOMATION_RECONCILIATION_REQUIRED':payload.code??'NATIVE_COMMAND_REJECTED');
+     result={status:200,ok:true,payload:await op.confirm(payload)};
+    }else result=write==='batch'?{status:200,ok:true,payload:await executeNativeFinanceBatch({db,scope,intent:batch,key:secret,
      executeLine:async line=>(await runCore(normalizeNativeSettlement(line),'finance')).payload})}:await runCore(body,write);
     const payload=result.payload;
     // No raw names, document values, session tokens or event payloads in the

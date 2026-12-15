@@ -6,6 +6,9 @@ on:
       - 'migration/vps-auth-pilot/**'
       - 'base44/shared/**'
       - 'src/features/os/financeiro/batchSettlement.js'
+      - 'src/services/contratos/contract-*.js'
+      - 'src/lib/financial-display.js'
+      - 'src/lib/client-display.js'
       - '.github/workflows/nextos-native-candidate.yml'
 permissions:
   contents: read
@@ -57,6 +60,9 @@ jobs:
           cp -a base44/shared/. "$work/base44/shared/"
           mkdir -p "$work/src/features/os/financeiro"
           cp src/features/os/financeiro/batchSettlement.js "$work/src/features/os/financeiro/"
+          mkdir -p "$work/src/services/contratos" "$work/src/lib"
+          cp src/services/contratos/contract-financial-schedule.js src/services/contratos/contract-cycle-period.js src/services/contratos/contract-term.js "$work/src/services/contratos/"
+          cp src/lib/client-display.js src/lib/financial-display.js "$work/src/lib/"
           npm install --prefix "$work" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund pg@8.16.3
           openssl rand -hex 32 > "$work/pgpass"
           docker run -d --name "$p" --publish 127.0.0.1::5432 --log-driver none \
@@ -99,3 +105,5 @@ jobs:
           grep -Fq '/pilot/staff/login' "$dir/login.js"
           ! grep -Eq 'base44\.app|@base44/sdk' "$dir/login.js"
           node --test migration/vps-auth-pilot/native-login-ui.test.mjs
+      - name: Regression of the original shared frontend planners
+        run: npm run test:frontend -- src/features/os/financeiro/batchSettlement.test.js src/services/contratos/contract-cycle-period.test.js src/services/contratos/contract-financial-schedule.matching.test.js src/services/contratos/contract-financial-schedule.test.js

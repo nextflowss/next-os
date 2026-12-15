@@ -1,4 +1,4 @@
-import { calculateContractEndDate } from "@/services/contratos/contract-term";
+import { calculateContractEndDate } from "./contract-term.js";
 
 const MONTH_ABBR = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
