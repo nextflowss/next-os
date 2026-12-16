@@ -1,0 +1,86 @@
+import {
+ NEXTOS_MODULES, RESPONSIBILITY_CATEGORIES, PLAN_MAX_MODULES, normalizeEmail,
+} from '../../base44/shared/nextos-access.ts';
+import {previewStaffMembership} from './staff-membership-preview.mjs';
+
+// Offline only. Callers must obtain both snapshots and the complete target
+// identity inventory through the reviewed private procedure. No DB or OAuth I/O.
+const id=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(value);
+const plain=value=>value!==null&&typeof value==='object'&&Object.getPrototypeOf(value)===Object.prototype;
+const fail=code=>{throw Error(code);};
+const allowedRoles=new Set(['producao','comercial','financeiro']);
+const archived=value=>value===false||value==='false'?false:value===true||value==='true'?true:null;
+const sortedList=(value,allowed)=>{
+ let list=value;
+ if(typeof value==='string'){try{list=JSON.parse(value);}catch{fail('invalid_acl');}}
+ if(!Array.isArray(list)||list.some(x=>typeof x!=='string'||!allowed.includes(x))||
+    new Set(list).size!==list.length)fail('invalid_acl');
+ return [...list].sort();
+};
+const scopedEmail=value=>{
+ const email=normalizeEmail(value);
+ if(!email||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))fail('invalid_source_email');
+ return email;
+};
+function select(snapshot,reviewedProfileCount,{companyId,userId,profileId},allowTenantAdmin) {
+ if(!plain(snapshot)||!Number.isInteger(reviewedProfileCount)||reviewedProfileCount<1||reviewedProfileCount>500)
+  fail('invalid_snapshot');
+ let candidates;
+ try{({candidates}=previewStaffMembership({companies:snapshot.companies,users:snapshot.users,
+  accessProfiles:snapshot.accessProfiles,expectedProfileCount:reviewedProfileCount,includeClients:true}));}
+ catch{fail('invalid_snapshot');}
+ const candidate=candidates.find(c=>c.companyId===companyId&&c.sourceUserId===userId);
+ const profile=snapshot.accessProfiles.find(p=>p.id===profileId);
+ if(!candidate||!profile||profile.user_id!==userId||profile.empresa_id!==companyId||
+    profile.status!=='ativo'||archived(profile.arquivado)!==false) fail('not_eligible_by_source_id');
+ if(!allowedRoles.has(profile.papel)&&!(allowTenantAdmin&&profile.papel==='admin'))fail('administrative_profile_not_supported');
+ const user=snapshot.users.find(u=>u.id===userId);
+ if(user.role!=='user')fail('administrative_identity_not_supported');
+ if(candidates.filter(c=>c.sourceUserId===userId).length!==1)fail('multi_company_identity_not_supported');
+ const company=snapshot.companies.find(c=>c.id===companyId);
+ const email=scopedEmail(user.email);
+ if(scopedEmail(profile.email_normalizado)!==email)fail('identity_mismatch');
+ if(snapshot.users.some(u=>u.id!==userId&&normalizeEmail(u.email)===email))fail('source_email_collision');
+ if(!Object.hasOwn(PLAN_MAX_MODULES,company.plano)||archived(company.is_plataforma)===null)
+  fail('invalid_company_policy');
+ // The legacy platform policy exposes platform-only modules for its admins.
+ if(profile.papel==='admin'&&archived(company.is_plataforma)!==false)fail('platform_admin_not_supported');
+ return {
+  email,
+  company:{id:companyId,plano:company.plano,is_plataforma:archived(company.is_plataforma)},
+  profile:{id:profileId,empresa_id:companyId,user_id:userId,email_normalizado:email,status:'ativo',arquivado:false,
+   papel:profile.papel,modulos_habilitados:sortedList(profile.modulos_habilitados,NEXTOS_MODULES),
+   categorias_responsabilidade:sortedList(profile.categorias_responsabilidade,RESPONSIBILITY_CATEGORIES)},
+  membershipRole:candidate.role,projectsRead:candidate.projectsRead,clientsRead:candidate.clientsRead,
+ };
+}
+
+/** Private in-memory result. Never write to logs or treat as an activation grant. */
+function preflight({historical,current,expectedCounts,selection,targetIdentities}={},allowTenantAdmin=false) {
+ if(!plain(selection)||Object.keys(selection).length!==3||
+  !['companyId','userId','profileId'].every(k=>Object.hasOwn(selection,k)&&id(selection[k]))) fail('invalid_selection');
+ if(!plain(expectedCounts)||!Array.isArray(targetIdentities)||targetIdentities.length>10000)fail('invalid_inventory');
+ const prior=select(historical,expectedCounts.historical,selection,allowTenantAdmin);
+ const fresh=select(current,expectedCounts.current,selection,allowTenantAdmin);
+ if(JSON.stringify(prior)!==JSON.stringify(fresh))fail('source_acl_changed');
+ const seenIds=new Set(),seenEmails=new Set();
+ for(const row of targetIdentities) {
+  if(!plain(row)||!id(row.id))fail('invalid_inventory');
+  const email=scopedEmail(row.email);
+  if(seenIds.has(row.id)||seenEmails.has(email))fail('invalid_inventory');
+  seenIds.add(row.id);seenEmails.add(email);
+  // Collisions block; they never authorize reuse, linking or updating.
+  if(row.id===selection.userId||email===fresh.email)fail('target_identity_exists');
+ }
+ return {
+  identity:{id:selection.userId,email:fresh.email,enabled:false},
+  membership:{identity_id:selection.userId,company_id:selection.companyId,role:fresh.membershipRole,enabled:false},
+  sourceCompanyPolicy:fresh.company,
+  sourceProfileAcl:fresh.profile,
+  candidateReadGrants:{projects:fresh.projectsRead,clients:fresh.clientsRead},
+  status:'disabled_candidate_only',
+ };
+}
+
+export function preflightSingleStaff(input){return preflight(input);}
+export function preflightSingleStaffStage(input){return preflight(input,true);}

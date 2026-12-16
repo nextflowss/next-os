@@ -1,0 +1,68 @@
+# Staging de identidade e entrega de primeiro acesso (revisão)
+
+Esta etapa não ativa dados migrados. O preflight original continua restrito a
+um primeiro titular não administrativo. O staging permite os quatro papéis de
+empresa (produção, comercial, financeiro e admin exclusivamente de empresa
+sem papel de plataforma). O usuário de origem deve ser comum, não global;
+admin de empresa de plataforma é recusado, em vez de ser convertido,
+rebaixado ou receber permissões adicionais. Isso não resolve o acesso dos
+admins da empresa de plataforma atualmente identificados na origem.
+
+## Staging isolado
+
+- Usar somente Node 24 no contexto de operação privada. Insumos: `Empresa`,
+  `User` e `UsuarioAcesso` do snapshot histórico cifrado e do snapshot atual
+  autorizado, mais inventário completo das identidades do destino, incluindo
+  desativadas. Os IDs selecionados, contagens independentes, fonte, data e
+  completude desses insumos têm de ser verificados fora do código. O e-mail
+  corrobora o ID e bloqueia colisões; nunca seleciona ou funde identidades.
+- A função exige uma conexão de operação aprovada separada dos pools do app
+  e confirma o nome do banco isolado `nextos_migration_…`. Confere o estado
+  exato da empresa importada sob bloqueio no destino. Na mesma transação,
+  grava somente identidade e vínculo desativados e projeção do ACL original;
+  colisão resulta em rollback, sem upsert, exclusão ou atualização. Usa
+  marcador scrypt de entropia aleatória exigido pelo schema, sem senha
+  escolhida, fornecida ou divulgada ao titular. Resultado agregado, sem PII.
+- A projeção registra os módulos e categorias exatamente como valores
+  canônicos, não autoriza mutações ou substitui o payload canônico completo.
+  Grants de Projetos, Clientes e Entregáveis, gatilhos, lista de emissão,
+  ativação e serviços permanecem intocados. Não usar a conexão administrativa
+  como serviço. Não executar duas vezes para corrigir conflitos; um commit
+  com resposta perdida exige recontar e conferir o estado real antes de agir.
+- Antes de qualquer ativação, completar e reconciliar as permissões no
+  PostgreSQL isolado, inclusive diferenças de papel e escopo de arquivos.
+  Não presumir escopo global a partir de admin do legado. Checar os quatro
+  perfis autorizados separadamente, sem reutilizar revogados.
+
+## Adaptação da entrega protegida
+
+`createProtectedStaffEnrollment` é um adaptador interno do emissor SQL
+existente, não uma rota ou serviço ativado. Não cria loja de aprovações ou
+transporte. A operação precisa providenciar uma correspondência fora de banda
+entre o titular verificado e uma referência opaca de destino privado,
+registrada por um aprovador autorizado para aquele usuário e empresa.
+Não aceitar aprovação, callbacks, provas ou destino de um formulário público.
+O registro dura no máximo cinco minutos desde a leitura. O adaptador confere
+a prova antes de emitir, reconfere os mesmos dados antes de entregar e exige
+do armazenamento uma reivindicação atômica de uso único que vincula referência,
+destino, validade e recibo. Implementar a reivindicação como uma atualização
+condicional, apenas para uma prova vigente, sem fallback e sem novo uso após
+erro de transporte. O código não aparece em consulta SQL nem resposta;
+somente o transporte privado já autenticado recebe o código do emissor.
+Sem confirmação inequívoca, o emissor existente tenta revogar e devolve um
+recibo para revisão caso a revogação também seja incerta.
+
+O resgate OAuth não mudou: usuário apresenta o convite, o backend confere
+Google (inclusive identificador do provedor), a validade e o perfil, e só
+depois cria o vínculo. O e-mail é comparado como evidência adicional.
+Transportes, aprovações e OAuth reais não foram configurados ou usados.
+Manter primeiro acesso desligado até prover e homologar as dependências.
+Não compartilhar convites por logs, URL, Git ou canais não autorizados.
+
+## Evidência e reversão
+
+`node --test migration/vps-auth-pilot/native-staff-provisioning-preflight.test.mjs migration/vps-auth-pilot/native-staff-disabled-stage.test.mjs`
+com fixtures e conexão SQL simulada: 13 verificações no Node 24. A revisão
+ainda exige teste em PostgreSQL 16 descartável e verificação de entrega com
+conta real autorizada. Descartar este commit ou manter os adaptadores sem uso
+reverte a mudança de código; não há migração de schema nem alteração do runtime.
