@@ -16,6 +16,8 @@ const cycleQuery=new URLSearchParams();
 for(const c of locationQuery.getAll('c')){query.append('c',c);cycleQuery.append('c',c);}
 const api='/pilot/portal/';
 const read=path=>api+path+'?'+query;
+const versionId=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const versionDate=new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Sao_Paulo'});
 
 async function access(signal){
   const r=await fetch(read('access'),{cache:'no-store',redirect:'error',signal});
@@ -23,6 +25,9 @@ async function access(signal){
   if(!r.ok)throw Error();
   const data=await r.json();
   if(data?.authenticated!==true||typeof data.clientPdfAvailable!=='boolean')throw Error();
+  if(data.clientPdfVersions!==undefined&&(!Array.isArray(data.clientPdfVersions)||data.clientPdfVersions.length>100
+    ||data.clientPdfVersions.some(v=>!v||typeof v.id!=='string'||!versionId.test(v.id)||typeof v.approvedAt!=='string'||!Number.isFinite(Date.parse(v.approvedAt)))
+    ||new Set(data.clientPdfVersions.map(v=>v.id)).size!==data.clientPdfVersions.length))throw Error();
   return data;
 }
 function Portal(){
@@ -31,12 +36,13 @@ function Portal(){
   const [identifier,setIdentifier]=useState('');
   const [pin,setPin]=useState('');
   const [clientPdf,setClientPdf]=useState(false);
+  const [versions,setVersions]=useState(null);
   const [contract,setContract]=useState(null);
   const [busy,setBusy]=useState(false);
   const activeAction=useRef(false);
   const input=useRef(null);
   const initial=useRef(null);
-  function open(data){setClientPdf(data.clientPdfAvailable);setState('inside');setNote('Acesso confirmado.');}
+  function open(data){setClientPdf(data.clientPdfAvailable);setVersions(data.clientPdfVersions??null);setState('inside');setNote('Acesso confirmado.');}
   useEffect(()=>{
     if(!usable)return;
     const abort=new AbortController();
@@ -78,7 +84,7 @@ function Portal(){
     try{
       const r=await fetch(api+'leave',{method:'POST',cache:'no-store',redirect:'error'});
       if(!r.ok)throw Error();
-      setContract(null);setClientPdf(false);setIdentifier('');setState('login');setNote('Sessão encerrada neste navegador.');
+      setContract(null);setClientPdf(false);setVersions(null);setIdentifier('');setState('login');setNote('Sessão encerrada neste navegador.');
     }catch{setNote('Não foi possível sair. Tente novamente.');}
     finally{setBusy(false);activeAction.current=false;}
   }
@@ -101,7 +107,10 @@ function Portal(){
     </form>}
     {state==='inside'&&<section className="native-portal-files" aria-label="Arquivos do cliente">
       <h2>Teu roteiro</h2>
-      {clientPdf?<a href={read('client.pdf')} download>Baixar roteiro do cliente</a>:<p>Nenhum roteiro do cliente liberado neste acesso.</p>}
+      {!clientPdf?<p>Nenhum roteiro do cliente liberado neste acesso.</p>:versions?
+        <ul>{versions.map(({id,approvedAt},index)=><li key={id}>
+          <a href={read('client.pdf')+'&version='+id} download>Baixar roteiro {index+1} · aprovado em {versionDate.format(new Date(approvedAt))}</a>
+        </li>)}</ul>:<a href={read('client.pdf')} download>Baixar roteiro do cliente</a>}
       {contract&&<section aria-label="Contrato">
         <h2>Contrato</h2><p>Versão {contract.version}</p>
         <p>{contract.accepted?'Aceite registrado nesta versão.':'Esta versão ainda não tem aceite.'}</p>

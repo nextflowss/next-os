@@ -27,7 +27,7 @@ async function main(){
  const {default:pg}=await import('pg');
  pools=await openPrivatePools({Pool:pg.Pool,database:settings.database,passwords});
  if(settings.portalPdfs)pdfStore=await openPrivatePortalPdfStore('/var/lib/nextos/private-pdfs');
- const handle=await createPrivateHandler({origin,pools,keys,google,firstAccess:settings.firstAccess,assets,readPrivatePdf:pdfStore?.readPrivatePdf});
+ const handle=await createPrivateHandler({origin,pools,keys,google,firstAccess:settings.firstAccess,assets,portalPdfVersions:settings.portalPdfVersions,readPrivatePdf:pdfStore?.readPrivatePdf});
  if(mode==='--check'){
   console.log(JSON.stringify({status:'private_configuration_checked',publicReady:false,providerVerified:false}));
   return;

@@ -34,7 +34,7 @@ export function createPrivatePdfReader(entries,readObject){
   if(!sha(objectId)||!scope)return null;
   const entry=objects.get(objectId);
   if(!entry||!['linkHash','empresaId','clientId','scopeType','scopeId','kind'].every(k=>entry[k]===scope[k]))return null;
-  if(entry.kind==='client'?(scope.version!==undefined||scope.documentId!==undefined||scope.documentHash!==undefined):
+  if(entry.kind==='client'?((scope.version!==undefined&&scope.version!==entry.version)||scope.documentId!==undefined||scope.documentHash!==undefined):
    entry.version!==scope.version||entry.documentId!==scope.documentId||entry.documentHash!==scope.documentHash)return null;
   try {
    const bytes=await readObject(objectId,entry.byteLength);

@@ -39,7 +39,7 @@ function fail(res,status,error){
 }
 
 /** Internal HTTPS candidate. Never treats the two pilots as the complete /os application. */
-export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,identifierKey,portalCrypto,readPrivatePdf,reactAssets=new Map(),nativeLoginAssets,nativeStaffAssets,crmEdit,operational,social,driveConsent}){
+export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,identifierKey,portalCrypto,readPrivatePdf,reactAssets=new Map(),nativeLoginAssets,nativeStaffAssets,crmEdit,operational,social,driveConsent,portalPdfVersions=false}){
  const expected=new URL(origin);
  if(expected.protocol!=='https:'||expected.origin!==origin||
   !['auth','audit','limiter','projects','portal'].every(k=>typeof pools?.[k]?.query==='function')||
@@ -111,7 +111,7 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
    record:createPrivacyAudit({key:staffKeys.auditKey,append:postgresAuditAppend(pools.audit)})})});
  }
  const portal=createPilotHandler({origin,preview:true,reactAssets:verifiedAssets,identifierLogin:createIdentifierLogin(pools.portal,identifierKey),
-  portal:createPilotPortal({...postgresPortal(pools.portal,readPrivatePdf),secret:portalKey,crypto:portalCrypto})});
+  portal:createPilotPortal({...postgresPortal(pools.portal,readPrivatePdf,{approvedVersions:portalPdfVersions}),secret:portalKey,crypto:portalCrypto})});
  return async (req,res)=>{
   if(!req.socket.encrypted||req.headers.host!==expected.host)return fail(res,403,'origin_required');
   const target=String(req.url??''),path=target.split('?')[0];

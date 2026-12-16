@@ -22,6 +22,12 @@ export const statements = Object.freeze({
     WHERE a.link_hash=$1 AND a.company_id=$2 AND a.client_id=$3 AND a.scope_type=$4 AND a.scope_id=$5
       AND a.pin_version=$6::uuid
       AND f.audience='client' AND f.approved`,
+  versions: `SELECT f.version_id::text AS "versionId",f.source_version AS "sourceVersion",f.object_id AS "objectId", f.approved_at AS "approvedAt"
+    FROM nextos_portal_pilot.eligible_link a JOIN nextos_portal_pilot.approved_client_pdf_version f
+    USING(link_hash,company_id,client_id,scope_type,scope_id)
+    WHERE a.link_hash=$1 AND a.company_id=$2 AND a.client_id=$3 AND a.scope_type=$4 AND a.scope_id=$5
+      AND a.pin_version=$6::uuid AND f.revoked_at IS NULL AND ($7::uuid IS NULL OR f.version_id=$7::uuid)
+    ORDER BY f.approved_at DESC,f.version_id LIMIT 101`,
   contract: `SELECT d.document_id AS "documentId",d.version,d.document_hash AS "documentHash",d.object_id AS "contractObject",
     r.accepted_at AS "acceptedAt",r.object_id AS "receiptObject"
     FROM nextos_portal_pilot.eligible_link a
@@ -38,11 +44,15 @@ export const statements = Object.freeze({
     WHERE p.window_start<=now()-interval '15 minutes' OR p.attempted<5
     RETURNING attempted`,
 });
-export function postgresPortal(pool, readPrivatePdf) {
+export function postgresPortal(pool, readPrivatePdf, {approvedVersions=false}={}) {
   function readScope(scope,kind,document){
     const {linkHash,empresaId,clientId,scopeType,scopeId}=scope;
     return {linkHash,empresaId,clientId,scopeType,scopeId,kind,...(document?
       {documentId:document.documentId,version:document.version,documentHash:document.documentHash}:{})};
+  }
+  async function versionRows(scope,versionId=null){
+    const {rows}=await pool.query(statements.versions,[scope.linkHash,scope.empresaId,scope.clientId,scope.scopeType,scope.scopeId,scope.pinUpdatedAt,versionId]);
+    return rows.length<=100?rows:[];
   }
   async function contractRow(scope,documentId){
     const {rows}=await pool.query(statements.contract,[scope.linkHash,scope.empresaId,scope.clientId,scope.scopeType,scope.scopeId,scope.pinUpdatedAt,documentId]);
@@ -50,6 +60,9 @@ export function postgresPortal(pool, readPrivatePdf) {
   }
   return {
     repository: {
+      ...(approvedVersions?{async listApprovedClientPdfVersions(scope){
+        return (await versionRows(scope)).map(({versionId,approvedAt})=>({id:versionId,approvedAt}));
+      }}:{}),
       async createSession(hash,link,scope,ttlSeconds) {
         const {rows}=await pool.query(statements.issueSession,[hash,digest(link),scope.pinUpdatedAt,ttlSeconds]);
         return rows.length===1;
@@ -82,7 +95,14 @@ export function postgresPortal(pool, readPrivatePdf) {
         const {rows}=await pool.query(statements.file,[scope.linkHash,scope.empresaId,scope.clientId,scope.scopeType,scope.scopeId,scope.pinUpdatedAt]);
         return rows.length===1;
       },
-      async approvedClientPdf(scope) {
+      async approvedClientPdf(scope,versionId) {
+        if(approvedVersions){
+          if(typeof versionId!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(versionId))return null;
+          const rows=await versionRows(scope,versionId);
+          if(rows.length!==1||rows[0].versionId!==versionId)return null;
+          return readPrivatePdf(rows[0].objectId,{...readScope(scope,'client'),version:rows[0].sourceVersion});
+        }
+        if(versionId!==undefined)return null;
         const {rows}=await pool.query(statements.file,[scope.linkHash,scope.empresaId,scope.clientId,scope.scopeType,scope.scopeId,scope.pinUpdatedAt]);
         return rows.length===1 ? readPrivatePdf(rows[0].objectId,readScope(scope,'client')) : null;
       },

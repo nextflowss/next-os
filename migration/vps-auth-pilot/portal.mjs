@@ -26,6 +26,10 @@ export function createPilotPortal({ repository, crypto, secret, admitPinAttempt 
     async readAccess(session,link,requestedCycle){
       const scope=await acceptedScope(session,link,requestedCycle);
       if(!scope)return {authenticated:false};
+      if(repository.listApprovedClientPdfVersions){
+        const clientPdfVersions=await repository.listApprovedClientPdfVersions(scope);
+        return {authenticated:true,clientPdfAvailable:clientPdfVersions.length>0,clientPdfVersions};
+      }
       const clientPdfAvailable=repository.hasApprovedClientPdf?await repository.hasApprovedClientPdf(scope):false;
       return {authenticated:true,clientPdfAvailable:clientPdfAvailable===true};
     },
@@ -47,11 +51,11 @@ export function createPilotPortal({ repository, crypto, secret, admitPinAttempt 
       const scope=await acceptedScope(session,link,requestedCycle);
       return scope && repository.contractPdf ? repository.contractPdf(scope,documentId,kind) : null;
     },
-    async clientPdf(session, link, requestedCycle) {
+    async clientPdf(session, link, requestedCycle, versionId) {
       const scope=await acceptedScope(session,link,requestedCycle);
       if (!scope) return null;
       // Only this explicitly named operation is reachable from the customer surface.
-      return repository.approvedClientPdf(scope);
+      return versionId===undefined?repository.approvedClientPdf(scope):repository.approvedClientPdf(scope,versionId);
     },
   };
 }

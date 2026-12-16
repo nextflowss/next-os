@@ -89,7 +89,8 @@ export function createPilotHandler({ service, origin, portal, preview = false, r
         return res.end(bytes);
       }
       if (portal && req.method === 'GET' && pathname === '/pilot/portal/client.pdf') {
-        const bytes=await portal.clientPdf(sessionCookie(req,'__Host-nextos_portal_pilot'),requestPortalLink(req,searchParams),requestedPortalCycle(searchParams));
+        const versions=searchParams.getAll('version');
+        const bytes=versions.length<=1?await portal.clientPdf(sessionCookie(req,'__Host-nextos_portal_pilot'),requestPortalLink(req,searchParams),requestedPortalCycle(searchParams),versions[0]):null;
         if (!Buffer.isBuffer(bytes)) return reply(res,403,{error:'access_denied'});
         res.writeHead(200,{'Content-Type':'application/pdf','Cache-Control':'private, no-store',
           'X-Content-Type-Options':'nosniff','Content-Disposition':'attachment; filename="roteiro-cliente.pdf"'});
