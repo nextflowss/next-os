@@ -41,8 +41,19 @@ liveness, while /health/ready remains 503. Do not attach the public proxy.
 The first-access switch stays off until the four eligible profiles are
 provisioned through verified identities and scoped permissions, and protected
 invitation issuance is ready. This runtime deliberately does not seed users.
-Private PDF bytes are not served until reconciled bindings and storage are
-implemented. Drive consent/workers, Calendar, WhatsApp, Meta, Push and OpenAI
+Private PDF storage is disabled by default (`portalPdfs` omitted or false).
+An isolated `nextos_migration_*` database may opt in after reconciling bindings.
+Mount the encrypted PDF export read-only at `/var/lib/nextos/private-pdfs`.
+The directory and entries must be root-owned, with a dedicated service read group:
+use 0750 for the directory and 0440 for `manifest.json` and `<objectId>.pdf`.
+Ancestors must be root-owned, not symlinks or writable by group/other.
+Never place production scripts or unreconciled legacy aliases in this mount.
+The manifest is an array of scoped binding descriptors; derive object IDs with
+`derivePrivatePdfObjectId`. Before enabling, reconcile raw PDF byte checksums
+and canonical contract version/hash, and validate actual portal downloads. A
+configuration check does not verify all bytes or proof of account access.
+Set `portalPdfs:false` and restart only the private service to roll back.
+The switch is rejected for the production database name. Drive consent/workers, Calendar, WhatsApp, Meta, Push and OpenAI
 remain separately gated, not enabled by this launcher. Verify login/recovery,
 full original module parity, integrations, attachments, least privilege,
 external backup and restart recovery before any public release. Validate

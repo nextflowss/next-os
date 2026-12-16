@@ -44,35 +44,56 @@ export function createPrivatePdfReader(entries,readObject){
   } catch {return null;}
  };
 }
-// Linux service only. Pin an owner-private directory once; direct children are immutable,
-// regular owner-private files named by the derived object ID plus ".pdf". No runtime writes.
-export async function openPrivatePdfDirectory(root,{uid=process.getuid?.()}={}){
- if(process.platform!=='linux'||typeof root!=='string'||!isAbsolute(root)||!Number.isSafeInteger(uid))throw invalid();
- const dir=await open(root,constants.O_RDONLY|constants.O_DIRECTORY|constants.O_NOFOLLOW);
- let owner;
+// Root-owned mount in the runtime. The optional owner parameter is for disposable tests.
+export async function openPrivatePdfDirectory(root,{owner=0}={}){
+ if(process.platform!=='linux'||typeof root!=='string'||!isAbsolute(root)||!Number.isSafeInteger(owner)||owner<0)throw invalid();
+ const parts=root.split('/').slice(1);
+ if(!parts.length||parts.some(p=>!/^[A-Za-z0-9_-][A-Za-z0-9._-]{0,119}$/.test(p)))throw invalid();
+ const dirFlags=constants.O_RDONLY|constants.O_DIRECTORY|constants.O_NOFOLLOW;
+ let dir=await open('/',dirFlags);
  try{
-  const info=await dir.stat();
-  if(!info.isDirectory()||![0,uid].includes(info.uid)||(info.mode&0o077)!==0)throw invalid();
-  owner=info.uid;
+  for(const [i,part] of parts.entries()){
+   const child=await open('/proc/self/fd/'+dir.fd+'/'+part,dirFlags);
+   await dir.close();dir=child;
+   const info=await dir.stat(),last=i===parts.length-1;
+   if(!info.isDirectory()||(!last&& ![0,owner].includes(info.uid))||(last&&info.uid!==owner)
+     || (info.mode&(last?0o027:0o022))!==0)throw invalid();
+  }
  }catch(error){await dir.close();throw error;}
+ async function readFile(name,max,exact){
+  if(dir.fd<0)return null;
+  const file=await open('/proc/self/fd/'+dir.fd+'/'+name,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+  try{
+   const before=await file.stat();
+   if(!before.isFile()||before.uid!==owner||(before.mode&0o027)!==0||before.nlink!==1
+    ||before.size<1||before.size>max||(exact!==undefined&&before.size!==exact))return null;
+   const data=Buffer.alloc(before.size+1);
+   let used=0;
+   while(used<data.length){
+    const {bytesRead}=await file.read(data,used,data.length-used,used);
+    if(!bytesRead)break;
+    used+=bytesRead;
+   }
+   const after=await file.stat();
+   return used===before.size&&after.size===before.size&&after.mtimeMs===before.mtimeMs&&after.ctimeMs===before.ctimeMs
+     ?data.subarray(0,before.size):null;
+  }finally{await file.close();}
+ }
  return {
   async readObject(objectId,size){
-   if(!sha(objectId)||!Number.isSafeInteger(size)||size<5||size>maxBytes||dir.fd<0)return null;
-   const file=await open('/proc/self/fd/'+dir.fd+'/'+objectId+'.pdf',constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
-   try{
-    const before=await file.stat();
-    if(!before.isFile()||before.uid!==owner||(before.mode&0o077)!==0||before.nlink!==1||before.size!==size)return null;
-    const data=Buffer.alloc(size+1);
-    let used=0;
-    while(used<data.length){
-     const {bytesRead}=await file.read(data,used,data.length-used,used);
-     if(!bytesRead)break;
-     used+=bytesRead;
-    }
-    const after=await file.stat();
-    return used===size&&after.size===size&&after.mtimeMs===before.mtimeMs&&after.ctimeMs===before.ctimeMs?data.subarray(0,size):null;
-   }finally{await file.close();}
+   if(!sha(objectId)||!Number.isSafeInteger(size)||size<5||size>maxBytes)return null;
+   return readFile(objectId+'.pdf',maxBytes,size);
   },
+  loadManifest:()=>readFile('manifest.json',2*1024*1024),
   close:()=>dir.close()
  };
+}
+export async function openPrivatePortalPdfStore(root){
+ const directory=await openPrivatePdfDirectory(root);
+ try {
+  const raw=await directory.loadManifest();
+  const entries=raw&&JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw));
+  if(!Array.isArray(entries)||entries.length===0)throw invalid();
+  return {readPrivatePdf:createPrivatePdfReader(entries,directory.readObject),close:directory.close};
+ }catch{await directory.close();throw invalid();}
 }

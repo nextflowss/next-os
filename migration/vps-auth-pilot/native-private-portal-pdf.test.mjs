@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {createPrivatePdfReader,derivePrivatePdfObjectId} from './native-private-portal-pdf.mjs';
+import {createPrivatePdfReader,derivePrivatePdfObjectId,openPrivatePdfDirectory} from './native-private-portal-pdf.mjs';
 import {postgresPortal,statements} from './portal-postgres.mjs';
 const bytes=Buffer.from('%PDF-1.7\nsynthetic fixture');
 const scope={linkHash:'f'.repeat(64),empresaId:'a',clientId:'c',scopeType:'project',scopeId:'p',pinUpdatedAt:'pin-test'};
@@ -56,4 +56,9 @@ test('rejects corrupt, missing and unauthenticated-version contract or receipt',
  const r=await browse({},async()=>bytes);
  assert.deepEqual(await r.contractPdf(scope,'ctr','contract'),bytes);
  assert.equal(await r.contractPdf(scope,'ctr','receipt'),null);
+});
+
+test('Linux storage rejects a widely writable actual directory and a relative root',async()=>{
+ await assert.rejects(openPrivatePdfDirectory('/tmp'));
+ await assert.rejects(openPrivatePdfDirectory('relative'));
 });
