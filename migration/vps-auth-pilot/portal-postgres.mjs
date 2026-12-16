@@ -22,7 +22,7 @@ export const statements = Object.freeze({
     WHERE a.link_hash=$1 AND a.company_id=$2 AND a.client_id=$3 AND a.scope_type=$4 AND a.scope_id=$5
       AND a.pin_version=$6::uuid
       AND f.audience='client' AND f.approved`,
-  contract: `SELECT d.document_id AS "documentId",d.version,d.object_id AS "contractObject",
+  contract: `SELECT d.document_id AS "documentId",d.version,d.document_hash AS "documentHash",d.object_id AS "contractObject",
     r.accepted_at AS "acceptedAt",r.object_id AS "receiptObject"
     FROM nextos_portal_pilot.eligible_link a
     JOIN nextos_portal_pilot.contract_snapshot d USING(link_hash,company_id,client_id,scope_type,scope_id)
@@ -39,9 +39,14 @@ export const statements = Object.freeze({
     RETURNING attempted`,
 });
 export function postgresPortal(pool, readPrivatePdf) {
+  function readScope(scope,kind,document){
+    const {linkHash,empresaId,clientId,scopeType,scopeId}=scope;
+    return {linkHash,empresaId,clientId,scopeType,scopeId,kind,...(document?
+      {documentId:document.documentId,version:document.version,documentHash:document.documentHash}:{})};
+  }
   async function contractRow(scope,documentId){
     const {rows}=await pool.query(statements.contract,[scope.linkHash,scope.empresaId,scope.clientId,scope.scopeType,scope.scopeId,scope.pinUpdatedAt,documentId]);
-    return rows[0]??null;
+    return rows.length===1?rows[0]:null;
   }
   return {
     repository: {
@@ -71,7 +76,7 @@ export function postgresPortal(pool, readPrivatePdf) {
       async contractPdf(scope,documentId,kind) {
         const row=await contractRow(scope,documentId);
         const objectId=kind==='receipt'?row?.receiptObject:kind==='contract'?row?.contractObject:null;
-        return objectId?readPrivatePdf(objectId):null;
+        return objectId?readPrivatePdf(objectId,readScope(scope,kind,row)):null;
       },
       async hasApprovedClientPdf(scope) {
         const {rows}=await pool.query(statements.file,[scope.linkHash,scope.empresaId,scope.clientId,scope.scopeType,scope.scopeId,scope.pinUpdatedAt]);
@@ -79,7 +84,7 @@ export function postgresPortal(pool, readPrivatePdf) {
       },
       async approvedClientPdf(scope) {
         const {rows}=await pool.query(statements.file,[scope.linkHash,scope.empresaId,scope.clientId,scope.scopeType,scope.scopeId,scope.pinUpdatedAt]);
-        return rows[0] ? readPrivatePdf(rows[0].objectId) : null;
+        return rows.length===1 ? readPrivatePdf(rows[0].objectId,readScope(scope,'client')) : null;
       },
     },
     async admitPinAttempt(link) {
