@@ -22,7 +22,7 @@ const scopedEmail=value=>{
  if(!email||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))fail('invalid_source_email');
  return email;
 };
-function select(snapshot,reviewedProfileCount,{companyId,userId,profileId},allowTenantAdmin) {
+function select(snapshot,reviewedProfileCount,{companyId,userId,profileId},mode) {
  if(!plain(snapshot)||!Number.isInteger(reviewedProfileCount)||reviewedProfileCount<1||reviewedProfileCount>500)
   fail('invalid_snapshot');
  let candidates;
@@ -33,9 +33,9 @@ function select(snapshot,reviewedProfileCount,{companyId,userId,profileId},allow
  const profile=snapshot.accessProfiles.find(p=>p.id===profileId);
  if(!candidate||!profile||profile.user_id!==userId||profile.empresa_id!==companyId||
     profile.status!=='ativo'||archived(profile.arquivado)!==false) fail('not_eligible_by_source_id');
- if(!allowedRoles.has(profile.papel)&&!(allowTenantAdmin&&profile.papel==='admin'))fail('administrative_profile_not_supported');
+ if(!allowedRoles.has(profile.papel)&&!(mode!=='first'&&profile.papel==='admin'))fail('administrative_profile_not_supported');
  const user=snapshot.users.find(u=>u.id===userId);
- if(user.role!=='user')fail('administrative_identity_not_supported');
+ if(user.role!=='user'&&!(mode==='platform_hold'&&user.role==='admin'))fail('administrative_identity_not_supported');
  if(candidates.filter(c=>c.sourceUserId===userId).length!==1)fail('multi_company_identity_not_supported');
  const company=snapshot.companies.find(c=>c.id===companyId);
  const email=scopedEmail(user.email);
@@ -44,24 +44,28 @@ function select(snapshot,reviewedProfileCount,{companyId,userId,profileId},allow
  if(!Object.hasOwn(PLAN_MAX_MODULES,company.plano)||archived(company.is_plataforma)===null)
   fail('invalid_company_policy');
  // The legacy platform policy exposes platform-only modules for its admins.
- if(profile.papel==='admin'&&archived(company.is_plataforma)!==false)fail('platform_admin_not_supported');
+ const platform=archived(company.is_plataforma);
+ if(mode==='platform_hold'){
+  if(profile.papel!=='admin'||platform!==true)fail('not_platform_administrator');
+ }else if(profile.papel==='admin'&&platform!==false)fail('platform_admin_not_supported');
  return {
   email,
   company:{id:companyId,plano:company.plano,is_plataforma:archived(company.is_plataforma)},
   profile:{id:profileId,empresa_id:companyId,user_id:userId,email_normalizado:email,status:'ativo',arquivado:false,
    papel:profile.papel,modulos_habilitados:sortedList(profile.modulos_habilitados,NEXTOS_MODULES),
    categorias_responsabilidade:sortedList(profile.categorias_responsabilidade,RESPONSIBILITY_CATEGORIES)},
+  sourceNativeRole:user.role,
   membershipRole:candidate.role,projectsRead:candidate.projectsRead,clientsRead:candidate.clientsRead,
  };
 }
 
 /** Private in-memory result. Never write to logs or treat as an activation grant. */
-function preflight({historical,current,expectedCounts,selection,targetIdentities}={},allowTenantAdmin=false) {
+function preflight({historical,current,expectedCounts,selection,targetIdentities}={},mode='first') {
  if(!plain(selection)||Object.keys(selection).length!==3||
   !['companyId','userId','profileId'].every(k=>Object.hasOwn(selection,k)&&id(selection[k]))) fail('invalid_selection');
  if(!plain(expectedCounts)||!Array.isArray(targetIdentities)||targetIdentities.length>10000)fail('invalid_inventory');
- const prior=select(historical,expectedCounts.historical,selection,allowTenantAdmin);
- const fresh=select(current,expectedCounts.current,selection,allowTenantAdmin);
+ const prior=select(historical,expectedCounts.historical,selection,mode);
+ const fresh=select(current,expectedCounts.current,selection,mode);
  if(JSON.stringify(prior)!==JSON.stringify(fresh))fail('source_acl_changed');
  const seenIds=new Set(),seenEmails=new Set();
  for(const row of targetIdentities) {
@@ -71,6 +75,11 @@ function preflight({historical,current,expectedCounts,selection,targetIdentities
   seenIds.add(row.id);seenEmails.add(email);
   // Collisions block; they never authorize reuse, linking or updating.
   if(row.id===selection.userId||email===fresh.email)fail('target_identity_exists');
+ }
+ if(mode==='platform_hold'){
+  return {company:fresh.company,profile:fresh.profile,
+   sourceNativeRole:fresh.sourceNativeRole,platformAuthority:fresh.sourceNativeRole==='admin'
+    ?'platform_principal':'platform_company_admin'};
  }
  return {
   identity:{id:selection.userId,email:fresh.email,enabled:false},
@@ -83,4 +92,16 @@ function preflight({historical,current,expectedCounts,selection,targetIdentities
 }
 
 export function preflightSingleStaff(input){return preflight(input);}
-export function preflightSingleStaffStage(input){return preflight(input,true);}
+export function preflightSingleStaffStage(input){return preflight(input,'stage');}
+
+/** Hold evidence only; caller supplies separately reviewed private authority decision. */
+export function preflightPlatformStaffHold({source,review}={}){
+ if(!plain(review)||!id(review.reviewRef)||!['platform_principal','platform_company_admin'].includes(review.expectedAuthority))
+  fail('platform_authority_review_required');
+ const plan=preflight(source,'platform_hold');
+ if(review.expectedAuthority!==plan.platformAuthority)fail('platform_authority_mismatch');
+ const {id:profileId,user_id:identityId,modulos_habilitados,categorias_responsabilidade}=plan.profile;
+ return {reviewRef:review.reviewRef,companyPolicy:plan.company,profileId,identityId,
+  sourceProfileRole:'admin',sourceNativeRole:plan.sourceNativeRole,platformAuthority:plan.platformAuthority,
+  modules:[...modulos_habilitados],categories:[...categorias_responsabilidade],status:'held_no_auth'};
+}
