@@ -1,0 +1,60 @@
+// Run only as the dedicated systemd account. Never start a test fixture on real data.
+import {createServer} from 'node:https';
+import {fileURLToPath} from 'node:url';
+import {dirname} from 'node:path';
+import {
+ privateRoles,parsePrivateSettings,readPrivateCredential,parsePrivateKeys,parsePrivateGoogle,
+ verifyPrivateTls,openPrivatePools,closePrivatePools,loadPrivateAssets,createPrivateHandler
+} from './native-private-runtime.mjs';
+
+const origin='https://nextflowss.com';
+let server,pools;
+async function main(){
+ const [mode,...rest]=process.argv.slice(2);
+ const dir=process.env.CREDENTIALS_DIRECTORY;
+ if(!['--check','--serve'].includes(mode)||rest.length||process.getuid()===0||
+ dir!=='/run/credentials/nextos-private.service')throw Error('PRIVATE_RUNTIME_CONFIG_INVALID');
+ const read=(name,max)=>readPrivateCredential(dir,name,max);
+ const settings=parsePrivateSettings(JSON.parse(await read('settings',4096)));
+ const passwords=Object.fromEntries(await Promise.all(Object.keys(privateRoles).map(async k=>[k,(await read('db-'+k,256)).trim()])));
+ const keys=parsePrivateKeys(Object.fromEntries(await Promise.all(['audit','limiter','identifier','portal','crm','operational'].map(async k=>[k,(await read('key-'+k,256)).trim()]))));
+ if(Object.values(keys).some(k=>Object.values(passwords).includes(k.toString('hex'))))throw Error('PRIVATE_RUNTIME_CONFIG_INVALID');
+ const google=parsePrivateGoogle(JSON.parse(await read('google',8192)));
+ const tls=verifyPrivateTls(await read('tls-cert',65536),await read('tls-key',32768));
+ const assets=await loadPrivateAssets(dirname(fileURLToPath(import.meta.url)));
+ const {default:pg}=await import('pg');
+ pools=await openPrivatePools({Pool:pg.Pool,database:settings.database,passwords});
+ const handle=await createPrivateHandler({origin,pools,keys,google,firstAccess:settings.firstAccess,assets});
+ if(mode==='--check'){
+  console.log(JSON.stringify({status:'private_configuration_checked',publicReady:false,providerVerified:false}));
+  return;
+ }
+ server=createServer({...tls,requestTimeout:30000,headersTimeout:10000,keepAliveTimeout:5000,maxHeaderSize:16384},(req,res)=>{
+  if(req.socket.encrypted&&req.headers.host==='nextflowss.com'&&req.url==='/health/live'&&['GET','HEAD'].includes(req.method)){
+   res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
+   return res.end(req.method==='HEAD'?undefined:'{"status":"private_candidate_alive","publicReady":false}');
+  }
+  Promise.resolve().then(()=>handle(req,res)).catch(()=>{
+   if(res.headersSent)return res.destroy();
+   res.writeHead(503,{'Cache-Control':'no-store','Content-Type':'application/json'});
+   res.end('{"error":"private_runtime_unavailable"}');
+  });
+ });
+ server.maxConnections=100;
+ await new Promise((resolve,reject)=>{
+  server.once('error',reject);
+  server.listen({host:'127.0.0.1',port:settings.port,exclusive:true},resolve);
+ });
+ console.log(JSON.stringify({status:'private_candidate_listening',publicReady:false}));
+ await new Promise(resolve=>{
+  const stop=()=>{
+   const force=setTimeout(()=>server.closeAllConnections(),8000);force.unref();
+   server.close(()=>{clearTimeout(force);resolve();});
+  };
+  process.once('SIGTERM',stop);process.once('SIGINT',stop);
+  server.once('error',()=>{process.exitCode=1;stop();});
+ });
+}
+try{await main();}
+catch{console.error('NEXTOS_PRIVATE_RUNTIME_BLOCKED');process.exitCode=1;}
+finally{if(pools)await closePrivatePools(pools);}

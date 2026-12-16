@@ -1,0 +1,49 @@
+# Next OS — private persistent candidate (NO-GO public)
+This adds a real, private Node entry point separate from all QA launchers.
+No seed, schema creation, password reset, role creation, provider call, gate
+activation or database write is performed at startup. Auth/operation requests
+use existing native services. The listener binds only 127.0.0.1 with real TLS;
+untrusted forwarded HTTPS headers are never accepted. /health/live is process
+liveness, while /health/ready remains 503. Do not attach the public proxy.
+
+## Before installing
+- Confirm the real PostgreSQL target and dedicated encrypted volume.
+  Provide its private SCRAM Unix socket at /run/nextos/postgres; never publish
+  port 5432. Validate existing schema and ACL backup before making changes.
+- Create fresh distinct LOGIN NOINHERIT roles named in native-private-runtime.mjs
+  using separately generated 32-byte hex passwords and no memberships,
+  elevated flags or object ownership. Review and apply
+  native-private-role-grants.sql to the reconciled target only. This reproduces
+  the already tested column-level grant pattern; application tenant checks
+  remain essential, and this is not full RLS or an exact ACL diff.
+- Install reviewed Node 24 release and pg@8.16.3, with existing shared TS sources.
+  Build login, original-ui and react distributions using their existing Vite
+  configs. Set /opt/nextos-production/current to the reviewed, root-owned
+  release and verify it is not writable by the runtime account.
+- Provision a dedicated unprivileged nextos-private user and the existing
+  socket-access group; use the systemd unit after reviewing paths and port.
+  Each credential is a separate root-managed file under /etc/nextos/private,
+  mode 0600. Systemd supplies private copies. Never store values in Git/chat.
+  settings.json contains database, unused loopback port (e.g. 18443), and
+  firstAccess (false initially). db-* files contain independent 64-hex
+  passwords. key-* files contain independent stable 64-hex keys; retain them
+  with encrypted recovery material. google.json contains the separate team
+  Google clientId and clientSecret. fullchain.pem/privkey.pem are the reviewed
+  domain certificate and key. Do not reuse Drive credentials.
+- For an initial configuration-only check use the unit with --check instead
+  of --serve. It validates actual role login, basic ACL restrictions, artifacts
+  and certificate/key correspondence without listening or exercising OAuth.
+  Run the private candidate after review. Validate using trusted TLS with
+  hostname nextflowss.com resolved to loopback; do not disable verification.
+  No public proxy/DNS action is part of this change.
+
+## Remaining gates
+The first-access switch stays off until the four eligible profiles are
+provisioned through verified identities and scoped permissions, and protected
+invitation issuance is ready. This runtime deliberately does not seed users.
+Private PDF bytes are not served until reconciled bindings and storage are
+implemented. Drive consent/workers, Calendar, WhatsApp, Meta, Push and OpenAI
+remain separately gated, not enabled by this launcher. Verify login/recovery,
+full original module parity, integrations, attachments, least privilege,
+external backup and restart recovery before any public release. Validate
+Traefik certificate installation and ACME renewal separately.

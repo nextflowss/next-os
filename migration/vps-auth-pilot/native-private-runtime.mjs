@@ -1,0 +1,169 @@
+// Private, persistent candidate runtime. No fixture/seed, DDL, public proxy or gate activation.
+import {createUnifiedCandidate} from './unified-candidate.mjs';
+import * as portalCrypto from '../../base44/shared/client-portal-security.ts';
+import {open,lstat,readdir} from 'node:fs/promises';
+import {constants} from 'node:fs';
+import {join} from 'node:path';
+import {X509Certificate,createPrivateKey} from 'node:crypto';
+import {loadNativeStaffUi} from './native-staff-ui.mjs';
+
+export const privateRoles=Object.freeze({
+ auth:'nextos_app_auth',audit:'nextos_app_audit',limiter:'nextos_app_limiter',
+ projects:'nextos_app_projects',portal:'nextos_app_portal',clients:'nextos_app_clients',
+ deliveries:'nextos_app_deliveries',crm:'nextos_app_crm',operational:'nextos_app_operational',
+ social_state:'nextos_app_social_state',social_federation:'nextos_app_social_federation',
+ google_enroll:'nextos_app_google_enroll'
+});
+const keyNames=['audit','limiter','identifier','portal','crm','operational'];
+const invalid=()=>Error('PRIVATE_RUNTIME_CONFIG_INVALID');
+const plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+export function parsePrivateSettings(value){
+ if(!plain(value)||Object.keys(value).some(k=>!['database','port','firstAccess'].includes(k))
+ ||typeof value.database!=='string'||!/^nextos(?:_migration_[a-z0-9_]{3,60})?$/.test(value.database)
+ ||!Number.isInteger(value.port)||value.port<1024||value.port>65535
+ ||(value.firstAccess!==undefined&&typeof value.firstAccess!=='boolean'))throw invalid();
+ return {database:value.database,port:value.port,firstAccess:value.firstAccess===true};
+}
+export function privateDbConfig(database,kind,password){
+ if(!Object.hasOwn(privateRoles,kind)||!/^nextos(?:_migration_[a-z0-9_]{3,60})?$/.test(database)
+ ||typeof password!=='string'||!(/^[a-f0-9]{64}$/.test(password)))throw invalid();
+ return {host:'/run/nextos/postgres',port:5432,database,user:privateRoles[kind],password,
+  ssl:false,max:2,connectionTimeoutMillis:3000,statement_timeout:15000,idleTimeoutMillis:10000,
+  application_name:'nextos-private-'+kind};
+}
+export async function readPrivateCredential(dir,name,max){
+ if(!/^[a-z][a-z0-9_-]{0,80}$/.test(name)||!Number.isInteger(max)||max<1)throw invalid();
+ const file=await open(join(dir,name),constants.O_RDONLY|constants.O_NOFOLLOW);
+ try{
+  const stat=await file.stat();
+  if(!stat.isFile()||stat.size<1||stat.size>max||(stat.mode&0o077)!==0||![0,process.getuid()].includes(stat.uid))throw invalid();
+  return await file.readFile('utf8');
+ }finally{await file.close();}
+}
+export function parsePrivateKeys(values){
+ if(!plain(values)||keyNames.some(k=>typeof values[k]!=='string'||!/^[a-f0-9]{64}$/.test(values[k]))
+ ||new Set(keyNames.map(k=>values[k])).size!==keyNames.length)throw invalid();
+ return Object.fromEntries(keyNames.map(k=>[k,Buffer.from(values[k],'hex')]));
+}
+export function parsePrivateGoogle(value){
+ if(!plain(value)||Object.keys(value).length!==2||
+ typeof value.clientId!=='string'||!/^[A-Za-z0-9._-]+\.apps\.googleusercontent\.com$/.test(value.clientId)||
+ value.clientId.length>255||typeof value.clientSecret!=='string'||!value.clientSecret||value.clientSecret.length>2048)throw invalid();
+ return {clientId:value.clientId,clientSecret:value.clientSecret};
+}
+export function verifyPrivateTls(cert,key,now=Date.now()){
+ const leaf=new X509Certificate(cert);
+ if(!leaf.checkHost('nextflowss.com',{subject:'never'})||!leaf.checkPrivateKey(createPrivateKey(key))
+ ||Date.parse(leaf.validFrom)>now||Date.parse(leaf.validTo)<=now)throw invalid();
+ return {cert,key,minVersion:'TLSv1.2'};
+}
+const roleQuery="SELECT current_user AS role, current_database() AS database, session_user=current_user AS direct_login, "+
+ "r.rolcanlogin, r.rolsuper, r.rolcreaterole, r.rolcreatedb, r.rolreplication, r.rolbypassrls, r.rolinherit, "+
+ "NOT EXISTS(SELECT 1 FROM pg_auth_members WHERE member=r.oid) AS independent, "+
+ "NOT EXISTS(SELECT 1 FROM pg_database WHERE datdba=r.oid) AND NOT EXISTS(SELECT 1 FROM pg_namespace WHERE nspowner=r.oid) "+
+ "AND NOT EXISTS(SELECT 1 FROM pg_class WHERE relowner=r.oid) AND NOT EXISTS(SELECT 1 FROM pg_proc WHERE proowner=r.oid) AS nonowner, "+
+ "NOT has_database_privilege(current_user,current_database(),'CREATE') AND "+
+ "NOT EXISTS(SELECT 1 FROM pg_namespace WHERE left(nspname,7)='nextos_' AND has_schema_privilege(current_user,oid,'CREATE')) AS no_ddl, "+
+ "has_column_privilege(current_user,'nextos_auth.identity','password_hash','SELECT') AS password_read, "+
+ "NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "+
+ "WHERE left(n.nspname,7)='nextos_' AND c.relkind IN ('r','p','v') "+
+ "AND (c.relname IN ('identity','membership','operational_profile','operational_company','google_invitation_issuance_scope') OR right(c.relname,5)='_gate') "+
+ "AND (has_any_column_privilege(current_user,c.oid,'INSERT,UPDATE') OR has_table_privilege(current_user,c.oid,'DELETE,TRUNCATE'))) AS no_activation "+
+ "FROM pg_roles r WHERE r.rolname=current_user";
+const requiredPrivilege={
+ auth:"has_table_privilege(current_user,'nextos_auth.session','SELECT') AND has_table_privilege(current_user,'nextos_auth.session','INSERT') AND has_table_privilege(current_user,'nextos_auth.session','DELETE')",
+ audit:"has_column_privilege(current_user,'nextos_privacy.auth_event','id','INSERT')",
+ limiter:"has_table_privilege(current_user,'nextos_privacy.staff_global_attempt','UPDATE')",
+ projects:"has_table_privilege(current_user,'nextos_read_model.project','SELECT')",
+ portal:"has_table_privilege(current_user,'nextos_portal_pilot.eligible_link','SELECT') AND has_table_privilege(current_user,'nextos_portal_pilot.portal_session','INSERT')",
+ clients:"has_table_privilege(current_user,'nextos_read_model.client_summary','SELECT')",
+ deliveries:"has_table_privilege(current_user,'nextos_read_model.staff_delivery_item','SELECT')",
+ crm:"has_column_privilege(current_user,'nextos_native.client','payload','UPDATE')",
+ operational:"has_table_privilege(current_user,'nextos_native.operational_record','SELECT') AND has_column_privilege(current_user,'nextos_native.operational_record','payload','UPDATE')",
+ social_state:"has_table_privilege(current_user,'nextos_auth.social_flow','INSERT')",
+ social_federation:"has_function_privilege(current_user,'nextos_auth.issue_social_session(text,text,text,text,timestamptz)','EXECUTE')",
+ google_enroll:"has_function_privilege(current_user,'nextos_auth.redeem_google_staff_invitation(text,text,text,text,text)','EXECUTE')"
+};
+export async function verifyPrivateRole(pool,kind,database){
+ if(!Object.hasOwn(privateRoles,kind))throw invalid();
+ const {rows}=await pool.query(roleQuery);
+ const row=rows[0];
+ if(rows.length!==1||row.role!==privateRoles[kind]||row.database!==database||
+ !['direct_login','rolcanlogin','independent','nonowner','no_ddl','no_activation'].every(k=>row[k]===true)||
+ !['rolsuper','rolcreaterole','rolcreatedb','rolreplication','rolbypassrls','rolinherit'].every(k=>row[k]===false)||
+ row.password_read!==(kind==='auth'))throw Error('PRIVATE_RUNTIME_ROLE_INVALID');
+ const check=await pool.query('SELECT '+requiredPrivilege[kind]+' AS permitted');
+ if(check.rows.length!==1||check.rows[0].permitted!==true)throw Error('PRIVATE_RUNTIME_ROLE_INVALID');
+}
+export async function openPrivatePools({Pool,database,passwords}){
+ if(!plain(passwords)||Object.keys(passwords).length!==Object.keys(privateRoles).length||
+ new Set(Object.values(passwords)).size!==Object.keys(privateRoles).length)throw invalid();
+ const pools={};
+ try{
+  for(const kind of Object.keys(privateRoles)){
+   const pool=new Pool(privateDbConfig(database,kind,passwords[kind]));
+   pools[kind]=pool;
+   pool.on('error',()=>console.error('NEXTOS_PRIVATE_IDLE_DB_ERROR'));
+   await verifyPrivateRole(pool,kind,database);
+  }
+  return pools;
+ }catch(error){await closePrivatePools(pools);throw error;}
+}
+export async function closePrivatePools(pools){
+ await Promise.allSettled(Object.values(pools).map(p=>p.end()));
+}
+export function privateTransaction(pool){
+ return async fn=>{
+  const client=await pool.connect();
+  let broken=false;
+  try{
+   await client.query('BEGIN');
+   const result=await fn(client);
+   await client.query('COMMIT');
+   return result;
+  }catch(error){
+   try{await client.query('ROLLBACK');}catch{broken=true;}
+   throw error;
+  }finally{client.release(broken);}
+ };
+}
+async function artifact(path,max){
+ const f=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW);
+ try{const s=await f.stat();if(!s.isFile()||s.size<1||s.size>max)throw invalid();return await f.readFile();}
+ finally{await f.close();}
+}
+export async function loadPrivateAssets(base){
+ const login=join(base,'login','dist'),portal=join(base,'react','dist');
+ const nativeLoginAssets={
+  html:await artifact(join(login,'index.html'),2_000_000),
+  js:await artifact(join(login,'login.js'),2_000_000),
+  css:await artifact(join(login,'login.css'),2_000_000)
+ };
+ const reactAssets=new Map([['/index.html',['text/html',await artifact(join(portal,'index.html'),2_000_000)]]]);
+ const assetsDir=join(portal,'assets');
+ if(!(await lstat(assetsDir)).isDirectory())throw invalid();
+ let total=0;
+ for(const f of await readdir(assetsDir,{withFileTypes:true})){
+  if(!f.isFile()||!/^[A-Za-z0-9_-]+\.(?:js|css)$/.test(f.name))throw invalid();
+  const bytes=await artifact(join(assetsDir,f.name),8_000_000);
+  total+=bytes.length;if(total>32_000_000)throw invalid();
+  reactAssets.set('/assets/'+f.name,[f.name.endsWith('.js')?'text/javascript':'text/css',bytes]);
+ }
+ if(![...reactAssets.keys()].some(k=>k.endsWith('.js')))throw invalid();
+ return {nativeLoginAssets,reactAssets,nativeStaffAssets:await loadNativeStaffUi({dist:join(base,'original-ui','dist')})};
+}
+export async function createPrivateHandler({origin,pools,keys,google,firstAccess=false,assets}){
+ const config={
+  origin,pools:Object.fromEntries(['auth','audit','limiter','projects','portal','clients','deliveries'].map(k=>[k,pools[k]])),
+  staffKeys:{auditKey:keys.audit,limiterKey:keys.limiter},identifierKey:keys.identifier,
+  portalKey:keys.portal.toString('hex'),portalCrypto,
+  crmEdit:{withTransaction:privateTransaction(pools.crm),key:keys.crm},
+  operational:{withTransaction:privateTransaction(pools.operational),key:keys.operational},
+  social:{providers:{google},statePool:pools.social_state,federationPool:pools.social_federation,
+   ...(firstAccess?{enrollmentPool:pools.google_enroll}:{})},
+  ...assets,
+  // File delivery remains closed until private bytes and bindings are reconciled.
+  async readPrivatePdf(){return null;}
+ };
+ return createUnifiedCandidate(config);
+}

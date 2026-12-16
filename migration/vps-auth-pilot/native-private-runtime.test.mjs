@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
+import {privateRoles,parsePrivateSettings,privateDbConfig,parsePrivateKeys,parsePrivateGoogle,privateTransaction,verifyPrivateRole,openPrivatePools} from './native-private-runtime.mjs';
+const secret=()=>randomBytes(32).toString('hex');
+test('private service accepts only explicit local target and port; no arbitrary DB URI',()=>{
+ assert.deepEqual(parsePrivateSettings({database:'nextos_migration_p0_20261216',port:18443}),{database:'nextos_migration_p0_20261216',port:18443,firstAccess:false});
+ for(const settings of [{database:'postgres',port:18443},{database:'nextos',port:443},{database:'nextos',port:18443,host:'0.0.0.0'},{database:'nextos',port:18443,firstAccess:'yes'}])assert.throws(()=>parsePrivateSettings(settings));
+ const pass=secret(),conf=privateDbConfig('nextos','operational',pass);
+ assert.equal(conf.host,'/run/nextos/postgres');
+ assert.equal(conf.user,'nextos_app_operational');
+ assert.equal(conf.password,pass);
+ assert.throws(()=>privateDbConfig('nextos','owner',pass));
+ assert.throws(()=>privateDbConfig('postgres','auth',pass));
+});
+test('credential keys independent; provider configuration does not accept arbitrary URLs',()=>{
+ const keys=Object.fromEntries(['audit','limiter','identifier','portal','crm','operational'].map(k=>[k,secret()]));
+ assert.equal(parsePrivateKeys(keys).audit.length,32);
+ assert.throws(()=>parsePrivateKeys({...keys,portal:keys.audit}));
+ assert.throws(()=>parsePrivateGoogle({clientId:'test.apps.googleusercontent.com',clientSecret:'x',url:'https://elsewhere.invalid'}));
+ assert.deepEqual(parsePrivateGoogle({clientId:'test.apps.googleusercontent.com',clientSecret:'test-secret'}),{clientId:'test.apps.googleusercontent.com',clientSecret:'test-secret'});
+});
+const validRow={role:privateRoles.operational,database:'nextos',direct_login:true,rolcanlogin:true,independent:true,nonowner:true,no_ddl:true,no_activation:true,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolreplication:false,rolbypassrls:false,rolinherit:false,password_read:false};
+test('role must connect directly, without owner, elevated or activation grants',async()=>{
+ const mock=row=>({query:async sql=>({rows:[sql.endsWith(' AS permitted')?{permitted:true}:row]})});
+ await verifyPrivateRole(mock(validRow),'operational','nextos');
+ for(const bad of [{direct_login:false},{nonowner:false},{rolsuper:true},{independent:false},{password_read:true},{no_activation:false},{no_ddl:false},{role:'postgres'},{database:'other'}])await assert.rejects(verifyPrivateRole(mock({...validRow,...bad}),'operational','nextos'),/ROLE_INVALID/);
+ const passwords=Object.fromEntries(Object.keys(privateRoles).map(k=>[k,'a'.repeat(64)]));
+ await assert.rejects(openPrivatePools({Pool:class{},database:'nextos',passwords}),/CONFIG_INVALID/);
+});
+test('private transactions commit or rollback, and discard a broken connection',async()=>{
+ const queries=[],released=[];
+ let failRollback=false;
+ const client={async query(sql){queries.push(sql);if(sql==='ROLLBACK'&&failRollback)throw Error('broken');},release(destroy){released.push(destroy);}};
+ const run=privateTransaction({connect:async()=>client});
+ assert.equal(await run(async c=>{await c.query('select 1');return 7;}),7);
+ await assert.rejects(run(async()=>{throw Error('operation');}),/operation/);
+ failRollback=true;await assert.rejects(run(async()=>{throw Error('operation');}),/operation/);
+ assert.deepEqual(queries,['BEGIN','select 1','COMMIT','BEGIN','ROLLBACK','BEGIN','ROLLBACK']);
+ assert.deepEqual(released,[false,false,true]);
+});

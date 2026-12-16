@@ -933,6 +933,33 @@ try {
  assert.notEqual((await call('/pilot/staff/access?company=QA-B',{cookie:enrolledCookie})).status,200);
  assert.equal(await issuer.revoke({company:'QA-A',receipt:issued.receipt}),false);
  console.log('NEXTOS_GOOGLE_STAFF_FIRST_ACCESS_HTTPS_PG16_OK');
+ // Distinct direct LOGIN roles, not owner connections with SET LOCAL ROLE.
+ const {privateRoles,verifyPrivateRole,createPrivateHandler,closePrivatePools}=await import('./native-private-runtime.mjs');
+ const realPools={};
+ try{
+  for(const [kind,role] of Object.entries(privateRoles)){
+   const password=randomBytes(32).toString('hex');
+   await q("CREATE ROLE "+role+" LOGIN NOINHERIT PASSWORD '"+password+"'");
+   realPools[kind]=new pg.Pool({host:'127.0.0.1',port:portNumber,database:'nextos_staff_qa',user:role,password,max:1,connectionTimeoutMillis:3000,statement_timeout:3000});
+  }
+  await q(await readFile(new URL('./native-private-role-grants.sql',import.meta.url),'utf8'));
+  for(const [kind,pool] of Object.entries(realPools))await verifyPrivateRole(pool,kind,'nextos_staff_qa');
+  await assert.rejects(verifyPrivateRole(db,'operational','nextos_staff_qa'),/ROLE_INVALID/);
+  await assert.rejects(realPools.operational.query('SELECT password_hash FROM nextos_auth.identity'),e=>e.code==='42501');
+  await assert.rejects(realPools.operational.query("UPDATE nextos_native.operational_company SET read_ready=true"),e=>e.code==='42501');
+  await assert.rejects(realPools.portal.query('SELECT token_hash FROM nextos_auth.session'),e=>e.code==='42501');
+  const privateKeys=Object.fromEntries(['audit','limiter','identifier','portal','crm','operational'].map(k=>[k,randomBytes(32)]));
+  handler=await createPrivateHandler({origin,pools:realPools,keys:privateKeys,google:{clientId:'qa.apps.googleusercontent.com',clientSecret:'qa-only-secret'},firstAccess:false,assets:{reactAssets:new Map()}});
+  assert.equal((await call('/health/ready')).status,503);
+  assert.deepEqual((await call('/auth/providers')).body,{providers:['google'],firstAccess:false});
+  const signedIn=await call('/pilot/staff/login',{body:{email,password:pw}});
+  assert.equal(signedIn.status,200);
+  const privateCookie=signedIn.headers['set-cookie'].find(s=>s.startsWith('__Host-nextos_staff=')).split(';')[0];
+  assert.equal((await call('/pilot/staff/access?company=QA-A',{cookie:privateCookie})).status,200);
+  assert.notEqual((await call('/pilot/staff/access?company=QA-B',{cookie:privateCookie})).status,200);
+  assert.equal((await call('/pilot/staff/logout',{method:'POST',cookie:privateCookie})).status,200);
+  console.log('NEXTOS_PRIVATE_DIRECT_LOGIN_PG16_OK');
+ }finally{await closePrivatePools(realPools);}
  console.log('NEXTOS_UNIFIED_HTTPS_PG16_OK');
  console.log('OK: HTTPS local em '+qaHost+'; senha sem PIN; sessão SQL; isolamento; logout; auditoria; limitador; projetos somente leitura paginados; seletor de empresas por sessão, vínculo e permissão.');
  console.log((await q('select version()')).rows[0].version);

@@ -1,0 +1,53 @@
+[Unit]
+Description=Next OS private persistent candidate (not public-ready)
+After=network-online.target docker.service
+Wants=network-online.target
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=nextos-private
+Group=nextos-private
+SupplementaryGroups=nextos-db-socket
+WorkingDirectory=/opt/nextos-production/current
+ExecStart=/usr/bin/node /opt/nextos-production/current/migration/vps-auth-pilot/run-native-private.mjs --serve
+LoadCredential=settings:/etc/nextos/private/settings.json
+LoadCredential=db-auth:/etc/nextos/private/db-auth
+LoadCredential=db-audit:/etc/nextos/private/db-audit
+LoadCredential=db-limiter:/etc/nextos/private/db-limiter
+LoadCredential=db-projects:/etc/nextos/private/db-projects
+LoadCredential=db-portal:/etc/nextos/private/db-portal
+LoadCredential=db-clients:/etc/nextos/private/db-clients
+LoadCredential=db-deliveries:/etc/nextos/private/db-deliveries
+LoadCredential=db-crm:/etc/nextos/private/db-crm
+LoadCredential=db-operational:/etc/nextos/private/db-operational
+LoadCredential=db-social_state:/etc/nextos/private/db-social_state
+LoadCredential=db-social_federation:/etc/nextos/private/db-social_federation
+LoadCredential=db-google_enroll:/etc/nextos/private/db-google_enroll
+LoadCredential=key-audit:/etc/nextos/private/key-audit
+LoadCredential=key-limiter:/etc/nextos/private/key-limiter
+LoadCredential=key-identifier:/etc/nextos/private/key-identifier
+LoadCredential=key-portal:/etc/nextos/private/key-portal
+LoadCredential=key-crm:/etc/nextos/private/key-crm
+LoadCredential=key-operational:/etc/nextos/private/key-operational
+LoadCredential=google:/etc/nextos/private/google.json
+LoadCredential=tls-cert:/etc/nextos/private/fullchain.pem
+LoadCredential=tls-key:/etc/nextos/private/privkey.pem
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=25
+
+[Install]
+WantedBy=multi-user.target
