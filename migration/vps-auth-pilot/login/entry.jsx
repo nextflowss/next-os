@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import EntrarOSLayout, { LoginBackLink, LoginPrimaryButton } from '@/pages/EntrarOSLayout';
 import '@/index.css';
-import { checkNativeLoginSession, nativePasswordLogin, listNativeSocialProviders, startNativeSocialProvider } from '../native-login-client.mjs';
+import { checkNativeLoginSession, nativePasswordLogin, readNativeLoginOptions, startNativeSocialProvider, startNativeFirstAccess } from '../native-login-client.mjs';
 
 const messages = {
   invalid_input: 'Confere o e-mail e a senha.',
@@ -17,6 +17,9 @@ function NativeLogin() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [providers, setProviders] = useState([]);
+  const [showFirstAccess, setShowFirstAccess] = useState(false);
+  const [firstAccess, setFirstAccess] = useState(false);
+  const invitationField = useRef(null);
   const [socialMessage, setSocialMessage] = useState('');
   const submitLock = useRef(null);
   const emailField = useRef(null);
@@ -27,7 +30,9 @@ function NativeLogin() {
     void checkNativeLoginSession({ signal: initial.signal }).then(found => {
       if (found && !initial.signal.aborted && !touched.current) window.location.replace('/os');
     });
-    void listNativeSocialProviders({signal:initial.signal}).then(list=>{if(!initial.signal.aborted)setProviders(list);});
+    void readNativeLoginOptions({signal:initial.signal}).then(options=>{
+      if(!initial.signal.aborted){setProviders(options.providers);setFirstAccess(options.firstAccess);}
+    });
     return () => { initial.abort(); submitLock.current?.abort(); };
   }, []);
   useEffect(() => { if (expanded) emailField.current?.focus(); }, [expanded]);
@@ -53,19 +58,24 @@ function NativeLogin() {
     passwordField.current?.focus();
   }
 
-  async function social(provider) {
+  useEffect(() => { if (showFirstAccess) invitationField.current?.focus(); }, [showFirstAccess]);
+
+  async function social(provider, invitation) {
     if (submitLock.current) return;
     touched.current = true;
     const attempt = new AbortController();
     submitLock.current = attempt;
     setBusy(true);
     setSocialMessage('');
-    const url = await startNativeSocialProvider(provider,{signal:attempt.signal});
+    const url = invitation===undefined
+      ? await startNativeSocialProvider(provider,{signal:attempt.signal})
+      : await startNativeFirstAccess(invitation,{signal:attempt.signal});
     if (attempt.signal.aborted) return;
     if (url) { window.location.assign(url); return; }
     submitLock.current = null;
     setBusy(false);
-    setSocialMessage('Não foi possível iniciar este login. Tenta novamente.');
+    setSocialMessage(invitation===undefined?'Não foi possível iniciar este login. Tenta novamente.':'Não foi possível iniciar o primeiro acesso. Confere o código do convite.');
+    if(invitation!==undefined)invitationField.current?.focus();
   }
   const providerLabels={google:'Google'};
   return <EntrarOSLayout backLink={<LoginBackLink />} action={<>{expanded ? (
@@ -85,6 +95,21 @@ function NativeLogin() {
     {providers.length>0 && <div className="mt-5 space-y-2">
       <p className="text-xs text-white/60">Ou entra com uma conta vinculada</p>
       {providers.map(provider=><button key={provider} type="button" disabled={busy} onClick={()=>void social(provider)} className="w-full rounded-xl border border-white/20 px-3 py-3 text-sm font-semibold text-white hover:bg-white/10 disabled:opacity-60">Entrar com {providerLabels[provider]}</button>)}
+      {firstAccess && (showFirstAccess ? <form className="space-y-2" onSubmit={event=>{
+        event.preventDefault();
+        if(submitLock.current)return;
+        const invitation=invitationField.current.value.trim();
+        invitationField.current.value='';
+        void social('google',invitation);
+      }}>
+        <label htmlFor="staff-invitation" className="block text-xs font-semibold text-white/70">
+          Código do convite da empresa
+          <input ref={invitationField} id="staff-invitation" className={inputStyle} type="password" autoComplete="off"
+            autoCapitalize="none" spellCheck={false} maxLength={164} readOnly={busy} required />
+        </label>
+        <button type="submit" disabled={busy} className="w-full rounded-xl border border-white/20 px-3 py-3 text-sm font-semibold text-white hover:bg-white/10 disabled:opacity-60">Vincular minha conta Google</button>
+        <button type="button" disabled={busy} onClick={()=>{setShowFirstAccess(false);setSocialMessage('');}} className="py-2 text-sm font-semibold text-white/80">Voltar</button>
+      </form> : <button type="button" disabled={busy} onClick={()=>{touched.current=true;setSocialMessage('');setShowFirstAccess(true);}} className="py-2 text-sm font-semibold text-white underline">Primeiro acesso</button>)}
       <p role="status" aria-live="polite" className="text-sm text-white/80">{socialMessage}</p>
     </div>}
   </>} />;

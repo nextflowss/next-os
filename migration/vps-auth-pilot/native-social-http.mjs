@@ -7,7 +7,8 @@ const flowCookie='__Host-nextos_oauth',staffCookie='__Host-nextos_staff';
 const flowAttrs='Path=/; Secure; HttpOnly; SameSite=None';
 const staffAttrs='Path=/; Secure; HttpOnly; SameSite=Strict';
 const clearFlow=flowCookie+'=; '+flowAttrs+'; Max-Age=0';
-export const socialRoutes=new Set(['/auth/providers',...Array.from(known).flatMap(p=>['/auth/start/'+p,'/auth/callback/'+p])]);
+const startEnrollment='/auth/first-access/google';
+export const socialRoutes=new Set(['/auth/providers',startEnrollment,...Array.from(known).flatMap(p=>['/auth/start/'+p,'/auth/callback/'+p])]);
 function readCookie(req,name){
  const all=String(req.headers.cookie??'').split(';').map(v=>v.trim()).filter(v=>v.startsWith(name+'='));
  if(all.length!==1)return null;
@@ -43,12 +44,23 @@ function field(params,name,optional=false){
  if(!values[0]||values[0].length>4096||/[\x00-\x1f\x7f]/.test(values[0]))throw Error('Invalid callback parameter');
  return values[0];
 }
-export function createNativeSocialHttp({origin,protocol,state,store,revokeSessionHash,record,now=Date.now}){
+async function parseEnrollment(req){
+ if(String(req.headers['content-type']??'').split(';')[0].trim().toLowerCase()!=='application/json'||Number(req.headers['content-length'])>512)throw Error('Invalid invitation');
+ let size=0;const parts=[];
+ for await(const part of req.iterator({destroyOnReturn:false})){size+=part.length;if(size>512)throw Error('Invalid invitation');parts.push(part);}
+ const data=JSON.parse(Buffer.concat(parts).toString('utf8'));
+ const m=typeof data?.invitation==='string'&&/^([A-Za-z0-9_-]{1,120})\.([A-Za-z0-9_-]{43})$/.exec(data.invitation);
+ if(!m||Object.keys(data).length!==1)throw Error('Invalid invitation');
+ return {company:m[1],hash:hash(m[2])};
+}
+export function createNativeSocialHttp({origin,protocol,state,store,revokeSessionHash,record,redeemGoogleInvitation,now=Date.now}){
  const expected=new URL(origin);
  if(expected.origin!==origin||expected.protocol!=='https:'||!Array.isArray(protocol?.availableProviders)||protocol.availableProviders.some(p=>!known.has(p))||
   typeof protocol.authorize!=='function'||typeof protocol.exchange!=='function'||typeof state?.start!=='function'||typeof state?.consume!=='function'||
   typeof store?.grantFederatedSession!=='function'||typeof revokeSessionHash!=='function'||typeof record!=='function')throw TypeError('Audited OAuth capabilities required');
  const configured=new Set(protocol.availableProviders);
+ if(redeemGoogleInvitation!==undefined&&typeof redeemGoogleInvitation!=='function')throw TypeError('Invalid enrollment capability');
+ const enrollmentReady=typeof redeemGoogleInvitation==='function'&&configured.has('google');
  return async(req,res)=>{
   const target=String(req.url??''),path=target.split('?')[0];
   if(!socialRoutes.has(path))return reply(res,404,{error:'not_found'});
@@ -57,15 +69,23 @@ export function createNativeSocialHttp({origin,protocol,state,store,revokeSessio
    const url=new URL(target,origin);
    if(path==='/auth/providers'){
     if(req.method!=='GET'||url.search)return reply(res,405,{error:'invalid_request'});
-    return reply(res,200,{providers:[...configured]});
+    return reply(res,200,{providers:[...configured],...(enrollmentReady?{firstAccess:true}:{})});
    }
    const provider=path.split('/').at(-1);
    if(!configured.has(provider))return reply(res,404,{error:'not_found'});
-   if(path.startsWith('/auth/start/')){
-    if(req.method!=='POST'||url.search||req.headers.origin!==origin||Number(req.headers['content-length']??0)!==0||req.headers['transfer-encoding'])return reply(res,403,{error:'access_denied'});
+   const startingEnrollment=path===startEnrollment;
+   if(startingEnrollment&&!enrollmentReady)return reply(res,404,{error:'not_found'});
+   if(startingEnrollment||path.startsWith('/auth/start/')){
+    if(req.method!=='POST'||url.search||req.headers.origin!==origin||
+     (!startingEnrollment&&(Number(req.headers['content-length']??0)!==0||req.headers['transfer-encoding'])))return reply(res,403,{error:'access_denied'});
+    let enrollment;
+    if(startingEnrollment){
+     if(readCookie(req,staffCookie))return reply(res,403,{error:'access_denied'});
+     try{enrollment=await parseEnrollment(req);}catch{return reply(res,400,{error:'invalid_request'});}
+    }
     const stateValue=random(),browser=random(),nonce=random(),verifier=random(),old=readCookie(req,staffCookie);
-    const location=protocol.authorize(provider,{state:stateValue,nonce,verifier});
-    if(await state.start({provider,stateHash:hash(stateValue),browserHash:hash(browser),nonceHash:hash(nonce),verifier,previousSessionHash:old?hash(old):null})!==true)
+    const location=protocol.authorize(provider,{state:stateValue,nonce,verifier,enrollment:startingEnrollment});
+    if(await state.start({provider,stateHash:hash(stateValue),browserHash:hash(browser),nonceHash:hash(nonce),verifier,previousSessionHash:old?hash(old):null,...(enrollment?{enrollment}:{})})!==true)
      return reply(res,429,{error:'try_later'},{'Retry-After':'60'});
     return reply(res,200,{authorizeUrl:location},{'Set-Cookie':flowCookie+'='+browser+'; '+flowAttrs+'; Max-Age=300'});
    }
@@ -80,6 +100,12 @@ export function createNativeSocialHttp({origin,protocol,state,store,revokeSessio
     const code=field(params,'code');
     const claims=await protocol.exchange(provider,{code,flow});
     if(!claims||typeof claims.issuer!=='string'||typeof claims.subject!=='string'||!claims.subject)throw Error('Invalid claims');
+    if(flow.enrollment){
+     if(!enrollmentReady||provider!=='google'||typeof claims.verifiedEmail!=='string'||
+       await redeemGoogleInvitation({...flow.enrollment,issuer:claims.issuer,subject:claims.subject,email:claims.verifiedEmail})!==true)throw Error('Invalid invitation');
+     res.writeHead(200,{...headers,'Content-Type':'text/html; charset=utf-8','Set-Cookie':clearFlow});
+     return res.end('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Primeiro acesso | Next OS</title><p>Conta vinculada. <a href="/entrar">Volte para entrar com Google</a>.</p></html>');
+    }
     const token=random(),tokenHash=hash(token),expires=now()+28800000;
     if(await store.grantFederatedSession({provider,issuer:claims.issuer,subject:claims.subject,tokenHash,expires})!==true)throw Error('Unknown identity');
     issued=tokenHash;

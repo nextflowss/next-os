@@ -88,6 +88,10 @@ async function verifyIdToken({config,token,flow,fetcher,now}){
  let key;try{key=createPublicKey({key:candidates[0],format:'jwk'});}catch{invalid();}
  const length=key.asymmetricKeyDetails?.modulusLength;
  if(key.asymmetricKeyType!=='rsa'||!Number.isInteger(length)||length<2048||length>4096||!verify('RSA-SHA256',p.signed,key,p.signature))invalid();
+ if(flow.enrollment){
+  if(config.name!=='google'||c.email_verified!==true||!text(c.email,254)||!(/^[^\s@]+@[^\s@]+\.[^\s@]+$/).test(c.email))invalid();
+  return {issuer,subject:c.sub,verifiedEmail:c.email};
+ }
  return {issuer,subject:c.sub};
 }
 // Fixed issuer endpoints, no discovery URL or key URL accepted from a request.
@@ -99,11 +103,13 @@ export function createSocialProtocol({origin,providers,fetcher=fetch,now=Date.no
  function redirectUri(provider){return origin+'/auth/callback/'+provider;}
  return {
   availableProviders:Object.freeze([...configs.keys()]),
-  authorize(provider,{state,nonce,verifier}){
+  authorize(provider,{state,nonce,verifier,enrollment=false}){
    const config=configs.get(provider);
    if(!config||!flowValue.test(state)||!flowValue.test(nonce)||!flowValue.test(verifier))invalid();
    const dest=new URL(config.authorize),params={client_id:config.clientId,redirect_uri:redirectUri(provider),response_type:'code',response_mode:config.mode,state,nonce};
-   if(provider!=='apple')params.scope='openid';
+   if(enrollment&&provider!=='google')invalid();
+   if(provider!=='apple')params.scope=enrollment?'openid email':'openid';
+   if(enrollment)params.prompt='select_account';
    if(config.pkce){params.code_challenge=createHash('sha256').update(verifier).digest('base64url');params.code_challenge_method='S256';}
    for(const [k,v] of Object.entries(params))dest.searchParams.set(k,v);
    return dest.href;

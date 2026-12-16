@@ -26,3 +26,26 @@ Referências oficiais:
 https://developers.google.com/identity/openid-connect/reference
 https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow
 https://developer.apple.com/documentation/signinwithapplerestapi/generate-and-validate-tokens
+
+## Primeiro acesso Google (candidato, desligado quando não configurado)
+
+Na prévia, aplique as migrações aditivas native-staff-enrollment-schema.sql e
+native-staff-enrollment-flow-upgrade.sql após staff-federated-schema.sql e
+native-social-schema.sql. O mesmo cliente de **login da equipe**, separado do Drive,
+continua com o callback exato https://nextflowss.com/auth/callback/google. Conceda
+à conexão dedicada de `social.enrollmentPool` somente USAGE em `nextos_auth` e
+EXECUTE em `redeem_google_staff_invitation(text,text,text,text,text)`. Não conceda
+à conexão normal de login ou aos workers. Sem esse pool, o botão não aparece e
+o endpoint responde 404. Remover o pool desativa o fluxo sem apagar vínculos.
+
+O emissor/entrega do convite deve ser implementado e homologado separadamente.
+Formato da entrada: identificador da empresa seguido de ponto e 32 bytes
+aleatórios em base64url sem padding. Envie exclusivamente em canal aprovado,
+nunca no URL; armazene no convite somente SHA-256 da parte aleatória, empresa,
+identidade autorizada, versão atual da credencial e vencimento. Não invente
+convites para usuários importados nem reutilize e-mails sem prova de identidade.
+Não registre corpos de pedido nem query dos callbacks no proxy/APM. Registre a
+emissão e revogação de convites e defina retenção com o responsável antes de
+habilitar; o banco retém a marca transacional de resgate. O retorno não cria
+sessão: a conta vinculada entra pela tela normal. Sem mudança no Drive, PIN,
+Google Console, produção ou dados reais nesta entrega.

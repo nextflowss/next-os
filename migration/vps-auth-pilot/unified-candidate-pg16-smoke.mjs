@@ -265,6 +265,7 @@ try {
  const socialKey=generateKeyPairSync('rsa',{modulusLength:2048});
  const socialJwk={...socialKey.publicKey.export({format:'jwk'}),kid:'fixture-social-key',alg:'RS256',use:'sig'};
  let socialAuthorization=null;
+ let providerSubject='fixture-social-sub', enrollmentClaims={};
  const social={providers:{google:{clientId:'fixture.apps.googleusercontent.com',clientSecret:'fixture-secret'},apple:{},microsoft:{}},
   statePool:asRole('qa_social_state'),federationPool:asRole('qa_social_federation'),
   async fetcher(url,options){
@@ -275,7 +276,7 @@ try {
     assert.equal(createHash('sha256').update(options.body.get('code_verifier')).digest('base64url'),socialAuthorization.searchParams.get('code_challenge'));
     const now=Math.floor(Date.now()/1000);
     const enc=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
-    const data=enc({alg:'RS256',kid:socialJwk.kid})+'.'+enc({iss:'https://accounts.google.com',aud:'fixture.apps.googleusercontent.com',sub:'fixture-social-sub',nonce:socialAuthorization.searchParams.get('nonce'),iat:now,exp:now+300});
+    const data=enc({alg:'RS256',kid:socialJwk.kid})+'.'+enc({iss:'https://accounts.google.com',aud:'fixture.apps.googleusercontent.com',sub:providerSubject,...enrollmentClaims,nonce:socialAuthorization.searchParams.get('nonce'),iat:now,exp:now+300});
     return Response.json({id_token:data+'.'+sign('RSA-SHA256',Buffer.from(data),socialKey.privateKey).toString('base64url')});
    }
    assert.equal(url,'https://www.googleapis.com/oauth2/v3/certs');
@@ -863,6 +864,49 @@ try {
  console.log('NEXTOS_DRIVE_CONSENT_VAULT_PG16_OK');
  await exerciseGoogleStaffEnrollment(q,asRole);
  console.log('NEXTOS_GOOGLE_STAFF_ENROLLMENT_SQL_PG16_OK');
+ await q(await readFile(new URL('./native-staff-enrollment-flow-upgrade.sql',import.meta.url),'utf8'));
+ await q("INSERT INTO nextos_auth.identity(id,email,enabled) VALUES ('enroll-ui','enroll-ui@example.invalid',true)");
+ await q("INSERT INTO nextos_auth.membership VALUES ('enroll-ui','QA-A','operations',true)");
+ const inviteSecret=randomBytes(32).toString('base64url');
+ const inviteHash=createHash('sha256').update(inviteSecret).digest('hex');
+ await q(`INSERT INTO nextos_auth.google_staff_invitation(token_hash,identity_id,company_id,credential_version,expires_at)
+   SELECT $1,id,'QA-A',credential_version,now()+interval '15 minutes' FROM nextos_auth.identity WHERE id='enroll-ui'`,[inviteHash]);
+ const firstUrl='/auth/first-access/google';
+ assert.equal((await call(firstUrl,{body:{invitation:'QA-A.'+inviteSecret}})).status,404);
+ handler=await createUnifiedCandidate({...config,social:{...social,enrollmentPool:asRole('qa_google_enroll')}});
+ assert.deepEqual((await call('/auth/providers')).body,{providers:['google'],firstAccess:true});
+ providerSubject='fixture-new-google-user';
+ const launch=async(path,opts)=>{
+  const start=await call(path,opts);
+  assert.equal(start.status,200);
+  socialAuthorization=new URL(start.body.authorizeUrl);
+  assert.ok(!socialAuthorization.href.includes(inviteSecret));
+  const flowCookie=start.headers['set-cookie'][0].split(';')[0];
+  const callback='/auth/callback/google?'+new URLSearchParams({state:socialAuthorization.searchParams.get('state'),code:'fixture-social-code'});
+  return {flowCookie,callback};
+ };
+ const requestInvite={body:{invitation:'QA-A.'+inviteSecret}};
+ let first=await launch(firstUrl,requestInvite);
+ assert.equal(socialAuthorization.searchParams.get('scope'),'openid email');
+ enrollmentClaims={email:'enroll-ui@example.invalid',email_verified:false};
+ assert.equal((await call(first.callback,{cookie:first.flowCookie})).status,401);
+ first=await launch(firstUrl,requestInvite);
+ enrollmentClaims.email_verified=true;
+ assert.equal((await call(first.callback)).status,401);
+ const redeemed=await call(first.callback,{cookie:first.flowCookie});
+ assert.equal(redeemed.status,200);
+ assert.match(redeemed.body,/Conta vinculada/);
+ assert.ok(redeemed.headers['set-cookie'].every(v=>!v.startsWith('__Host-nextos_staff=')));
+ assert.equal((await call(first.callback,{cookie:first.flowCookie})).status,401);
+ const ordinary=await launch('/auth/start/google',{method:'POST'});
+ assert.equal(socialAuthorization.searchParams.get('scope'),'openid');
+ enrollmentClaims={};
+ const enrolled=await call(ordinary.callback,{cookie:ordinary.flowCookie});
+ assert.equal(enrolled.status,200);
+ const enrolledCookie=enrolled.headers['set-cookie'].find(s=>s.startsWith('__Host-nextos_staff=')).split(';')[0];
+ assert.equal((await call('/pilot/staff/access?company=QA-A',{cookie:enrolledCookie})).body.role,'operations');
+ assert.notEqual((await call('/pilot/staff/access?company=QA-B',{cookie:enrolledCookie})).status,200);
+ console.log('NEXTOS_GOOGLE_STAFF_FIRST_ACCESS_HTTPS_PG16_OK');
  console.log('NEXTOS_UNIFIED_HTTPS_PG16_OK');
  console.log('OK: HTTPS local em '+qaHost+'; senha sem PIN; sessão SQL; isolamento; logout; auditoria; limitador; projetos somente leitura paginados; seletor de empresas por sessão, vínculo e permissão.');
  console.log((await q('select version()')).rows[0].version);

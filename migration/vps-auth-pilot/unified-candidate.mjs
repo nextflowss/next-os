@@ -5,7 +5,7 @@ const driveConsentRoutes=new Set(Object.values(driveConsentPaths));
 import {createNativeLoginUi,nativeLoginRoutes} from './native-login-ui.mjs';
 import {createNativeStaffUi} from './native-staff-ui.mjs';
 import {createSocialProtocol} from './native-social-protocol.mjs';
-import {postgresSocialState,postgresSocialFederation} from './native-social-state.mjs';
+import {postgresSocialState,postgresSocialFederation,postgresGoogleStaffEnrollment} from './native-social-state.mjs';
 import {createNativeSocialHttp,socialRoutes} from './native-social-http.mjs';
 import {createPilotHandler} from './http.mjs';
 import {createPilotPortal} from './portal.mjs';
@@ -73,10 +73,12 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
  let socialAuth=null;
  if(social!==undefined){
   const googleProviders=social.providers?.google?{google:social.providers.google}:{};
-  const capabilities=[social.statePool,social.federationPool];
-  if(capabilities.some(p=>typeof p?.query!=='function'||Object.values(pools).includes(p))||capabilities[0]===capabilities[1])throw TypeError('Separate OAuth state and federation capabilities required');
+  const capabilities=[social.statePool,social.federationPool,...(social.enrollmentPool===undefined?[]:[social.enrollmentPool])];
+  if(capabilities.some(p=>typeof p?.query!=='function'||Object.values(pools).includes(p))||new Set(capabilities).size!==capabilities.length)throw TypeError('Separate OAuth state and federation capabilities required');
+  if(social.enrollmentPool!==undefined&&!googleProviders.google)throw TypeError('Google staff OAuth required for first access');
   socialAuth=createNativeSocialHttp({origin,protocol:createSocialProtocol({origin,providers:googleProviders,fetcher:social.fetcher}),
-   state:postgresSocialState(social.statePool),store:postgresSocialFederation(social.federationPool),
+   state:postgresSocialState(social.statePool,{enrollmentEnabled:social.enrollmentPool!==undefined}),
+   ...(social.enrollmentPool===undefined?{}:{redeemGoogleInvitation:postgresGoogleStaffEnrollment(social.enrollmentPool)}),store:postgresSocialFederation(social.federationPool),
    revokeSessionHash:hash=>postgresStore(pools.auth).revokeSession(hash),
    record:createPrivacyAudit({key:staffKeys.auditKey,append:postgresAuditAppend(pools.audit)})});
  }
@@ -85,7 +87,7 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
   const {statePool,key,vaultPool,vaultKey,clientId,clientSecret,fetcher}=driveConsent;
   const dedicated=[statePool,vaultPool];
   if(statePool===vaultPool||!Buffer.isBuffer(key)||!Buffer.isBuffer(vaultKey)||key.equals(vaultKey)||
-     dedicated.some(p=>typeof p?.query!=='function'||Object.values(pools).includes(p)||p===social?.statePool||p===social?.federationPool))
+     dedicated.some(p=>typeof p?.query!=='function'||Object.values(pools).includes(p)||p===social?.statePool||p===social?.federationPool||p===social?.enrollmentPool))
    throw TypeError('Separate Drive OAuth state and vault pools and keys required');
   driveAuth=createNativeDriveConsentHttp({origin,clientId,clientSecret,fetcher,
    ...createDriveConsentVault({pool:vaultPool,key:vaultKey}),store:postgresDriveConsentState(statePool,key)});

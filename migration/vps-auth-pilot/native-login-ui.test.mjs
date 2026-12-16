@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
-import {checkNativeLoginSession,nativePasswordLogin,listNativeSocialProviders,startNativeSocialProvider} from './native-login-client.mjs';
+import {checkNativeLoginSession,nativePasswordLogin,listNativeSocialProviders,startNativeSocialProvider,readNativeLoginOptions,startNativeFirstAccess} from './native-login-client.mjs';
 import {createNativeLoginUi} from './native-login-ui.mjs';
 
 const origin='https://nextflowss.com';
@@ -72,4 +72,26 @@ test('social options come from configured server and redirect only to fixed prov
  }}),expected);
  for(const url of ['https://attacker.invalid/','https://accounts.google.com.attacker.invalid/o/oauth2/v2/auth','http://accounts.google.com/o/oauth2/v2/auth','https://accounts.google.com/other'])
   assert.equal(await startNativeSocialProvider('google',{transport:async()=>result(200,{authorizeUrl:url})}),null);
+});
+
+test('first access appears only when configured and sends the invitation only in a same-origin POST',async()=>{
+ assert.deepEqual(await readNativeLoginOptions({transport:async()=>result(200,{firstAccess:true,providers:[]})}),{firstAccess:false,providers:[]});
+ assert.deepEqual(await readNativeLoginOptions({transport:async()=>result(200,{firstAccess:true,providers:['google']})}),{firstAccess:true,providers:['google']});
+ const ui=readFileSync(new URL('./login/entry.jsx',import.meta.url),'utf8');
+ assert.match(ui,/Primeiro acesso/);
+ assert.match(ui,/Código do convite da empresa/);
+ assert.match(ui,/firstAccess &&/);
+ assert.doesNotMatch(ui,/localStorage|sessionStorage/);
+ const invitation='QA-A.'+'a'.repeat(43);
+ for(const input of ['x',invitation+'\n'])assert.equal(await startNativeFirstAccess(input,{transport:async()=>assert.fail('must not send malformed input')}),null);
+ const valid='https://accounts.google.com/o/oauth2/v2/auth?state=fixture';
+ assert.equal(await startNativeFirstAccess(invitation,{transport:async(path,opts)=>{
+  assert.equal(path,'/auth/first-access/google');
+  assert.equal(opts.method,'POST');
+  assert.equal(opts.credentials,'same-origin');
+  assert.equal(opts.cache,'no-store');
+  assert.deepEqual(JSON.parse(opts.body),{invitation});
+  return result(200,{authorizeUrl:valid});
+ }}),valid);
+ assert.equal(await startNativeFirstAccess(invitation,{transport:async()=>result(200,{authorizeUrl:'https://elsewhere.invalid/'})}),null);
 });
