@@ -8,6 +8,7 @@ import {execFileSync} from 'node:child_process';
 import {createServer,request} from 'node:https';
 import {runInNewContext} from 'node:vm';
 import pg from 'pg';
+import {createGoogleStaffInvitationIssuer} from './native-staff-invitation-issuer.mjs';
 import {exerciseGoogleStaffEnrollment} from './native-staff-enrollment-qa.mjs';
 import {exerciseNativeDriveConsent} from './native-drive-consent-qa.mjs';
 import {exerciseNativeDriveVault} from './native-drive-consent-vault-qa.mjs';
@@ -26,7 +27,7 @@ const db=new pg.Pool({host:'127.0.0.1',password:(await readFile(secretFile,'utf8
 const pw=randomBytes(24).toString('hex'), email='staff-qa@example.invalid';
 const q=(...args)=>db.query(...args);
 const asRole=role=>({async query(sql,args){
-  if (!['qa_auth','qa_audit','qa_limit','qa_projects','qa_portal','qa_portal_retention','qa_drive_vault','qa_clients','qa_deliveries','qa_operational','qa_social_state','qa_social_federation','qa_google_enroll','nextos_scheduler','nextos_drive_worker','nextos_calendar_worker'].includes(role)) throw Error('Role not allowed');
+  if (!['qa_auth','qa_audit','qa_limit','qa_projects','qa_portal','qa_portal_retention','qa_drive_vault','qa_clients','qa_deliveries','qa_operational','qa_social_state','qa_social_federation','qa_google_enroll','qa_google_invite_issuer','nextos_scheduler','nextos_drive_worker','nextos_calendar_worker'].includes(role)) throw Error('Role not allowed');
   const client=await db.connect();
   try {
     await client.query('BEGIN');
@@ -867,10 +868,34 @@ try {
  await q(await readFile(new URL('./native-staff-enrollment-flow-upgrade.sql',import.meta.url),'utf8'));
  await q("INSERT INTO nextos_auth.identity(id,email,enabled) VALUES ('enroll-ui','enroll-ui@example.invalid',true)");
  await q("INSERT INTO nextos_auth.membership VALUES ('enroll-ui','QA-A','operations',true)");
- const inviteSecret=randomBytes(32).toString('base64url');
- const inviteHash=createHash('sha256').update(inviteSecret).digest('hex');
- await q(`INSERT INTO nextos_auth.google_staff_invitation(token_hash,identity_id,company_id,credential_version,expires_at)
-   SELECT $1,id,'QA-A',credential_version,now()+interval '15 minutes' FROM nextos_auth.identity WHERE id='enroll-ui'`,[inviteHash]);
+ await q(await readFile(new URL('./native-staff-invitation-issuer-schema.sql',import.meta.url),'utf8'));
+ await q(`CREATE ROLE qa_google_invite_issuer NOLOGIN;
+  GRANT USAGE ON SCHEMA nextos_auth TO qa_google_invite_issuer;
+  GRANT EXECUTE ON FUNCTION nextos_auth.issue_google_staff_invitation(text,text,text,uuid),
+   nextos_auth.revoke_google_staff_invitation(text,uuid) TO qa_google_invite_issuer;`);
+ let deliveredInvite, declineDelivery=true;
+ const issuer=createGoogleStaffInvitationIssuer({pool:asRole('qa_google_invite_issuer'),async deliver(item){
+  if(declineDelivery)return false;
+  assert.equal(deliveredInvite,undefined);deliveredInvite=item.code;return true;
+ }});
+ const recipient={identity:'enroll-ui',company:'QA-A'};
+ assert.deepEqual(await issuer.issue(recipient),{status:'denied'});
+ await q("INSERT INTO nextos_auth.google_invitation_issuance_scope VALUES('enroll-ui','QA-A',true)");
+ assert.deepEqual(await issuer.issue({...recipient,company:'QA-B'}),{status:'denied'});
+ await assert.rejects(asRole('qa_google_invite_issuer').query('SELECT token_hash FROM nextos_auth.google_staff_invitation'),e=>e.code==='42501');
+ await assert.rejects(asRole('qa_google_enroll').query("SELECT nextos_auth.issue_google_staff_invitation('enroll-ui','QA-A',repeat('a',64),gen_random_uuid())"),e=>e.code==='42501');
+ const failed=await issuer.issue(recipient);
+ assert.equal(failed.status,'delivery_unconfirmed_revoked');
+ assert.equal((await q('SELECT revoked_at IS NOT NULL AS revoked FROM nextos_auth.google_staff_invitation WHERE receipt_id=$1',[failed.receipt])).rows[0].revoked,true);
+ declineDelivery=false;
+ const outcomes=await Promise.all([issuer.issue(recipient),issuer.issue(recipient)]);
+ assert.deepEqual(outcomes.map(x=>x.status).sort(),['delivered','denied']);
+ const issued=outcomes.find(x=>x.status==='delivered');
+ assert.equal(await issuer.revoke({company:'QA-B',receipt:issued.receipt}),false);
+ const inviteSecret=deliveredInvite.split('.')[1];
+ assert.equal((await q('SELECT token_hash FROM nextos_auth.google_staff_invitation WHERE receipt_id=$1',[issued.receipt])).rows[0].token_hash,
+  createHash('sha256').update(inviteSecret).digest('hex'));
+ console.log('NEXTOS_GOOGLE_STAFF_INVITATION_ISSUER_PG16_OK');
  const firstUrl='/auth/first-access/google';
  assert.equal((await call(firstUrl,{body:{invitation:'QA-A.'+inviteSecret}})).status,404);
  handler=await createUnifiedCandidate({...config,social:{...social,enrollmentPool:asRole('qa_google_enroll')}});
@@ -906,6 +931,7 @@ try {
  const enrolledCookie=enrolled.headers['set-cookie'].find(s=>s.startsWith('__Host-nextos_staff=')).split(';')[0];
  assert.equal((await call('/pilot/staff/access?company=QA-A',{cookie:enrolledCookie})).body.role,'operations');
  assert.notEqual((await call('/pilot/staff/access?company=QA-B',{cookie:enrolledCookie})).status,200);
+ assert.equal(await issuer.revoke({company:'QA-A',receipt:issued.receipt}),false);
  console.log('NEXTOS_GOOGLE_STAFF_FIRST_ACCESS_HTTPS_PG16_OK');
  console.log('NEXTOS_UNIFIED_HTTPS_PG16_OK');
  console.log('OK: HTTPS local em '+qaHost+'; senha sem PIN; sessão SQL; isolamento; logout; auditoria; limitador; projetos somente leitura paginados; seletor de empresas por sessão, vínculo e permissão.');

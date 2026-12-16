@@ -38,7 +38,17 @@ EXECUTE em `redeem_google_staff_invitation(text,text,text,text,text)`. Não conc
 à conexão normal de login ou aos workers. Sem esse pool, o botão não aparece e
 o endpoint responde 404. Remover o pool desativa o fluxo sem apagar vínculos.
 
-O emissor/entrega do convite deve ser implementado e homologado separadamente.
+O adaptador de emissão controlada usa native-staff-invitation-issuer-schema.sql
+e native-staff-invitation-issuer.mjs. Outra conexão de menor privilégio recebe
+somente EXECUTE nas funções de emissão e revogação, não leitura nem edição dos
+convites. A lista de perfis/empresas autorizados fica vazia por padrão; só a
+operação de migração que reconciliou o perfil pode habilitar uma combinação.
+O convite vence em 30 minutos; bloqueios transacionais impedem dois convites
+abertos para o mesmo vínculo, e a revogação usa recibo e empresa. O código vai
+somente à função de entrega protegida; erro/resultado incerto de entrega tenta
+revogar e devolve recibo para conciliação se a revogação não for confirmada.
+Não há canal externo ligado nem rota pública de emissão. A operação precisa
+validar um canal que entregue somente ao titular correto, sem logs do código.
 Formato da entrada: identificador da empresa seguido de ponto e 32 bytes
 aleatórios em base64url sem padding. Envie exclusivamente em canal aprovado,
 nunca no URL; armazene no convite somente SHA-256 da parte aleatória, empresa,
