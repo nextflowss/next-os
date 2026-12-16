@@ -57,9 +57,9 @@ CREATE VIEW nextos_sales.activation_review AS
  WHERE NOT risk_hold AND ((status='active' AND paid_through>now()) OR (status='trialing' AND trial_end>now()));
 -- Boolean duplicate guard. No raw native identities are granted to the checkout role.
 CREATE FUNCTION nextos_sales.native_email_occupied(p_email text) RETURNS boolean
-LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $
+LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path = pg_catalog AS $native_checkout_email$
  SELECT EXISTS(SELECT FROM nextos_auth.identity i WHERE i.email=p_email)
-$;
+$native_checkout_email$;
 REVOKE ALL ON FUNCTION nextos_sales.native_email_occupied(text) FROM PUBLIC;
 REVOKE ALL ON ALL TABLES IN SCHEMA nextos_sales FROM PUBLIC;
 COMMIT;
