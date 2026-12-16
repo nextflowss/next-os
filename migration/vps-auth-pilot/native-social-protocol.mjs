@@ -88,7 +88,7 @@ async function verifyIdToken({config,token,flow,fetcher,now}){
  let key;try{key=createPublicKey({key:candidates[0],format:'jwk'});}catch{invalid();}
  const length=key.asymmetricKeyDetails?.modulusLength;
  if(key.asymmetricKeyType!=='rsa'||!Number.isInteger(length)||length<2048||length>4096||!verify('RSA-SHA256',p.signed,key,p.signature))invalid();
- if(flow.enrollment){
+ if(flow.enrollment||flow.checkout){
   if(config.name!=='google'||c.email_verified!==true||!text(c.email,254)||!(/^[^\s@]+@[^\s@]+\.[^\s@]+$/).test(c.email))invalid();
   return {issuer,subject:c.sub,verifiedEmail:c.email};
  }

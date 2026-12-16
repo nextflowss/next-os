@@ -18,11 +18,13 @@ const keyNames=['audit','limiter','identifier','portal','crm','operational'];
 const invalid=()=>Error('PRIVATE_RUNTIME_CONFIG_INVALID');
 const plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 export function parsePrivateSettings(value){
- if(!plain(value)||Object.keys(value).some(k=>!['database','port','firstAccess'].includes(k))
+ if(!plain(value)||Object.keys(value).some(k=>!['database','port','firstAccess','salesSandbox'].includes(k))
  ||typeof value.database!=='string'||!/^nextos(?:_migration_[a-z0-9_]{3,60})?$/.test(value.database)
  ||!Number.isInteger(value.port)||value.port<1024||value.port>65535
- ||(value.firstAccess!==undefined&&typeof value.firstAccess!=='boolean'))throw invalid();
- return {database:value.database,port:value.port,firstAccess:value.firstAccess===true};
+ ||(value.firstAccess!==undefined&&typeof value.firstAccess!=='boolean')
+ ||(value.salesSandbox!==undefined&&typeof value.salesSandbox!=='boolean')
+ ||(value.salesSandbox===true&&!/^nextos_migration_sales_[a-z0-9_]{3,48}$/.test(value.database)))throw invalid();
+ return {database:value.database,port:value.port,firstAccess:value.firstAccess===true,...(value.salesSandbox===true?{salesSandbox:true}:{})};
 }
 export function privateDbConfig(database,kind,password){
  if(!Object.hasOwn(privateRoles,kind)||!/^nextos(?:_migration_[a-z0-9_]{3,60})?$/.test(database)
@@ -169,7 +171,7 @@ export async function loadPrivateAssets(base){
  if(![...reactAssets.keys()].some(k=>k.endsWith('.js')))throw invalid();
  return {nativeLoginAssets,reactAssets,nativeStaffAssets:await loadNativeStaffUi({dist:join(base,'original-ui','dist')})};
 }
-export async function createPrivateHandler({origin,pools,keys,google,firstAccess=false,assets}){
+export async function createPrivateHandler({origin,pools,keys,google,firstAccess=false,assets,sandbox}){
  const config={
   origin,pools:Object.fromEntries(['auth','audit','limiter','projects','portal','clients','deliveries'].map(k=>[k,pools[k]])),
   staffKeys:{auditKey:keys.audit,limiterKey:keys.limiter},identifierKey:keys.identifier,
@@ -177,7 +179,8 @@ export async function createPrivateHandler({origin,pools,keys,google,firstAccess
   crmEdit:{withTransaction:privateTransaction(pools.crm),key:keys.crm},
   operational:{withTransaction:privateTransaction(pools.operational),key:keys.operational},
   social:{providers:{google},statePool:pools.social_state,federationPool:pools.social_federation,
-   ...(firstAccess?{enrollmentPool:pools.google_enroll}:{})},
+   ...(firstAccess?{enrollmentPool:pools.google_enroll}:{}),checkoutActivation:sandbox?.checkoutActivation},
+  sales:sandbox?.sales,
   ...assets,
   // File delivery remains closed until private bytes and bindings are reconciled.
   async readPrivatePdf(){return null;}

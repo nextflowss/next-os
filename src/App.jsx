@@ -5,6 +5,7 @@ import { BrowserRouter as Router, Navigate, Route, Routes } from "react-router-d
 
 import { queryClientInstance } from "@/lib/query-client";
 import PageNotFound from "./lib/PageNotFound";
+import {legacyPublicSales} from "@/services/billing/nextos-legacy-public-sales";
 import { AuthProvider, useAuth } from "@/lib/AuthContext";
 import UserNotRegisteredError from "@/components/UserNotRegisteredError";
 import { OSLoginThemeProvider, OSUserThemeProvider, SiteThemeProvider } from "@/components/ThemeProvider";
@@ -138,10 +139,10 @@ const AuthenticatedApp = () => {
       <Route path="/oauth/consent" element={<OSLoginThemeProvider><OAuthConsent /></OSLoginThemeProvider>} />
       <Route path="/oauth/meta/callback" element={<OSLoginThemeProvider><MetaOAuthCallback /></OSLoginThemeProvider>} />
       <Route path="/oauth/google/callback" element={<OSLoginThemeProvider><GoogleOAuthCallback /></OSLoginThemeProvider>} />
-      <Route path="/next-os" element={<OSLoginThemeProvider><NextOSLanding /></OSLoginThemeProvider>} />
+      <Route path="/next-os" element={<OSLoginThemeProvider><NextOSLanding sales={legacyPublicSales} /></OSLoginThemeProvider>} />
       <Route path="/next-os/privacidade" element={<OSLoginThemeProvider><NextOSLegal type="privacy" /></OSLoginThemeProvider>} />
       <Route path="/next-os/termos" element={<OSLoginThemeProvider><NextOSLegal type="terms" /></OSLoginThemeProvider>} />
-      <Route path="/next-os/ativar" element={<OSLoginThemeProvider><NextOSActivate /></OSLoginThemeProvider>} />
+      <Route path="/next-os/ativar" element={<OSLoginThemeProvider><NextOSActivate sales={legacyPublicSales} /></OSLoginThemeProvider>} />
       <Route path="/portal" element={<OSLoginThemeProvider><ClientPortalApp /></OSLoginThemeProvider>} />
       <Route path="/acompanhar/:token" element={<OSLoginThemeProvider><CycleClientView /></OSLoginThemeProvider>} />
       <Route path="/entrar" element={<OSLoginThemeProvider><EntrarOS /></OSLoginThemeProvider>} />

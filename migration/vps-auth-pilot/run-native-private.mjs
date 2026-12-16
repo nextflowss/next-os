@@ -8,7 +8,7 @@ import {
 } from './native-private-runtime.mjs';
 
 const origin='https://nextflowss.com';
-let server,pools;
+let server,pools,sandbox;
 async function main(){
  const [mode,...rest]=process.argv.slice(2);
  const dir=process.env.CREDENTIALS_DIRECTORY;
@@ -24,7 +24,12 @@ async function main(){
  const assets=await loadPrivateAssets(dirname(fileURLToPath(import.meta.url)));
  const {default:pg}=await import('pg');
  pools=await openPrivatePools({Pool:pg.Pool,database:settings.database,passwords});
- const handle=await createPrivateHandler({origin,pools,keys,google,firstAccess:settings.firstAccess,assets});
+ if(settings.salesSandbox){
+  const {openNativeSalesSandbox}=await import('./native-sales-sandbox.mjs');
+  sandbox=await openNativeSalesSandbox({origin,base:dirname(fileURLToPath(import.meta.url)),database:settings.database,Pool:pg.Pool,read,
+   excluded:[...Object.values(passwords),...Object.values(keys).map(key=>key.toString('hex'))]});
+ }
+ const handle=await createPrivateHandler({origin,pools,keys,google,firstAccess:settings.firstAccess,assets,sandbox});
  if(mode==='--check'){
   console.log(JSON.stringify({status:'private_configuration_checked',publicReady:false,providerVerified:false}));
   return;
@@ -57,4 +62,4 @@ async function main(){
 }
 try{await main();}
 catch{console.error('NEXTOS_PRIVATE_RUNTIME_BLOCKED');process.exitCode=1;}
-finally{if(pools)await closePrivatePools(pools);}
+finally{if(sandbox)await sandbox.close();if(pools)await closePrivatePools(pools);}

@@ -21,8 +21,13 @@ const enrollmentStartSql=socialStartSql
  .replace('previous_session_hash)', 'previous_session_hash,enrollment_hash,enrollment_company)')
  .replace('$5,$6 FROM', '$5,$6,$7,$8 FROM');
 const enrollmentConsumeSql=socialConsumeSql+' ,enrollment_hash AS "enrollmentHash",enrollment_company AS "enrollmentCompany"';
+const checkoutStartSql=enrollmentStartSql
+ .replace('enrollment_company)', 'enrollment_company,checkout_session_id,checkout_activation_hash)')
+ .replace('$7,$8 FROM', '$7,$8,$9,$10 FROM');
+const checkoutConsumeSql=enrollmentConsumeSql+' ,checkout_session_id AS "checkoutSessionId",checkout_activation_hash AS "checkoutActivationHash"';
+const checkoutId=x=>typeof x==='string'&&/^cs_(test|live)_[A-Za-z0-9]{1,200}$/.test(x);
 const company=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(x);
-export function postgresSocialState(pool,{enrollmentEnabled=false}={}){
+export function postgresSocialState(pool,{enrollmentEnabled=false,checkoutEnabled=false}={}){
  if(typeof pool?.query!=='function')throw TypeError('Dedicated OAuth state pool required');
  return {
   async start(flow){
@@ -31,21 +36,29 @@ export function postgresSocialState(pool,{enrollmentEnabled=false}={}){
    const args=[flow.stateHash,flow.provider,flow.browserHash,flow.nonceHash,flow.verifier,flow.previousSessionHash];
    const e=flow.enrollment;
    if(e&&(!enrollmentEnabled||flow.provider!=='google'||typeof e.hash!=='string'||!hex.test(e.hash)||!company(e.company)))throw TypeError('Invalid enrollment flow');
-   if(enrollmentEnabled)args.push(e?.hash??null,e?.company??null);
-   const r=await pool.query(enrollmentEnabled?enrollmentStartSql:socialStartSql,args);
+   const c=flow.checkout;
+   if(c&&(!checkoutEnabled||e||flow.provider!=='google'||flow.previousSessionHash!==null||!checkoutId(c.sessionId)||!hex.test(c.activationHash??'')))throw TypeError('Invalid checkout flow');
+   if(enrollmentEnabled||checkoutEnabled)args.push(e?.hash??null,e?.company??null);
+   if(checkoutEnabled)args.push(c?.sessionId??null,c?.activationHash??null);
+   const r=await pool.query(checkoutEnabled?checkoutStartSql:enrollmentEnabled?enrollmentStartSql:socialStartSql,args);
    return r.rowCount===1;
   },
   async consume({stateHash,provider,browserHash}){
    if(!providers.has(provider)||!hex.test(stateHash)||!hex.test(browserHash))return null;
-   const {rows}=await pool.query(enrollmentEnabled?enrollmentConsumeSql:socialConsumeSql,[stateHash,provider,browserHash]);
+   const {rows}=await pool.query(checkoutEnabled?checkoutConsumeSql:enrollmentEnabled?enrollmentConsumeSql:socialConsumeSql,[stateHash,provider,browserHash]);
    if(rows.length!==1)return null;
    const x=rows[0],createdAt=Number(x.createdAt);
    if(x.provider!==provider||!hex.test(x.nonceHash)||!value.test(x.verifier)||!Number.isSafeInteger(createdAt)||
      (x.previousSessionHash!==null&&!hex.test(x.previousSessionHash)))throw Error('Invalid OAuth state');
-   if(!enrollmentEnabled)return {...x,createdAt};
-   const {enrollmentHash,enrollmentCompany,...state}=x;
+   if(!enrollmentEnabled&&!checkoutEnabled)return {...x,createdAt};
+   const {enrollmentHash,enrollmentCompany,checkoutSessionId,checkoutActivationHash,...state}=x;
+   if(checkoutEnabled&&(checkoutSessionId!==null||checkoutActivationHash!==null)){
+    if(provider!=='google'||state.previousSessionHash!==null||enrollmentHash!==null||enrollmentCompany!==null||
+      !checkoutId(checkoutSessionId)||!hex.test(checkoutActivationHash??''))throw Error('Invalid checkout flow');
+    return {...state,createdAt,checkout:{sessionId:checkoutSessionId,activationHash:checkoutActivationHash}};
+   }
    if(enrollmentHash===null&&enrollmentCompany===null)return {...state,createdAt};
-   if(provider!=='google'||typeof enrollmentHash!=='string'||!hex.test(enrollmentHash)||!company(enrollmentCompany))throw Error('Invalid enrollment flow');
+   if(!enrollmentEnabled||provider!=='google' ||typeof enrollmentHash!=='string'||!hex.test(enrollmentHash)||!company(enrollmentCompany))throw Error('Invalid enrollment flow');
    return {...state,createdAt,enrollment:{hash:enrollmentHash,company:enrollmentCompany}};
   }
  };

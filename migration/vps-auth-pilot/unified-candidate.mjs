@@ -1,3 +1,4 @@
+import {createNativeSalesSurface} from './native-sales-surface.mjs';
 import {createNativeDriveConsentHttp,driveConsentPaths} from './native-drive-consent-http.mjs';
 import {postgresDriveConsentState} from './native-drive-consent-state.mjs';
 import {createDriveConsentVault} from './native-drive-consent-vault.mjs';
@@ -39,8 +40,9 @@ function fail(res,status,error){
 }
 
 /** Internal HTTPS candidate. Never treats the two pilots as the complete /os application. */
-export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,identifierKey,portalCrypto,readPrivatePdf,reactAssets=new Map(),nativeLoginAssets,nativeStaffAssets,crmEdit,operational,social,driveConsent}){
+export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,identifierKey,portalCrypto,readPrivatePdf,reactAssets=new Map(),nativeLoginAssets,nativeStaffAssets,crmEdit,operational,social,driveConsent,sales}){
  const expected=new URL(origin);
+ const saleSurface=sales===undefined?null:createNativeSalesSurface({origin,assets:sales.assets,handleCheckout:sales.handleCheckout});
  if(expected.protocol!=='https:'||expected.origin!==origin||
   !['auth','audit','limiter','projects','portal'].every(k=>typeof pools?.[k]?.query==='function')||
   new Set(['auth','audit','limiter','projects','portal'].map(k=>pools[k])).size!==5||
@@ -73,11 +75,13 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
  let socialAuth=null;
  if(social!==undefined){
   const googleProviders=social.providers?.google?{google:social.providers.google}:{};
+  if(social.checkoutActivation!==undefined&&!saleSurface)throw TypeError('Checkout surface required for sales OAuth');
   const capabilities=[social.statePool,social.federationPool,...(social.enrollmentPool===undefined?[]:[social.enrollmentPool])];
   if(capabilities.some(p=>typeof p?.query!=='function'||Object.values(pools).includes(p))||new Set(capabilities).size!==capabilities.length)throw TypeError('Separate OAuth state and federation capabilities required');
   if(social.enrollmentPool!==undefined&&!googleProviders.google)throw TypeError('Google staff OAuth required for first access');
   socialAuth=createNativeSocialHttp({origin,protocol:createSocialProtocol({origin,providers:googleProviders,fetcher:social.fetcher}),
-   state:postgresSocialState(social.statePool,{enrollmentEnabled:social.enrollmentPool!==undefined}),
+   state:postgresSocialState(social.statePool,{enrollmentEnabled:social.enrollmentPool!==undefined,checkoutEnabled:social.checkoutActivation!==undefined}),
+   checkoutActivation:social.checkoutActivation,
    ...(social.enrollmentPool===undefined?{}:{redeemGoogleInvitation:postgresGoogleStaffEnrollment(social.enrollmentPool)}),store:postgresSocialFederation(social.federationPool),
    revokeSessionHash:hash=>postgresStore(pools.auth).revokeSession(hash),
    record:createPrivacyAudit({key:staffKeys.auditKey,append:postgresAuditAppend(pools.audit)})});
@@ -117,6 +121,7 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
   const target=String(req.url??''),path=target.split('?')[0];
   if(target.length>((socialAuth&&socialRoutes.has(path)||driveAuth&&driveConsentRoutes.has(path))?6144:2048)||!path.startsWith('/')||path.startsWith('//')||/[\\%#\x00-\x20]/.test(path))
    return fail(res,400,'invalid_request');
+  if(saleSurface?.matches(path))return saleSurface.handle(req,res);
   if(socialAuth&&socialRoutes.has(path))return socialAuth(req,res);
   if(driveAuth&&driveConsentRoutes.has(path))return driveAuth(req,res);
   if(originalStaff?.matches(path))return originalStaff.handle(req,res);

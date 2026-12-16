@@ -23,8 +23,6 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { base44 } from "@/api/base44Client";
-import { normalizeBase44FunctionError, unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
 import { NEXT_OS_ICON, NEXT_OS_WORDMARK } from "@/lib/next-os-brand-assets";
 
 const PLANS = {
@@ -263,7 +261,11 @@ function FeatureScene({ eyebrow, title, text, children, reverse = false }) {
   );
 }
 
-export default function NextOSLanding() {
+function SalesDocumentLink({to,...props}){return <a href={to} {...props} />;}
+export default function NextOSLanding({sales}) {
+  const LegalLink=sales?.native?SalesDocumentLink:Link;
+  const choosePlan=(key)=>{ sales?.resetStartIntent?.(); setSelectedPlan(key); };
+  const changeField=(name,value)=>{ sales?.resetStartIntent?.(); setForm((old)=>({...old,[name]:value})); };
   const [selectedPlan, setSelectedPlan] = useState(null);
   const [form, setForm] = useState({ empresaNome: "", adminNome: "", adminEmail: "" });
   const [loading, setLoading] = useState(false);
@@ -296,17 +298,16 @@ export default function NextOSLanding() {
     setLoading(true);
     setError("");
     try {
-      const result = unwrapBase44FunctionResponse(await base44.functions.invoke("createNextOSCheckout", {
+      const result = await sales.start({
         plano: selectedPlan,
         empresaNome: form.empresaNome,
         adminNome: form.adminNome,
         adminEmail: form.adminEmail,
-      }));
+      });
       if (!result?.checkoutUrl) throw new Error("O checkout não retornou um endereço de pagamento.");
       window.location.assign(result.checkoutUrl);
     } catch (caught) {
-      const checkoutError = normalizeBase44FunctionError(caught);
-      setError(checkoutError.message || "Não foi possível abrir o pagamento agora.");
+      setError(caught?.message || "Não foi possível abrir o pagamento agora.");
     } finally {
       setLoading(false);
     }
@@ -487,7 +488,7 @@ export default function NextOSLanding() {
                 <div className="mt-7 flex min-h-14 items-end gap-2">{plan.contactOnly ? <span className="text-3xl font-black tracking-tight sm:text-4xl">Sob consulta</span> : <><span className="text-4xl font-black tracking-tight sm:text-5xl">{money(plan.monthly)}</span><span className="pb-1.5 text-sm text-white/38">/mês</span></>}</div>
                 <p className="mt-2 text-xs text-white/36">7 dias grátis · primeira cobrança após o teste</p>
                 <div className="mt-7 flex-1 space-y-3 border-t border-white/10 pt-6">{plan.features.map((feature) => <div key={feature} className="flex items-start gap-2.5 text-sm text-white/72"><span className={`mt-0.5 inline-flex rounded-full border p-0.5 ${plan.featured ? 'border-next-pink/25 text-next-pink' : 'border-next-cyan/25 text-next-cyan'}`}><Check className="h-3 w-3" /></span><span>{feature}</span></div>)}</div>
-                <button disabled={plan.contactOnly} onClick={() => !plan.contactOnly && setSelectedPlan(key)} className={`mt-8 w-full rounded-2xl px-4 py-3.5 text-sm font-black transition duration-300 disabled:cursor-not-allowed disabled:opacity-45 ${plan.featured ? 'bg-next-pink text-white shadow-[0_14px_38px_rgba(236,36,187,.18)] hover:brightness-110' : 'bg-white text-black hover:bg-white/90'}`}>{plan.contactOnly ? "Pro · preço em definição" : "Testar 7 dias grátis"}</button>
+                <button disabled={plan.contactOnly} onClick={() => !plan.contactOnly && choosePlan(key)} className={`mt-8 w-full rounded-2xl px-4 py-3.5 text-sm font-black transition duration-300 disabled:cursor-not-allowed disabled:opacity-45 ${plan.featured ? 'bg-next-pink text-white shadow-[0_14px_38px_rgba(236,36,187,.18)] hover:brightness-110' : 'bg-white text-black hover:bg-white/90'}`}>{plan.contactOnly ? "Pro · preço em definição" : "Testar 7 dias grátis"}</button>
               </article>
             ))}
           </div>
@@ -517,20 +518,20 @@ export default function NextOSLanding() {
         </div>
       </section>
 
-      <div className="border-t border-white/8 bg-[#090909] px-5 py-5 text-center text-xs leading-6 text-white/50">Conexões autorizadas: Google Drive para organizar e enviar arquivos; Google Agenda para espelhar compromissos quando habilitado. <Link to="/next-os/privacidade.html" className="font-semibold text-next-cyan underline underline-offset-4">Como tratamos seus dados</Link>.</div>
-      <footer className="border-t border-white/8 px-5 py-8 sm:px-8"><div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 text-xs text-white/45 sm:flex-row"><Wordmark compact /><span>Gestão, IA e automação para quem vende e entrega projetos.</span><nav aria-label="Informações legais" className="flex flex-wrap justify-center gap-x-5 gap-y-2"><Link to="/next-os/privacidade.html" className="hover:text-white">Privacidade</Link><Link to="/next-os/termos.html" className="hover:text-white">Termos de Serviço</Link></nav></div></footer>
+      <div className="border-t border-white/8 bg-[#090909] px-5 py-5 text-center text-xs leading-6 text-white/50">Conexões autorizadas: Google Drive para organizar e enviar arquivos; Google Agenda para espelhar compromissos quando habilitado. <LegalLink to="/next-os/privacidade.html" className="font-semibold text-next-cyan underline underline-offset-4">Como tratamos seus dados</LegalLink>.</div>
+      <footer className="border-t border-white/8 px-5 py-8 sm:px-8"><div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 text-xs text-white/45 sm:flex-row"><Wordmark compact /><span>Gestão, IA e automação para quem vende e entrega projetos.</span><nav aria-label="Informações legais" className="flex flex-wrap justify-center gap-x-5 gap-y-2"><LegalLink to="/next-os/privacidade.html" className="hover:text-white">Privacidade</LegalLink><LegalLink to="/next-os/termos.html" className="hover:text-white">Termos de Serviço</LegalLink></nav></div></footer>
 
       {selectedPlan ? (
-        <div className="fixed inset-0 z-[120] overflow-y-auto bg-black/82 p-4 backdrop-blur-md" onClick={() => !loading && setSelectedPlan(null)}>
+        <div className="fixed inset-0 z-[120] overflow-y-auto bg-black/82 p-4 backdrop-blur-md" onClick={() => !loading && choosePlan(null)}>
           <div className="mx-auto my-8 w-full max-w-lg rounded-[1.75rem] border border-white/10 bg-[#0a0a0a] p-6 shadow-[0_35px_120px_rgba(0,0,0,.6)] sm:p-8" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-start justify-between gap-4">
               <div><p className="text-[10px] font-black uppercase tracking-[.18em] text-next-pink">Teste grátis Next OS</p><h2 className="mt-2 text-2xl font-black">Plano {PLANS[selectedPlan].name}</h2><p className="mt-1 text-sm leading-6 text-white/46">Teste grátis por 7 dias. Depois, a mensalidade é de {money(PLANS[selectedPlan].monthly)}/mês. O cartão é cadastrado no Stripe agora, mas a primeira cobrança acontece somente após o fim do teste. Cancele antes e não pague a mensalidade.</p></div>
-              <button type="button" disabled={loading} onClick={() => setSelectedPlan(null)} className="rounded-xl border border-white/10 bg-white/[.025] p-2 text-white/45 hover:text-white"><X className="h-4 w-4" /></button>
+              <button type="button" disabled={loading} onClick={() => choosePlan(null)} className="rounded-xl border border-white/10 bg-white/[.025] p-2 text-white/45 hover:text-white"><X className="h-4 w-4" /></button>
             </div>
             <form onSubmit={beginCheckout} className="mt-6 space-y-4">
-              <label className="block text-xs font-semibold text-white/55">Nome da empresa<input required minLength={2} value={form.empresaNome} onChange={(e) => setForm((old) => ({ ...old, empresaNome: e.target.value }))} className="mt-1.5 w-full rounded-xl border border-white/10 bg-white/[.045] px-4 py-3 text-sm text-white outline-none transition focus:border-next-pink/50" placeholder="Ex.: Studio Aurora" /></label>
-              <label className="block text-xs font-semibold text-white/55">Seu nome<input required minLength={2} value={form.adminNome} onChange={(e) => setForm((old) => ({ ...old, adminNome: e.target.value }))} className="mt-1.5 w-full rounded-xl border border-white/10 bg-white/[.045] px-4 py-3 text-sm text-white outline-none transition focus:border-next-pink/50" placeholder="Responsável pela conta" /></label>
-              <label className="block text-xs font-semibold text-white/55">E-mail do administrador<input required type="email" value={form.adminEmail} onChange={(e) => setForm((old) => ({ ...old, adminEmail: e.target.value }))} className="mt-1.5 w-full rounded-xl border border-white/10 bg-white/[.045] px-4 py-3 text-sm text-white outline-none transition focus:border-next-pink/50" placeholder="voce@empresa.com.br" /></label>
+              <label className="block text-xs font-semibold text-white/55">Nome da empresa<input required minLength={2} value={form.empresaNome} disabled={sales?.native && loading} onChange={(e)=>changeField("empresaNome",e.target.value)} className="mt-1.5 w-full rounded-xl border border-white/10 bg-white/[.045] px-4 py-3 text-sm text-white outline-none transition focus:border-next-pink/50" placeholder="Ex.: Studio Aurora" /></label>
+              <label className="block text-xs font-semibold text-white/55">Seu nome<input required minLength={2} value={form.adminNome} disabled={sales?.native && loading} onChange={(e)=>changeField("adminNome",e.target.value)} className="mt-1.5 w-full rounded-xl border border-white/10 bg-white/[.045] px-4 py-3 text-sm text-white outline-none transition focus:border-next-pink/50" placeholder="Responsável pela conta" /></label>
+              <label className="block text-xs font-semibold text-white/55">E-mail do administrador<input required type="email" value={form.adminEmail} disabled={sales?.native && loading} onChange={(e)=>changeField("adminEmail",e.target.value)} className="mt-1.5 w-full rounded-xl border border-white/10 bg-white/[.045] px-4 py-3 text-sm text-white outline-none transition focus:border-next-pink/50" placeholder="voce@empresa.com.br" /></label>
               {error ? <div className="rounded-xl border border-red-400/20 bg-red-400/10 px-3 py-2 text-xs text-red-200">{error}</div> : null}
               <button disabled={loading} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-next-pink px-4 py-3.5 text-sm font-black shadow-[0_14px_38px_rgba(236,36,187,.18)] disabled:opacity-60">{loading ? <><Loader2 className="h-4 w-4 animate-spin" />Abrindo teste...</> : "Começar teste de 7 dias"}</button>
               <p className="text-center text-[11px] leading-5 text-white/32">Checkout seguro do Stripe · cartão cadastrado agora · primeira cobrança após 7 dias.</p>
