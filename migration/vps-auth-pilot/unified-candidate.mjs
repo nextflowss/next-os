@@ -107,7 +107,7 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
  if(operational!==undefined){
   const {createNativeOperationalService}=await import('./native-operational-service.mjs');
   const {createNativeOperationalHttp}=await import('./native-operational-http.mjs');
-  nativeOperational=createNativeOperationalHttp({origin,execute:createNativeOperationalService({withTransaction:operational.withTransaction,key:operational.key,push:operational.push,
+  nativeOperational=createNativeOperationalHttp({origin,transcription:operational.transcription,execute:createNativeOperationalService({withTransaction:operational.withTransaction,key:operational.key,push:operational.push,
    record:createPrivacyAudit({key:staffKeys.auditKey,append:postgresAuditAppend(pools.audit)})})});
  }
  const portal=createPilotHandler({origin,preview:true,reactAssets:verifiedAssets,identifierLogin:createIdentifierLogin(pools.portal,identifierKey),

@@ -5,9 +5,9 @@ const validObject=v=>v&&typeof v==='object'&&!Array.isArray(v);
 const api='/api/v1/native/authorized-data';
 const operations=new Set(['list_resources','list_related_records','get_record','list_financial_settlements','list_time_entries','settle_financial','reverse_financial','settle_financial_batch','generate_contract_financial','create_recurring_tasks','command']);
 export function createNativeClient({transport=globalThis.fetch?.bind(globalThis),navigate=path=>window.location.assign(path)}={}){
- async function post(path,payload){
+ async function post(path,payload,{multipartCompany}={}){
   if(typeof transport!=='function')throw denied();
-  const r=await transport(path,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  const r=await transport(path,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',...(multipartCompany?{headers:{'X-NextOS-Company':multipartCompany},body:payload}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})});
   let value;try{value=await r.json();}catch{throw Object.assign(new Error('Resposta inválida do servidor independente.'),{status:503,code:'INVALID_DATA_RESPONSE'});}
   if(!r.ok)throw Object.assign(new Error(typeof value?.error==='string'?value.error:'Solicitação recusada.'),{status:r.status,code:typeof value?.code==='string'?value.code:'NATIVE_REQUEST_FAILED'});
   if(!validObject(value)||value.error)throw denied();
@@ -25,6 +25,15 @@ export function createNativeClient({transport=globalThis.fetch?.bind(globalThis)
   functions:{
    async invoke(name,payload={}){
     if(!validObject(payload))throw denied();
+    if(name==='transcribeAudio'){
+     if(typeof payload.empresaId!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(payload.empresaId)||
+       !(payload.audio instanceof File)||payload.audio.size===0||payload.audio.size>12*1024*1024||
+       Object.keys(payload).some(k=>!['empresaId','audio'].includes(k)))throw denied();
+     const form=new FormData();
+     form.set('empresaId',payload.empresaId);
+     form.set('audio',payload.audio,'audio');
+     return {data:await post(api,form,{multipartCompany:payload.empresaId})};
+    }
     if(name==='manageNextOSAccess'){
      if(payload.operation==='list_my_workspaces')return {data:await post(api,{operation:'native_workspaces'})};
      if(payload.operation==='resolve_current_access')return {data:await post(api,{operation:'resolve_current_access',empresaId:payload.empresaId})};

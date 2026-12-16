@@ -163,7 +163,7 @@ export function createNativeOperationalService({withTransaction,record,key,push}
  const secret=Buffer.from(key);
  if(push&&Buffer.isBuffer(push.key)&&push.key.equals(secret))throw TypeError('Independent push key required');
  const pushRegistry=push===undefined?null:createNativePushRegistry(push);
- return async({token,body})=>{
+ return async({token,body,transcriptionPermission})=>{
   if(typeof token!=='string'||!tokenPattern.test(token))return reply(401,'UNAUTHENTICATED');
   if(['native_session','native_workspaces'].includes(body?.operation)){
    if(!plain(body)||Object.keys(body).some(k=>k!=='operation'))return reply(400,'INVALID_NATIVE_REQUEST');
@@ -181,6 +181,22 @@ export function createNativeOperationalService({withTransaction,record,key,push}
      }))});
     });
    }catch{return reply(503,'NATIVE_SERVICE_UNAVAILABLE');}
+  }
+  if(transcriptionPermission==='preflight'||transcriptionPermission==='ready'){
+   if(!validId(body?.empresaId))return reply(400,'INVALID_NATIVE_SCOPE');
+   try {
+    return await withTransaction(async db=>{
+     const {rows}=await db.query(nativeScopeSql,[hash(token),body.empresaId]);
+     const scope=rows.length===1?validatedScope(rows[0],body.empresaId):null;
+     const profile=scope?{...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true}:null;
+     if(!profile||(!canPerform(profile,'use_ai','CentralIA')&&!canPerform(profile,'use_ai','PecaConteudo'))){
+      await record({action:'access',outcome:'denied'});
+      return reply(403,'FORBIDDEN');
+     }
+     if(transcriptionPermission==='ready')await record({action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId});
+     return Response.json({allowed:true});
+    });
+   } catch { return reply(503,'NATIVE_SERVICE_UNAVAILABLE'); }
   }
   let write,batch,automation;try{write=checkedBody(body);if(write==='finance')body=body.operation==='reverse_financial'?normalizeNativeReversal(body):normalizeNativeSettlement(body);if(write==='batch')batch=normalizeFinanceBatch(body);if(write==='automation')automation=normalizeNativeAutomation(body);if(write==='agenda')body=normalizeAgendaCommand(body);if(write==='crm')body=normalizeCrmLifecycle(body);if(write==='module')body=normalizeModuleLifecycle(body);if(write==='push')body=normalizePushRequest(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
   try{
