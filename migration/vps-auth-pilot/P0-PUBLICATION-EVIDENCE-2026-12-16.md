@@ -22,3 +22,8 @@
 ## Reversão e preservação
 
 O Traefik e o PostgreSQL temporários foram removidos após os testes. Não houve alteração no contêiner permanente, banco operacional, DNS, roteamento público, usuários ou permissões reais. A reversão do aplicativo permanece documentada em `PRIVATE-APP-CONTAINER-2026-12-16.md`.
+
+## Conferências adicionais
+
+- Consulta somente leitura com os papéis do aplicativo no banco real: primeiro acesso desligado; 0 identidades habilitadas, 0 vínculos habilitados, 0 links nativos elegíveis e 0 vínculos de PDF Cliente aprovados no portal nativo. Isso não é uma contagem de usuários ou links do Base44.
+- O commit de revisão [5223ffe](https://github.com/nextflowss/next-os/commit/5223ffe11eff65eeb91ac3ace1f64d9e17383914) preserva a diferença entre admin da empresa e administrador principal, sem autorizar acesso. Seus 18 testes Node passaram. Na VPS, PostgreSQL 16 descartável aceitou o DDL, negou privilégios de leitura e escrita aos papéis testados, impediu duplicidade do principal e papel incompatível, e desfez a transação de teste. Resultado: `PG16_PLATFORM_HOLD_DDL_ACL_AND_ROLLBACK_OK`. Nenhum papel, vínculo, convite ou login real foi alterado ou ativado.
