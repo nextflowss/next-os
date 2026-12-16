@@ -1,5 +1,5 @@
 # Comercial nativo: ativação de workspace (candidato isolado)
- 
+
 O retorno do Stripe e o token do checkout, isoladamente, nunca criam conta.
 O serviço realiza a ativação somente depois de o estado OAuth de uso único
 estar vinculado à sessão original do checkout, de o backend verificar o
@@ -18,7 +18,7 @@ recebe a capacidade de ativar; o de callback não lê tabelas financeiras,
 não altera gates e não pode emitir acesso por um endpoint de browser genérico.
 O registro de vínculo e as FKs fornecem a trilha durável do provisionamento,
 sem guardar token OAuth, comprovante bruto, segunda cópia de e-mail ou senha.
- 
+
 O callback recebe o hash do comprovante pelo estado OAuth autenticado,
 não pelo callback do navegador. O checkout canônico é bloqueado na mesma
 transação durante o provisionamento. Duas sessões de ativação para o mesmo
@@ -28,9 +28,9 @@ reaproveitados. Um conflito de unicidade desfaz o conjunto inteiro;
 retentativa com o mesmo Google e comprovante só retorna positivo para
 o vínculo intacto e autorizado. O novo administrador não recebe a
 permissão de administrador da plataforma.
- 
+
 ## Limites e portas fechadas
- 
+
 - `workspace_activation_available` e `workspace_provisioned` só saem da
   camada interna depois de validar o token do checkout com o estado pago
   canônico. Diferenciam aptidão do provisionamento efetivamente persistido,
@@ -60,7 +60,7 @@ permissão de administrador da plataforma.
   no runtime e não derrubar estruturas/dados. Após qualquer uso real o
   rollback precisa reconciliar Stripe e as contas criadas, nunca apagar
   cliente, fatura, workspace ou identidade.
- 
+
 Teste com a versão de PGlite já fixada no CI (`0.3.16`): execute
 `node --test migration/vps-auth-pilot/native-sales-entitlement.test.mjs`
 num checkout de teste que inclua a migração do armazenamento comercial.
