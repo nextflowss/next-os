@@ -117,8 +117,8 @@ jobs:
           grep -Fq '/pilot/staff/login' "$dir/login.js"
           ! grep -Eq 'base44\.app|@base44/sdk' "$dir/login.js"
           node --test migration/vps-auth-pilot/native-login-ui.test.mjs
-      - name: Regression of the original shared frontend planners
-        run: npm run test:frontend -- src/features/os/financeiro/batchSettlement.test.js src/services/contratos/contract-cycle-period.test.js src/services/contratos/contract-financial-schedule.matching.test.js src/services/contratos/contract-financial-schedule.test.js
+      - name: Regression of the original shared frontend planners and project save retries
+        run: npm run test:frontend -- src/features/os/projetos/project-save-attempt.test.js src/features/os/financeiro/batchSettlement.test.js src/services/contratos/contract-cycle-period.test.js src/services/contratos/contract-financial-schedule.matching.test.js src/services/contratos/contract-financial-schedule.test.js
       - name: Compile original React application with native adapter and no Base44 SDK
         run: |
           set -euo pipefail

@@ -1,10 +1,11 @@
 // @ts-nocheck
 import { ListToolbar } from "@/components/os/ListToolbar";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Archive, Briefcase, DollarSign, FileCheck2, FolderOpen, Layers3, ListChecks, Pencil, Plus, RefreshCw, RotateCcw, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/AuthContext";
+import { appParams } from "@/lib/app-params";
 import { authorizedDataService } from "@/services/access/access.service";
 import { ResponsibleStatus, ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
 import { useResponsibleDirectory } from "@/hooks/next-os/useNextOS";
@@ -17,13 +18,15 @@ import { localDateKey } from "@/features/os/dashboard/production-dashboard";
 import { driveService } from "@/services/drive/drive.service";
 import { CompactActionsMenu } from "@/components/os/CompactActionsMenu";
 import { FilterDisclosure } from "@/components/os/FilterDisclosure";
+import { createProjectSaveAttempt } from "@/features/os/projetos/project-save-attempt";
 import { ProjectLifecycleDialog } from "@/features/os/projetos/ProjectLifecycleDialog";
 import { ProjectStructureDialog } from "@/features/os/projetos/ProjectStructureDialog";
 import { PortalShareDialog } from "@/features/os/ciclos/PortalShareDialog";
 import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 import { publicUrl } from "@/lib/public-origin";
 import { portalShareErrorMessage } from "@/features/os/ciclos/portalShareNavigation";
-import { upsertConfirmedRecords } from "@/services/access/operational-cache";
+import { getOperationalAccessScope, upsertConfirmedRecords } from "@/services/access/operational-cache";
+import { getCurrentAccessProfile, getSelectedNextOSEmpresaId } from "@/security/access-session";
 
 const STATUS = ["planejamento", "agendado", "em_andamento", "aprovacao", "concluido", "cancelado"];
 const PROJECT_HEALTH = {
@@ -291,8 +294,26 @@ export default function OSProjetos() {
 function ProjetoModal({ projeto, initial, clientes, catalogo, canSave, isAdmin, onClose, onSave, onFailure }) {
   const [form, setForm] = useState(projeto || initial || {});
   const [saving, setSaving] = useState(false);
+  const [confirmationPending, setConfirmationPending] = useState(false);
+  const attemptRef = useRef(null);
+  if (!attemptRef.current) attemptRef.current = createProjectSaveAttempt(() => {
+    const active = getCurrentAccessProfile();
+    return active?.empresa_id && active.empresa_id === getSelectedNextOSEmpresaId()
+      ? getOperationalAccessScope() : "";
+  });
+  const attempt = attemptRef.current;
+  const native = appParams.nativeSession === true;
+  const requestClose = () => {
+    if (native && attempt.isBusy()) return;
+    if (native && attempt.needsConfirmation()) {
+      if (!window.confirm("A gravação pode ter sido concluída. Fechar sem confirmar? Confira a lista antes de criar outro projeto.")) return;
+      void onSave();
+    }
+    onClose();
+  };
   const set = (field, value) => setForm((current) => ({ ...current, [field]: value }));
   const save = async () => {
+    if (native && !attempt.canSubmit()) return;
     setSaving(true);
     try {
       const data = {
@@ -314,28 +335,44 @@ function ProjetoModal({ projeto, initial, clientes, catalogo, canSave, isAdmin, 
         } : {}),
       };
       const expectedRevision = projeto?.native_revision;
-      if (!expectedRevision) onClose();
-      await authorizedDataService.command("Projeto", form.id ? "update" : "create", {
+      const action = form.id ? "update" : "create";
+      const options = {
         ...(form.id ? { id: form.id } : {}),
         ...(expectedRevision ? { expectedRevision } : {}),
         data,
-      });
-      if (expectedRevision) onClose();
+      };
+      if (!native && !expectedRevision) onClose();
+      if (native) {
+        const record = await attempt.submit(action, options, (method, payload) =>
+          authorizedDataService.command("Projeto", method, payload));
+        if (!record) return;
+      } else {
+        await authorizedDataService.command("Projeto", action, options);
+      }
+      if (native || expectedRevision) onClose();
       void onSave();
     } catch (error) {
       if (["PROJECT_REVISION_CHANGED", "PROJECT_REVISION_REQUIRED"].includes(error?.code)) {
         toast.error("O projeto mudou. Abra novamente para conferir os dados antes de salvar.");
         onClose();
         void onSave();
+      } else if (error?.code === "PROJECT_SAVE_SCOPE_CHANGED") {
+        toast.error(error.message);
+        onClose();
+        void onSave();
+      } else if (native && attempt.needsConfirmation()) {
+        setConfirmationPending(true);
+        toast.error("Não foi possível confirmar a gravação. Tente confirmar o mesmo envio.");
       } else {
         toast.error(error?.message || "Não foi possível salvar o projeto.");
-        onFailure?.();
+        if (!native) onFailure?.();
       }
     }
     finally { setSaving(false); }
   };
-  return <div className="os-modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}><div className="os-modal-panel max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(e) => e.stopPropagation()}>
-    <div className="os-modal-header mb-5 flex justify-between"><div><h2 className="text-xl font-black">{form.id ? "Editar projeto" : "Novo projeto"}</h2><p className="text-xs text-muted-foreground">Use para vídeo institucional, produção One-Demand, campanha, site ou outro trabalho com começo e fim.</p></div><button onClick={onClose}><X className="h-5 w-5" /></button></div>
+  return <div className="os-modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={requestClose}><div className="os-modal-panel max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-y-auto rounded-2xl border border-border bg-card p-6" onClick={(e) => e.stopPropagation()}>
+    <div className="os-modal-header mb-5 flex justify-between"><div><h2 className="text-xl font-black">{form.id ? "Editar projeto" : "Novo projeto"}</h2><p className="text-xs text-muted-foreground">Use para vídeo institucional, produção One-Demand, campanha, site ou outro trabalho com começo e fim.</p></div><button onClick={requestClose} aria-label="Fechar projeto" disabled={native && saving}><X className="h-5 w-5" /></button></div>
+    <fieldset className="min-w-0" disabled={native && (saving || confirmationPending)}>
     <div className="grid gap-3 md:grid-cols-2">
       <Field label="Nome do projeto *"><input value={form.nome_projeto || ""} onChange={(e) => set("nome_projeto", e.target.value)} className={inputClass} /></Field>
       <Field label="Cliente *"><select value={form.cliente_id || ""} onChange={(e) => set("cliente_id", e.target.value)} disabled={!isAdmin && !!form.id} className={inputClass}><option value="">Selecionar...</option>{clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></Field>
@@ -349,7 +386,9 @@ function ProjetoModal({ projeto, initial, clientes, catalogo, canSave, isAdmin, 
       {isAdmin ? <><Field label="Valor de venda (R$)"><input type="number" step="0.01" value={form.valor_venda ?? 0} onChange={(e) => set("valor_venda", e.target.value)} className={inputClass} /></Field><Field label="Custo interno (R$)"><input type="number" min="0" step="0.01" value={form.custo_interno ?? 0} onChange={(e) => set("custo_interno", e.target.value)} className={inputClass} /><p className="mt-1 text-xs text-muted-foreground">Copiado do Catálogo quando houver serviço selecionado. Em projeto personalizado, informe manualmente.</p></Field></> : null}
     </div>
     <div className="mt-3 space-y-3"><Field label="Briefing"><textarea rows={4} value={form.briefing || ""} onChange={(e) => set("briefing", e.target.value)} className={`${inputClass} resize-none`} /></Field><Field label="Observações"><textarea rows={3} value={form.observacoes || ""} onChange={(e) => set("observacoes", e.target.value)} className={`${inputClass} resize-none`} /></Field></div>
-    <div className="os-modal-footer mt-6 flex justify-end gap-3"><button onClick={onClose} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm">Cancelar</button>{canSave ? <button onClick={() => void save()} disabled={saving || !form.nome_projeto || !form.cliente_id || !form.responsavel_id || !form.prazo} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Salvando..." : "Salvar projeto"}</button> : null}</div>
+    </fieldset>
+    {confirmationPending ? <p role="status" className="mt-3 text-sm text-muted-foreground">A gravação pode ter sido concluída. Confirme o mesmo envio antes de editar estes dados.</p> : null}
+    <div className="os-modal-footer mt-6 flex justify-end gap-3"><button onClick={requestClose} disabled={native && saving} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm">Cancelar</button>{canSave ? <button onClick={() => void save()} disabled={saving || !form.nome_projeto || !form.cliente_id || !form.responsavel_id || !form.prazo} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Salvando..." : confirmationPending ? "Confirmar envio" : "Salvar projeto"}</button> : null}</div>
   </div></div>;
 }
 
