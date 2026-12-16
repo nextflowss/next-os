@@ -31,12 +31,26 @@ export function privateDbConfig(database,kind,password){
   ssl:false,max:2,connectionTimeoutMillis:3000,statement_timeout:15000,idleTimeoutMillis:10000,
   application_name:'nextos-private-'+kind};
 }
+const systemdCredentialDirectory='/run/credentials/nextos-private.service';
+export async function privateCredentialModeAllowed(dir,stat,uid,inspectDirectory=lstat){
+ if(!stat.isFile()||![0,uid].includes(stat.uid))return false;
+ if((stat.mode&0o077)===0)return true;
+ // systemd grants the unit user read access via an ACL. Its mask appears
+ // as group-read in stat; never accept that mode in ordinary directories.
+ if(dir!==systemdCredentialDirectory||!(uid>0)||stat.uid!==0||stat.gid!==0||
+    (stat.mode&0o7777)!==0o440)return false;
+ for(const path of ['/','/run','/run/credentials',systemdCredentialDirectory]){
+  const parent=await inspectDirectory(path);
+  if(!parent.isDirectory()||parent.uid!==0||(parent.mode&0o022)!==0)return false;
+ }
+ return true;
+}
 export async function readPrivateCredential(dir,name,max){
  if(!/^[a-z][a-z0-9_-]{0,80}$/.test(name)||!Number.isInteger(max)||max<1)throw invalid();
  const file=await open(join(dir,name),constants.O_RDONLY|constants.O_NOFOLLOW);
  try{
   const stat=await file.stat();
-  if(!stat.isFile()||stat.size<1||stat.size>max||(stat.mode&0o077)!==0||![0,process.getuid()].includes(stat.uid))throw invalid();
+  if(stat.size<1||stat.size>max||!(await privateCredentialModeAllowed(dir,stat,process.getuid())))throw invalid();
   return await file.readFile('utf8');
  }finally{await file.close();}
 }

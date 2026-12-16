@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
-import {privateRoles,parsePrivateSettings,privateDbConfig,parsePrivateKeys,parsePrivateGoogle,privateTransaction,verifyPrivateRole,openPrivatePools} from './native-private-runtime.mjs';
+import {privateRoles,privateCredentialModeAllowed,parsePrivateSettings,privateDbConfig,parsePrivateKeys,parsePrivateGoogle,privateTransaction,verifyPrivateRole,openPrivatePools} from './native-private-runtime.mjs';
 const secret=()=>randomBytes(32).toString('hex');
 test('private service accepts only explicit local target and port; no arbitrary DB URI',()=>{
  assert.deepEqual(parsePrivateSettings({database:'nextos_migration_p0_20261216',port:18443}),{database:'nextos_migration_p0_20261216',port:18443,firstAccess:false});
@@ -38,4 +38,28 @@ test('private transactions commit or rollback, and discard a broken connection',
  failRollback=true;await assert.rejects(run(async()=>{throw Error('operation');}),/operation/);
  assert.deepEqual(queries,['BEGIN','select 1','COMMIT','BEGIN','ROLLBACK','BEGIN','ROLLBACK']);
  assert.deepEqual(released,[false,false,true]);
+});
+
+test('only a trusted canonical systemd credential directory permits its 0440 ACL mask',async()=>{
+ const dir='/run/credentials/nextos-private.service';
+ const uid=1234;
+ const file={isFile:()=>true,uid:0,gid:0,mode:0o100440};
+ const dirStat={isDirectory:()=>true,uid:0,mode:0o40755};
+ const checked=[];
+ const inspect=async path=>{checked.push(path);return path===dir?{...dirStat,mode:0o40550}:dirStat;};
+ assert.equal(await privateCredentialModeAllowed(dir,file,uid,inspect),true);
+ assert.deepEqual(checked,['/','/run','/run/credentials',dir]);
+ checked.length=0;
+ for(const [path,attrs,user] of [
+  ['/tmp/private',{},uid],[dir+'/../nextos-private.service',{},uid],[dir+'/',{},uid],
+  [dir,{},0],[dir,{uid},uid],[dir,{gid:uid},uid],[dir,{mode:0o100444},uid],
+  [dir,{mode:0o100640},uid],[dir,{mode:0o104440},uid],[dir,{isFile:()=>false},uid]
+ ])assert.equal(await privateCredentialModeAllowed(path,{...file,...attrs},user,inspect),false);
+ assert.deepEqual(checked,[]);
+ for(const unsafe of [{mode:0o40775},{mode:0o40757},{uid},{isDirectory:()=>false}]){
+  assert.equal(await privateCredentialModeAllowed(dir,file,uid,async path=>path==='/run/credentials'?{...dirStat,...unsafe}:dirStat),false);
+ }
+ assert.equal(await privateCredentialModeAllowed('/tmp/private',{...file,mode:0o100400},uid,inspect),true);
+ assert.equal(await privateCredentialModeAllowed('/tmp/private',{...file,uid,mode:0o100600},uid,inspect),true);
+ assert.equal(await privateCredentialModeAllowed('/tmp/private',{...file,uid:uid+1,mode:0o100600},uid,inspect),false);
 });
