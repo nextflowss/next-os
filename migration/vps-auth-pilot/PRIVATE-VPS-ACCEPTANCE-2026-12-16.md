@@ -1,0 +1,20 @@
+# Next OS | instalação privada na VPS | 16/12/2026
+
+**Decisão SDA: GO para serviço privado; NO-GO para publicação.**
+
+## Evidências de implantação
+- Revisão de execução `4ded000e288f85171ed594dffd369ddb93cfd7d4` partiu da revisão aprovada `4afb244`. O diff corrige o modo ACL 0440 das credenciais systemd no caminho canônico protegido, sem abrir outros caminhos; 5/5 testes focados no host. CI: [nativo](https://github.com/nextflowss/next-os/actions/runs/49893198493) (3 jobs) e [legado](https://github.com/nextflowss/next-os/actions/runs/49893198539) (1 job), todos verdes.
+- Build das interfaces login, original-ui e react concluído na VPS. `nextos-private.service` e `nextos-private-db.service` ativos e habilitados. Node sem privilégios administrativos; PostgreSQL 16 em contêiner sem rede, sem publish da porta 5432 e com socket Unix/SCRAM. O grupo da aplicação tem travessia sem escrita no diretório do socket.
+- O `--check` do serviço real abriu as 12 conexões independentes, comprovando os controles exigidos pelo inicializador. Não é teste de todas as ACLs ou RLS. Com TLS estrito, SNI do domínio original em loopback: `/health/live`, `/entrar`, `/os/` e `/auth/providers` HTTP 200; selagem pública `/health/ready` HTTP 503. O 200 de `/os/` comprova o shell, não acesso autenticado. Reinício somente da aplicação confirmou novo processo e retorno do HTTPS válido.
+- Backup prévio preservou os dois bancos do Next OS. A cópia operacional privada preservou 386 registros operacionais e 17 clientes, com hash igual no dump de dados de `nextos_native` contra a origem operacional na VPS. O acervo histórico original conserva 35.693 registros e 10 itens de manifesto. O schema aditivo do portal foi aplicado somente na cópia, sem gerar links ou perfis.
+- Backup local cifrado depois da instalação inclui dump, papéis e configuração; o exercício de restauração em contêiner temporário sem rede recuperou 386 registros, 17 clientes e 12 papéis. Esse contêiner foi removido. Isso não é verificação de cópia fora da VPS nem paridade de todos os arquivos com a origem.
+- Inicialização do novo banco e do aplicativo é condicionada ao volume cifrado montado. Não reiniciamos a VPS: após reinício a frio, se o volume estiver travado, é necessário desbloqueá-lo por via administrativa e iniciar o serviço. O banco anterior, Traefik público, DNS e demais sistemas foram preservados.
+
+## Bloqueios de publicação
+1. A cópia privada ainda tem zero identidades e vínculos. Manter primeiro acesso fechado. Faltam provisionamento transacional com perfil e concessões originais dos quatro usuários elegíveis, emissão individual protegida, homologação real Google e isolamento entre empresas. Não reativar os revogados nem inferir identidade pelo e-mail.
+2. Os 11 PDFs foram identificados na origem, mas não homologados no portal. O leitor de arquivo no inicializador devolve indisponível; faltam cópia privada, vínculos de versão/empresa e autorização de download. Também faltam homologação dos fluxos reais e cobertura restante da origem.
+3. Drive e Calendar exigem configuração por empresa e credenciais separadas; Drive, Calendar, UAZAPI, Meta, OpenAI, Push e os agendadores não foram ativados ou homologados neste deploy. O CLI dos workers ainda aplica o cheque rígido de permissões aos arquivos systemd, separado da correção do aplicativo; revisar antes do teste de configuração.
+4. Não houve instalação de certificado no Traefik público nem teste de renovação automática. O HTTPS validado é apenas o do serviço privado. Manter `/health/ready` 503 e não mudar DNS até os gates de aceitação.
+
+## Reversão
+Parar/desabilitar primeiro `nextos-private.service` e em seguida `nextos-private-db.service` se necessário. Preservar as duas revisões, o volume, os backups e o banco de origem. Reverter apenas a referência da revisão privada se apropriado e reexecutar `--check` antes de qualquer nova ativação (4afb244 não é fallback funcional com o modo systemd observado). Não restaurar sobre o banco ativo; primeiro recuperar a cópia em ambiente segregado e validar contagens, ACL e vínculos. Nenhum rollback de DNS é necessário nesta etapa.
