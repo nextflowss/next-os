@@ -107,7 +107,7 @@ export function createNativeStripeProvider({apiKey,accountId,livemode,fetcher=fe
    const v=await api('invoice_payments',{params:new URLSearchParams({'payment[type]':'payment_intent','payment[payment_intent]':paymentIntent,limit:'10'})});
    if(v?.object!=='list'||v.has_more!==false||!Array.isArray(v.data)||v.data.length>10||
     v.data.some(p=>p?.object!=='invoice_payment'||p.livemode!==livemode||p.payment?.payment_intent!==paymentIntent||!isStripeId(p.invoice,'invoice')))throw Error('stripe_invoice_payment_mismatch');
-   return v.data; 
+   return v.data;
   },
   async createSession({checkoutId,plan,priceId,email,origin,token,integrationIdentifier}){
    if(!checkoutShape.test(checkoutId)||!Object.hasOwn(nativeSalesPlans,plan)||!isStripeId(priceId,'price')||
