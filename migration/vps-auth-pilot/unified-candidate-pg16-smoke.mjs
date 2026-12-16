@@ -945,13 +945,20 @@ try {
   await q(await readFile(new URL('./native-private-role-grants.sql',import.meta.url),'utf8'));
   for(const [kind,pool] of Object.entries(realPools))await verifyPrivateRole(pool,kind,'nextos_staff_qa');
   await assert.rejects(verifyPrivateRole(db,'operational','nextos_staff_qa'),/ROLE_INVALID/);
+  // Catch a latent credential grant even when the audit role lacks schema USAGE.
+  await assert.rejects(realPools.audit.query('SELECT password_hash FROM nextos_auth.identity'),e=>e.code==='42501');
+  await q('GRANT SELECT(password_hash) ON nextos_auth.identity TO nextos_app_audit');
+  try{
+   await assert.rejects(verifyPrivateRole(realPools.audit,'audit','nextos_staff_qa'),/ROLE_INVALID/);
+  }finally{await q('REVOKE SELECT(password_hash) ON nextos_auth.identity FROM nextos_app_audit');}
+  await verifyPrivateRole(realPools.audit,'audit','nextos_staff_qa');
   await assert.rejects(realPools.operational.query('SELECT password_hash FROM nextos_auth.identity'),e=>e.code==='42501');
   await assert.rejects(realPools.operational.query("UPDATE nextos_native.operational_company SET read_ready=true"),e=>e.code==='42501');
   await assert.rejects(realPools.portal.query('SELECT token_hash FROM nextos_auth.session'),e=>e.code==='42501');
   const privateKeys=Object.fromEntries(['audit','limiter','identifier','portal','crm','operational'].map(k=>[k,randomBytes(32)]));
   handler=await createPrivateHandler({origin,pools:realPools,keys:privateKeys,google:{clientId:'qa.apps.googleusercontent.com',clientSecret:'qa-only-secret'},firstAccess:false,assets:{reactAssets:new Map()}});
   assert.equal((await call('/health/ready')).status,503);
-  assert.deepEqual((await call('/auth/providers')).body,{providers:['google'],firstAccess:false});
+  assert.deepEqual((await call('/auth/providers')).body,{providers:['google']});
   const signedIn=await call('/pilot/staff/login',{body:{email,password:pw}});
   assert.equal(signedIn.status,200);
   const privateCookie=signedIn.headers['set-cookie'].find(s=>s.startsWith('__Host-nextos_staff=')).split(';')[0];

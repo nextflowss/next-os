@@ -64,7 +64,10 @@ const roleQuery="SELECT current_user AS role, current_database() AS database, se
  "AND NOT EXISTS(SELECT 1 FROM pg_class WHERE relowner=r.oid) AND NOT EXISTS(SELECT 1 FROM pg_proc WHERE proowner=r.oid) AS nonowner, "+
  "NOT has_database_privilege(current_user,current_database(),'CREATE') AND "+
  "NOT EXISTS(SELECT 1 FROM pg_namespace WHERE left(nspname,7)='nextos_' AND has_schema_privilege(current_user,oid,'CREATE')) AS no_ddl, "+
- "has_column_privilege(current_user,'nextos_auth.identity','password_hash','SELECT') AS password_read, "+
+ // Resolve through catalog OIDs: name lookup requires schema USAGE even when checking denial.
+ "(SELECT has_column_privilege(current_user,c.oid,a.attnum,'SELECT') FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "+
+ "JOIN pg_attribute a ON a.attrelid=c.oid WHERE n.nspname='nextos_auth' AND c.relname='identity' "+
+ "AND a.attname='password_hash' AND a.attnum>0 AND NOT a.attisdropped) AS password_read, "+
  "NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "+
  "WHERE left(n.nspname,7)='nextos_' AND c.relkind IN ('r','p','v') "+
  "AND (c.relname IN ('identity','membership','operational_profile','operational_company','google_invitation_issuance_scope') OR right(c.relname,5)='_gate') "+
