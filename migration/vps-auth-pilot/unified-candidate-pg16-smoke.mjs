@@ -8,6 +8,7 @@ import {execFileSync} from 'node:child_process';
 import {createServer,request} from 'node:https';
 import {runInNewContext} from 'node:vm';
 import pg from 'pg';
+import {exerciseGoogleStaffEnrollment} from './native-staff-enrollment-qa.mjs';
 import {exerciseNativeDriveConsent} from './native-drive-consent-qa.mjs';
 import {exerciseNativeDriveVault} from './native-drive-consent-vault-qa.mjs';
 import {hashPassword} from './session.mjs';
@@ -25,7 +26,7 @@ const db=new pg.Pool({host:'127.0.0.1',password:(await readFile(secretFile,'utf8
 const pw=randomBytes(24).toString('hex'), email='staff-qa@example.invalid';
 const q=(...args)=>db.query(...args);
 const asRole=role=>({async query(sql,args){
-  if (!['qa_auth','qa_audit','qa_limit','qa_projects','qa_portal','qa_portal_retention','qa_drive_vault','qa_clients','qa_deliveries','qa_operational','qa_social_state','qa_social_federation','nextos_scheduler','nextos_drive_worker','nextos_calendar_worker'].includes(role)) throw Error('Role not allowed');
+  if (!['qa_auth','qa_audit','qa_limit','qa_projects','qa_portal','qa_portal_retention','qa_drive_vault','qa_clients','qa_deliveries','qa_operational','qa_social_state','qa_social_federation','qa_google_enroll','nextos_scheduler','nextos_drive_worker','nextos_calendar_worker'].includes(role)) throw Error('Role not allowed');
   const client=await db.connect();
   try {
     await client.query('BEGIN');
@@ -44,7 +45,7 @@ try {
  await exerciseNativeDriveConsent(q);
  process.stdout.write('NEXTOS_DRIVE_NATIVE_CONSENT_CALLBACK_PG16_OK\n');
  assert.equal((await q("SELECT count(*)::int AS n FROM pg_namespace WHERE nspname IN ('nextos_auth','nextos_privacy')")).rows[0].n,0);
- for (const f of ['schema','privacy-schema','staff-federated-schema','staff-limiter-schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-crm-lifecycle-schema','staff-deliveries-schema','native-operational-schema','native-module-lifecycle-schema','native-project-completion-schema','native-push-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-social-schema','native-daily-scheduler-schema','native-maintenance-schema','native-cycle-drive-schema','native-agenda-schema','native-calendar-source-schema']) await q(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
+ for (const f of ['schema','privacy-schema','staff-federated-schema','staff-limiter-schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-crm-lifecycle-schema','staff-deliveries-schema','native-operational-schema','native-module-lifecycle-schema','native-project-completion-schema','native-push-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-social-schema','native-staff-enrollment-schema','native-daily-scheduler-schema','native-maintenance-schema','native-cycle-drive-schema','native-agenda-schema','native-calendar-source-schema']) await q(await readFile(new URL('./'+f+'.sql',import.meta.url),'utf8'));
  const freshPortalSql=await readFile(new URL('./portal-schema.sql',import.meta.url),'utf8');
  const portalUpgradeSql=await readFile(new URL('./portal-session-upgrade.sql',import.meta.url),'utf8');
  const sessionDdl=portalUpgradeSql.match(/-- Only SHA-256[\s\S]+?(?=COMMIT;)/)?.[0];
@@ -860,6 +861,8 @@ try {
  console.log('NEXTOS_CANONICAL_BOOTSTRAP_PG16_OK');
  await exerciseNativeDriveVault(q,asRole('qa_drive_vault'));
  console.log('NEXTOS_DRIVE_CONSENT_VAULT_PG16_OK');
+ await exerciseGoogleStaffEnrollment(q,asRole);
+ console.log('NEXTOS_GOOGLE_STAFF_ENROLLMENT_SQL_PG16_OK');
  console.log('NEXTOS_UNIFIED_HTTPS_PG16_OK');
  console.log('OK: HTTPS local em '+qaHost+'; senha sem PIN; sessão SQL; isolamento; logout; auditoria; limitador; projetos somente leitura paginados; seletor de empresas por sessão, vínculo e permissão.');
  console.log((await q('select version()')).rows[0].version);
