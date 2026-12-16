@@ -23,6 +23,11 @@ token held only in memory. The return page immediately removes both parameters
 from the URL; a reload requires reopening the original return link. Activation
 becomes ready only on HTTP 200 and an explicit boolean `provisionado:true`,
 which must mean durable identity/workspace provisioning on the backend.
-Network failure or an unavailable service does not activate or redirect.
+Show the buyer Google CTA only when native status explicitly sets
+`ativacaoDisponivel:true` and the buyer is not provisioned. The CTA POSTs the
+same session/token to `/auth/checkout/google` with same-origin cookies; only
+the Google authorization route, PKCE and the exact existing Next OS callback
+are accepted. Authentication is separate from checkout. Network failures do
+not activate the workspace or redirect.
 Do not expose publicly until end-to-end sandbox verification and production
 checkout, webhook, idempotency, provisioning and legal route gates pass.
