@@ -74,12 +74,27 @@ jobs:
           cp src/lib/client-display.js src/lib/financial-display.js "$work/src/lib/"
           npm install --prefix "$work" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund pg@8.16.3
           openssl rand -hex 32 > "$work/pgpass"
-          docker run -d --name "$p" --publish 127.0.0.1::5432 --log-driver none \
+          # Both registries must serve the same byte-verified OCI index. Never fall back to a tag.
+          digest='sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6'
+          image=''
+          for repo in ghcr.io/rblaine95/postgres docker.io/library/postgres; do
+            ref="$repo@$digest"
+            if timeout 45 docker pull "$ref" &&
+               docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$ref" |
+                 grep -Eq "@${digest}$" &&
+               [ "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$ref")" = linux/amd64 ]; then
+              image="$ref"
+              break
+            fi
+          done
+          [ -n "$image" ] || { echo "::error::Pinned PostgreSQL image unavailable from both registries"; exit 1; }
+          printf 'Verified PostgreSQL QA image: %s\n' "$image"
+          docker run -d --pull=never --name "$p" --publish 127.0.0.1::5432 --log-driver none \
             --tmpfs /var/lib/postgresql/data:rw,nosuid,nodev,size=192m \
             -e POSTGRES_DB=nextos_staff_qa -e POSTGRES_USER=nextos_qa_owner \
             -e POSTGRES_PASSWORD_FILE=/run/nextos-qa-pgpass \
             --mount "type=bind,src=$work/pgpass,dst=/run/nextos-qa-pgpass,readonly" \
-            postgres@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6 \
+            "$image" \
             -c listen_addresses='*' >/dev/null
           for i in $(seq 1 30); do
             if docker exec "$p" pg_isready -q -h 127.0.0.1 -d nextos_staff_qa -U nextos_qa_owner; then break; fi
