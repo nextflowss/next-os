@@ -6,9 +6,10 @@ const workerCredentialDirectories=new Set([
  '/run/credentials/nextos-maintenance.service',
  '/run/credentials/nextos-cycle-drive.service',
  '/run/credentials/nextos-calendar.service',
- '/run/credentials/nextos-drive-provider-check.service'
+ '/run/credentials/nextos-drive-provider-check.service',
+ '/run/credentials/nextos-calendar-provider-check.service'
 ]);
-const credentialNames=new Set(['db-uri','google-credentials','drive-target']);
+const credentialNames=new Set(['db-uri','google-credentials','drive-target','calendar-target']);
 const invalid=()=>Error('WORKER_CREDENTIAL_INVALID');
 
 export async function workerCredentialModeAllowed(dir,stat,uid,inspectDirectory=lstat){
