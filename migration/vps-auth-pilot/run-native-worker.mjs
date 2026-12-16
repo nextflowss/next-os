@@ -1,7 +1,5 @@
 // Systemd one-shot entry point. Private credentials only; never run as owner.
-import {open} from 'node:fs/promises';
-import {constants} from 'node:fs';
-import {join} from 'node:path';
+import {readNativeWorkerCredential} from './native-worker-credentials.mjs';
 import {nativeWorkerDbConfig} from './native-worker-db-config.mjs';
 import {createDailyMaintenanceScheduler} from './native-daily-scheduler.mjs';
 import {executeNativeDailyMaintenance} from './native-maintenance.mjs';
@@ -9,14 +7,6 @@ import {createCycleDriveWorker} from './native-cycle-drive-worker.mjs';
 import {createCalendarWorker} from './native-calendar-worker.mjs';
 import {checkDriveProvider} from './native-drive-provider-preflight.mjs';
 import {createGoogleDriveCredentialResolver,createGoogleCalendarCredentialResolver,runWorkerTick} from './native-worker-tick.mjs';
-async function credential(dir,name,max){
- const f=await open(join(dir,name),constants.O_RDONLY|constants.O_NOFOLLOW);
- try{
-  const s=await f.stat();
-  if(!s.isFile()||s.size<1||s.size>max||(s.mode&0o077)!==0||![0,process.getuid()].includes(s.uid))throw Error('WORKER_CREDENTIAL_INVALID');
-  return await f.readFile('utf8');
- }finally{await f.close();}
-}
 async function main(){
  const [kind,mode,...extra]=process.argv.slice(2);
  if(!['maintenance','drive','calendar'].includes(kind)||!(['--check','--run'].includes(mode)||kind==='drive'&&mode==='--provider-check')||extra.length||typeof process.getuid!=='function'||process.getuid()===0)throw Error('WORKER_ARGUMENT_INVALID');
@@ -25,13 +15,13 @@ async function main(){
  const unit=mode==='--provider-check'?'nextos-drive-provider-check':defaultUnit;
  const dir=process.env.CREDENTIALS_DIRECTORY;
  if(dir!=='/run/credentials/'+unit+'.service')throw Error('WORKER_CREDENTIAL_INVALID');
- const resolver=kind==='maintenance'?null:(kind==='calendar'?createGoogleCalendarCredentialResolver:createGoogleDriveCredentialResolver)(JSON.parse(await credential(dir,'google-credentials',1024*1024)));
+ const resolver=kind==='maintenance'?null:(kind==='calendar'?createGoogleCalendarCredentialResolver:createGoogleDriveCredentialResolver)(JSON.parse(await readNativeWorkerCredential(dir,'google-credentials',1024*1024)));
  if(mode==='--provider-check'){
-  const target=JSON.parse(await credential(dir,'drive-target',4096));
+  const target=JSON.parse(await readNativeWorkerCredential(dir,'drive-target',4096));
   console.log(JSON.stringify(await checkDriveProvider({target,getAccessToken:resolver})));
   return true;
  }
- const dbConfig=nativeWorkerDbConfig((await credential(dir,'db-uri',4096)).trim(),role);
+ const dbConfig=nativeWorkerDbConfig((await readNativeWorkerCredential(dir,'db-uri',4096)).trim(),role);
  const {default:pg}=await import('pg');
  const db=new pg.Pool({...dbConfig,max:1,connectionTimeoutMillis:3000,statement_timeout:30000,idleTimeoutMillis:5000});
  const withConnection=async fn=>{
