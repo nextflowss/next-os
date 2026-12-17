@@ -1,4 +1,5 @@
 import {createCipheriv,createHash,randomBytes} from 'node:crypto';
+import {driveHandoffAad} from './native-drive-handoff-preflight.mjs';
 const sessionCookie='__Host-nextos_staff=';
 const id=(v,n=200)=>typeof v==='string'&&v.length<=n&&/^[A-Za-z0-9_-]+$/.test(v);
 const digest=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
@@ -31,7 +32,8 @@ export function createDriveConsentVault({pool,key}){
      typeof clientId!=='string'||clientId.length===0||clientId.length>255||!/^[-._A-Za-z0-9]+$/.test(clientId)||
      typeof refreshToken!=='string'||!refreshToken||refreshToken.length>8192||/[\x00-\x20\x7f]/.test(refreshToken))return false;
    const nonce=randomBytes(12), enc=createCipheriv('aes-256-gcm',workingKey,nonce);
-   enc.setAAD(Buffer.from(JSON.stringify(['nextos-drive-pending-v1',companyId,credentialRef,actorId])));
+   enc.setAAD(driveHandoffAad({companyId,credentialRef,actorId,clientId,
+    expectedPermissionId:target.expectedPermissionId,rootFolderId:target.rootFolderId}));
    const cipher=Buffer.concat([enc.update(JSON.stringify({clientId,refreshToken}),'utf8'),enc.final()]);
    if(cipher.length>10000)return false;
    const {rows}=await pool.query('SELECT nextos_drive_consent.stage_pending($1,$2,$3,$4,$5,$6,$7,$8,$9) AS staged',
