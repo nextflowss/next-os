@@ -9,6 +9,7 @@ const file=name=>readFile(new URL(name,import.meta.url),'utf8');
 const provider='https://accounts.google.com';
 const base={issuer:provider};
 const roleEnroll='nextos_app_sales_enroll',roleSales='nextos_app_sales';
+const approvedStaffCaps=Object.freeze({start:3,business:10,pro:20,pro_max:40});
 
 test('adapter does not query database for malformed Google proof or ID and requires strict booleans',async()=>{
  const calls=[];
@@ -87,19 +88,76 @@ test('postgres transaction: gates, verified buyer, launch-plan parity, idempoten
  await db.query("UPDATE nextos_sales.checkout SET trial_end=now()-interval '1 second' WHERE checkout_id=$1",[expired.id]);
  assert.equal(await activationReady(expired.id),false);
  assert.equal(await claim(expired),false);
- const rows=(await db.query(`SELECT e.company_id,c.payload AS company,p.payload AS profile,b.plan
+ const rows=(await db.query(`SELECT e.company_id,e.seat_limit,e.reserved_staff,c.payload AS company,p.payload AS profile,b.plan
    FROM nextos_sales.workspace_entitlement e JOIN nextos_sales.checkout b USING(checkout_id)
    JOIN nextos_native.operational_company c USING(company_id)
    JOIN nextos_native.operational_profile p ON p.company_id=e.company_id AND p.identity_id=e.identity_id
    ORDER BY b.plan`)).rows;
  assert.equal(rows.length,4);
- for(const {plan,company,profile} of rows){
+ for(const {plan,company,profile,seat_limit,reserved_staff} of rows){
    assert.deepEqual([...profile.modulos_habilitados].sort(),[...PLAN_MAX_MODULES[plan]].sort());
-   assert.equal(company.limite_usuarios,PLAN_USER_LIMITS[plan]);
+   assert.equal(company.limite_usuarios,approvedStaffCaps[plan]);
+   assert.equal(seat_limit,approvedStaffCaps[plan]);
+   assert.equal(reserved_staff,1);
    assert.equal(company.is_plataforma,false);
    assert.equal(profile.papel,'admin');
    assert.equal(profile.empresa_id,company.id);
  }
+ // Capacity is a PostgreSQL write invariant, even before Google first access.
+ // Existing (unmanaged) workspaces and legacy plan policy are not rewritten.
+ assert.deepEqual(PLAN_USER_LIMITS,{interno:500,start:2,business:5,pro:15,pro_max:30});
+ const seats=async companyId=>(await db.query(
+  'SELECT reserved_staff FROM nextos_sales.workspace_entitlement WHERE company_id=$1',[companyId])).rows[0]?.reserved_staff;
+ const addSeat=(companyId,staff,enabled)=>db.query(
+  "INSERT INTO nextos_auth.membership(identity_id,company_id,role,enabled) VALUES($1,$2,'operations',$3)",[staff,companyId,enabled]);
+ const enableSeat=(companyId,staff,enabled)=>db.query(
+  'UPDATE nextos_auth.membership SET enabled=$3 WHERE identity_id=$1 AND company_id=$2',[staff,companyId,enabled]);
+ const capError=e=>e.code==='23514'&&/seat limit reached/.test(e.message);
+ await db.exec(
+  "INSERT INTO nextos_auth.identity(id,email,enabled) SELECT 'qa-seat-'||i,'qa-seat-'||i||'@example.invalid',true FROM generate_series(1,41) n(i)");
+ for(const {plan,company_id:companyId} of rows){
+   const cap=approvedStaffCaps[plan], spare='qa-seat-41';
+   await db.query(
+    "INSERT INTO nextos_auth.membership(identity_id,company_id,role,enabled) SELECT 'qa-seat-'||i,$1,'operations',true FROM generate_series(1,$2) n(i)",[companyId,cap-1]);
+   assert.equal(await seats(companyId),cap);
+   await assert.rejects(addSeat(companyId,spare,true),capError);
+   assert.equal(await seats(companyId),cap);
+   await addSeat(companyId,spare,false);
+   await assert.rejects(enableSeat(companyId,spare,true),capError);
+   assert.equal(await seats(companyId),cap);
+   await enableSeat(companyId,'qa-seat-1',false);
+   assert.equal(await seats(companyId),cap-1);
+   await enableSeat(companyId,'qa-seat-1',false); // retry cannot release twice
+   await enableSeat(companyId,spare,true);
+   await enableSeat(companyId,spare,true); // retry cannot consume twice
+   assert.equal(await seats(companyId),cap);
+   await db.query('DELETE FROM nextos_auth.membership WHERE identity_id=$1 AND company_id=$2',[spare,companyId]);
+   assert.equal(await seats(companyId),cap-1);
+   await db.query(
+    "INSERT INTO nextos_auth.membership(identity_id,company_id,role,enabled) VALUES('qa-seat-2',$1,'operations',true) ON CONFLICT DO NOTHING",[companyId]);
+   assert.equal(await seats(companyId),cap-1);
+   const counted=(await db.query(
+    'SELECT count(*)::integer AS total FROM nextos_auth.membership WHERE company_id=$1 AND enabled',[companyId])).rows[0].total;
+   assert.equal(await seats(companyId),counted);
+ }
+ // A full target rolls back both sides of a reassignment, not just the insert.
+ const startTenant=rows.find(r=>r.plan==='start').company_id;
+ const businessTenant=rows.find(r=>r.plan==='business').company_id;
+ await enableSeat(businessTenant,'qa-seat-1',true);
+ await addSeat(startTenant,'qa-seat-41',true);
+ await assert.rejects(db.query(
+  'UPDATE nextos_auth.membership SET company_id=$2 WHERE company_id=$1 AND identity_id=$3',
+  [startTenant,businessTenant,'qa-seat-41']),capError);
+ assert.equal(await seats(startTenant),3);
+ assert.equal(await seats(businessTenant),10);
+ assert.equal((await db.query(
+  "SELECT company_id FROM nextos_auth.membership WHERE identity_id='qa-seat-41' AND enabled")).rows[0].company_id,startTenant);
+
+ await db.exec(
+  "INSERT INTO nextos_auth.membership(identity_id,company_id,role,enabled) SELECT 'qa-seat-'||i,'legacy-fixture','operations',true FROM generate_series(1,41) n(i)");
+ assert.equal(await seats('legacy-fixture'),undefined);
+ assert.equal((await db.query(
+  "SELECT count(*)::integer AS total FROM nextos_auth.membership WHERE company_id='legacy-fixture' AND enabled")).rows[0].total,41);
  const set=async status=>db.query('UPDATE nextos_sales.checkout SET status=$2 WHERE checkout_id=$1',[activeButUnpaid.id,status]);
  const company=rows.find(r=>r.plan==='pro_max').company_id;
  const allows=async id=>(await db.query('SELECT nextos_sales.workspace_billing_allows_access($1) AS allowed',[id])).rows[0].allowed;

@@ -31,6 +31,15 @@ permissão de administrador da plataforma.
 
 ## Limites e portas fechadas
 
+- Novos workspaces comerciais respeitam a capacidade de 3/10/20/40 usuários
+  internos (Start/Business/Pro/Pro Max), incluindo o administrador inicial.
+  Um vínculo de equipe habilitado ocupa vaga antes do primeiro acesso; desativar
+  libera vaga. O contador é transacional e isolado por empresa. Sessões do
+  portal não são vínculos de equipe e não entram no limite. Os limites
+  armazenados das empresas legadas e o escopo de convites permanecem intactos.
+  Esta regra não habilita emissão, reenvio ou remoção de convites na interface.
+
+
 - `workspace_activation_available` e `workspace_provisioned` só saem da
   camada interna depois de validar o token do checkout com o estado pago
   canônico. Diferenciam aptidão do provisionamento efetivamente persistido,

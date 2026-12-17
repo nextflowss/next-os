@@ -12,10 +12,47 @@ CREATE TABLE nextos_sales.workspace_entitlement (
   checkout_id text PRIMARY KEY REFERENCES nextos_sales.checkout(checkout_id),
   company_id text NOT NULL UNIQUE REFERENCES nextos_native.operational_company(company_id),
   identity_id text NOT NULL UNIQUE,
+  seat_limit integer NOT NULL CHECK (seat_limit IN (3,10,20,40)),
+  reserved_staff integer NOT NULL CHECK (reserved_staff BETWEEN 0 AND seat_limit),
   granted_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   FOREIGN KEY (identity_id,company_id) REFERENCES nextos_auth.membership(identity_id,company_id)
 );
 REVOKE ALL ON nextos_sales.workspace_activation_gate,nextos_sales.workspace_entitlement FROM PUBLIC;
+
+-- Only checkout-managed workspaces have an entitlement row. An enabled staff
+-- membership reserves a seat even before Google first access; a portal session
+-- is a different table and must not count. UPDATE of the durable entitlement
+-- row serializes concurrent admissions without counting a stale snapshot.
+CREATE FUNCTION nextos_sales.enforce_staff_capacity()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $f$
+DECLARE previous_company text; next_company text;
+BEGIN
+  IF TG_OP <> 'INSERT' AND OLD.enabled THEN previous_company:=OLD.company_id; END IF;
+  IF TG_OP <> 'DELETE' AND NEW.enabled THEN next_company:=NEW.company_id; END IF;
+  IF previous_company IS NOT DISTINCT FROM next_company THEN RETURN NULL; END IF;
+
+  -- Releasing first is safe: if the other workspace is full, the exception
+  -- aborts the entire membership change including this release.
+  IF previous_company IS NOT NULL THEN
+    UPDATE nextos_sales.workspace_entitlement SET reserved_staff=reserved_staff-1
+     WHERE company_id=previous_company AND reserved_staff>0;
+    IF NOT FOUND AND EXISTS (SELECT 1 FROM nextos_sales.workspace_entitlement WHERE company_id=previous_company)
+    THEN RAISE EXCEPTION 'Managed staff seat count is inconsistent' USING ERRCODE='23514'; END IF;
+  END IF;
+  IF next_company IS NOT NULL THEN
+    UPDATE nextos_sales.workspace_entitlement SET reserved_staff=reserved_staff+1
+     WHERE company_id=next_company AND reserved_staff<seat_limit;
+    IF NOT FOUND AND EXISTS (SELECT 1 FROM nextos_sales.workspace_entitlement WHERE company_id=next_company)
+    THEN RAISE EXCEPTION 'Managed staff seat limit reached' USING ERRCODE='23514'; END IF;
+  END IF;
+  RETURN NULL;
+END
+$f$;
+REVOKE ALL ON FUNCTION nextos_sales.enforce_staff_capacity() FROM PUBLIC;
+CREATE TRIGGER nextos_sales_staff_capacity
+AFTER INSERT OR UPDATE OF enabled,company_id OR DELETE ON nextos_auth.membership
+FOR EACH ROW EXECUTE FUNCTION nextos_sales.enforce_staff_capacity();
+
 
 -- Only for internal consumers. Never use this function to infer ownership.
 -- Unknown legacy workspaces must follow their existing authorization, not this gate.
@@ -132,9 +169,9 @@ BEGIN
     OR EXISTS(SELECT 1 FROM nextos_auth.federated_identity WHERE provider='google' AND issuer=p_issuer AND subject=p_subject)
   THEN RETURN false; END IF;
 
-  -- No platform flag or browser-supplied roles. Parity with PLAN_MAX_MODULES
-  -- and PLAN_USER_LIMITS is asserted in the regression test.
-  user_limit:=CASE sold.plan WHEN 'start' THEN 2 WHEN 'business' THEN 5 WHEN 'pro' THEN 15 WHEN 'pro_max' THEN 30 ELSE NULL END;
+  -- No platform flag or browser-supplied tiers. Legacy plan caps remain
+  -- separate; these approved limits apply only to checkout-managed accounts.
+  user_limit:=CASE sold.plan WHEN 'start' THEN 3 WHEN 'business' THEN 10 WHEN 'pro' THEN 20 WHEN 'pro_max' THEN 40 ELSE NULL END;
   IF user_limit IS NULL THEN RETURN false; END IF;
   modules:='["hoje","visao_geral","projetos","ciclos","tarefas","pecas","roteiros_ia","clientes","propostas_ia","contratos","financeiro","catalogo","documentacao","configuracoes","usuarios"]'::jsonb;
   IF sold.plan<>'start' THEN modules:=modules||'["financeiro_caixa","central_ia_producao","central_ia_comercial"]'::jsonb; END IF;
@@ -156,8 +193,10 @@ BEGIN
       'arquivado',false,'modulos_habilitados',modules,'categorias_responsabilidade','[]'::jsonb,'criado_em',phase_time,'ativado_em',phase_time));
     INSERT INTO nextos_auth.federated_identity(provider,issuer,subject,identity_id,enabled)
     VALUES('google',p_issuer,p_subject,identity_id_new,true);
-    INSERT INTO nextos_sales.workspace_entitlement(checkout_id,company_id,identity_id)
-    VALUES(sold.checkout_id,workspace_id,identity_id_new);
+    -- This workspace and its one enabled owner were just created in the same
+    -- transaction, before the entitlement existed for the membership trigger.
+    INSERT INTO nextos_sales.workspace_entitlement(checkout_id,company_id,identity_id,seat_limit,reserved_staff)
+    VALUES(sold.checkout_id,workspace_id,identity_id_new,user_limit,1);
   EXCEPTION WHEN unique_violation THEN
     -- Race with existing enrollment or another checkout. PL/pgSQL subtransaction
     -- rolls back company/profile/member/link, with no auto-link or grant.
