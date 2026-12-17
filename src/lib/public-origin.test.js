@@ -10,7 +10,7 @@ function simulate(pathname, hostname = LEGACY_BASE44_HOST) {
 }
 
 describe("Base44 contingency for staff access", () => {
-  it.each(["/entrar", "/entrar/", "/os", "/os/", "/os/clientes", "/os/config/empresas"])(
+  it.each(["/entrar", "/entrar/", "/os", "/os/", "/os/clientes", "/os/config/empresas", "/portal", "/portal/", "/acompanhar/a", "/acompanhar/Ab_9-/"])(
     "keeps %s on the existing authenticated origin", (path) => {
       const replace = simulate(path);
       expect(redirectLegacyHostToCanonical()).toBe(false);
@@ -18,7 +18,7 @@ describe("Base44 contingency for staff access", () => {
     },
   );
 
-  it.each(["/", "/next-os", "/oscar", "/entrar-outro", "/portal", "/acompanhar/a"])(
+  it.each(["/", "/next-os", "/oscar", "/entrar-outro", "/portal-outro", "/acompanhar/a/extra"])(
     "preserves the canonical redirect outside the staff routes: %s", (path) => {
       const replace = simulate(path);
       expect(redirectLegacyHostToCanonical()).toBe(true);
