@@ -28,7 +28,7 @@ GRANT SELECT (flow_hash,browser_hash,company_id,actor_id,session_ref,expires_at,
   ON nextos_drive_consent.flow TO nextos_app_drive_consent_state;
 GRANT DELETE ON nextos_drive_consent.flow TO nextos_app_drive_consent_state;
 GRANT EXECUTE ON FUNCTION nextos_drive_consent.authorized_target(text,text),
-  nextos_drive_consent.stage_pending(text,text,text,text,text,bytea,bytea,bytea)
+  nextos_drive_consent.stage_pending(text,text,text,text,text,text,bytea,bytea,bytea)
   TO nextos_app_drive_consent_vault;
 ```
 
@@ -51,3 +51,14 @@ must pass separately; no consent was requested, no credential promoted,
 and no Drive/Calendar worker enrolled or enabled. To revert, leave the
 feature off or revert this candidate change in isolation; keep existing
 state and never delete already staged credentials as a rollback shortcut.
+
+## PostgreSQL 16.16 verification
+
+The real database catalog must resolve the deposit routine with six text
+arguments and three byte arrays. An isolated PostgreSQL 16.16 check proved
+that the previous five-text signature was absent, both dedicated roles pass
+with the corrected signature, and excess vault table access is refused.
+The full runtime and provider callback still require separate verification.
+Before worker activation, check the Drive OAuth project's audience and
+publishing status and validate a server-side token refresh. A Google External
+project in Testing with Drive scope issues seven-day refresh tokens.

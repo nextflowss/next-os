@@ -36,6 +36,7 @@ test('Drive checks distinct socket roles, capabilities and encryption keys',asyn
   assert.match(p.calls[0].sql,/pg_auth_members/);
   assert.match(p.calls[1].sql,/has_column_privilege/);
   assert.match(p.calls[1].sql,/EXECUTE WITH GRANT OPTION/);
+  assert.equal(p.calls[1].args[2],'nextos_drive_consent.stage_pending(text,text,text,text,text,text,bytea,bytea,bytea)');
  }
  assert.equal(result.statePool,s.pools[0]);assert.equal(result.vaultPool,s.pools[1]);
  assert.equal(result.statePool.calls[1].args[0],true);

@@ -3,7 +3,7 @@ const scope='nextos_drive_consent';
 const stateRole='nextos_app_drive_consent_state',vaultRole='nextos_app_drive_consent_vault';
 const requiredFunctions=[
  scope+'.authorized_target(text,text)',
- scope+'.stage_pending(text,text,text,text,text,bytea,bytea,bytea)',
+ scope+'.stage_pending(text,text,text,text,text,text,bytea,bytea,bytea)',
 ];
 const hex=/^[a-f0-9]{64}$/;
 const clientId=/^[A-Za-z0-9._-]+\.apps\.googleusercontent\.com$/;
