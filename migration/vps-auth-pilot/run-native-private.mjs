@@ -8,6 +8,7 @@ import {
 } from './native-private-runtime.mjs';
 
 import {createNativeRuntimeProbe,createPlatformOperationalProbe,serveNativeRuntimeReadiness} from './native-runtime-readiness.mjs';
+import {createPortalAttachmentProbe} from './native-portal-attachment-readiness.mjs';
 import {createNativePublicReadiness,serveNativePublicReadiness} from './native-public-readiness.mjs';
 import {openPrivateDriveConsent} from './native-private-drive-consent.mjs';
 import {openPrivatePortalPdfStore} from './native-private-portal-pdf.mjs';
@@ -67,6 +68,7 @@ async function main(){
  const publicReady=createNativePublicReadiness({
   postgres_runtime:createNativeRuntimeProbe({pools,roles:privateRoles,database:settings.database,ttlMs:0}),
   tenant_access:createPlatformOperationalProbe(pools.operational),
+  external_attachments:createPortalAttachmentProbe({pool:pools.portal,readPrivatePdf:pdfStore?.readPrivatePdf,versioned:settings.portalPdfVersions}),
  });
  server=createServer({...tls,requestTimeout:30000,headersTimeout:10000,keepAliveTimeout:5000,maxHeaderSize:16384},(req,res)=>{
   if(req.socket.encrypted&&req.headers.host==='nextflowss.com'&&req.url==='/health/live'&&['GET','HEAD'].includes(req.method)){
