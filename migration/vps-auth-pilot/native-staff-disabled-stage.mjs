@@ -1,17 +1,19 @@
 import {randomBytes} from 'node:crypto';
 import {hashPassword} from './session.mjs';
-import {preflightSingleStaffStage,preflightProductionProjection} from './native-staff-provisioning-preflight.mjs';
+import {preflightSingleStaffStage,preflightProductionProjection,preflightPlatformPrincipalStage} from './native-staff-provisioning-preflight.mjs';
 
 const validDatabase=/^nextos_migration_[a-z0-9_]{1,42}$/;
 const conflict=()=>Error('STAFF_STAGE_CONFLICT');
 
 // Operator-only helper; not a request handler. No runtime role receives the
 // table privileges needed by this procedure. A runtime pool cannot run it.
-export async function stageDisabledStaff({pool,expectedDatabase,source,productionReview}={}){
+export async function stageDisabledStaff({pool,expectedDatabase,source,productionReview,principalReview}={}){
  if(typeof pool?.connect!=='function'||typeof expectedDatabase!=='string'||!validDatabase.test(expectedDatabase))
   throw Error('STAFF_STAGE_DATABASE_NOT_APPROVED');
- const plan=productionReview===undefined?preflightSingleStaffStage(source):
-  preflightProductionProjection({source,review:productionReview});
+ if(principalReview!==undefined&&productionReview!==undefined)throw Error('STAFF_STAGE_AMBIGUOUS_REVIEW');
+ const plan=principalReview!==undefined?preflightPlatformPrincipalStage({source,review:principalReview}):
+  productionReview!==undefined?preflightProductionProjection({source,review:productionReview}):
+  preflightSingleStaffStage(source);
  // The schema requires a scrypt value. There is no supplied, retained or
  // delivered password. A disabled row cannot authenticate, even with a hash.
  const unusableHash=await hashPassword(randomBytes(32).toString('hex'));

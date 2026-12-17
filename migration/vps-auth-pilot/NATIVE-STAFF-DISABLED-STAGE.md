@@ -88,3 +88,16 @@ plataforma principal não pode seguir por essa via. Nenhuma alteração na
 origem, vínculo Google, credencial pública, convite ou ativação faz parte
 desta etapa. O operador ainda precisa homologar a projeção no PostgreSQL,
 o primeiro acesso real e os limites da autorização no servidor.
+
+## Preparação nominal do administrador principal
+
+O operador privado também pode reservar uma identidade e um vínculo
+**desativados** para o principal original, com decisão independente
+para exatamente a empresa, identidade e perfil verificados nos dois
+snapshots. Um admin de empresa não é elegível por esta via. Não misturar
+esta revisão com a projeção Produção. Esta preparação não grava concessão
+de principal, convite, sessão, grant operacional ou vínculo Google.
+O papel de empresa `admin` permanece desabilitado e não representa
+autorização de plataforma. Não ativar a identidade usando esta etapa como
+substituto da prova de titular, de um convite protegido ou de uma
+concessão revogável ligada ao retorno autenticado do Google.

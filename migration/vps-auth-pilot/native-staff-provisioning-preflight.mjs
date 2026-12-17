@@ -126,3 +126,21 @@ export function preflightProductionProjection({source,review}={}){
   candidateReadGrants:{projects:false,clients:false},reviewRef:review.reviewRef,status:'disabled_candidate_only',
  };
 }
+
+
+/** Private operator-only staging. Does not issue or authorize a principal grant. */
+export function preflightPlatformPrincipalStage({source,review}={}){
+ const scope=source?.selection;
+ if(!plain(review)||Object.keys(review).length!==5||!id(review.reviewRef)||
+    review.companyId!==scope?.companyId||review.userId!==scope?.userId||review.profileId!==scope?.profileId||
+    review.expectedAuthority!=='platform_principal')fail('principal_stage_review_required');
+ const plan=preflight(source,'platform_hold');
+ if(plan.platformAuthority!=='platform_principal'||plan.sourceNativeRole!=='admin')
+  fail('principal_stage_source_is_not_principal');
+ return {
+  identity:{id:scope.userId,email:plan.profile.email_normalizado,enabled:false},
+  membership:{identity_id:scope.userId,company_id:scope.companyId,role:'admin',enabled:false},
+  sourceCompanyPolicy:plan.company,sourceProfileAcl:plan.profile,
+  candidateReadGrants:{projects:false,clients:false},reviewRef:review.reviewRef,status:'disabled_candidate_only',
+ };
+}

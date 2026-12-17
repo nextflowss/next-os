@@ -145,3 +145,37 @@ test('declines missing/mismatched review, platform principal, changed source ACL
   assert.equal(f.calls.length,0);
  }
 });
+
+const principalReview={companyId:'org-A',userId:'source-A',profileId:'profile-A',
+ expectedAuthority:'platform_principal',reviewRef:'fixture-reviewed-platform-principal'};
+const principalSource=()=>{
+ const s=source('admin',true);
+ s.historical.users[0].role='admin';
+ s.current.users[0].role='admin';
+ return s;
+};
+test('stages only the reviewed legacy platform principal without issuing any principal authority or login',async()=>{
+ const f=fixturePool({platform:true});
+ const result=await stageDisabledStaff({pool:f.pool,expectedDatabase:database,source:principalSource(),principalReview});
+ assert.deepEqual(result,{status:'staged_disabled',identityRows:1,membershipRows:1,profileRows:1,invitationRows:0});
+ assert.equal(f.persisted.length,3);
+ assert.match(f.persisted[0].sql,/false/);
+ assert.match(f.persisted[1].sql,/false/);
+ assert.equal(JSON.parse(f.persisted[2].params[3]).papel,'admin');
+ assert.equal(f.calls.some(x=>x.sql.includes('nextos_platform')||x.sql.includes('federated_identity')),false);
+});
+test('rejects platform-company admins, mismatched or mixed reviews and changed source before writing',async()=>{
+ const changed=principalSource();
+ changed.current.accessProfiles[0].arquivado=true;
+ const defaultDb={expectedDatabase:database};
+ for(const [s,fields,error] of [
+  [source('admin',true),{principalReview},/principal_stage_source_is_not_principal/],
+  [principalSource(),{principalReview:{...principalReview,profileId:'other'}},/principal_stage_review_required/],
+  [principalSource(),{principalReview,productionReview},/STAFF_STAGE_AMBIGUOUS_REVIEW/],
+  [changed,{principalReview},/not_eligible_by_source_id/],
+ ]){
+  const f=fixturePool({platform:true});
+  await assert.rejects(stageDisabledStaff({...defaultDb,pool:f.pool,source:s,...fields}),error);
+  assert.equal(f.calls.length,0);
+ }
+});
