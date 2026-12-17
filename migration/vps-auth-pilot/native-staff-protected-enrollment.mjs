@@ -13,7 +13,7 @@ export function createProtectedStaffEnrollment({pool,approvalStore,transport,now
   throw Error('STAFF_ENROLLMENT_NOT_CONFIGURED');
  const lookup=async({identity,company,approvalRef})=>{
   try{
-   const a=await approvalStore.findVerified(approvalRef);
+   const a=await approvalStore.findVerified(approvalRef,{identity,company});
    const clock=now();
    if(!a||a.status!=='verified'||a.approvalRef!==approvalRef||a.identity!==identity||a.company!==company||
     !reference(a.recipientRef)||a.channel!=='private_verified'||!Number.isSafeInteger(clock)||
