@@ -28,6 +28,20 @@ Do not install or enable this from a live request path or production
 database. The operator must keep issuer, approval and recipient
 capabilities separate.
 
+## Recipient-side parser and opener (no delivery endpoint)
+
+On the separately approved recipient device, the recipient application can
+call `openPrivateStaffDelivery({packetJson, privateKey, expectedReceipt, consume})`
+after reading from the authenticated sink and confirming the receipt. The key is
+a local X25519 private KeyObject. The opener rejects the wrong key, wrong
+receipt, malformed or changed packets, and expired invites. It passes the
+authenticated bytes only to the supplied private consumer, clears its
+temporary buffers, and returns only success or failure. The consumer must not
+log, copy, persist or display those bytes on a recorded surface. Do not treat
+sealed encryption as sender authentication or as replay protection. The
+authenticated sink and the server's single-use redemption still enforce
+those properties. No device application or operational sink is configured.
+
 The Google OAuth callback remains unchanged. The holder must still sign
 in through the genuine Google consent page and pass verified issuer,
 signature, audience, PKCE, state/nonce and subject checks. This candidate

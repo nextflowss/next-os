@@ -34,17 +34,20 @@ export function normalizePushRequest(body){
  decode(s.keys.auth,16);
  return {operation:'native_push',empresaId:body.empresaId,pushOperation:op,subscription:{endpoint:endpoint(s.endpoint),keys:{p256dh:p256(s.keys.p256dh),auth:s.keys.auth}}};
 }
-export function createNativePushRegistry({key,publicKey}={}){
+export function createNativePushRegistry({key,publicKey,optOutOnly=false}={}){
  if(!Buffer.isBuffer(key)||key.length!==32)throw TypeError('Dedicated push encryption key required');
- try{p256(publicKey);}catch{throw TypeError('Valid VAPID public key required');}
+ if(typeof optOutOnly!=='boolean'||(optOutOnly&&publicKey!==undefined))throw TypeError('Invalid push registration mode');
+ if(!optOutOnly){try{p256(publicKey);}catch{throw TypeError('Valid VAPID public key required');}}
  const encryptionKey=Buffer.from(hkdfSync('sha256',key,Buffer.alloc(0),'nextos-push-encryption-v1',32));
  const lookupKey=Buffer.from(hkdfSync('sha256',key,Buffer.alloc(0),'nextos-push-lookup-v1',32));
  const digest=value=>createHmac('sha256',lookupKey).update(value).digest('hex');
  return {async execute({db,scope,body}){
   const company=scope.company.id,identity=scope.user.id;
   if(company!==body.empresaId||!id(identity))fail(403,'FORBIDDEN');
-  const gate=await db.query('SELECT enabled FROM nextos_native.push_gate WHERE company_id=$1',[company]);
-  const enabled=gate.rows.length===1&&gate.rows[0].enabled===true;
+  // Recovery-only instances intentionally ignore enrollment gates: even a true
+  // gate cannot enroll devices until a separate delivery runtime is reviewed.
+  const gate=optOutOnly?null:await db.query('SELECT enabled FROM nextos_native.push_gate WHERE company_id=$1',[company]);
+  const enabled=gate?.rows.length===1&&gate.rows[0].enabled===true;
   if(body.pushOperation==='config')return {configured:enabled,publicKey:enabled?publicKey:'',canUnsubscribe:true};
   if(body.pushOperation==='subscribe'&&!enabled)fail(503,'PUSH_NOT_READY');
   if(body.pushOperation==='unsubscribe'){

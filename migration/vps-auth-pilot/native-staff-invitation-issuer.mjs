@@ -5,11 +5,14 @@ const validReceipt=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3
 
 // Offline/operator adapter; no public HTTP route, default transport, stdout or
 // stored plaintext. The deployment must provide a protected recipient delivery.
-export function createGoogleStaffInvitationIssuer({pool,deliver}){
- if(typeof pool?.query!=='function'||typeof deliver!=='function')throw TypeError('Dedicated issuance and delivery capabilities required');
+export function createGoogleStaffInvitationIssuer({pool,deliver,stagedApprovalRef}){
+ if(typeof pool?.query!=='function'||typeof deliver!=='function'||
+  (stagedApprovalRef!==undefined&&(typeof stagedApprovalRef!=='string'||!/^[A-Za-z0-9_-]{22,160}$/.test(stagedApprovalRef))))throw TypeError('Dedicated issuance and delivery capabilities required');
  async function revoke({company,receipt}){
   if(!validId(company)||!validReceipt(receipt))return false;
-  const r=await pool.query('SELECT nextos_auth.revoke_google_staff_invitation($1,$2) AS revoked',[company,receipt]);
+  const r=await pool.query(stagedApprovalRef===undefined
+   ?'SELECT nextos_auth.revoke_google_staff_invitation($1,$2) AS revoked'
+   :'SELECT nextos_auth.revoke_staged_google_staff_invitation($1,$2) AS revoked',[company,receipt]);
   return r.rows.length===1&&r.rows[0].revoked===true;
  }
  return {revoke,async issue({identity,company}){
@@ -18,7 +21,9 @@ export function createGoogleStaffInvitationIssuer({pool,deliver}){
   const secret=randomBytes(32).toString('base64url');
   const tokenHash=createHash('sha256').update(secret).digest('hex');
   let result;
-  try{result=await pool.query('SELECT nextos_auth.issue_google_staff_invitation($1,$2,$3,$4) AS expiry',[identity,company,tokenHash,receipt]);}
+  try{result=stagedApprovalRef===undefined
+   ?await pool.query('SELECT nextos_auth.issue_google_staff_invitation($1,$2,$3,$4) AS expiry',[identity,company,tokenHash,receipt])
+   :await pool.query('SELECT nextos_auth.issue_staged_google_staff_invitation($1,$2,$3,$4,$5) AS expiry',[identity,company,tokenHash,receipt,stagedApprovalRef]);}
   catch{
    // The DB response may be lost after commit; never deliver in that state.
    try{if(await revoke({company,receipt}))return {status:'issuance_unconfirmed_revoked',receipt};}

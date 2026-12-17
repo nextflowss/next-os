@@ -4,6 +4,7 @@ import {createHash,createECDH,randomBytes} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 import {createNativeOperationalService} from './native-operational-service.mjs';
+import {createPrivateHandler,privateRoles,checkPrivatePushOptOutRole,parsePrivateSettings} from './native-private-runtime.mjs';
 
 const scopeId='tenant-a',otherId='tenant-b',token='T'.repeat(43);
 const hash=createHash('sha256').update(token).digest('hex');
@@ -481,4 +482,72 @@ test('native Push registers authorized devices and stores encrypted credentials'
  assert.equal((await h.call(cmd('subscribe',{subscription}))).status,503);
  assert.equal((await h.call(cmd('unsubscribe',{endpoint:subscription.endpoint}))).body.updated,1);
  assert.equal((await h.call(cmd('unsubscribe',{endpoint:subscription.endpoint}))).body.updated,0);
+});
+
+
+test('private runtime performs authenticated push opt-out without allowing enrollment, even with a true gate',async t=>{
+ const key=randomBytes(32);
+ const ecdh=createECDH('prime256v1');ecdh.generateKeys();
+ const publicKey=ecdh.getPublicKey().toString('base64url');
+ const h=await harness(t,{push:{key,publicKey}});
+ const endpoint='https://fcm.googleapis.com/fcm/send/existing-test-device';
+ const cmd=(pushOperation,extra={})=>({operation:'native_push',empresaId:scopeId,pushOperation,...extra});
+ await h.db.query('INSERT INTO nextos_native.push_gate VALUES($1,true)',[scopeId]);
+ const subscription={endpoint,keys:{p256dh:publicKey,auth:randomBytes(16).toString('base64url')}};
+ assert.equal((await h.call(cmd('subscribe',{subscription}))).status,200);
+ const origin='https://nextflowss.com',database='nextos_migration_p0_20261216';
+ assert.equal(parsePrivateSettings({database,port:18443}).pushOptOut,undefined);
+ assert.equal(parsePrivateSettings({database,port:18443,pushOptOut:true}).pushOptOut,true);
+ for(const invalid of [{database:'nextos',pushOptOut:true},{database,pushOptOut:'true'},{database:'nextos_migration_sales_push',salesSandbox:true,pushOptOut:true}])
+  assert.throws(()=>parsePrivateSettings({port:18443,...invalid}),/CONFIG_INVALID/);
+ const pools=Object.fromEntries(Object.keys(privateRoles).map(role=>[role,{query:async()=>assert.fail(role+' unexpectedly used')}]));
+ const scopes=[];
+ pools.operational={query:h.db.query,connect:async()=>({...h.db,release(broken){scopes.push(broken);}})};
+ pools.audit={query:async()=>({rowCount:1})};
+ const keys=Object.fromEntries(['audit','limiter','identifier','portal','crm','operational'].map(name=>[name,randomBytes(32)]));
+ const configuration={origin,pools,keys,google:{clientId:'fixture.apps.googleusercontent.com',clientSecret:'fixture-unused'}};
+ await assert.rejects(createPrivateHandler({...configuration,pushOptOutKey:keys.operational}),/CONFIG_INVALID/);
+ // The DB owner cannot pass the opt-out preflight: it can write the gate.
+ await assert.rejects(checkPrivatePushOptOutRole(h.db),/ROLE_INVALID/);
+ const sql=statement=>h.db.query(statement);
+ await sql('CREATE ROLE nextos_runtime_push_optout NOINHERIT');
+ await sql('GRANT USAGE ON SCHEMA nextos_native,nextos_auth TO nextos_runtime_push_optout');
+ await sql('GRANT SELECT ON nextos_auth.session, nextos_auth.membership TO nextos_runtime_push_optout');
+ await sql('GRANT SELECT(id,email,enabled,credential_version) ON nextos_auth.identity TO nextos_runtime_push_optout');
+ await sql('GRANT SELECT ON nextos_native.operational_company,nextos_native.operational_profile TO nextos_runtime_push_optout');
+ await sql('GRANT SELECT(company_id,identity_id,endpoint_hash,active),UPDATE(active,disabled_at,last_seen_at) ON nextos_native.push_subscription TO nextos_runtime_push_optout');
+ await sql('SET ROLE nextos_runtime_push_optout');
+ const enabled=await createPrivateHandler({...configuration,pushOptOutKey:key});
+ const closed=await createPrivateHandler(configuration);
+ async function request(handler,body,raw=token){
+  const path=body?'/api/v1/native/authorized-data':'/health/ready';
+  const headers={host:'nextflowss.com',origin,'content-type':'application/json'};
+  if(raw)headers.cookie='__Host-nextos_staff='+raw;
+  const request={method:body?'POST':'GET',url:path,headers,socket:{encrypted:true},resume(){},async *iterator(){yield Buffer.from(JSON.stringify(body));}};
+  const output={};
+  await handler(request,{writeHead(status){output.status=status;this.headersSent=true;},end(data){output.body=JSON.parse(data);}});
+  return output;
+ }
+ assert.equal((await request(enabled)).status,503);
+ assert.deepEqual((await request(closed,cmd('config'))).body,{configured:false,publicKey:''});
+ assert.deepEqual((await request(enabled,cmd('config'))).body,{configured:false,publicKey:'',canUnsubscribe:true});
+ assert.equal((await request(enabled,cmd('subscribe',{subscription}))).status,503);
+ assert.equal((await request(enabled,cmd('unsubscribe',{endpoint}),null)).status,401);
+ assert.equal((await request(enabled,{...cmd('unsubscribe',{endpoint}),empresaId:otherId})).status,403);
+ assert.deepEqual((await request(enabled,cmd('unsubscribe',{endpoint}),h.finance)).body,{ok:true,updated:0});
+ assert.deepEqual((await request(enabled,cmd('unsubscribe',{endpoint}))).body,{ok:true,updated:1});
+ assert.deepEqual((await request(enabled,cmd('unsubscribe',{endpoint}))).body,{ok:true,updated:0});
+ assert.deepEqual((await sql('SELECT active FROM nextos_native.push_subscription')).rows,[{active:false}]);
+ assert.ok(scopes.every(broken=>broken===false));
+ await sql('RESET ROLE');
+ assert.deepEqual((await sql('SELECT enabled FROM nextos_native.push_gate')).rows,[{enabled:true}]);
+ await sql('GRANT UPDATE(enabled) ON nextos_native.push_gate TO nextos_runtime_push_optout');
+ await sql('SET ROLE nextos_runtime_push_optout');
+ await assert.rejects(createPrivateHandler({...configuration,pushOptOutKey:key}),/ROLE_INVALID/);
+ await sql('RESET ROLE');
+ await sql('REVOKE UPDATE(enabled) ON nextos_native.push_gate FROM nextos_runtime_push_optout');
+ await sql('GRANT UPDATE(identity_id) ON nextos_native.push_subscription TO nextos_runtime_push_optout');
+ await sql('SET ROLE nextos_runtime_push_optout');
+ await assert.rejects(createPrivateHandler({...configuration,pushOptOutKey:key}),/ROLE_INVALID/);
+ await sql('RESET ROLE');
 });
