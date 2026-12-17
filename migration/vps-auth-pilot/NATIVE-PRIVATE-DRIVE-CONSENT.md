@@ -62,3 +62,33 @@ The full runtime and provider callback still require separate verification.
 Before worker activation, check the Drive OAuth project's audience and
 publishing status and validate a server-side token refresh. A Google External
 project in Testing with Drive scope issues seven-day refresh tokens.
+
+## Check-only operator handoff (isolated candidate)
+
+Pending envelopes now authenticate the exact company, credential reference,
+actor, Google permission identity, root folder and OAuth client in AES-GCM
+associated data. The database storage format remains version 1; the new
+associated-data context intentionally rejects earlier, incompletely bound
+candidate deposits. Preserve any old encrypted row for review instead of
+upgrading, deleting, or substituting a root based on a current gate. Obtain
+a new controlled consent only after that separate review; no production
+deposits or approvals are inferred.
+
+The check-only helper receives an independently approved current target and
+the real isolated database name observed by the private operator. Gather at
+most one pending row on that database and project only company_id,
+credential_ref, actor_id, version, nonce, auth_tag and cipher. Keep the
+existing vault permissions: do not grant a reader to API/worker roles and
+do not move the row or key out of the protected operator environment.
+The helper authenticates the envelope, returns only a fixed status and has
+no database, network, transport or credential export capability. It does
+not independently attest whose account it is, check Google publication
+status, mint a new token, grant access or promote a credential.
+
+A separately designed promotion must atomically lock/recheck the current
+tenant and eligible admin, consent and worker gates, credential reference
+and canonical root, then verify provider refresh and identity/root access
+under the approved Drive OAuth client. Activation needs a separately
+authorized, auditable worker credential handoff; never expose the pending
+secret or give existing runtime roles a direct table reader. No loader,
+operational resolver, endpoint, worker or systemd unit is changed here.

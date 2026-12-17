@@ -56,12 +56,12 @@ export async function exerciseNativeDriveVault(q,asVault){
  assert.equal(await vault.authorize({headers:{cookie}},company),null);
  assert.equal(await vault.stageCredential({...input,sessionRef:secondSession}),false);
  assert.equal(await vault.stageCredential({...input,companyId:otherCompany,credentialRef:secondTarget.credentialRef,actorId:other,sessionRef:secondSession,target:secondTarget,refreshToken:'second-company-refresh'}),true);
- const {rows}=await q('SELECT version,nonce,auth_tag,cipher FROM nextos_drive_consent.pending_credential WHERE company_id=$1 AND actor_id=$2',[company,id]);
+ const {rows}=await q('SELECT company_id,credential_ref,actor_id,version,nonce,auth_tag,cipher FROM nextos_drive_consent.pending_credential WHERE company_id=$1 AND actor_id=$2',[company,id]);
  assert.equal(rows.length,1);
  const row=rows[0];assert.equal(row.version,1);
  assert.doesNotMatch(Buffer.from(row.cipher).toString('utf8'),/qa-fixture-refresh/);
  const decipher=createDecipheriv('aes-256-gcm',key,row.nonce);
- decipher.setAAD(Buffer.from(JSON.stringify(['nextos-drive-pending-v1',company,ref,id])));
+ decipher.setAAD(Buffer.from(JSON.stringify(['nextos-drive-pending-handoff-v1',company,ref,id,target.expectedPermissionId,target.rootFolderId,input.clientId])));
  decipher.setAuthTag(row.auth_tag);
  assert.deepEqual(JSON.parse(Buffer.concat([decipher.update(row.cipher),decipher.final()])),{clientId:input.clientId,refreshToken:input.refreshToken});
  assert.equal((await q('SELECT COUNT(*)::int AS n FROM nextos_drive_consent.pending_credential WHERE company_id=$1',[otherCompany])).rows[0].n,1);
