@@ -7,11 +7,10 @@ untrusted forwarded HTTPS headers are never accepted. /health/live is process
 liveness. On direct loopback TLS, /health/private-ready checks fresh read-only
 PostgreSQL reachability through the configured base runtime roles, including
 role identity, target database and whether it is writable primary. A bounded,
-coalesced observation is retained for five seconds. It does not validate optional
-provider connections or tenant permissions. /health/ready remains 503: it now
-distinguishes an observed private runtime dependency failure from an incomplete
-application on direct checks. Neither endpoint is release approval; do not attach
-the public proxy.
+coalesced database observation is retained for five seconds, and the platform
+gate is checked independently. /health/private-ready retains scoped diagnostics;
+the public /health/ready response exposes only availability and currently stays at
+503. Do not attach the public proxy before real release evidence.
 
 ## Before installing
 - Confirm the real PostgreSQL target and dedicated encrypted volume.
@@ -71,3 +70,16 @@ existing operational pool. An available database with an unreconciled,
 missing, inactive, or ambiguous platform company is not operationally
 ready. Neither result opens a public release, authorizes OAuth enrollment,
 or starts any worker.
+
+### Production readiness endpoint (default NO-GO)
+
+On the real TLS listener, GET or HEAD /health/ready exposes only ready or
+unavailable and is never cached. The release policy is the frozen list in
+native-public-readiness.mjs: every mandatory capability needs a reviewed,
+explicit read-only probe. Each success rechecks the live runtime and tenant
+without a positive cache. A missing probe, non-boolean result, failure or timeout
+returns 503. The private launcher wires only the PostgreSQL role/target/primary
+probe and the platform operational probe. It cannot go green until the remaining
+capabilities have observed operational probes. Staging, static settings, fixture
+success, prior provisioning, and /health/private-ready are not release evidence.
+No role, tenant, provider, DNS or proxy state is changed by polling this endpoint.

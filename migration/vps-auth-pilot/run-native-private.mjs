@@ -8,6 +8,7 @@ import {
 } from './native-private-runtime.mjs';
 
 import {createNativeRuntimeProbe,createPlatformOperationalProbe,serveNativeRuntimeReadiness} from './native-runtime-readiness.mjs';
+import {createNativePublicReadiness,serveNativePublicReadiness} from './native-public-readiness.mjs';
 import {openPrivateDriveConsent} from './native-private-drive-consent.mjs';
 import {openPrivatePortalPdfStore} from './native-private-portal-pdf.mjs';
 
@@ -63,13 +64,18 @@ async function main(){
  }
  const probe=createNativeRuntimeProbe({pools,roles:privateRoles,database:settings.database});
  const platformProbe=createPlatformOperationalProbe(pools.operational);
+ const publicReady=createNativePublicReadiness({
+  postgres_runtime:createNativeRuntimeProbe({pools,roles:privateRoles,database:settings.database,ttlMs:0}),
+  tenant_access:createPlatformOperationalProbe(pools.operational),
+ });
  server=createServer({...tls,requestTimeout:30000,headersTimeout:10000,keepAliveTimeout:5000,maxHeaderSize:16384},(req,res)=>{
   if(req.socket.encrypted&&req.headers.host==='nextflowss.com'&&req.url==='/health/live'&&['GET','HEAD'].includes(req.method)){
    res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
    return res.end(req.method==='HEAD'?undefined:'{"status":"private_candidate_alive","publicReady":false}');
   }
   Promise.resolve().then(async()=>{
-   if(await serveNativeRuntimeReadiness(req,res,{host:'nextflowss.com',probe,platformProbe}))return;
+   if(await serveNativePublicReadiness(req,res,{host:'nextflowss.com',probe:publicReady}))return;
+   if(req.url==='/health/private-ready'&&await serveNativeRuntimeReadiness(req,res,{host:'nextflowss.com',probe,platformProbe}))return;
    return handle(req,res);
   }).catch(()=>{
    if(res.headersSent)return res.destroy();

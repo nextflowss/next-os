@@ -1,3 +1,4 @@
+import {serveNativePublicReadiness} from './native-public-readiness.mjs';
 import {createGooglePrincipalSessionIssuer,createGooglePrincipalReservationCheck} from './native-platform-principal.mjs';
 import {createNativeSalesSurface} from './native-sales-surface.mjs';
 import {createNativeDriveConsentHttp,driveConsentPaths} from './native-drive-consent-http.mjs';
@@ -152,7 +153,8 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
   if(staffRoutes.has(path))return team(req,res);
   if(portalRoutes.has(path)||/^\/acompanhar\/[A-Za-z0-9_-]{1,120}$/.test(path)||
      (path.startsWith('/assets/')&&verifiedAssets.has(path)))return portal(req,res);
-  if(path==='/health/ready')return fail(res,503,'full_application_not_integrated');
+  if(path==='/health/ready'&&await serveNativePublicReadiness(req,res,{host:expected.host,probe:undefined}))return;
+  if(path==='/health/ready')return fail(res,503,'unavailable');
   return fail(res,404,'not_found');
  };
 }
