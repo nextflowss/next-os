@@ -41,8 +41,10 @@ function fail(res,status,error){
 }
 
 /** Internal HTTPS candidate. Never treats the two pilots as the complete /os application. */
-export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,identifierKey,portalCrypto,readPrivatePdf,reactAssets=new Map(),nativeLoginAssets,nativeStaffAssets,crmEdit,operational,social,driveConsent,portalPdfVersions=false,sales}){
+export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,identifierKey,portalCrypto,readPrivatePdf,reactAssets=new Map(),nativeLoginAssets,nativeStaffAssets,crmEdit,operational,social,driveConsent,portalPdfVersions=false,sales,googleOnly=false}){
  const expected=new URL(origin);
+ if(typeof googleOnly!=='boolean'||(googleOnly&&(!social?.providers?.google||nativeLoginAssets===undefined)))
+  throw TypeError('Google-only login requires Google OAuth and the native login build');
  const saleSurface=sales===undefined?null:createNativeSalesSurface({origin,assets:sales.assets,handleCheckout:sales.handleCheckout});
  if(expected.protocol!=='https:'||expected.origin!==origin||
   !['auth','audit','limiter','projects','portal'].every(k=>typeof pools?.[k]?.query==='function')||
@@ -106,7 +108,7 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
   driveAuth=createNativeDriveConsentHttp({origin,clientId,clientSecret,fetcher,
    ...createDriveConsentVault({pool:vaultPool,key:vaultKey}),store:postgresDriveConsentState(statePool,key)});
  }
- const nativeLoginUi=nativeLoginAssets===undefined?null:createNativeLoginUi({origin,assets:nativeLoginAssets});
+ const nativeLoginUi=nativeLoginAssets===undefined?null:createNativeLoginUi({origin,assets:nativeLoginAssets,googleOnly});
  if(nativeStaffAssets!==undefined&&!operational)throw TypeError('Native operational API required for original staff UI');
  const originalStaff=nativeStaffAssets===undefined?null:createNativeStaffUi({origin,assets:nativeStaffAssets});
  const readWorkspaces=createStaffWorkspaceReader(pools.projects);
@@ -131,6 +133,8 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
   const target=String(req.url??''),path=target.split('?')[0];
   if(target.length>((socialAuth&&socialRoutes.has(path)||driveAuth&&driveConsentRoutes.has(path))?6144:2048)||!path.startsWith('/')||path.startsWith('//')||/[\\%#\x00-\x20]/.test(path))
    return fail(res,400,'invalid_request');
+  // Deny all staff password entrypoints before body, limiter, DB or UI fallback.
+  if(googleOnly&&['/pilot/staff/login','/entrar/estilo.css','/entrar/sessao.js'].includes(path))return fail(res,404,'not_found');
   if(saleSurface?.matches(path))return saleSurface.handle(req,res);
   if(socialAuth&&socialRoutes.has(path))return socialAuth(req,res);
   if(driveAuth&&driveConsentRoutes.has(path))return driveAuth(req,res);

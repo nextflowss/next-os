@@ -136,3 +136,42 @@ test('private startup retains readiness gate and routes Drive only with dedicate
  assert.equal(await get(closed,'/health/ready'),503);
  assert.equal(await get(opened,'/health/ready'),503);
 });
+
+test('Google-only is explicit, requires Google and native UI, and denies password before limiter/body/SQL',async()=>{
+ const noDb=async()=>assert.fail('blocked requests must not query the database');
+ const pools=Object.fromEntries(Object.keys(privateRoles).map(key=>[key,{query:noDb}]));
+ const keys=Object.fromEntries(['audit','limiter','identifier','portal','crm','operational'].map(key=>[key,randomBytes(32)]));
+ const origin='https://nextflowss.com',host='nextflowss.com';
+ const google={clientId:'staff.apps.googleusercontent.com',clientSecret:'fixture-only'};
+ const nativeLoginAssets={html:'<!doctype html><html data-staff-login-policy="native-v1"><body></body></html>',
+   js:"const mode=document.documentElement.dataset.staffLoginPolicy==='google-only';",css:'body{}'};
+ const configuration={origin,pools,keys,google,assets:{nativeLoginAssets}};
+ const settings={database:'nextos',port:18443};
+ assert.equal(parsePrivateSettings({...settings,googleOnly:true}).googleOnly,true);
+ assert.equal(parsePrivateSettings(settings).googleOnly,undefined);
+ assert.throws(()=>parsePrivateSettings({...settings,googleOnly:'true'}));
+ await assert.rejects(createPrivateHandler({...configuration,google:undefined,googleOnly:true}),/Google OAuth and the native login/);
+ await assert.rejects(createPrivateHandler({...configuration,assets:undefined,googleOnly:true}),/Google OAuth and the native login/);
+ const enabled=await createPrivateHandler({...configuration,googleOnly:true});
+ const standard=await createPrivateHandler(configuration);
+ const call=async(handler,url,method='GET',headers={host,origin})=>{
+  const out={};await handler({method,url,headers,socket:{encrypted:true},resume(){},
+   iterator(){assert.fail('blocked password body was read');}},
+   {writeHead(status,h){out.status=status;out.headers=h;this.headersSent=true;},end(body){out.body=body?.toString();}});
+  return out;
+ };
+ const passwordHeaders={host,origin,'content-type':'application/json'};
+ for(const url of ['/pilot/staff/login','/pilot/staff/login?anything']){
+  const blocked=await call(enabled,url,'POST',passwordHeaders);
+  assert.equal(blocked.status,404);assert.equal(blocked.headers['Set-Cookie'],undefined);
+ }
+ for(const url of ['/entrar/sessao.js','/entrar/estilo.css'])assert.equal((await call(enabled,url)).status,404);
+ assert.equal((await call(standard,'/pilot/staff/login','POST')).status,415);
+ assert.match((await call(enabled,'/entrar')).body,/data-staff-login-policy="google-only"/);
+ assert.match((await call(standard,'/entrar')).body,/data-staff-login-policy="native-v1"/);
+ assert.deepEqual(JSON.parse((await call(enabled,'/auth/providers')).body),{providers:['google']});
+ assert.equal((await call(enabled,'/auth/start/apple','POST')).status,404);
+ assert.equal((await call(enabled,'/pilot/staff/access?company=fixture')).status,403);
+ assert.equal((await call(enabled,'/pilot/staff/logout','POST')).status,200);
+ assert.equal((await call(enabled,'/health/ready')).status,503);
+});

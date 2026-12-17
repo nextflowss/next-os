@@ -12,6 +12,8 @@ const messages = {
 };
 const inputStyle = 'mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-base text-[#111827] caret-[#111827] [color-scheme:light] autofill:[-webkit-text-fill-color:#111827] focus-visible:outline focus-visible:outline-2 focus-visible:outline-next-cyan';
 
+const googleOnly = document.documentElement.dataset.staffLoginPolicy === 'google-only';
+
 function NativeLogin() {
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -40,7 +42,7 @@ function NativeLogin() {
 
   async function submit(event) {
     event.preventDefault();
-    if (submitLock.current) return;
+    if (googleOnly || submitLock.current) return;
     const attempt = new AbortController();
     submitLock.current = attempt;
     setBusy(true);
@@ -79,7 +81,7 @@ function NativeLogin() {
     if(invitation!==undefined)invitationField.current?.focus();
   }
   const providerLabels={google:'Google'};
-  return <EntrarOSLayout backLink={<LoginBackLink />} action={<>{expanded ? (
+  return <EntrarOSLayout backLink={<LoginBackLink />} action={<>{!googleOnly && (expanded ? (
     <form id="staff-password" className="mt-6 space-y-3" onSubmit={submit}>
       <label htmlFor="staff-email" className="block text-xs font-semibold text-white/70">
         E-mail
@@ -92,9 +94,10 @@ function NativeLogin() {
       <p role="status" aria-live="polite" className="text-sm text-white/80">{message}</p>
       <LoginPrimaryButton type="submit" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</LoginPrimaryButton>
     </form>
-  ) : <LoginPrimaryButton expanded={false} disabled={busy} onClick={() => { touched.current = true; setExpanded(true); }} />}
+  ) : <LoginPrimaryButton expanded={false} disabled={busy} onClick={() => { touched.current = true; setExpanded(true); }} />)}
+    {googleOnly && providers.length===0 && <p role="status" className="mt-5 text-sm text-white/80">Entre com a conta Google autorizada pela sua empresa.</p>}
     {providers.length>0 && <div className="mt-5 space-y-2">
-      <p className="text-xs text-white/60">Ou entra com uma conta vinculada</p>
+      <p className="text-xs text-white/60">{googleOnly ? 'Use a conta Google autorizada' : 'Ou entra com uma conta vinculada'}</p>
       {providers.map(provider=><button key={provider} type="button" disabled={busy} onClick={()=>void social(provider)} className="w-full rounded-xl border border-white/20 px-3 py-3 text-sm font-semibold text-white hover:bg-white/10 disabled:opacity-60">Entrar com {providerLabels[provider]}</button>)}
       {platformPrincipal && <button type="button" disabled={busy} onClick={()=>void social('google',undefined,true)} className="w-full rounded-xl border border-white/20 px-3 py-3 text-sm font-semibold text-white hover:bg-white/10 disabled:opacity-60">Entrar como superadmin com Google</button>}
       {firstAccess && (showFirstAccess ? <form className="space-y-2" onSubmit={event=>{

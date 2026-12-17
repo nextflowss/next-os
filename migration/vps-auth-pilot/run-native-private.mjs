@@ -43,7 +43,7 @@ async function main(){
   sandbox=await openNativeSalesSandbox({origin,base:dirname(fileURLToPath(import.meta.url)),database:settings.database,Pool:pg.Pool,read,
    excluded:[...Object.values(passwords),...Object.values(keys).map(key=>key.toString('hex'))]});
  }
- const handle=await createPrivateHandler({origin,pools,keys,google,firstAccess:settings.firstAccess,assets,portalPdfVersions:settings.portalPdfVersions,readPrivatePdf:pdfStore?.readPrivatePdf,sandbox,platformPrincipal,driveConsent});
+ const handle=await createPrivateHandler({origin,pools,keys,google,firstAccess:settings.firstAccess,googleOnly:settings.googleOnly,assets,portalPdfVersions:settings.portalPdfVersions,readPrivatePdf:pdfStore?.readPrivatePdf,sandbox,platformPrincipal,driveConsent});
  if(mode==='--check'){
   console.log(JSON.stringify({status:'private_configuration_checked',publicReady:false,providerVerified:false}));
   return;

@@ -113,3 +113,24 @@ test('principal button capability is explicit and the client only takes the dedi
  assert.equal(calls[1][1].body,undefined);
  assert.equal(await startNativePlatformPrincipal({transport:async()=>result(200,{authorizeUrl:'https://invalid.example/auth'})}),null);
 });
+
+test('Google-only marks the server-rendered document before JavaScript and refuses a stale bundle',()=>{
+  const html='<!doctype html><html lang="pt-BR" data-staff-login-policy="native-v1"><body></body></html>';
+  const js="const mode=document.documentElement.dataset.staffLoginPolicy==='google-only';";
+  const assets={html,js,css:'body{}'};
+  const render=(googleOnly)=>{
+    let content;
+    createNativeLoginUi({origin,assets,googleOnly})({url:'/entrar',method:'GET',socket:{encrypted:true},headers:{host:'nextflowss.com'}},
+      {writeHead(status){assert.equal(status,200);},end(body){content=body.toString();}});
+    return content;
+  };
+  assert.equal(render(false),html);
+  assert.match(render(true),/<html [^>]*data-staff-login-policy="google-only">/);
+  assert.doesNotMatch(render(true),/native-v1/);
+  for(const stale of [{...assets,html:'<!doctype html><html lang="pt-BR"></html>'},{...assets,js:'console.log(1);'}])
+    assert.throws(()=>createNativeLoginUi({origin,assets:stale,googleOnly:true}),/compatible native login/);
+  const ui=readFileSync(new URL('./login/entry.jsx',import.meta.url),'utf8');
+  assert.match(ui,/dataset\.staffLoginPolicy === 'google-only'/);
+  assert.match(ui,/!googleOnly && \(expanded/);
+  assert.match(ui,/if \(googleOnly \|\| submitLock\.current\) return/);
+});
