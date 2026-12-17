@@ -1,0 +1,42 @@
+name: Next OS - integrated sales candidate QA
+on:
+  push:
+    branches: [qa/nextos-native-sales, integration/nextos-p0-portal-sales-20261216]
+    paths:
+      - 'migration/vps-auth-pilot/**'
+      - 'src/**'
+      - '.github/workflows/nextos-native-sales-sandbox.yml'
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Stage existing approved test-only database package
+        run: |
+          set -eu
+          deps="$RUNNER_TEMP/nextos-native-sales-unit"
+          mkdir -p "$deps" node_modules/@electric-sql
+          npm install --prefix "$deps" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.3.16
+          ln -s "$deps/node_modules/@electric-sql/pglite" node_modules/@electric-sql/pglite
+      - name: Checkout and webhook over local TLS, SQL, and staff OAuth regression
+        run: node --test migration/vps-auth-pilot/native-sales*.test.mjs migration/vps-auth-pilot/sales-ui/*.test.mjs migration/vps-auth-pilot/native-social.test.mjs migration/vps-auth-pilot/native-staff-first-access-http.test.mjs migration/vps-auth-pilot/native-private-runtime.test.mjs
+      - name: Build both native and compatibility frontends
+        run: |
+          node_modules/.bin/vite build --config migration/vps-auth-pilot/sales-ui/vite.config.mjs
+          node_modules/.bin/vite build --config migration/vps-auth-pilot/original-ui/vite.config.mjs
+          cmp public/next-os/privacidade.html migration/vps-auth-pilot/sales-ui/dist/privacidade.html
+          cmp public/next-os/termos.html migration/vps-auth-pilot/sales-ui/dist/termos.html
+      - name: Render landing and activation over local HTTPS
+        run: |
+          export NEXTOS_QA_CHROME="$(command -v google-chrome)"
+          test -x "$NEXTOS_QA_CHROME"
+          node migration/vps-auth-pilot/native-sales-browser-smoke.mjs

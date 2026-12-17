@@ -1,7 +1,7 @@
 name: Next OS - native candidate QA
 on:
   push:
-    branches: [deploy/nextos-prod-isolado, integration/nextos-p0-portal-20261216]
+    branches: [deploy/nextos-prod-isolado, integration/nextos-p0-portal-20261216, integration/nextos-p0-portal-sales-20261216]
     paths:
       - 'migration/vps-auth-pilot/**'
       - 'base44/shared/**'

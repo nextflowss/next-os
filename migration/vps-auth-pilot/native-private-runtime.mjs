@@ -18,15 +18,17 @@ const keyNames=['audit','limiter','identifier','portal','crm','operational'];
 const invalid=()=>Error('PRIVATE_RUNTIME_CONFIG_INVALID');
 const plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 export function parsePrivateSettings(value){
- if(!plain(value)||Object.keys(value).some(k=>!['database','port','firstAccess','portalPdfs','portalPdfVersions'].includes(k))
+ if(!plain(value)||Object.keys(value).some(k=>!['database','port','firstAccess','portalPdfs','portalPdfVersions','salesSandbox'].includes(k))
  ||typeof value.database!=='string'||!/^nextos(?:_migration_[a-z0-9_]{3,60})?$/.test(value.database)
  ||!Number.isInteger(value.port)||value.port<1024||value.port>65535
  ||(value.firstAccess!==undefined&&typeof value.firstAccess!=='boolean')
  ||(value.portalPdfs!==undefined&&typeof value.portalPdfs!=='boolean')
  ||(value.portalPdfVersions!==undefined&&typeof value.portalPdfVersions!=='boolean')
  ||(value.portalPdfVersions===true&&value.portalPdfs!==true)
- ||(value.portalPdfs===true&&!value.database.startsWith('nextos_migration_')))throw invalid();
- return {database:value.database,port:value.port,firstAccess:value.firstAccess===true,portalPdfs:value.portalPdfs===true,...(value.portalPdfVersions===true?{portalPdfVersions:true}:{})};
+ ||(value.portalPdfs===true&&!value.database.startsWith('nextos_migration_'))
+ ||(value.salesSandbox!==undefined&&typeof value.salesSandbox!=='boolean')
+ ||(value.salesSandbox===true&&!/^nextos_migration_sales_[a-z0-9_]{3,48}$/.test(value.database)))throw invalid();
+ return {database:value.database,port:value.port,firstAccess:value.firstAccess===true,portalPdfs:value.portalPdfs===true,...(value.portalPdfVersions===true?{portalPdfVersions:true}:{}),...(value.salesSandbox===true?{salesSandbox:true}:{})};
 }
 export function privateDbConfig(database,kind,password){
  if(!Object.hasOwn(privateRoles,kind)||!/^nextos(?:_migration_[a-z0-9_]{3,60})?$/.test(database)
@@ -173,7 +175,7 @@ export async function loadPrivateAssets(base){
  if(![...reactAssets.keys()].some(k=>k.endsWith('.js')))throw invalid();
  return {nativeLoginAssets,reactAssets,nativeStaffAssets:await loadNativeStaffUi({dist:join(base,'original-ui','dist')})};
 }
-export async function createPrivateHandler({origin,pools,keys,google,firstAccess=false,assets,portalPdfVersions=false,readPrivatePdf=async()=>null}){
+export async function createPrivateHandler({origin,pools,keys,google,firstAccess=false,assets,portalPdfVersions=false,readPrivatePdf=async()=>null,sandbox}){
  if(portalPdfVersions)await pools.portal.query(
   'SELECT link_hash,company_id,client_id,scope_type,scope_id,version_id,source_version,object_id,approved_at,revoked_at FROM nextos_portal_pilot.approved_client_pdf_version WHERE false');
  const config={
@@ -183,7 +185,8 @@ export async function createPrivateHandler({origin,pools,keys,google,firstAccess
   crmEdit:{withTransaction:privateTransaction(pools.crm),key:keys.crm},
   operational:{withTransaction:privateTransaction(pools.operational),key:keys.operational},
   social:{providers:{google},statePool:pools.social_state,federationPool:pools.social_federation,
-   ...(firstAccess?{enrollmentPool:pools.google_enroll}:{})},
+   ...(firstAccess?{enrollmentPool:pools.google_enroll}:{}),checkoutActivation:sandbox?.checkoutActivation},
+  sales:sandbox?.sales,
   ...assets,
   // File delivery remains closed until private bytes and bindings are reconciled.
   readPrivatePdf,portalPdfVersions

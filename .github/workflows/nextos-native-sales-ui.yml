@@ -1,0 +1,35 @@
+name: Next OS - native sales UI QA
+on:
+  push:
+    branches: [qa/nextos-native-sales-ui, deploy/nextos-prod-isolado]
+    paths:
+      - 'migration/vps-auth-pilot/sales-ui/**'
+      - 'src/pages/NextOSLanding.jsx'
+      - 'src/pages/NextOSActivate.jsx'
+      - 'src/services/billing/nextos-legacy-public-sales.js'
+      - '.github/workflows/nextos-native-sales-ui.yml'
+permissions:
+  contents: read
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test migration/vps-auth-pilot/sales-ui/*.test.mjs
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node_modules/.bin/vite build --config migration/vps-auth-pilot/sales-ui/vite.config.mjs
+      - name: Verify narrow asset namespace and original legal artifacts
+        run: |
+          set -eu
+          d=migration/vps-auth-pilot/sales-ui/dist
+          grep -Fq '/nextos-sales/assets/' "$d/index.html"
+          grep -Fq 'content="no-referrer"' "$d/index.html"
+          cmp public/next-os/privacidade.html "$d/privacidade.html"
+          cmp public/next-os/termos.html "$d/termos.html"
+          test ! -e "$d/service-worker.js"

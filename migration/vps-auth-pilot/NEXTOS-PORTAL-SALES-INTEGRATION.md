@@ -1,0 +1,7 @@
+# Private candidate consolidation: portal and sales
+
+This review branch combines the isolated portal PDF candidate and native commercial candidate. It is not a release or approval of either draft. The combined settings preserve each original gate; both may coexist only in an isolated sales migration database, never in the normal database. The loader still requires the independent privileged configuration and disabled-by-default database gates. No deployment workflow is triggered by this branch; only tests.
+
+Acceptance checks: both isolated paths together, PDF version binding and revoke, Stripe canonical event/return authorization, original login and UI build, and unchanged public readiness response. Review the portal and commercial runbooks before operating. Real source approval for the exact document version, the managed-tenant authorization across staff/portal/workers, and Stripe Sandbox/Google remain separate release gates. The approved commercial packaging must have portal and active-contract recurring charges in every tier, with internal seats of 3/10/20/40 and clients not counted as seats. The merged implementation does not yet enforce that packaging. Do not turn on checkout or document delivery based on this branch.
+
+Rollback: keep the current deployment branch and image unchanged. In isolated QA, unset the new options and revoke dedicated test credentials when no longer needed. Do not delete records, change public routing, or alter provider/payment settings.
