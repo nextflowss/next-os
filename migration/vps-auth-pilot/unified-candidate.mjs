@@ -91,6 +91,7 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
    state:postgresSocialState(social.statePool,{enrollmentEnabled:social.enrollmentPool!==undefined,checkoutEnabled:social.checkoutActivation!==undefined}),
    checkoutActivation:social.checkoutActivation,
    privateGoogleProof:social.privateGoogleProof,
+   privatePlatform:social.privatePlatform,
    ...(platformPrincipal===undefined?{}:{issueGooglePrincipalSession:createGooglePrincipalSessionIssuer({
      pool:platformPrincipal.issuerPool,grantId:platformPrincipal.grantId}),
       isReservedGooglePrincipal:createGooglePrincipalReservationCheck({

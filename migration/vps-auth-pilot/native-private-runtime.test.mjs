@@ -208,3 +208,35 @@ test('private runtime exposes the native preview without billing, database reads
  assert.equal((await call(preview,'/api/v1/public/checkout/start','POST')).status,404);
  assert.equal((await call(preview,'/api/v1/webhooks/stripe','POST')).status,404);
 });
+
+test('unified private runtime forwards reviewed platform capabilities only over direct TLS',async()=>{
+ const noQuery=async()=>assert.fail('this gate must not consult the database');
+ const pools=Object.fromEntries(Object.keys(privateRoles).map(k=>[k,{query:noQuery}]));
+ const keys=Object.fromEntries(['audit','limiter','identifier','portal','crm','operational'].map(k=>[k,randomBytes(32)]));
+ const issuerPool={query:noQuery}, grantId='00000000-0000-4000-8000-000000000001';
+ const nativeLoginAssets={html:'<!doctype html><html data-staff-login-policy="native-v1"><body></body></html>',
+   js:"const mode=document.documentElement.dataset.staffLoginPolicy==='google-only';",css:'body{}'};
+ const config={origin:'https://nextflowss.com',pools,keys,googleOnly:true,assets:{nativeLoginAssets},
+  platformPrincipal:{issuerPool,grantId},google:{clientId:'staff.apps.googleusercontent.com',clientSecret:'fixture-only'}};
+ let resolved=0,armedChecks=0;
+ const privatePlatform={resolveReviewedBrowser(){++resolved;return 'b'.repeat(43);},
+  hasArmedApproval(){++armedChecks;return false;}};
+ await assert.rejects(createPrivateHandler({...config,platformPrincipal:undefined,privatePlatform}),/CONFIG_INVALID/);
+ await assert.rejects(createPrivateHandler({...config,googleOnly:false,privatePlatform}),/CONFIG_INVALID/);
+ const handler=await createPrivateHandler({...config,privatePlatform});
+ async function call(url,method='GET',more={}){
+  const result={};
+  await handler({method,url,headers:{host:'nextflowss.com',origin:'https://nextflowss.com',...more},
+   socket:{encrypted:true,remoteAddress:'127.0.0.1'},resume(){}},{writeHead(status){result.status=status;this.headersSent=true;},
+   end(body){result.body=body?.toString();}});
+  return result;
+ }
+ assert.equal((await call('/auth/providers')).body,'{"providers":["google"]}');
+ assert.equal((await call('/auth/platform/verify','GET',{'x-forwarded-for':'127.0.0.1'})).status,404);
+ assert.equal(resolved,0);
+ assert.equal((await call('/auth/platform/verify')).status,200);
+ assert.equal(resolved,1);
+ const unavailable=await call('/auth/platform/start/google','POST');
+ assert.ok([403,404].includes(unavailable.status));
+ assert.equal(armedChecks,1);
+});

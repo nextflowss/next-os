@@ -245,8 +245,12 @@ export async function checkPrivatePushOptOutRole(pool){
    WHERE n.nspname='nextos_native' AND c.relname='push_gate' AND c.relkind='r'),false) AS permitted`);
  if(rows.length!==1||rows[0].permitted!==true)throw Error('PRIVATE_RUNTIME_ROLE_INVALID');
 }
-export async function createPrivateHandler({origin,pools,keys,google,firstAccess=false,googleOnly=false,assets,portalPdfVersions=false,readPrivatePdf=async()=>null,sandbox,salesPreview,platformPrincipal,privateGoogleProof,driveConsent,pushOptOutKey,companyIdentityRead=false}){
+export async function createPrivateHandler({origin,pools,keys,google,firstAccess=false,googleOnly=false,assets,portalPdfVersions=false,readPrivatePdf=async()=>null,sandbox,salesPreview,platformPrincipal,privateGoogleProof,privatePlatform,driveConsent,pushOptOutKey,companyIdentityRead=false}){
  if(privateGoogleProof!==undefined&&(sandbox!==undefined||!googleOnly))throw invalid();
+ if(privatePlatform!==undefined&&(!platformPrincipal||privateGoogleProof!==undefined||sandbox!==undefined||
+  !googleOnly||typeof privatePlatform?.resolveReviewedBrowser!=='function'||
+  typeof privatePlatform?.hasArmedApproval!=='function'))throw invalid();
+
  if(typeof companyIdentityRead!=='boolean'||(companyIdentityRead&&sandbox!==undefined))throw invalid();
  if(companyIdentityRead)await verifyNativeCompanyIdentityRole(pools.operational);
  if(pushOptOutKey!==undefined){
@@ -276,7 +280,14 @@ export async function createPrivateHandler({origin,pools,keys,google,firstAccess
   social:{providers:{google},statePool:pools.social_state,federationPool:pools.social_federation,
    ...(firstAccess?{enrollmentPool:pools.google_enroll}:{}),checkoutActivation:sandbox?.checkoutActivation,
    ...(platformPrincipal===undefined?{}:{platformPrincipal}),
-   ...(privateGoogleProof===undefined?{}:{privateGoogleProof})},
+   ...(privateGoogleProof===undefined?{}:{privateGoogleProof}),
+   ...(privatePlatform===undefined?{}:{privatePlatform:{hasArmedApproval:ref=>privatePlatform.hasArmedApproval(ref),
+    resolveReviewedBrowser:req=>{
+     if(req.socket.remoteAddress!=='127.0.0.1'||req.socket.encrypted!==true||
+      ['forwarded','x-forwarded-for','x-forwarded-host','x-forwarded-proto'].some(h=>req.headers[h]!==undefined))return null;
+     return privatePlatform.resolveReviewedBrowser(req);
+    }}})},
+
   sales:salesPreview===undefined?sandbox?.sales:{assets:salesPreview,preview:true},
   driveConsent,
   ...assets,
