@@ -21,7 +21,8 @@ def run(database, statements):
 
 old_db = "nextos_migration_principal_qa"
 new_db = "nextos_migration_principal_activation_qa"
-run("postgres", [f"CREATE DATABASE {old_db};", f"CREATE DATABASE {new_db};"])
+digest_db = "nextos_migration_principal_digest_qa"
+run("postgres", [f"CREATE DATABASE {old_db};", f"CREATE DATABASE {new_db};", f"CREATE DATABASE {digest_db};"])
 schemas = [(base / f).read_text() for f in ("schema.sql", "staff-federated-schema.sql", "native-social-schema.sql")]
 schemas += ["CREATE SCHEMA nextos_native; REVOKE ALL ON SCHEMA nextos_native FROM PUBLIC;"]
 schemas += [(base / f).read_text() for f in ("native-operational-schema.sql", "native-platform-principal.sql",
@@ -39,3 +40,15 @@ THEN RAISE EXCEPTION 'principal scope granted by default'; END IF;
 END $qa$;
 """])
 print("NEXTOS_PRINCIPAL_ACTIVATION_PG16_SINGLE_OK: legacy, no default privileges, exact approval, scope isolation, normal fallback denial, expiry, revocation, and rollback")
+
+run(digest_db, [*schemas, (base / "native-platform-principal-digest-activation.sql").read_text(),
+                (base / "native-platform-principal-digest-activation.qa.sql").read_text(), """
+DO $qa$ BEGIN
+ IF has_function_privilege('qa_activation_untrusted','nextos_platform.arm_principal_digest_nomination(uuid,uuid)','EXECUTE')
+ OR has_function_privilege('qa_activation_untrusted','nextos_platform.materialize_principal_digest_nomination(uuid,text,text)','EXECUTE')
+ OR has_table_privilege('qa_activation_untrusted','nextos_platform.principal_digest_nomination','SELECT')
+ OR has_table_privilege('qa_activation_untrusted','nextos_platform.principal_digest_nomination','INSERT')
+ THEN RAISE EXCEPTION 'principal digest privileges widened'; END IF;
+END $qa$;
+"""])
+print("NEXTOS_PRINCIPAL_DIGEST_ACTIVATION_PG16_SINGLE_OK: unarmed fingerprint, exact verified claims, 5 minute one-time arming, scope, preserved normal login, session rollback and ACL")

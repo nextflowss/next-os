@@ -18,7 +18,7 @@ const jwk={...publicKey.export({format:'jwk'}),kid:'fixture-key',alg:'RS256',use
 const b64=obj=>Buffer.from(JSON.stringify(obj)).toString('base64url');
 const hash=x=>createHash('sha256').update(x).digest('hex');
 
-function fixture({configured=true,grant=true,validSignature=true,rows=new Map(),auditFail=false,subject='fixture-principal-sub',reservationUnavailable=false,privateGoogleProof,proofOnly=false}={}){
+function fixture({configured=true,grant=true,validSignature=true,rows=new Map(),auditFail=false,subject='fixture-principal-sub',reservationUnavailable=false,privateGoogleProof,proofOnly=false,privatePlatform}={}){
  const events={signed:0,provider:[],principal:[],reservation:[],normal:[],enrollment:[],revoked:[]};
  let nonce,providerState;
  const json=obj=>new Response(JSON.stringify(obj),{headers:{'Content-Type':'application/json'}});
@@ -54,6 +54,7 @@ function fixture({configured=true,grant=true,validSignature=true,rows=new Map(),
   ...(proofOnly?{}:{async redeemGoogleInvitation(data){events.enrollment.push(data);return true;}}),
   proofOnly,
   ...(privateGoogleProof===undefined?{}:{privateGoogleProof}),
+  ...(privatePlatform===undefined?{}:{privatePlatform}),
   ...(configured?{issueGooglePrincipalSession:principalIssue,isReservedGooglePrincipal:principalCheck}:{}),now:()=>now,
  });
  async function request(path,{method='GET',headers={},body}={}){
@@ -275,4 +276,40 @@ test('pairing establishes a proof cookie only and excludes all existing login mo
  assert.equal(result.headers['Set-Cookie'].some(value=>value.includes('__Host-nextos_staff')),false);
  assert.equal(result.headers['Set-Cookie'].some(value=>value.startsWith('__Host-nextos_private_proof=;')&&value.endsWith('Max-Age=0')),true);
  assert.deepEqual([f.events.principal,f.events.normal,f.events.enrollment],[[],[],[]]);
+});
+
+test('reviewed platform screen and callback require the same private browser and an independently armed authorization',async()=>{
+ const path='/auth/platform/verify';
+ let ref,armed=false;
+ const f=fixture({privatePlatform:{
+  async resolveReviewedBrowser(){return ref;},
+  async hasArmedApproval(ref){return armed&&ref==='R'.repeat(43);},
+ }});
+ assert.equal((await f.request(path)).status,404);
+ assert.equal((await f.request(principal,post)).status,403);
+ ref='R'.repeat(43);
+ const page=await f.request(path);
+ assert.equal(page.status,200);
+ assert.match(page.body,/Aguarde o aviso/);
+ assert.equal(page.body.includes(ref),false);
+ assert.equal(page.headers['Set-Cookie'],undefined);
+ assert.equal((await f.request(principal,post)).status,403);
+ assert.equal(f.rows.size,0);
+ assert.equal((await f.request('/auth/providers')).body.includes('platformPrincipal'),false);
+ armed=true;
+ const started=await f.request(principal,post);
+ assert.equal(started.status,200);
+ const state=f.state(), headers={cookie:cookie(started)};
+ armed=false;
+ assert.equal((await f.request(cb(state),{headers})).status,401);
+ armed=true;
+ ref='T'.repeat(43);
+ assert.equal((await f.request(cb(state),{headers})).status,401);
+ assert.equal(f.events.signed,0);
+ ref='R'.repeat(43);
+ const result=await f.request(cb(state),{headers});
+ assert.equal(result.status,200);
+ assert.equal(f.events.principal.length,1);
+ assert.equal(f.events.normal.length,0);
+ assert.equal((await f.request(cb(state),{headers})).status,401);
 });

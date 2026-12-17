@@ -1,5 +1,6 @@
 import {createHash,randomBytes} from 'node:crypto';
 import {privateProofPage,privateProofPair,privateProofStart,showPrivateGoogleProofPage,showPrivateGoogleProofPairPage} from './native-private-google-proof-page.mjs';
+import {platformPrivatePage,platformPrivateStart,showReviewedPlatformPrivatePage} from './native-platform-private-page.mjs';
 const known=new Set(['google','microsoft','apple']);
 const shape=/^[A-Za-z0-9_-]{43}$/;
 const hash=v=>createHash('sha256').update(v).digest('hex');
@@ -10,14 +11,14 @@ const staffAttrs='Path=/; Secure; HttpOnly; SameSite=Strict';
 const clearFlow=flowCookie+'=; '+flowAttrs+'; Max-Age=0';
 const startEnrollment='/auth/first-access/google';
 const startCheckout='/auth/checkout/google';
-const startPrincipal='/auth/platform/start/google';
+const startPrincipal=platformPrivateStart;
 const privateProofCookie='__Host-nextos_private_proof';
 const proofCookieAttrs='Path=/; Secure; HttpOnly; SameSite=Lax';
 const privateProofState=/^proof\.[A-Za-z0-9_-]{43}$/;
 const principalState=/^platform\.[A-Za-z0-9_-]{43}$/;
 const principalTtlSeconds=900;
-const stateDigest=(raw,principal,privateRef=null)=>hash(privateRef!==null?'nextos-private-proof-v1\0'+privateRef+'\0'+raw:principal?'nextos-platform-oidc-v1\0'+raw:raw);
-export const socialRoutes=new Set(['/auth/providers',startEnrollment,startCheckout,startPrincipal,privateProofStart,privateProofPage,privateProofPair,...Array.from(known).flatMap(p=>['/auth/start/'+p,'/auth/callback/'+p])]);
+const stateDigest=(raw,principal,privateRef=null,platformRef=null)=>hash(platformRef!==null?'nextos-platform-private-v1\0'+platformRef+'\0'+raw:privateRef!==null?'nextos-private-proof-v1\0'+privateRef+'\0'+raw:principal?'nextos-platform-oidc-v1\0'+raw:raw);
+export const socialRoutes=new Set(['/auth/providers',startEnrollment,startCheckout,startPrincipal,platformPrivatePage,privateProofStart,privateProofPage,privateProofPair,...Array.from(known).flatMap(p=>['/auth/start/'+p,'/auth/callback/'+p])]);
 function readCookie(req,name){
  const all=String(req.headers.cookie??'').split(';').map(v=>v.trim()).filter(v=>v.startsWith(name+'='));
  if(all.length!==1)return null;
@@ -72,7 +73,7 @@ async function parseCheckout(req){
    typeof body.activationToken!=='string'||!shape.test(body.activationToken))throw Error('Invalid checkout');
  return {sessionId:body.sessionId,activationHash:hash(body.activationToken)};
 }
-export function createNativeSocialHttp({origin,protocol,state,store,revokeSessionHash,record,redeemGoogleInvitation,checkoutActivation,issueGooglePrincipalSession,isReservedGooglePrincipal,privateGoogleProof,proofOnly=false,now=Date.now}){
+export function createNativeSocialHttp({origin,protocol,state,store,revokeSessionHash,record,redeemGoogleInvitation,checkoutActivation,issueGooglePrincipalSession,isReservedGooglePrincipal,privateGoogleProof,proofOnly=false,privatePlatform,now=Date.now}){
  const expected=new URL(origin);
  if(expected.origin!==origin||expected.protocol!=='https:'||!Array.isArray(protocol?.availableProviders)||protocol.availableProviders.some(p=>!known.has(p))||
   typeof protocol.authorize!=='function'||typeof protocol.exchange!=='function'||typeof state?.start!=='function'||typeof state?.consume!=='function'||
@@ -87,6 +88,13 @@ export function createNativeSocialHttp({origin,protocol,state,store,revokeSessio
     (!configured.has('google')||typeof issueGooglePrincipalSession!=='function'||typeof isReservedGooglePrincipal!=='function'))
   throw TypeError('Dedicated verified Google principal capabilities required');
  const principalReady=issueGooglePrincipalSession!==undefined;
+ if(privatePlatform!==undefined&&(!principalReady||typeof privatePlatform?.resolveReviewedBrowser!=='function'||
+  typeof privatePlatform?.hasArmedApproval!=='function'))throw TypeError('Reviewed private platform browser required');
+ async function resolvePlatformBrowser(req){
+  if(req.headers.authorization!==undefined)return null;
+  const ref=await privatePlatform.resolveReviewedBrowser(req);
+  return typeof ref==='string'&&shape.test(ref)?ref:null;
+ }
  if(privateGoogleProof!==undefined&&(!configured.has('google')||typeof privateGoogleProof?.resolvePrivateChannel!=='function'||
   typeof privateGoogleProof?.recordVerifiedSubjectOnce!=='function'))throw TypeError('Restricted private Google proof capabilities required');
  const proofReady=privateGoogleProof!==undefined;
@@ -106,10 +114,16 @@ export function createNativeSocialHttp({origin,protocol,state,store,revokeSessio
    const url=new URL(target,origin);
    if(proofOnly&&![privateProofPage,privateProofPair,privateProofStart,'/auth/callback/google'].includes(path))
     return reply(res,404,{error:'not_found'});
+   if(path===platformPrivatePage){
+    if(!privatePlatform||req.method!=='GET'||url.search||readCookie(req,staffCookie)||
+      Number(req.headers['content-length']??0)!==0||req.headers['transfer-encoding']||!await resolvePlatformBrowser(req))
+     return reply(res,404,{error:'not_found'});
+    return showReviewedPlatformPrivatePage(res);
+   }
    if(path==='/auth/providers'){
     if(req.method!=='GET'||url.search)return reply(res,405,{error:'invalid_request'});
     return reply(res,200,{providers:[...configured],...(enrollmentReady?{firstAccess:true}:{}),
-     ...(principalReady?{platformPrincipal:true}:{})});
+     ...(principalReady&&!privatePlatform?{platformPrincipal:true}:{})});
    }
    if(path===privateProofPair){
     if(!proofReady||typeof privateGoogleProof.claimReviewedPair!=='function')return reply(res,404,{error:'not_found'});
@@ -152,6 +166,9 @@ export function createNativeSocialHttp({origin,protocol,state,store,revokeSessio
     if((startingPrincipal||startingProof)&&readCookie(req,staffCookie))return reply(res,403,{error:'access_denied'});
     const privateRef=startingProof?await resolvePrivateChannel(req):null;
     if(startingProof&&!privateRef)return reply(res,403,{error:'access_denied'});
+    const platformRef=startingPrincipal&&privatePlatform?await resolvePlatformBrowser(req):null;
+    if(startingPrincipal&&privatePlatform&&(!platformRef||await privatePlatform.hasArmedApproval(platformRef)!==true))
+     return reply(res,403,{error:'authorization_not_ready'});
     let enrollment;
     if(startingEnrollment){
      if(readCookie(req,staffCookie))return reply(res,403,{error:'access_denied'});
@@ -165,7 +182,7 @@ export function createNativeSocialHttp({origin,protocol,state,store,revokeSessio
     }
     const stateValue=(startingPrincipal?'platform.':startingProof?'proof.':'')+random(),browser=random(),nonce=random(),verifier=random(),old=readCookie(req,staffCookie);
     const location=protocol.authorize(provider,{state:stateValue,nonce,verifier,enrollment:startingCheckout||startingEnrollment,...(startingPrincipal?{principal:true}:{}),...(startingProof?{privateProof:true}:{})});
-    if(await state.start({provider,stateHash:stateDigest(stateValue,startingPrincipal,privateRef),browserHash:hash(browser),nonceHash:hash(nonce),verifier,previousSessionHash:old?hash(old):null,...(enrollment?{enrollment}:{}),...(checkout?{checkout}:{})})!==true)
+    if(await state.start({provider,stateHash:stateDigest(stateValue,startingPrincipal,privateRef,platformRef),browserHash:hash(browser),nonceHash:hash(nonce),verifier,previousSessionHash:old?hash(old):null,...(enrollment?{enrollment}:{}),...(checkout?{checkout}:{})})!==true)
      return reply(res,429,{error:'try_later'},{'Retry-After':'60'});
     return reply(res,200,{authorizeUrl:location},{'Set-Cookie':flowCookie+'='+browser+'; '+flowAttrs+'; Max-Age=300'});
    }
@@ -180,8 +197,11 @@ export function createNativeSocialHttp({origin,protocol,state,store,revokeSessio
        (principalIntent&&(!principalReady||provider!=='google')))throw Error('Invalid flow');
     const privateRef=proofIntent?await resolvePrivateChannel(req):null;
     if(proofIntent&&!privateRef)throw Error('Private channel required');
+    const platformRef=principalIntent&&privatePlatform?await resolvePlatformBrowser(req):null;
+    if(principalIntent&&privatePlatform&&(!platformRef||await privatePlatform.hasArmedApproval(platformRef)!==true))
+     throw Error('Private platform authorization required');
     // Atomic one-use consume, bound to the initiating browser.
-    const flow=await state.consume({provider,stateHash:stateDigest(stateValue,principalIntent,privateRef),browserHash:hash(browser)});
+    const flow=await state.consume({provider,stateHash:stateDigest(stateValue,principalIntent,privateRef,platformRef),browserHash:hash(browser)});
     if(!flow||field(params,'error',true)||
        ((principalIntent||proofIntent)&&(flow.checkout||flow.enrollment||flow.previousSessionHash!==null)))throw Error('Invalid flow');
     const code=field(params,'code');
@@ -215,6 +235,8 @@ export function createNativeSocialHttp({origin,protocol,state,store,revokeSessio
     const token=random(),tokenHash=hash(token),expires=now()+seconds*1000;
     if(principalIntent){
      if(claims.issuer!=='https://accounts.google.com')throw Error('Invalid claims');
+     if(privatePlatform&&(await resolvePlatformBrowser(req)!==platformRef||await privatePlatform.hasArmedApproval(platformRef)!==true))
+      throw Error('Private platform authorization unavailable');
      // If a privileged issuance response is uncertain, revoke before denial.
      issued=tokenHash;
      if(await issueGooglePrincipalSession({issuer:claims.issuer,subject:claims.subject,tokenHash,expires})!==true)
