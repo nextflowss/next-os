@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {createHash,createECDH,randomBytes} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
+import {planNativeCompanyIdentity,importNativeCompanyIdentity} from './native-company-identity.mjs';
+import {createNativeClient} from './original-ui/native-client.mjs';
 import {createNativeOperationalService} from './native-operational-service.mjs';
 import {createPrivateHandler,privateRoles,checkPrivatePushOptOutRole,parsePrivateSettings} from './native-private-runtime.mjs';
 
@@ -42,7 +44,7 @@ async function harness(t,{push}={}){
  const tx=async fn=>{await db.query('BEGIN');try{const value=await fn(db);await db.query('COMMIT');return value;}catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}};
  const execute=createNativeOperationalService({withTransaction:tx,key:Buffer.alloc(32,7),push,record:async event=>{if(failAudit)throw Error('offline');audit.push(event);}});
  const call=async(body,raw=token)=>{const r=await execute({token:raw,body:Object.fromEntries(Object.entries({empresaId:scopeId,...body}).filter(([,v])=>v!==undefined))});return {status:r.status,body:await r.json()};};
- return {db,call,finance:t2,audit,failAudit:()=>failAudit=true,restoreAudit:()=>failAudit=false};
+ return {db,exec:statement=>engine.exec(statement),call,finance:t2,audit,failAudit:()=>failAudit=true,restoreAudit:()=>failAudit=false};
 }
 test('original rules on native SQL preserve scoped tasks, cycles, contracts and finance',async t=>{
  const h=await harness(t);
@@ -549,5 +551,95 @@ test('private runtime performs authenticated push opt-out without allowing enrol
  await sql('GRANT UPDATE(identity_id) ON nextos_native.push_subscription TO nextos_runtime_push_optout');
  await sql('SET ROLE nextos_runtime_push_optout');
  await assert.rejects(createPrivateHandler({...configuration,pushOptOutKey:key}),/ROLE_INVALID/);
+ await sql('RESET ROLE');
+});
+
+
+test('original native /os branding and proposal issuer read reconciled PostgreSQL rows with tenant and legal scope',async t=>{
+ const h=await harness(t);
+ const canonical={id:'issuer-record',empresa_id:scopeId,config_key:'next_legal_contracting_party',
+  nome_fantasia:'Next Teste',razao_social:'Next Teste Ltda',logo_url:'/next-logo-black.webp',
+  cpf_cnpj:'00.000.000/0001-00',endereco:'Rua Exemplo',token:'excluded-canonical-private-property'};
+ const reviewed={expectedSources:{[scopeId]:canonical.id,[otherId]:null},source:[canonical]};
+ const [primary,empty]=planNativeCompanyIdentity(reviewed);
+ assert.deepEqual(empty,{company_id:otherId,source_id:null,payload:{}});
+ assert.ok(!Object.hasOwn(primary.payload,'token'));
+ for(const row of [{...canonical,empresa_id:otherId},{...canonical,logo_url:'javascript:bad'},
+  {...canonical,logo_url:'//elsewhere.invalid/logo.png'},{...canonical,logo_url:'https://user:pass@elsewhere.invalid/logo.png'}])
+  assert.throws(()=>planNativeCompanyIdentity({...reviewed,source:[row]}),/NOT_RECONCILED/);
+ assert.throws(()=>planNativeCompanyIdentity({...reviewed,source:[canonical,canonical]}),/NOT_RECONCILED/);
+ assert.throws(()=>planNativeCompanyIdentity({...reviewed,source:[]}),/NOT_RECONCILED/);
+ await h.exec('CREATE ROLE nextos_app_operational NOINHERIT');
+ await h.exec(await readFile(new URL('./native-company-identity.sql',import.meta.url),'utf8'));
+ const db='nextos_migration_branding';
+ // PGlite holds its test schema in template1. Restrict this override to the
+ // isolated target identity check; the import and ACLs execute actual SQL.
+ const operator={query:(sql,args)=>sql==='SELECT current_database() AS database'?Promise.resolve({rows:[{database:db}]}):h.db.query(sql,args)};
+ await assert.rejects(importNativeCompanyIdentity({db:operator,database:'nextos',...reviewed}),/NOT_RECONCILED/);
+ await assert.rejects(importNativeCompanyIdentity({db:h.db,database:db,...reviewed}),/NOT_RECONCILED/);
+ assert.deepEqual(await importNativeCompanyIdentity({db:operator,database:db,...reviewed}),{matched:2,inserted:2});
+ assert.deepEqual(await importNativeCompanyIdentity({db:operator,database:db,...reviewed}),{matched:2,inserted:0});
+ await assert.rejects(importNativeCompanyIdentity({db:operator,database:db,...reviewed,source:[{...canonical,razao_social:'wrong'}]}),/NOT_RECONCILED/);
+ const sql=statement=>h.db.query(statement);
+ await sql('GRANT USAGE ON SCHEMA nextos_native,nextos_auth TO nextos_app_operational');
+ await sql('GRANT SELECT ON nextos_auth.session,nextos_auth.membership TO nextos_app_operational');
+ await sql('GRANT SELECT(id,email,enabled,credential_version) ON nextos_auth.identity TO nextos_app_operational');
+ await sql('GRANT SELECT ON nextos_native.operational_company,nextos_native.operational_profile TO nextos_app_operational');
+ const origin='https://nextflowss.com',companyIdentityRead=true;
+ const pools=Object.fromEntries(Object.keys(privateRoles).map(role=>[role,{query:async()=>assert.fail(role+' unexpectedly used')}]));
+ pools.operational={query:h.db.query,connect:async()=>({...h.db,release(){}})};
+ let audited=0,availableAudit=true;
+ pools.audit={query:async()=>{if(!availableAudit)throw Error('offline');audited++;return {rowCount:1};}};
+ const keys=Object.fromEntries(['audit','limiter','identifier','portal','crm','operational'].map(name=>[name,randomBytes(32)]));
+ const configuration={origin,pools,keys,google:{clientId:'fixture.apps.googleusercontent.com',clientSecret:'unused'}};
+ const settings={database:db,port:18443};
+ assert.equal(parsePrivateSettings(settings).companyIdentityRead,undefined);
+ assert.equal(parsePrivateSettings({...settings,companyIdentityRead:true}).companyIdentityRead,true);
+ assert.throws(()=>parsePrivateSettings({...settings,database:'nextos',companyIdentityRead:true}),/CONFIG_INVALID/);
+ await assert.rejects(createPrivateHandler({...configuration,companyIdentityRead}),/ROLE_INVALID/);
+ await sql('SET ROLE nextos_app_operational');
+ const open=await createPrivateHandler({...configuration,companyIdentityRead});
+ const closed=await createPrivateHandler(configuration);
+ let readinessStatus;
+ await open({method:'GET',url:'/health/ready',headers:{host:'nextflowss.com'},socket:{encrypted:true}},
+  {writeHead(status){readinessStatus=status;},end(){}});
+ assert.equal(readinessStatus,503);
+ const sessionCookie=raw=>raw?'__Host-nextos_staff='+raw:'';
+ const client=(handler,raw=token)=>createNativeClient({transport:async(path,init)=>{
+  assert.equal(path,'/api/v1/native/authorized-data');assert.equal(init.credentials,'same-origin');
+  const request={method:init.method,url:path,headers:{...Object.fromEntries(new Headers(init.headers)),host:'nextflowss.com',origin,cookie:sessionCookie(raw)},socket:{encrypted:true},resume(){},
+   async *iterator(){yield Buffer.from(init.body);}};
+  let status,headers,result;
+  await handler(request,{writeHead(s,h){status=s;headers=h;this.headersSent=true;},end(data){result=data;}});
+  return new Response(result,{status,headers});
+ }});
+ const args=(operation,empresaId=scopeId)=>[ 'nextosAuthorizedData',{operation,empresaId}];
+ const branding='get_company_branding',proposal='get_proposal_company_identity';
+ const staff=client(open),fin=client(open,h.finance);
+ assert.deepEqual((await staff.functions.invoke(...args(branding))).data.companyBranding,
+  {nome_fantasia:canonical.nome_fantasia,razao_social:canonical.razao_social,logo_url:canonical.logo_url});
+ assert.deepEqual((await fin.functions.invoke(...args(branding))).data.companyBranding,primary.payload);
+ await assert.rejects(staff.functions.invoke(...args(proposal)),{status:403});
+ await assert.rejects(staff.functions.invoke(...args(branding,otherId)),{status:403});
+ await assert.rejects(client(open,null).functions.invoke(...args(branding)),{status:401});
+ await assert.rejects(client(closed).functions.invoke(...args(branding)),{status:503});
+ availableAudit=false;
+ await assert.rejects(staff.functions.invoke(...args(branding)),{status:503});
+ availableAudit=true;
+ await sql('RESET ROLE');
+ await sql("UPDATE nextos_auth.membership SET role='commercial' WHERE identity_id='prod' AND company_id='tenant-a'");
+ await sql("UPDATE nextos_native.operational_profile SET payload=payload||'{\"papel\":\"comercial\",\"modulos_habilitados\":[\"propostas_ia\"]}' WHERE identity_id='prod'");
+ await sql("INSERT INTO nextos_auth.membership VALUES ('prod','tenant-b','commercial',true)");
+ await sql("INSERT INTO nextos_native.operational_profile SELECT 'tenant-b',identity_id,'brand-empty',payload||'{\"id\":\"brand-empty\",\"empresa_id\":\"tenant-b\"}' FROM nextos_native.operational_profile WHERE identity_id='prod' AND company_id='tenant-a'");
+ await sql('SET ROLE nextos_app_operational');
+ assert.deepEqual((await staff.functions.invoke(...args(proposal))).data.companyIdentity,primary.payload);
+ assert.deepEqual((await staff.functions.invoke(...args(branding,otherId))).data.companyBranding,{});
+ assert.ok(audited>=4);
+ await sql('RESET ROLE');
+ await sql("DELETE FROM nextos_native.operational_company_identity WHERE company_id='tenant-b'");
+ await sql('GRANT UPDATE(payload) ON nextos_native.operational_company_identity TO nextos_app_operational');
+ await sql('SET ROLE nextos_app_operational');
+ await assert.rejects(staff.functions.invoke(...args(branding,otherId)),{status:503});
+ await assert.rejects(createPrivateHandler({...configuration,companyIdentityRead}),/ROLE_INVALID/);
  await sql('RESET ROLE');
 });

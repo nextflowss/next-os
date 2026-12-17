@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash,generateKeyPairSync,sign} from 'node:crypto';
 import {Readable} from 'node:stream';
 import {test} from 'node:test';
+import {runInNewContext} from 'node:vm';
 import {createNativeSocialHttp} from './native-social-http.mjs';
 import {createSocialProtocol} from './native-social-protocol.mjs';
 import {createGooglePrincipalSessionIssuer,createGooglePrincipalReservationCheck} from './native-platform-principal.mjs';
@@ -17,7 +18,7 @@ const jwk={...publicKey.export({format:'jwk'}),kid:'fixture-key',alg:'RS256',use
 const b64=obj=>Buffer.from(JSON.stringify(obj)).toString('base64url');
 const hash=x=>createHash('sha256').update(x).digest('hex');
 
-function fixture({configured=true,grant=true,validSignature=true,rows=new Map(),auditFail=false,subject='fixture-principal-sub',reservationUnavailable=false}={}){
+function fixture({configured=true,grant=true,validSignature=true,rows=new Map(),auditFail=false,subject='fixture-principal-sub',reservationUnavailable=false,privateGoogleProof}={}){
  const events={signed:0,provider:[],principal:[],reservation:[],normal:[],enrollment:[],revoked:[]};
  let nonce,providerState;
  const json=obj=>new Response(JSON.stringify(obj),{headers:{'Content-Type':'application/json'}});
@@ -51,6 +52,7 @@ function fixture({configured=true,grant=true,validSignature=true,rows=new Map(),
   async revokeSessionHash(tokenHash){events.revoked.push(tokenHash);},
   async record(event){if(auditFail&&event.outcome==='ok')throw Error('fixture unavailable');},
   async redeemGoogleInvitation(data){events.enrollment.push(data);return true;},
+  ...(privateGoogleProof===undefined?{}:{privateGoogleProof}),
   ...(configured?{issueGooglePrincipalSession:principalIssue,isReservedGooglePrincipal:principalCheck}:{}),now:()=>now,
  });
  async function request(path,{method='GET',headers={},body}={}){
@@ -148,4 +150,95 @@ test('separately started regular Google denies the reserved principal and leaves
    params:[grantId,issuer,run.args.subject??'fixture-principal-sub']
   }]);
  }
+});
+
+const proofRoute='/auth/private-proof/start/google';
+const fixtureChannel='Q'.repeat(43);
+function privateProofFixture(options={}){
+ let available,accepted=true;
+ const recorded=[];
+ const privateGoogleProof={
+  async resolvePrivateChannel(){return available;},
+  async recordVerifiedSubjectOnce(data){recorded.push(data);return accepted;},
+ };
+ const f=fixture({privateGoogleProof,...options});
+ return {...f,recorded,channel(value){available=value;},accept(value){accepted=value;}};
+}
+test('only a preverified private channel may start Google evidence; canonical callback never grants access',async()=>{
+ assert.equal((await fixture().request(proofRoute,post)).status,404);
+ const f=privateProofFixture();
+ assert.equal((await f.request(proofRoute,post)).status,403);
+ f.channel(fixtureChannel);
+ assert.equal((await f.request(proofRoute,{...post,headers:{origin:'https://elsewhere.invalid'}})).status,403);
+ assert.equal((await f.request(proofRoute,{...post,body:{channelRef:fixtureChannel}})).status,403);
+ const start=await f.request(proofRoute,post);
+ const value=f.state();
+ assert.equal(start.status,200);
+ assert.match(value,/^proof\.[A-Za-z0-9_-]{43}$/);
+ assert.equal(start.authorize.searchParams.get('scope'),'openid');
+ assert.equal(start.authorize.searchParams.get('redirect_uri'),origin+'/auth/callback/google');
+ const headers={cookie:cookie(start)};
+ f.channel('Z'.repeat(43));
+ assert.equal((await f.request(cb(value),{headers})).status,401);
+ f.channel(fixtureChannel);
+ assert.equal((await f.request(cb(value.slice(6)),{headers})).status,401);
+ const result=await f.request(cb(value),{headers});
+ assert.equal(result.status,200);
+ assert.match(result.body,/Nenhum acesso/);
+ assert.equal(result.body.includes('fixture-principal-sub'),false);
+ assert.equal(result.headers['Set-Cookie'].includes('__Host-nextos_staff'),false);
+ assert.deepEqual(f.recorded,[{channelRef:fixtureChannel,issuer:'https://accounts.google.com',subject:'fixture-principal-sub'}]);
+ assert.equal((await f.request(cb(value),{headers})).status,401);
+ assert.equal(f.recorded.length,1);
+ assert.deepEqual([f.events.principal,f.events.normal,f.events.enrollment],[[],[],[]]);
+});
+test('private proof cannot fall back on malformed provider signatures, removed gate or durable rejection',async()=>{
+ for(const scenario of ['signature','disabled','write-rejected']){
+  const f=privateProofFixture({validSignature:scenario!=='signature'});
+  f.channel(fixtureChannel);
+  f.accept(scenario!=='write-rejected');
+  const start=await f.request(proofRoute,post);
+  const run=scenario==='disabled'?fixture({rows:f.rows}):f;
+  const result=await run.request(cb(f.state()),{headers:{cookie:cookie(start)}});
+  assert.equal(result.status,401);
+  assert.equal(f.recorded.length,scenario==='write-rejected'?1:0);
+  assert.deepEqual([run.events.principal,run.events.normal,run.events.enrollment],[[],[],[]]);
+ }
+});
+
+test('the confirmation screen is private and starts only Google proof after an explicit click',async()=>{
+ const path='/auth/private-proof';
+ assert.equal((await fixture().request(path)).status,404);
+ const f=privateProofFixture();
+ assert.equal((await f.request(path)).status,404);
+ f.channel(fixtureChannel);
+ assert.equal((await f.request(path+'?identity=untrusted')).status,404);
+ assert.equal((await f.request(path,{headers:{authorization:'Bearer untrusted'}})).status,404);
+ assert.equal((await f.request(path,{headers:{cookie:'__Host-nextos_staff='+'S'.repeat(43)}})).status,404);
+ const page=await f.request(path);
+ assert.equal(page.status,200);
+ assert.match(page.body,/Não ativa o perfil/);
+ assert.match(page.headers['Cache-Control'],/no-store/);
+ assert.equal(page.headers['Set-Cookie'],undefined);
+ const source=page.body.match(/<script>([\s\S]+)<\/script>/)[1];
+ assert.ok(page.headers['Content-Security-Policy'].includes("script-src 'sha256-"+createHash('sha256').update(source).digest('base64')+"'"));
+ assert.equal(page.body.includes(fixtureChannel),false);
+ let click;
+ const actions=[], status={textContent:''}, button={disabled:false,addEventListener(_,fn){click=fn;}};
+ const authorization=await f.request(proofRoute,post);
+ const valid=authorization.authorize.href;
+ let redirectUrl=valid.replace('accounts.google.com','example.invalid');
+ runInNewContext(source,{
+  document:{getElementById:id=>id==='verify-google'?button:status},
+  location:{origin,assign:url=>actions.push(['navigate',url])},URL,Error,
+  fetch:async(path,options)=>{actions.push(['fetch',path,options.method,options.body]);return {ok:true,json:async()=>({authorizeUrl:redirectUrl})};}
+ });
+ assert.equal(actions.length,0);
+ await click();
+ assert.deepEqual(actions,[['fetch',proofRoute,'POST',undefined]]);
+ assert.equal(button.disabled,false);
+ redirectUrl=valid;
+ await click();
+ assert.deepEqual(actions.slice(-2),[['fetch',proofRoute,'POST',undefined],['navigate',valid]]);
+ assert.deepEqual([f.events.principal,f.events.normal,f.events.enrollment],[[],[],[]]);
 });

@@ -8,6 +8,7 @@ import {normalizeNativeAutomation,prepareNativeAutomation} from './native-automa
 import {normalizeAgendaCommand,prepareAgendaCommand} from './native-agenda-command.mjs';
 import {normalizeCrmLifecycle,prepareCrmLifecycle} from './native-crm-lifecycle.mjs';
 import {normalizeModuleLifecycle,prepareModuleLifecycle} from './native-module-lifecycle.mjs';
+import {readNativeCompanyIdentity} from './native-company-identity.mjs';
 import {normalizePushRequest,createNativePushRegistry} from './native-push-registration.mjs';
 
 const scopePattern=/^[A-Za-z0-9_-]{1,120}$/;
@@ -43,7 +44,7 @@ function validatedScope(row,companyId){
   !Array.isArray(p.categorias_responsabilidade)||typeof row.manualTaskReady!=='boolean')return null;
  return {company:c,profile:p,user:{id:row.id,email:row.email,role:'user'},manualTaskReady:row.manualTaskReady};
 }
-function checkedBody(body){
+function checkedBody(body,{companyIdentityRead}){
  if(body?.operation==='native_push')return 'push';
  if(!plain(body)||!validId(body.empresaId))throw fail(400,'INVALID_NATIVE_SCOPE');
  if(body.operation==='resolve_current_access'&&Object.keys(body).every(k=>['operation','empresaId'].includes(k)))return false;
@@ -54,8 +55,10 @@ function checkedBody(body){
  if(reads.has(body.operation)){
   if(body.operation==='list_resources'&&(!Array.isArray(body.resources)||!body.resources.length||body.resources.length>10||body.resources.some(r=>!resources.has(r))))throw fail(400,'NATIVE_RESOURCE_NOT_AVAILABLE');
   if(['list_related_records','get_record'].includes(body.operation)&&!resources.has(body.resource))throw fail(400,'NATIVE_RESOURCE_NOT_AVAILABLE');
-  // Branding requires canonical AppConfig and is deliberately not enabled.
-  if(['get_company_branding','get_proposal_company_identity'].includes(body.operation))throw fail(503,'NATIVE_INTEGRATION_NOT_READY');
+  if(['get_company_branding','get_proposal_company_identity'].includes(body.operation)){
+   if(Object.keys(body).some(key=>!['operation','empresaId'].includes(key)))throw fail(400,'INVALID_NATIVE_REQUEST');
+   if(!companyIdentityRead)throw fail(503,'NATIVE_INTEGRATION_NOT_READY');
+  }
   return false;
  }
  if(body.operation==='command'&&body.resource==='Agenda')return 'agenda';
@@ -158,7 +161,7 @@ function makeEntities({db,scope,companyId,write,body,key}){
 }
 // A real PostgreSQL transaction, supplied by the existing native driver adapter.
 // The browser only talks to the same-origin service, not a generic entity API.
-export function createNativeOperationalService({withTransaction,record,key,push}){
+export function createNativeOperationalService({withTransaction,record,key,push,companyIdentityRead=false}){
  if(typeof withTransaction!=='function'||typeof record!=='function'||!Buffer.isBuffer(key)||key.length!==32)throw TypeError('Dedicated storage, privacy audit and key required');
  const secret=Buffer.from(key);
  if(push&&Buffer.isBuffer(push.key)&&push.key.equals(secret))throw TypeError('Independent push key required');
@@ -198,12 +201,21 @@ export function createNativeOperationalService({withTransaction,record,key,push}
     });
    } catch { return reply(503,'NATIVE_SERVICE_UNAVAILABLE'); }
   }
-  let write,batch,automation;try{write=checkedBody(body);if(write==='finance')body=body.operation==='reverse_financial'?normalizeNativeReversal(body):normalizeNativeSettlement(body);if(write==='batch')batch=normalizeFinanceBatch(body);if(write==='automation')automation=normalizeNativeAutomation(body);if(write==='agenda')body=normalizeAgendaCommand(body);if(write==='crm')body=normalizeCrmLifecycle(body);if(write==='module')body=normalizeModuleLifecycle(body);if(write==='push')body=normalizePushRequest(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
+  let write,batch,automation;try{write=checkedBody(body,{companyIdentityRead});if(write==='finance')body=body.operation==='reverse_financial'?normalizeNativeReversal(body):normalizeNativeSettlement(body);if(write==='batch')batch=normalizeFinanceBatch(body);if(write==='automation')automation=normalizeNativeAutomation(body);if(write==='agenda')body=normalizeAgendaCommand(body);if(write==='crm')body=normalizeCrmLifecycle(body);if(write==='module')body=normalizeModuleLifecycle(body);if(write==='push')body=normalizePushRequest(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
   try{
    return await withTransaction(async db=>{
     const {rows}=await db.query(nativeScopeSql,[hash(token),body.empresaId]);
     const scope=rows.length===1?validatedScope(rows[0],body.empresaId):null;
     if(!scope){await record({action:'access',outcome:'denied'});return reply(403,'FORBIDDEN');}
+    if(['get_company_branding','get_proposal_company_identity'].includes(body.operation)){
+     const profile={...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true};
+     const proposal=body.operation==='get_proposal_company_identity';
+     if(proposal&&!canPerform(profile,'use_ai','PropostaIA'))throw fail(403,'FORBIDDEN');
+     const includeLegal=proposal||canPerform(profile,'read','Financeiro')||canPerform(profile,'read','RoteiroGeracao');
+     const companyIdentity=await readNativeCompanyIdentity(db,body.empresaId,{includeLegal});
+     await record({action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId});
+     return Response.json(proposal?{companyIdentity}:{companyBranding:companyIdentity});
+    }
     if(body.operation==='list_responsible_directory'){
      const profile={...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true};
      if(!canPerform(profile,'read',body.resource))throw fail(403,'FORBIDDEN');

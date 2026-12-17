@@ -90,6 +90,7 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
   socialAuth=createNativeSocialHttp({origin,protocol:createSocialProtocol({origin,providers:googleProviders,fetcher:social.fetcher}),
    state:postgresSocialState(social.statePool,{enrollmentEnabled:social.enrollmentPool!==undefined,checkoutEnabled:social.checkoutActivation!==undefined}),
    checkoutActivation:social.checkoutActivation,
+   privateGoogleProof:social.privateGoogleProof,
    ...(platformPrincipal===undefined?{}:{issueGooglePrincipalSession:createGooglePrincipalSessionIssuer({
      pool:platformPrincipal.issuerPool,grantId:platformPrincipal.grantId}),
       isReservedGooglePrincipal:createGooglePrincipalReservationCheck({
@@ -123,7 +124,7 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
  if(operational!==undefined){
   const {createNativeOperationalService}=await import('./native-operational-service.mjs');
   const {createNativeOperationalHttp}=await import('./native-operational-http.mjs');
-  nativeOperational=createNativeOperationalHttp({origin,transcription:operational.transcription,execute:createNativeOperationalService({withTransaction:operational.withTransaction,key:operational.key,push:operational.push,
+  nativeOperational=createNativeOperationalHttp({origin,transcription:operational.transcription,execute:createNativeOperationalService({withTransaction:operational.withTransaction,key:operational.key,push:operational.push,companyIdentityRead:operational.companyIdentityRead,
    record:createPrivacyAudit({key:staffKeys.auditKey,append:postgresAuditAppend(pools.audit)})})});
  }
  const portal=createPilotHandler({origin,preview:true,reactAssets:verifiedAssets,identifierLogin:createIdentifierLogin(pools.portal,identifierKey),
