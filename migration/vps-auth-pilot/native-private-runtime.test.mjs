@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
-import {privateRoles,privateCredentialModeAllowed,parsePrivateSettings,privateDbConfig,parsePrivateKeys,parsePrivateGoogle,privateTransaction,verifyPrivateRole,openPrivatePools,openPrivateGooglePrincipal} from './native-private-runtime.mjs';
+import {privateRoles,privateCredentialModeAllowed,parsePrivateSettings,privateDbConfig,parsePrivateKeys,parsePrivateGoogle,privateTransaction,verifyPrivateRole,openPrivatePools,openPrivateGooglePrincipal,createPrivateHandler} from './native-private-runtime.mjs';
 const secret=()=>randomBytes(32).toString('hex');
 test('private service accepts only explicit local target and port; no arbitrary DB URI',()=>{
  assert.deepEqual(parsePrivateSettings({database:'nextos_migration_p0_20261216',port:18443}),{database:'nextos_migration_p0_20261216',port:18443,firstAccess:false,portalPdfs:false});
@@ -97,4 +97,42 @@ test('principal runtime reuses no secret, pool or ordinary database; only its ow
  await assert.rejects(openPrivateGooglePrincipal({...opts,Pool:Excessive}),/ROLE_INVALID/);
  assert.equal(ended,1);
  await cap.issuerPool.end();
+});
+
+test('Drive consent is explicitly opt-in in migration without sales and rejects reused runtime pools',async()=>{
+ const database='nextos_migration_driveqa',port=18443;
+ assert.equal(parsePrivateSettings({database,port}).driveConsent,undefined);
+ assert.equal(parsePrivateSettings({database,port,driveConsent:false}).driveConsent,undefined);
+ assert.equal(parsePrivateSettings({database,port,driveConsent:true}).driveConsent,true);
+ assert.throws(()=>parsePrivateSettings({database:'nextos',port,driveConsent:true}));
+ assert.throws(()=>parsePrivateSettings({database,port,driveConsent:'true'}));
+ assert.throws(()=>parsePrivateSettings({database:'nextos_migration_sales_qa1',port,driveConsent:true,salesSandbox:true}));
+ const primary={},other={};
+ await assert.rejects(createPrivateHandler({pools:{operational:primary},
+  driveConsent:{statePool:primary,vaultPool:other}}),/dedicated private pools/);
+ await assert.rejects(createPrivateHandler({pools:{operational:primary},
+  driveConsent:{statePool:other,vaultPool:other}}),/dedicated private pools/);
+});
+
+test('private startup retains readiness gate and routes Drive only with dedicated capabilities',async()=>{
+ const noQuery=async()=>{throw Error('anonymous callback must not query the database');};
+ const pool=()=>({query:noQuery});
+ const pools=Object.fromEntries(Object.keys(privateRoles).map(key=>[key,pool()]));
+ const keys=Object.fromEntries(['audit','limiter','identifier','portal','crm','operational'].map(k=>[k,randomBytes(32)]));
+ const origin='https://nextflowss.com';
+ const configuration={origin,pools,keys,google:{clientId:'staff.apps.googleusercontent.com',clientSecret:'staff-fixture'}};
+ const configured={statePool:pool(),vaultPool:pool(),key:randomBytes(32),vaultKey:randomBytes(32),
+  clientId:'drive.apps.googleusercontent.com',clientSecret:'drive-fixture',
+  fetcher:async()=>{throw Error('local test may not call provider');}};
+ const closed=await createPrivateHandler(configuration), opened=await createPrivateHandler({...configuration,driveConsent:configured});
+ async function get(handler,url){
+  let status;
+  const res={headersSent:false,writeHead(value){status=value;this.headersSent=true;},end(){}};
+  await handler({method:'GET',headers:{host:'nextflowss.com'},socket:{encrypted:true},url},res);
+  return status;
+ }
+ assert.equal(await get(closed,'/oauth/google/callback'),404);
+ assert.equal(await get(opened,'/oauth/google/callback'),400);
+ assert.equal(await get(closed,'/health/ready'),503);
+ assert.equal(await get(opened,'/health/ready'),503);
 });

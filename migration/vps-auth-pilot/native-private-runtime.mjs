@@ -18,7 +18,7 @@ const keyNames=['audit','limiter','identifier','portal','crm','operational'];
 const invalid=()=>Error('PRIVATE_RUNTIME_CONFIG_INVALID');
 const plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 export function parsePrivateSettings(value){
- if(!plain(value)||Object.keys(value).some(k=>!['database','port','firstAccess','portalPdfs','portalPdfVersions','salesSandbox','platformPrincipal'].includes(k))
+ if(!plain(value)||Object.keys(value).some(k=>!['database','port','firstAccess','portalPdfs','portalPdfVersions','salesSandbox','platformPrincipal','driveConsent'].includes(k))
  ||typeof value.database!=='string'||!/^nextos(?:_migration_[a-z0-9_]{3,60})?$/.test(value.database)
  ||!Number.isInteger(value.port)||value.port<1024||value.port>65535
  ||(value.firstAccess!==undefined&&typeof value.firstAccess!=='boolean')
@@ -26,11 +26,13 @@ export function parsePrivateSettings(value){
  ||(value.portalPdfVersions!==undefined&&typeof value.portalPdfVersions!=='boolean')
  ||(value.portalPdfVersions===true&&value.portalPdfs!==true)
  ||(value.portalPdfs===true&&!value.database.startsWith('nextos_migration_'))
+ ||(value.driveConsent!==undefined&&typeof value.driveConsent!=='boolean')
+ ||(value.driveConsent===true&&(!value.database.startsWith('nextos_migration_')||value.salesSandbox===true))
  ||(value.platformPrincipal!==undefined&&typeof value.platformPrincipal!=='boolean')
  ||(value.platformPrincipal===true&&!value.database.startsWith('nextos_migration_'))
  ||(value.salesSandbox!==undefined&&typeof value.salesSandbox!=='boolean')
  ||(value.salesSandbox===true&&!/^nextos_migration_sales_[a-z0-9_]{3,48}$/.test(value.database)))throw invalid();
- return {database:value.database,port:value.port,firstAccess:value.firstAccess===true,portalPdfs:value.portalPdfs===true,...(value.portalPdfVersions===true?{portalPdfVersions:true}:{}),...(value.salesSandbox===true?{salesSandbox:true}:{}),...(value.platformPrincipal===true?{platformPrincipal:true}:{})};
+ return {database:value.database,port:value.port,firstAccess:value.firstAccess===true,portalPdfs:value.portalPdfs===true,...(value.portalPdfVersions===true?{portalPdfVersions:true}:{}),...(value.salesSandbox===true?{salesSandbox:true}:{}),...(value.platformPrincipal===true?{platformPrincipal:true}:{}),...(value.driveConsent===true?{driveConsent:true}:{})};
 }
 export function privateDbConfig(database,kind,password){
  if(!Object.hasOwn(privateRoles,kind)||!/^nextos(?:_migration_[a-z0-9_]{3,60})?$/.test(database)
@@ -211,9 +213,15 @@ export async function loadPrivateAssets(base){
  if(![...reactAssets.keys()].some(k=>k.endsWith('.js')))throw invalid();
  return {nativeLoginAssets,reactAssets,nativeStaffAssets:await loadNativeStaffUi({dist:join(base,'original-ui','dist')})};
 }
-export async function createPrivateHandler({origin,pools,keys,google,firstAccess=false,assets,portalPdfVersions=false,readPrivatePdf=async()=>null,sandbox,platformPrincipal}){
+export async function createPrivateHandler({origin,pools,keys,google,firstAccess=false,assets,portalPdfVersions=false,readPrivatePdf=async()=>null,sandbox,platformPrincipal,driveConsent}){
  if(platformPrincipal!==undefined&&Object.values(pools).includes(platformPrincipal?.issuerPool))
   throw TypeError('Platform principal issuer cannot reuse a private runtime pool');
+ if(driveConsent!==undefined){
+  const used=[...Object.values(pools),platformPrincipal?.issuerPool];
+  if(!driveConsent?.statePool||!driveConsent?.vaultPool||driveConsent.statePool===driveConsent.vaultPool||
+     used.includes(driveConsent.statePool)||used.includes(driveConsent.vaultPool))
+   throw TypeError('Drive consent requires two dedicated private pools');
+ }
  if(portalPdfVersions)await pools.portal.query(
   'SELECT link_hash,company_id,client_id,scope_type,scope_id,version_id,source_version,object_id,approved_at,revoked_at FROM nextos_portal_pilot.approved_client_pdf_version WHERE false');
  const config={
@@ -226,6 +234,7 @@ export async function createPrivateHandler({origin,pools,keys,google,firstAccess
    ...(firstAccess?{enrollmentPool:pools.google_enroll}:{}),checkoutActivation:sandbox?.checkoutActivation,
    ...(platformPrincipal===undefined?{}:{platformPrincipal})},
   sales:sandbox?.sales,
+  driveConsent,
   ...assets,
   // File delivery remains closed until private bytes and bindings are reconciled.
   readPrivatePdf,portalPdfVersions

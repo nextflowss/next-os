@@ -7,10 +7,11 @@ import {
  verifyPrivateTls,openPrivatePools,openPrivateGooglePrincipal,closePrivatePools,loadPrivateAssets,createPrivateHandler
 } from './native-private-runtime.mjs';
 
+import {openPrivateDriveConsent} from './native-private-drive-consent.mjs';
 import {openPrivatePortalPdfStore} from './native-private-portal-pdf.mjs';
 
 const origin='https://nextflowss.com';
-let server,pools,pdfStore,sandbox,platformPrincipal;
+let server,pools,pdfStore,sandbox,platformPrincipal,driveConsent;
 async function main(){
  const [mode,...rest]=process.argv.slice(2);
  const dir=process.env.CREDENTIALS_DIRECTORY;
@@ -26,19 +27,23 @@ async function main(){
  const assets=await loadPrivateAssets(dirname(fileURLToPath(import.meta.url)));
  const {default:pg}=await import('pg');
  pools=await openPrivatePools({Pool:pg.Pool,database:settings.database,passwords});
+ const excluded=[...Object.values(passwords),...Object.values(keys).map(key=>key.toString('hex'))];
  if(settings.platformPrincipal){
+  const principalPassword=(await read('db-google_principal',256)).trim();
   platformPrincipal=await openPrivateGooglePrincipal({Pool:pg.Pool,database:settings.database,
-   password:(await read('db-google_principal',256)).trim(),
+   password:principalPassword,
    grantId:(await read('platform-principal-grant',256)).trim(),
-   excluded:[...Object.values(passwords),...Object.values(keys).map(key=>key.toString('hex'))]});
+   excluded});
+  excluded.push(principalPassword);
  }
+ if(settings.driveConsent)driveConsent=await openPrivateDriveConsent({Pool:pg.Pool,database:settings.database,read,staffGoogle:google,excluded});
  if(settings.portalPdfs)pdfStore=await openPrivatePortalPdfStore('/var/lib/nextos/private-pdfs');
  if(settings.salesSandbox){
   const {openNativeSalesSandbox}=await import('./native-sales-sandbox.mjs');
   sandbox=await openNativeSalesSandbox({origin,base:dirname(fileURLToPath(import.meta.url)),database:settings.database,Pool:pg.Pool,read,
    excluded:[...Object.values(passwords),...Object.values(keys).map(key=>key.toString('hex'))]});
  }
- const handle=await createPrivateHandler({origin,pools,keys,google,firstAccess:settings.firstAccess,assets,portalPdfVersions:settings.portalPdfVersions,readPrivatePdf:pdfStore?.readPrivatePdf,sandbox,platformPrincipal});
+ const handle=await createPrivateHandler({origin,pools,keys,google,firstAccess:settings.firstAccess,assets,portalPdfVersions:settings.portalPdfVersions,readPrivatePdf:pdfStore?.readPrivatePdf,sandbox,platformPrincipal,driveConsent});
  if(mode==='--check'){
   console.log(JSON.stringify({status:'private_configuration_checked',publicReady:false,providerVerified:false}));
   return;
@@ -71,4 +76,13 @@ async function main(){
 }
 try{await main();}
 catch{console.error('NEXTOS_PRIVATE_RUNTIME_BLOCKED');process.exitCode=1;}
-finally{try{if(sandbox)await sandbox.close();}finally{try{if(pdfStore)await pdfStore.close();}finally{if(pools)await closePrivatePools({...pools,...(platformPrincipal?{platformPrincipal:platformPrincipal.issuerPool}:{})});}}}
+finally{
+ try{if(sandbox)await sandbox.close();}
+ finally{
+  try{if(pdfStore)await pdfStore.close();}
+  finally{
+   try{if(driveConsent)await driveConsent.close();}
+   finally{if(pools)await closePrivatePools({...pools,...(platformPrincipal?{platformPrincipal:platformPrincipal.issuerPool}:{})});}
+  }
+ }
+}
