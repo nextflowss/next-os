@@ -1,11 +1,11 @@
 const fail=code=>Object.assign(new Error(code),{code});
 const id=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(v);
 // Require an approved Google secondary calendar ID; reject primary aliases and email IDs.
-const secondary=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,220}@group\.calendar\.google\.com$/.test(v);
+export const isCalendarSecondaryDestination=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,220}@group\.calendar\.google\.com$/.test(v);
 
 export async function checkCalendarProvider({target,getAccessToken,fetchImpl=globalThis.fetch}){
  const {companyId,credentialRef,calendarId}=target??{};
- if(!target||Object.keys(target).length!==3||!id(companyId)||!id(credentialRef)||!secondary(calendarId)||
+ if(!target||Object.keys(target).length!==3||!id(companyId)||!id(credentialRef)||!isCalendarSecondaryDestination(calendarId)||
     typeof getAccessToken!=='function'||typeof fetchImpl!=='function')throw fail('CALENDAR_PREFLIGHT_CONFIG');
  let credential;
  try{credential=await getAccessToken({companyId,credentialRef});}catch{throw fail('CALENDAR_PREFLIGHT_OAUTH');}

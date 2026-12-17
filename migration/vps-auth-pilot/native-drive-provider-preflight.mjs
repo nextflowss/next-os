@@ -1,4 +1,4 @@
-import {createDriveTransport,folderMime,validDriveId} from './native-drive-transport.mjs';
+import {createDriveTransport,isDriveCompanyRoot,validDriveId} from './native-drive-transport.mjs';
 const fail=code=>Object.assign(new Error(code),{code});
 const key=(v,n=120)=>typeof v==='string'&&v.length<=n&&/^[A-Za-z0-9_-]+$/.test(v);
 const decimal=v=>typeof v==='string'&& /^\d{1,19}$/.test(v)&&BigInt(v)<=9223372036854775807n?BigInt(v):null;
@@ -28,7 +28,7 @@ export async function checkDriveProvider({target,getAccessToken,fetchImpl=global
  try{
   const drive=createDriveTransport({accessToken,fetchImpl,beforeWrite:async()=>{throw fail('DRIVE_PREFLIGHT_READ_ONLY');}});
   const root=await drive.get(rootFolderId);
-  if(!root||root.mimeType!==folderMime||root.trashed!==false||root.appProperties?.nextos_company_id!==companyId)
+  if(!isDriveCompanyRoot(root,rootFolderId,companyId))
    throw fail('DRIVE_PREFLIGHT_ROOT');
   const acl=(await drive.permissions(rootFolderId)).filter(p=>p?.deleted!==true);
   const identity=acl.filter(p=>p?.type==='user'&&p.id===expectedPermissionId);

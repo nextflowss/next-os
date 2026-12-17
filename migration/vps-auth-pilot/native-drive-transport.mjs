@@ -2,6 +2,9 @@
  // deletes/moves files or grants public write access. Token supplied server-side.
 const api='https://www.googleapis.com/drive/v3';
 export const folderMime='application/vnd.google-apps.folder';
+export const isDriveCompanyRoot=(folder,rootFolderId,companyId)=>
+ folder!=null&&folder.id===rootFolderId&&folder.trashed===false&&folder.mimeType===folderMime&&
+ folder.appProperties?.nextos_company_id===companyId;
 export const validDriveId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(v);
 export const review=()=>Object.assign(Error('DRIVE_REVIEW_REQUIRED'),{code:'DRIVE_REVIEW_REQUIRED'});
 const unavailable=()=>Object.assign(Error('DRIVE_PROVIDER_UNAVAILABLE'),{code:'DRIVE_PROVIDER_UNAVAILABLE'});
