@@ -86,6 +86,62 @@ const PLANS = {
   },
 };
 
+// Keep the Base44 catalog unchanged until the native billing cutover. The
+// seats below match native provisioning, not the legacy invitation policy.
+const NATIVE_BASE_FEATURES = [
+  "Portal do Cliente sem ocupar vaga interna",
+  "Cobranças recorrentes de contratos ativos",
+];
+const NATIVE_PLANS = {
+  start: {
+    ...PLANS.start,
+    description: "Organize clientes, contratos, produção e entregas em um só lugar.",
+    features: [
+      "Até 3 usuários internos",
+      "Clientes, propostas, contratos, projetos e tarefas",
+      "Agenda, entregas e roteiros",
+      ...NATIVE_BASE_FEATURES,
+    ],
+  },
+  business: {
+    ...PLANS.business,
+    featured: true,
+    description: "Controle a operação e o financeiro da agência.",
+    features: [
+      "Até 10 usuários internos",
+      "Tudo do Start",
+      ...NATIVE_BASE_FEATURES,
+      "Contas a pagar e receber, caixa, baixas em lote, estornos e recibos",
+      "Contratos com aceite eletrônico",
+    ],
+  },
+  pro: {
+    ...PLANS.pro,
+    featured: false,
+    kicker: "Automação da operação",
+    description: "Automações e integrações para equipes maiores. Em homologação.",
+    features: [
+      "Até 20 usuários internos",
+      "Tudo do Business",
+      ...NATIVE_BASE_FEATURES,
+      "Automações, integrações avançadas e relatórios gerenciais",
+      "Franquia mensal de IA",
+    ],
+  },
+  pro_max: {
+    ...PLANS.pro_max,
+    kicker: "Gestão de vários times",
+    description: "Governança e visão consolidada para vários times. Em homologação.",
+    features: [
+      "Até 40 usuários internos",
+      "Tudo do Pro",
+      ...NATIVE_BASE_FEATURES,
+      "Permissões avançadas e relatórios consolidados",
+      "Franquia maior de IA e suporte prioritário",
+    ],
+  },
+};
+
 const FAQS = [
   ["O Next OS é só para agências?", "Não. Ele atende negócios que vendem e entregam projetos ou produção criativa: agências, videomakers, filmmakers, designers, desenvolvedores, freelancers e equipes de conteúdo."],
   ["O que a IA realmente faz?", "A IA do Next OS ajuda em propostas, roteiros e operação. A franquia mensal é de 600 créditos no Start, 1,5k no Business, 5k no Pro e 10k no Pro Max."],
@@ -98,6 +154,19 @@ const FAQS = [
   ["O cliente entra no meu sistema?", "Não. O Portal do Cliente usa um link próprio para acompanhar o ciclo e, quando um material estiver aguardando aprovação, o cliente pode aprovar ou solicitar ajuste sem acessar o ambiente interno."],
   ["Como funciona o teste grátis?", "Você testa o Next OS por 7 dias antes da primeira cobrança. O cartão é cadastrado no Stripe para iniciar o teste; se cancelar antes do fim do período, a mensalidade não é cobrada."],
   ["O pagamento é seguro?", "Sim. O checkout e o processamento do pagamento são realizados pelo Stripe."],
+];
+
+
+const NATIVE_FAQ_ANSWERS = {
+  "O que a IA realmente faz?": "A IA pode apoiar propostas e roteiros. A disponibilidade e a franquia de cada recurso serão confirmadas na liberação do ambiente nativo.",
+  "Preciso conectar uma API de IA?": "As conexões com provedores e a disponibilidade por plano serão confirmadas na liberação do ambiente nativo.",
+  "O Next OS integra com Facebook e Instagram?": "As integrações externas estão em homologação na versão nativa; não fazem parte da disponibilidade atual do checkout.",
+  "Posso usar o WhatsApp no processo?": "A integração de WhatsApp e seus recursos de automação estão em homologação na versão nativa.",
+  "O cliente entra no meu sistema?": "O Portal do Cliente está previsto desde o Start. O cliente recebe um link próprio para acompanhar e aprovar materiais, sem acesso ao ambiente interno e sem ocupar uma vaga da equipe.",
+};
+const NATIVE_FAQS = [
+  ...FAQS.map(([question, answer]) => [question, NATIVE_FAQ_ANSWERS[question] ?? answer]),
+  ["Quais planos incluem cobranças recorrentes?", "Todos os planos incluem cobranças recorrentes de contratos ativos. O Business acrescenta o financeiro completo."],
 ];
 
 function money(value) {
@@ -263,7 +332,10 @@ function FeatureScene({ eyebrow, title, text, children, reverse = false }) {
 
 function SalesDocumentLink({to,...props}){return <a href={to} {...props} />;}
 export default function NextOSLanding({sales}) {
-  const LegalLink=sales?.native?SalesDocumentLink:Link;
+  const isNative = sales?.native === true;
+  const plans = isNative ? NATIVE_PLANS : PLANS;
+  const faqs = isNative ? NATIVE_FAQS : FAQS;
+  const LegalLink=isNative?SalesDocumentLink:Link;
   const choosePlan=(key)=>{ sales?.resetStartIntent?.(); setSelectedPlan(key); };
   const changeField=(name,value)=>{ sales?.resetStartIntent?.(); setForm((old)=>({...old,[name]:value})); };
   const [selectedPlan, setSelectedPlan] = useState(null);
@@ -431,7 +503,7 @@ export default function NextOSLanding({sales}) {
             </ProductWindow>
           </FeatureScene>
 
-          <FeatureScene eyebrow="IA que lê a operação" title="Em vez de abrir módulo por módulo, pergunte." text="No Business, o Nex ajuda a encontrar atrasos, riscos e prioridades e pode gerar relatórios em PDF para você agir mais rápido.">
+          <FeatureScene eyebrow="IA que lê a operação" title="Em vez de abrir módulo por módulo, pergunte." text={isNative ? "Visão de demonstração: o Nex pode ajudar a encontrar atrasos, riscos e prioridades. O recurso está em homologação na versão nativa." : "No Business, o Nex ajuda a encontrar atrasos, riscos e prioridades e pode gerar relatórios em PDF para você agir mais rápido."}>
             <ProductWindow title="Nex" subtitle="Business">
               <div className="space-y-3">
                 <div className="ml-auto max-w-[82%] rounded-2xl bg-next-pink/15 p-3 text-[10px] leading-5 text-white/75">O que está atrasado e o que eu preciso priorizar hoje?</div>
@@ -443,7 +515,7 @@ export default function NextOSLanding({sales}) {
             </ProductWindow>
           </FeatureScene>
 
-          <FeatureScene reverse eyebrow="Financeiro + cliente" title="Você vê o negócio. Seu cliente vê o andamento." text="No Business, a operação também ganha leitura financeira completa e um portal externo para reduzir mensagens de cobrança e status.">
+          <FeatureScene reverse eyebrow="Financeiro + cliente" title="Você vê o negócio. Seu cliente vê o andamento." text={isNative ? "Portal externo e cobranças recorrentes de contratos ativos desde o Start. A partir do Business, a operação ganha também a visão financeira completa." : "No Business, a operação também ganha leitura financeira completa e um portal externo para reduzir mensagens de cobrança e status."}>
             <div className="grid gap-3 sm:grid-cols-2">
               <ProductWindow title="Financeiro" subtitle="rentabilidade">
                 <div className="grid grid-cols-2 gap-2"><Metric label="Receita" value="R$ 12.840" tone="green" /><Metric label="Custos" value="R$ 6.210" tone="amber" /><Metric label="Resultado" value="R$ 6.630" tone="green" /><Metric label="Margem" value="51,6%" tone="cyan" /></div>
@@ -478,12 +550,12 @@ export default function NextOSLanding({sales}) {
 
       <section id="planos" className="scroll-mt-24 border-y border-white/8 bg-[#080808] px-5 py-20 sm:px-8 sm:py-28">
         <div className="mx-auto max-w-6xl">
-          <div className="mb-12 text-center"><Kicker cyan>Planos</Kicker><h2 className="mt-4 text-balance text-4xl font-black tracking-[-.045em] sm:text-6xl">Comece pelo nível certo</h2><p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-white/46 sm:text-base">Start para organizar. Business para ganhar controle e inteligência. Pro e Pro Max para operar com mais equipe, ChatGPT e agentes de IA.</p></div>
+          <div className="mb-12 text-center"><Kicker cyan>Planos</Kicker><h2 className="mt-4 text-balance text-4xl font-black tracking-[-.045em] sm:text-6xl">Comece pelo nível certo</h2><p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-white/46 sm:text-base">{isNative ? "Portal do Cliente e cobranças recorrentes de contratos ativos em todos os planos. Compare o tamanho da equipe e o nível de controle que sua agência precisa." : "Start para organizar. Business para ganhar controle e inteligência. Pro e Pro Max para operar com mais equipe, ChatGPT e agentes de IA."}</p>{isNative ? <p className="mx-auto mt-3 max-w-2xl text-xs leading-6 text-white/46">Catálogo em homologação. O checkout depende da liberação do ambiente.</p> : null}</div>
           <div className="grid items-stretch gap-5 md:grid-cols-2 xl:grid-cols-4">
-            {Object.entries(PLANS).map(([key,plan]) => (
+            {Object.entries(plans).map(([key,plan]) => (
               <article key={key} className={`relative flex h-full flex-col overflow-hidden rounded-[2rem] border p-6 sm:p-8 ${plan.featured ? 'border-next-pink/45 bg-[linear-gradient(180deg,rgba(236,36,187,.08),rgba(255,255,255,.015))] shadow-[0_28px_90px_rgba(236,36,187,.10)]' : 'border-white/10 bg-white/[.022]'}`}>
                 {plan.featured ? <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-next-pink to-transparent" /> : null}
-                <div className="flex items-start justify-between gap-4"><div><p className={`text-[10px] font-black uppercase tracking-[.18em] ${plan.featured ? 'text-next-pink' : 'text-next-cyan'}`}>{plan.kicker}</p><h3 className="mt-2 text-3xl font-black">{plan.name}</h3></div>{plan.featured ? <span className="rounded-full border border-next-pink/25 bg-next-pink/10 px-3 py-1 text-[9px] font-black uppercase tracking-wide text-next-pink">Mais escolhido</span> : null}</div>
+                <div className="flex items-start justify-between gap-4"><div><p className={`text-[10px] font-black uppercase tracking-[.18em] ${plan.featured ? 'text-next-pink' : 'text-next-cyan'}`}>{plan.kicker}</p><h3 className="mt-2 text-3xl font-black">{plan.name}</h3></div>{plan.featured ? <span className="rounded-full border border-next-pink/25 bg-next-pink/10 px-3 py-1 text-[9px] font-black uppercase tracking-wide text-next-pink">{isNative ? "Recomendado" : "Mais escolhido"}</span> : null}</div>
                 <p className="mt-4 min-h-12 text-sm leading-6 text-white/50">{plan.description}</p>
                 <div className="mt-7 flex min-h-14 items-end gap-2">{plan.contactOnly ? <span className="text-3xl font-black tracking-tight sm:text-4xl">Sob consulta</span> : <><span className="text-4xl font-black tracking-tight sm:text-5xl">{money(plan.monthly)}</span><span className="pb-1.5 text-sm text-white/38">/mês</span></>}</div>
                 <p className="mt-2 text-xs text-white/36">7 dias grátis · primeira cobrança após o teste</p>
@@ -499,7 +571,7 @@ export default function NextOSLanding({sales}) {
         <div className="mx-auto max-w-4xl">
           <div className="text-center"><Kicker>FAQ</Kicker><h2 className="mt-4 text-4xl font-black tracking-[-.04em] sm:text-5xl">Antes de começar</h2></div>
           <div className="mt-10 space-y-2.5">
-            {FAQS.map(([question,answer],index) => {
+            {faqs.map(([question,answer],index) => {
               const open = openFaq === index;
               return <div key={question} className={`overflow-hidden rounded-2xl border transition ${open ? 'border-white/15 bg-white/[.035]' : 'border-white/8 bg-white/[.018] hover:border-white/12'}`}><button type="button" onClick={() => setOpenFaq(open ? null : index)} className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left sm:px-6 sm:py-5"><span className="text-sm font-black sm:text-base">{question}</span><ChevronDown className={`h-5 w-5 shrink-0 text-white/32 transition duration-300 ${open ? 'rotate-180 text-next-cyan' : ''}`} /></button><div className={`grid transition-all duration-300 ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}><div className="overflow-hidden"><p className="px-5 pb-5 text-sm leading-6 text-white/46 sm:px-6">{answer}</p></div></div></div>;
             })}
@@ -525,7 +597,7 @@ export default function NextOSLanding({sales}) {
         <div className="fixed inset-0 z-[120] overflow-y-auto bg-black/82 p-4 backdrop-blur-md" onClick={() => !loading && choosePlan(null)}>
           <div className="mx-auto my-8 w-full max-w-lg rounded-[1.75rem] border border-white/10 bg-[#0a0a0a] p-6 shadow-[0_35px_120px_rgba(0,0,0,.6)] sm:p-8" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-start justify-between gap-4">
-              <div><p className="text-[10px] font-black uppercase tracking-[.18em] text-next-pink">Teste grátis Next OS</p><h2 className="mt-2 text-2xl font-black">Plano {PLANS[selectedPlan].name}</h2><p className="mt-1 text-sm leading-6 text-white/46">Teste grátis por 7 dias. Depois, a mensalidade é de {money(PLANS[selectedPlan].monthly)}/mês. O cartão é cadastrado no Stripe agora, mas a primeira cobrança acontece somente após o fim do teste. Cancele antes e não pague a mensalidade.</p></div>
+              <div><p className="text-[10px] font-black uppercase tracking-[.18em] text-next-pink">Teste grátis Next OS</p><h2 className="mt-2 text-2xl font-black">Plano {plans[selectedPlan].name}</h2><p className="mt-1 text-sm leading-6 text-white/46">Teste grátis por 7 dias. Depois, a mensalidade é de {money(plans[selectedPlan].monthly)}/mês. O cartão é cadastrado no Stripe agora, mas a primeira cobrança acontece somente após o fim do teste. Cancele antes e não pague a mensalidade.</p></div>
               <button type="button" disabled={loading} onClick={() => choosePlan(null)} className="rounded-xl border border-white/10 bg-white/[.025] p-2 text-white/45 hover:text-white"><X className="h-4 w-4" /></button>
             </div>
             <form onSubmit={beginCheckout} className="mt-6 space-y-4">

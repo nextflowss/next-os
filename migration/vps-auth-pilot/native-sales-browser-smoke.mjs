@@ -125,6 +125,12 @@ try{
  assert([...served].some(([path,status])=>path.endsWith('.css')&&status===200),'Chromium must load the sales stylesheet');
  const mobile=await show('/next-os','mobile landing',text=>/7 dias/.test(text)&&/Pro Max/.test(text),{mobile:true});
  assert.match(mobile,/7 dias/);assert.match(mobile,/Pro Max/);
+ for(const viewport of [landing,mobile]){
+  for(const seats of [3,10,20,40])assert(viewport.includes('Até '+seats+' usuários internos'));
+  assert.equal(viewport.split('Portal do Cliente sem ocupar vaga interna').length-1,4);
+  assert(viewport.split('Cobranças recorrentes de contratos ativos').length-1>=4);
+ }
+
  const legal=await show('/next-os/privacidade.html','privacy',text=>/privacidade/i.test(text));
  assert.match(legal,/privacidade/i);
  const activation='/next-os/ativar?session_id=cs_test_BrowserQa#activation_token='+'f'.repeat(43);

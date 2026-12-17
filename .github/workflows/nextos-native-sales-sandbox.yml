@@ -29,6 +29,8 @@ jobs:
           ln -s "$deps/node_modules/@electric-sql/pglite" node_modules/@electric-sql/pglite
       - name: Checkout and webhook over local TLS, SQL, and staff OAuth regression
         run: node --test migration/vps-auth-pilot/native-sales*.test.mjs migration/vps-auth-pilot/sales-ui/*.test.mjs migration/vps-auth-pilot/native-social.test.mjs migration/vps-auth-pilot/native-staff-first-access-http.test.mjs migration/vps-auth-pilot/native-private-runtime.test.mjs
+      - name: Validate staff limits and plan copy for native and legacy landing
+        run: node_modules/.bin/vitest run src/pages/NextOSLanding.test.jsx
       - name: Build both native and compatibility frontends
         run: |
           node_modules/.bin/vite build --config migration/vps-auth-pilot/sales-ui/vite.config.mjs

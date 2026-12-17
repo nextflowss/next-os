@@ -108,6 +108,9 @@ jobs:
             NEXTOS_QA_PORTAL_UI_DIR="$GITHUB_WORKSPACE/migration/vps-auth-pilot/react/dist" \
             NEXTOS_QA_ORIGINAL_UI_DIR="$GITHUB_WORKSPACE/migration/vps-auth-pilot/original-ui/dist" \
             timeout 240 node "$work/migration/vps-auth-pilot/unified-candidate-pg16-smoke.mjs"
+          docker exec "$p" createdb -U nextos_qa_owner nextos_migration_sales_lastseat
+          NEXTOS_QA_PASSWORD_FILE="$work/pgpass" NEXTOS_QA_PORT="${bind##*:}" \
+            timeout 100 node "$work/migration/vps-auth-pilot/native-sales-seat-pg16-qa.mjs"
   native-login-build:
     runs-on: ubuntu-latest
     timeout-minutes: 9
