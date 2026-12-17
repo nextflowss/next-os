@@ -10,7 +10,9 @@ export function redirectLegacyHostToCanonical() {
   if (typeof window === "undefined") return false;
   if (window.location.hostname !== LEGACY_BASE44_HOST) return false;
 
-  // Keep the sign-in and staff routes usable on Base44 during the VPS cutover.
+  // Keep the client portal on its serving origin during the VPS cutover.
+  // Portal authentication, PIN checks and revocations remain server-side.
+  if (/^\/(?:portal|acompanhar\/[A-Za-z0-9_-]+)\/?$/.test(window.location.pathname)) return false;
   // AuthProvider and PrivateRoute still enforce the usual access rules.
   const { pathname } = window.location;
   if (pathname === "/entrar" || pathname === "/entrar/" ||
