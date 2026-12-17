@@ -966,6 +966,62 @@ try {
   assert.notEqual((await call('/pilot/staff/access?company=QA-B',{cookie:privateCookie})).status,200);
   assert.equal((await call('/pilot/staff/logout',{method:'POST',cookie:privateCookie})).status,200);
   console.log('NEXTOS_PRIVATE_DIRECT_LOGIN_PG16_OK');
+  // Real PostgreSQL role + HTTPS route regression for explicitly approved versions.
+  // This is a disposable QA database and synthetic PDF content, never real approvals.
+  await q(await readFile(new URL('./portal-client-versions-schema.sql',import.meta.url),'utf8'));
+  await q(await readFile(new URL('./portal-client-versions-role-grants.sql',import.meta.url),'utf8'));
+  await assert.rejects(realPools.portal.query('UPDATE nextos_portal_pilot.approved_client_pdf_version SET revoked_at=now()'),e=>e.code==='42501');
+  await assert.rejects(realPools.operational.query('SELECT object_id FROM nextos_portal_pilot.approved_client_pdf_version'),e=>e.code==='42501');
+  const {createPrivatePdfReader,derivePrivatePdfObjectId}=await import('./native-private-portal-pdf.mjs');
+  const versionLink=derivedPortalLink(privateKeys.identifier,randomUUID());
+  const versionLinkHash=createHash('sha256').update(versionLink).digest('hex');
+  const versionPinHash=await portalCrypto.hashPortalPin(pin,'fixture-client',privateKeys.portal.toString('hex'));
+  await q(`INSERT INTO nextos_portal_pilot.access_link
+    (link_hash,company_id,client_id,scope_type,scope_id,pin_hash,expires_at,access_starts_on,access_ends_on,contract_state,enabled)
+    VALUES($1,'QA-A','fixture-client','project','p01',$2,now()+interval '1 hour',current_date-1,current_date+3,'ativo',true)`,
+    [versionLinkHash,versionPinHash]);
+  const approved=Array.from({length:2},(_,i)=>{
+   const bytes=Buffer.from('%PDF-1.7\\nQA version '+i);
+   const entry={linkHash:versionLinkHash,empresaId:'QA-A',clientId:'fixture-client',scopeType:'project',scopeId:'p01',kind:'client',version:'qa-v'+i,sha256:createHash('sha256').update(bytes).digest('hex'),byteLength:bytes.length};
+   return {bytes,entry:{...entry,objectId:derivePrivatePdfObjectId(entry)},versionId:randomUUID(),generation:'qa-generation-'+i,approvedAt:new Date(Date.UTC(2026,0,i+1)).toISOString()};
+  });
+  const addVersion=(company,v)=>q(`INSERT INTO nextos_portal_pilot.approved_client_pdf_version
+   (link_hash,company_id,client_id,scope_type,scope_id,version_id,generation_id,source_version,object_id,approved_at)
+   VALUES($1,$2,'fixture-client','project','p01',$3,$4,$5,$6,$7)`,
+   [versionLinkHash,company,v.versionId,v.generation,v.entry.version,v.entry.objectId,v.approvedAt]);
+  await assert.rejects(addVersion('QA-B',approved[0]),e=>e.code==='23503');
+  for(const v of approved)await addVersion('QA-A',v);
+  let privateReads=0;
+  const versionReader=createPrivatePdfReader(approved.map(v=>v.entry),async id=>{privateReads++;return approved.find(v=>v.entry.objectId===id)?.bytes;});
+  handler=await createPrivateHandler({origin,pools:realPools,keys:privateKeys,google:{clientId:'qa.apps.googleusercontent.com',clientSecret:'qa-only-secret'},firstAccess:false,assets:{reactAssets:new Map()},portalPdfVersions:true,readPrivatePdf:versionReader});
+  const versionAccess='/pilot/portal/access?link='+versionLink;
+  const versionRoute='/pilot/portal/client.pdf?link='+versionLink;
+  assert.equal((await call(versionRoute+'&version='+approved[0].versionId)).status,403);
+  const versionLogin=await call(portalPin,{body:{link:versionLink,pin}});
+  assert.equal(versionLogin.status,200);
+  const versionCookie=versionLogin.headers['set-cookie'].find(s=>s.startsWith('__Host-nextos_portal_pilot=')).split(';')[0];
+  assert.deepEqual((await call(versionAccess,{cookie:versionCookie})).body,
+   {authenticated:true,clientPdfAvailable:true,clientPdfVersions:[...approved].reverse().map(v=>({id:v.versionId,approvedAt:v.approvedAt}))});
+  assert.equal((await call(versionRoute,{cookie:versionCookie})).status,403);
+  assert.equal((await call(versionRoute+'&version='+randomUUID(),{cookie:versionCookie})).status,403);
+  assert.equal((await call(versionRoute+'&version='+approved[0].versionId+'&version='+approved[1].versionId,{cookie:versionCookie})).status,403);
+  assert.equal((await call(clientPdf+'&version='+approved[0].versionId,{cookie:versionCookie})).status,403);
+  assert.equal(privateReads,0);
+  for(const v of approved){
+   const result=await call(versionRoute+'&version='+v.versionId,{cookie:versionCookie});
+   assert.equal(result.status,200);assert.equal(result.body,v.bytes.toString());
+   assert.equal(result.headers['cache-control'],'private, no-store');
+  }
+  assert.equal(privateReads,2);
+  await q('UPDATE nextos_portal_pilot.approved_client_pdf_version SET revoked_at=now() WHERE link_hash=$1 AND version_id=$2',[versionLinkHash,approved[0].versionId]);
+  assert.equal((await call(versionRoute+'&version='+approved[0].versionId,{cookie:versionCookie})).status,403);
+  assert.equal(privateReads,2);
+  assert.deepEqual((await call(versionAccess,{cookie:versionCookie})).body.clientPdfVersions,[{id:approved[1].versionId,approvedAt:approved[1].approvedAt}]);
+  assert.equal((await call('/pilot/portal/leave',{method:'POST',cookie:versionCookie})).status,200);
+  assert.equal((await call(versionRoute+'&version='+approved[1].versionId,{cookie:versionCookie})).status,403);
+  assert.equal(privateReads,2);
+  assert.equal((await call('/health/ready')).status,503);
+  console.log('NEXTOS_PRIVATE_PORTAL_VERSIONS_HTTPS_PG16_OK');
  }finally{await closePrivatePools(realPools);}
  console.log('NEXTOS_UNIFIED_HTTPS_PG16_OK');
  console.log('OK: HTTPS local em '+qaHost+'; senha sem PIN; sessão SQL; isolamento; logout; auditoria; limitador; projetos somente leitura paginados; seletor de empresas por sessão, vínculo e permissão.');

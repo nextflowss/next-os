@@ -4,7 +4,7 @@ import {randomBytes} from 'node:crypto';
 import {privateRoles,privateCredentialModeAllowed,parsePrivateSettings,privateDbConfig,parsePrivateKeys,parsePrivateGoogle,privateTransaction,verifyPrivateRole,openPrivatePools} from './native-private-runtime.mjs';
 const secret=()=>randomBytes(32).toString('hex');
 test('private service accepts only explicit local target and port; no arbitrary DB URI',()=>{
- assert.deepEqual(parsePrivateSettings({database:'nextos_migration_p0_20261216',port:18443}),{database:'nextos_migration_p0_20261216',port:18443,firstAccess:false});
+ assert.deepEqual(parsePrivateSettings({database:'nextos_migration_p0_20261216',port:18443}),{database:'nextos_migration_p0_20261216',port:18443,firstAccess:false,portalPdfs:false});
  for(const settings of [{database:'postgres',port:18443},{database:'nextos',port:443},{database:'nextos',port:18443,host:'0.0.0.0'},{database:'nextos',port:18443,firstAccess:'yes'}])assert.throws(()=>parsePrivateSettings(settings));
  const pass=secret(),conf=privateDbConfig('nextos','operational',pass);
  assert.equal(conf.host,'/run/nextos/postgres');
@@ -12,6 +12,11 @@ test('private service accepts only explicit local target and port; no arbitrary 
  assert.equal(conf.password,pass);
  assert.throws(()=>privateDbConfig('nextos','owner',pass));
  assert.throws(()=>privateDbConfig('postgres','auth',pass));
+});
+test('PDF storage is opt-in and restricted to a migration database',()=>{
+ assert.equal(parsePrivateSettings({database:'nextos_migration_pdfqa',port:18443,portalPdfs:true}).portalPdfs,true);
+ assert.throws(()=>parsePrivateSettings({database:'nextos',port:18443,portalPdfs:true}));
+ assert.throws(()=>parsePrivateSettings({database:'nextos_migration_pdfqa',port:18443,portalPdfs:'true'}));
 });
 test('credential keys independent; provider configuration does not accept arbitrary URLs',()=>{
  const keys=Object.fromEntries(['audit','limiter','identifier','portal','crm','operational'].map(k=>[k,secret()]));
