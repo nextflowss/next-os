@@ -69,3 +69,20 @@ test('durable limiter receives only a valid HMAC digest and validated scope',asy
  assert.deepEqual(calls,[['status','a'.repeat(64)]]);
  await assert.rejects(createNativeSalesRateLimit({query:async()=>{throw Error('db unavailable');}})({kind:'start',key:'b'.repeat(64)}),/db unavailable/);
 });
+
+test('private preview serves the commercial document, never checkout or activation',async()=>{
+ const assets=artifacts();
+ assets.set('/index.html',Buffer.from('<html><head></head><body>Next OS</body></html>'));
+ const surface=createNativeSalesSurface({origin,assets,preview:true});
+ const response=await invoke(surface,'/next-os');
+ assert.equal(response.code,200);
+ assert.match(response.data.toString(),/name="nextos-sales-preview" content="private"/);
+ assert.equal((await invoke(surface,'/nextos-sales/assets/sales-ab.js')).code,200);
+ assert.equal(surface.matches('/next-os/ativar'),false);
+ assert.equal((await invoke(surface,'/next-os/ativar')).code,404);
+ for(const path of ['/api/v1/public/checkout/start','/api/v1/public/checkout/status','/api/v1/webhooks/stripe']){
+  assert.equal(surface.matches(path),false);
+  assert.equal((await invoke(surface,path,{method:'POST'})).code,404);
+ }
+ assert.throws(()=>createNativeSalesSurface({origin,assets,preview:true,handleCheckout(){}}));
+});

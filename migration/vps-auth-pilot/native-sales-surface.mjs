@@ -31,9 +31,9 @@ export async function loadNativeSalesAssets({dist}){
  }
  return files;
 }
-export function createNativeSalesSurface({origin,assets,handleCheckout}){
+export function createNativeSalesSurface({origin,assets,handleCheckout,preview=false}){
  const expected=new URL(origin);
- if(expected.protocol!=='https:'||expected.origin!==origin||!(assets instanceof Map)||typeof handleCheckout!=='function')
+ if(expected.protocol!=='https:'||expected.origin!==origin||!(assets instanceof Map)||typeof preview!=='boolean'||(preview ? handleCheckout!==undefined : typeof handleCheckout!=='function'))
   throw TypeError('Verified HTTPS checkout handler and build required');
  const files=new Map();let total=0,script=false,style=false;
  for(const [path,data] of assets){
@@ -45,20 +45,28 @@ export function createNativeSalesSurface({origin,assets,handleCheckout}){
  }
  if(!files.has('/index.html')||[...legal.keys()].some(path=>!files.has(path))||!script||!style)
   throw TypeError('Incomplete sales build');
+ if(preview){
+  const index=files.get('/index.html');
+  const html=index.body.toString('utf8');
+  if(html.split('</head>').length!==2)throw TypeError('Invalid sales preview document');
+  index.body=Buffer.from(html.replace('</head>','<meta name="nextos-sales-preview" content="private"></head>'));
+ }
+ const isDocument=path=>documents.has(path)&&(!preview||path==='/next-os');
  return Object.freeze({
-  matches(path){return documents.has(path)||legal.has(path)||path.startsWith(assetPrefix)||api.has(path);},
+  matches(path){return isDocument(path)||legal.has(path)||path.startsWith(assetPrefix)||(!preview&&api.has(path));},
   handle(req,res){
    const finish=(status,extra={},body)=>{res.writeHead(status,{...denyReferrer,...extra});res.end(req.method==='HEAD'?undefined:body);};
    if(!req.socket.encrypted||req.headers.host!==expected.host)return finish(403);
    const target=String(req.url??''),path=target.split('?')[0];
    if(target.length>2048||target.includes('#')||/[\\\x00-\x20]/.test(path))return finish(400);
    if(api.has(path)){
+    if(preview)return finish(404);
     if(target!==path)return finish(400);
     if(req.method!=='POST')return finish(405,{Allow:'POST'});
     return handleCheckout(req,res);
    }
    if(!['GET','HEAD'].includes(req.method))return finish(405,{Allow:'GET, HEAD'});
-   const file=documents.has(path)?files.get('/index.html'):target===path&&path!=='/index.html'?files.get(path):null;
+   const file=isDocument(path)?files.get('/index.html'):target===path&&path!=='/index.html'?files.get(path):null;
    if(!file)return finish(404);
    const type=/^text\//.test(file.type)?file.type+'; charset=utf-8':file.type;
    return finish(200,{'Content-Type':type},file.body);

@@ -45,7 +45,7 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
  const expected=new URL(origin);
  if(typeof googleOnly!=='boolean'||(googleOnly&&(!social?.providers?.google||nativeLoginAssets===undefined)))
   throw TypeError('Google-only login requires Google OAuth and the native login build');
- const saleSurface=sales===undefined?null:createNativeSalesSurface({origin,assets:sales.assets,handleCheckout:sales.handleCheckout});
+ const saleSurface=sales===undefined?null:createNativeSalesSurface({origin,assets:sales.assets,handleCheckout:sales.handleCheckout,preview:sales.preview});
  if(expected.protocol!=='https:'||expected.origin!==origin||
   !['auth','audit','limiter','projects','portal'].every(k=>typeof pools?.[k]?.query==='function')||
   new Set(['auth','audit','limiter','projects','portal'].map(k=>pools[k])).size!==5||

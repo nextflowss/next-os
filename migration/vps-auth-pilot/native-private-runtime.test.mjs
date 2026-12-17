@@ -175,3 +175,36 @@ test('Google-only is explicit, requires Google and native UI, and denies passwor
  assert.equal((await call(enabled,'/pilot/staff/logout','POST')).status,200);
  assert.equal((await call(enabled,'/health/ready')).status,503);
 });
+
+test('commercial preview is opt-in, migration-only and exclusive of Stripe sandbox',()=>{
+ const settings={database:'nextos_migration_p0_20261216',port:18443};
+ assert.equal(parsePrivateSettings(settings).salesPreview,undefined);
+ assert.equal(parsePrivateSettings({...settings,salesPreview:true}).salesPreview,true);
+ assert.throws(()=>parsePrivateSettings({...settings,database:'nextos',salesPreview:true}));
+ assert.throws(()=>parsePrivateSettings({...settings,database:'nextos_migration_sales_test',salesPreview:true,salesSandbox:true}));
+});
+
+test('private runtime exposes the native preview without billing, database reads or readiness changes',async()=>{
+ const noQuery=async()=>assert.fail('public preview must not consult the database');
+ const pools=Object.fromEntries(Object.keys(privateRoles).map(k=>[k,{query:noQuery}]));
+ const keys=Object.fromEntries(['audit','limiter','identifier','portal','crm','operational'].map(k=>[k,randomBytes(32)]));
+ const salesPreview=new Map(Object.entries({'/index.html':'<html><head></head><body>Next OS</body></html>',
+  '/next-os/termos.html':'terms','/next-os/privacidade.html':'privacy',
+  '/nextos-sales/assets/sales.js':'void 0','/nextos-sales/assets/sales.css':'body {}'}).map(([path,body])=>[path,Buffer.from(body)]));
+ const config={origin:'https://nextflowss.com',pools,keys,google:{clientId:'staff.apps.googleusercontent.com',clientSecret:'fixture-only'}};
+ const closed=await createPrivateHandler(config), preview=await createPrivateHandler({...config,salesPreview});
+ async function call(handler,url,method='GET'){
+  const result={};
+  await handler({method,url,headers:{host:'nextflowss.com'},socket:{encrypted:true}},{
+   writeHead(status){result.status=status;this.headersSent=true;},end(body){result.body=body?.toString();}
+  });
+  return result;
+ }
+ assert.equal((await call(closed,'/next-os')).status,404);
+ assert.match((await call(preview,'/next-os')).body,/name="nextos-sales-preview"/);
+ assert.equal((await call(preview,'/next-os')).status,200);
+ assert.equal((await call(preview,'/health/ready')).status,503);
+ assert.equal((await call(preview,'/next-os/ativar')).status,404);
+ assert.equal((await call(preview,'/api/v1/public/checkout/start','POST')).status,404);
+ assert.equal((await call(preview,'/api/v1/webhooks/stripe','POST')).status,404);
+});

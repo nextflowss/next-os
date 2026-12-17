@@ -333,10 +333,11 @@ function FeatureScene({ eyebrow, title, text, children, reverse = false }) {
 function SalesDocumentLink({to,...props}){return <a href={to} {...props} />;}
 export default function NextOSLanding({sales}) {
   const isNative = sales?.native === true;
+  const preview = isNative && Boolean(document.querySelector('meta[name="nextos-sales-preview"][content="private"]'));
   const plans = isNative ? NATIVE_PLANS : PLANS;
   const faqs = isNative ? NATIVE_FAQS : FAQS;
   const LegalLink=isNative?SalesDocumentLink:Link;
-  const choosePlan=(key)=>{ sales?.resetStartIntent?.(); setSelectedPlan(key); };
+  const choosePlan=(key)=>{ if (preview) return; sales?.resetStartIntent?.(); setSelectedPlan(key); };
   const changeField=(name,value)=>{ sales?.resetStartIntent?.(); setForm((old)=>({...old,[name]:value})); };
   const [selectedPlan, setSelectedPlan] = useState(null);
   const [form, setForm] = useState({ empresaNome: "", adminNome: "", adminEmail: "" });
@@ -366,7 +367,7 @@ export default function NextOSLanding({sales}) {
 
   const beginCheckout = async (event) => {
     event.preventDefault();
-    if (!selectedPlan || loading) return;
+    if (preview || !selectedPlan || loading) return;
     setLoading(true);
     setError("");
     try {
@@ -387,6 +388,7 @@ export default function NextOSLanding({sales}) {
 
   return (
     <main className="nextos-landing min-h-screen overflow-x-hidden bg-[#050505] text-white selection:bg-next-pink/30">
+      {preview && <p role="status" className="bg-amber-200 px-4 py-3 text-center text-sm font-semibold text-black">Prévia privada. Assinaturas e pagamentos não estão disponíveis.</p>}
       <header className="nextos-landing-header sticky top-0 z-[80] border-b border-white/8 bg-[#050505]/88 backdrop-blur-2xl">
         <div className="mx-auto flex h-[68px] max-w-7xl items-center justify-between px-5 sm:h-[72px] sm:px-8">
           <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className="flex items-center" aria-label="Voltar ao topo"><Wordmark /></button>
@@ -560,7 +562,7 @@ export default function NextOSLanding({sales}) {
                 <div className="mt-7 flex min-h-14 items-end gap-2">{plan.contactOnly ? <span className="text-3xl font-black tracking-tight sm:text-4xl">Sob consulta</span> : <><span className="text-4xl font-black tracking-tight sm:text-5xl">{money(plan.monthly)}</span><span className="pb-1.5 text-sm text-white/38">/mês</span></>}</div>
                 <p className="mt-2 text-xs text-white/36">7 dias grátis · primeira cobrança após o teste</p>
                 <div className="mt-7 flex-1 space-y-3 border-t border-white/10 pt-6">{plan.features.map((feature) => <div key={feature} className="flex items-start gap-2.5 text-sm text-white/72"><span className={`mt-0.5 inline-flex rounded-full border p-0.5 ${plan.featured ? 'border-next-pink/25 text-next-pink' : 'border-next-cyan/25 text-next-cyan'}`}><Check className="h-3 w-3" /></span><span>{feature}</span></div>)}</div>
-                <button disabled={plan.contactOnly} onClick={() => !plan.contactOnly && choosePlan(key)} className={`mt-8 w-full rounded-2xl px-4 py-3.5 text-sm font-black transition duration-300 disabled:cursor-not-allowed disabled:opacity-45 ${plan.featured ? 'bg-next-pink text-white shadow-[0_14px_38px_rgba(236,36,187,.18)] hover:brightness-110' : 'bg-white text-black hover:bg-white/90'}`}>{plan.contactOnly ? "Pro · preço em definição" : "Testar 7 dias grátis"}</button>
+                <button disabled={preview || plan.contactOnly} onClick={() => !plan.contactOnly && choosePlan(key)} className={`mt-8 w-full rounded-2xl px-4 py-3.5 text-sm font-black transition duration-300 disabled:cursor-not-allowed disabled:opacity-45 ${plan.featured ? 'bg-next-pink text-white shadow-[0_14px_38px_rgba(236,36,187,.18)] hover:brightness-110' : 'bg-white text-black hover:bg-white/90'}`}>{preview ? "Indisponível na prévia" : plan.contactOnly ? "Pro · preço em definição" : "Testar 7 dias grátis"}</button>
               </article>
             ))}
           </div>

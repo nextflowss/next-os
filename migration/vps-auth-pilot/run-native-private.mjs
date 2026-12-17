@@ -1,7 +1,7 @@
 // Run only as the dedicated systemd account. Never start a test fixture on real data.
 import {createServer} from 'node:https';
 import {fileURLToPath} from 'node:url';
-import {dirname} from 'node:path';
+import {dirname,join} from 'node:path';
 import {
  privateRoles,parsePrivateSettings,readPrivateCredential,parsePrivateKeys,parsePrivateGoogle,
  verifyPrivateTls,openPrivatePools,openPrivateGooglePrincipal,closePrivatePools,loadPrivateAssets,createPrivateHandler
@@ -43,7 +43,12 @@ async function main(){
   sandbox=await openNativeSalesSandbox({origin,base:dirname(fileURLToPath(import.meta.url)),database:settings.database,Pool:pg.Pool,read,
    excluded:[...Object.values(passwords),...Object.values(keys).map(key=>key.toString('hex'))]});
  }
- const handle=await createPrivateHandler({origin,pools,keys,google,firstAccess:settings.firstAccess,googleOnly:settings.googleOnly,assets,portalPdfVersions:settings.portalPdfVersions,readPrivatePdf:pdfStore?.readPrivatePdf,sandbox,platformPrincipal,driveConsent});
+ let salesPreview;
+ if(settings.salesPreview){
+  const {loadNativeSalesAssets}=await import('./native-sales-surface.mjs');
+  salesPreview=await loadNativeSalesAssets({dist:join(dirname(fileURLToPath(import.meta.url)),'sales-ui','dist')});
+ }
+ const handle=await createPrivateHandler({origin,pools,keys,google,firstAccess:settings.firstAccess,googleOnly:settings.googleOnly,assets,portalPdfVersions:settings.portalPdfVersions,readPrivatePdf:pdfStore?.readPrivatePdf,sandbox,salesPreview,platformPrincipal,driveConsent});
  if(mode==='--check'){
   console.log(JSON.stringify({status:'private_configuration_checked',publicReady:false,providerVerified:false}));
   return;
