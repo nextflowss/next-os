@@ -101,3 +101,34 @@ O papel de empresa `admin` permanece desabilitado e não representa
 autorização de plataforma. Não ativar a identidade usando esta etapa como
 substituto da prova de titular, de um convite protegido ou de uma
 concessão revogável ligada ao retorno autenticado do Google.
+
+## Executar o par nominal sem ativar acesso
+
+Em uma revisão isolada autorizada (Node 24/PG16), prepare um diretório privado
+fora do Git, com ancestrais confiáveis e arquivos regulares modo 0600 do
+operador. O JSON de revisão contém `historical`, `current`, `expectedCounts`,
+`principal` e `production`. Os snapshots seguem o formato existente
+(`companies`, `users`, `accessProfiles`); o manifesto tem contagens
+independentes de perfis (`historical`, `current`). Cada uma das duas últimas
+entradas tem `selection` e `review`, com o ID da empresa, do titular e do
+perfil, referência privada distinta e a decisão nominal descrita acima.
+Não publique nem cole esses dados em logs, tickets, Git ou chat.
+
+- `node migration/vps-auth-pilot/native-staff-disabled-pair-cli.mjs --check /private/review.json`
+  valida a origem e as duas decisões. **Não** verifica o destino.
+- Depois de verificar separação da base, titularidade do operador, versão
+  PostgreSQL, autorização explícita e reversão, use
+  `node migration/vps-auth-pilot/native-staff-disabled-pair-cli.mjs --apply-isolated /private/review.json /private/operator-db.json`.
+  O arquivo de conexão privado tem apenas `database`, `user` e `password`
+  (senha operacional independente de 64 dígitos hexadecimais). O destino
+  é apenas o socket local fixo, porta 5432 e base `nextos_migration_*`;
+  nenhuma função/credencial deve ser criada por este comando.
+
+A transação serializável relê o inventário do destino incluindo desativados,
+confere a empresa e insere o par desativado, ou reverte ambos. O segundo
+uso legítimo exige ler e reconciliar primeiro, não sobrescreve nem liga
+contas. Se o COMMIT ficar incerto, não repetir sem reconciliar as três tabelas.
+Primeiro acesso, concessões, vínculo Google e autenticação ficam desligados;
+não existe transporte real nem rota introduzida. Qualquer tentativa de
+ativar acesso deve preservar a prova nominal e revisar escopo do projeto
+e dos arquivos em uma etapa separada.
