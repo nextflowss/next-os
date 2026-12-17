@@ -1,7 +1,7 @@
 // One cycle-drive consumer on a dedicated PostgreSQL connection. All
 // reservations are autocommitted before provider calls. No provider calls
 // inside a SQL transaction. No token storage, default credentials or HTTP route.
-import {createDriveTransport,folderMime,validDriveId,review} from './native-drive-transport.mjs';
+import {createDriveTransport,folderMime,isDriveCompanyRoot,validDriveId,review} from './native-drive-transport.mjs';
 import {contractPeriodForDate} from '../../base44/shared/contract-period.ts';
 const validId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(v);
 const retry=code=>Object.assign(Error(code),{code});
@@ -113,7 +113,7 @@ export function createCycleDriveWorker({withConnection,getAccessToken,fetchImpl=
     if(!credentials||credentials.companyId!==job.company_id||credentials.credentialRef!==snap.gate.credential_ref||typeof credentials.accessToken!=='string'||!credentials.accessToken)throw retry('DRIVE_CREDENTIAL_UNAVAILABLE');
     const drive=createDriveTransport({accessToken:credentials.accessToken,fetchImpl,beforeWrite});
     const companyRoot=snap.gate.root_folder_id,root=await drive.get(companyRoot);
-    if(!root||root.trashed!==false||root.mimeType!==folderMime||root.appProperties?.nextos_company_id&&root.appProperties.nextos_company_id!==job.company_id)throw review();
+    if(!isDriveCompanyRoot(root,companyRoot,job.company_id))throw review();
     await drive.privateFolder(companyRoot);
     const cp=snap.client.payload,cy=snap.cycle.payload,ctx='cycle:'+job.cycle_id,year=job.month_ref.slice(0,4);
     const folder=(parent,context,role,name,known,extra)=>ensureFolder({db,drive,job,parent,context,role,name,known,extra,beforeWrite});

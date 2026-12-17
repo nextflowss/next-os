@@ -11,3 +11,20 @@ resolver, bounded tick runner, and inactive systemd service/timer templates.
 See NATIVE-WORKER-SERVICES.md for schema order, credential separation and host
 configuration prerequisites. No real credentials, provider traffic or
 activation are introduced by these files.
+
+## Destination checks at delivery time
+
+The Calendar worker applies the same exact secondary-calendar ID policy as
+the manual provider check before credential refresh. Literal primary and
+personal-account e-mail targets are rejected, even if local review flags are
+on. Each existing Events: list response must identify a Calendar collection
+with [`accessRole`](https://developers.google.com/workspace/calendar/api/v3/reference/events/list) `owner`; lost ownership blocks the job instead of
+using writer access. The change adds no Google requests or scope. It does not
+verify the human account's identity, and cannot revoke a request already sent.
+
+The Drive worker likewise requires the exact configured company root to
+still expose the app-private nextos_company_id marker, matching consent
+preflight. An absent or different marker blocks before folder/permission
+writes; it never retags objects, changes child folder compatibility or
+publishes files. An unmarked legacy root requires separate, provider-verified
+reconciliation. No gate, credential, existing queue or deployment is changed.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createCalendarWorker} from './native-calendar-worker.mjs';
 export async function exerciseCalendarQueue({query:q,withConnection}){
- const company='CAL-QA',agenda='cal-event',calendar='fixture-calendar@example.invalid';
+ const company='CAL-QA',agenda='cal-event',calendar='fixture-calendar@group.calendar.google.com';
  let clock=new Date('2026-12-14T13:05:00Z'),posts=0,patches=0,deletes=0,tokenCalls=0,serial=0,failCreate=true;
  const events=new Map();
  const base='https://www.googleapis.com/calendar/v3/calendars/'+encodeURIComponent(calendar)+'/events';
@@ -10,7 +10,7 @@ export async function exerciseCalendarQueue({query:q,withConnection}){
   assert.equal(init.headers.Authorization,'Bearer fixture-calendar-token');
   const suffix=u.pathname.split('/events')[1],rid=suffix?decodeURIComponent(suffix.slice(1)):'';
   const reply=(value,status=200)=>Response.json(value,{status});
-  if(init.method==='GET'&&!rid)return reply({items:[...events.values()].filter(e=>e.status!=='cancelled'&&'nextos_agenda_id='+e.extendedProperties.private.nextos_agenda_id===u.searchParams.get('privateExtendedProperty'))});
+  if(init.method==='GET'&&!rid)return reply({kind:'calendar#events',accessRole:'owner',items:[...events.values()].filter(e=>e.status!=='cancelled'&&'nextos_agenda_id='+e.extendedProperties.private.nextos_agenda_id===u.searchParams.get('privateExtendedProperty'))});
   if(init.method==='GET')return events.has(rid)?reply(events.get(rid)):reply({},404);
   assert.equal(u.searchParams.get('sendUpdates'),'none');
   if(init.method==='POST'){

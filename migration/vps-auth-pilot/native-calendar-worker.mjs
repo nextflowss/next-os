@@ -2,6 +2,7 @@
 // Uses immutable event IDs per active lifecycle; ETags protect against concurrent edits.
 import {createHash} from 'node:crypto';
 import {validateAgenda} from './native-agenda-command.mjs';
+import {isCalendarSecondaryDestination} from './native-calendar-provider-preflight.mjs';
 const root='https://www.googleapis.com/calendar/v3/calendars/';
 const id=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(v);
 const eventId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{5,1024}$/.test(v);
@@ -26,7 +27,7 @@ function safeEvent(e,company,agenda){
  return e;
 }
 function transport({calendar,accessToken,fetchImpl,beforeWrite}){
- if(typeof calendar!=='string'||calendar==='primary'||!calendar||calendar.length>300||typeof accessToken!=='string'||!accessToken||accessToken.length>10000||/[\r\n]/.test(accessToken))throw review();
+ if(!isCalendarSecondaryDestination(calendar)||typeof accessToken!=='string'||!accessToken||accessToken.length>10000||/[\r\n]/.test(accessToken))throw review();
  const base=root+encodeURIComponent(calendar)+'/events';
  async function request(method,suffix='',params={},body,etag,accepted=[]){
   if(method!=='GET')await beforeWrite();
@@ -42,6 +43,8 @@ function transport({calendar,accessToken,fetchImpl,beforeWrite}){
   const all=[],seen=new Set();let page;
   for(let i=0;i<10;i++){
    const r=await request('GET','',{privateExtendedProperty:'nextos_agenda_id='+agenda,showDeleted:'false',maxResults:'100',...(page?{pageToken:page}:{})});
+   // The review flag does not prove the provider still grants owner access.
+   if(r?.kind!=='calendar#events'||r.accessRole!=='owner')throw review();
    if(!Array.isArray(r.items))throw retry();
    all.push(...r.items.filter(e=>e.status!=='cancelled'));
    if(all.length>1)throw review();
@@ -88,7 +91,8 @@ export function createCalendarWorker({withConnection,getAccessToken,fetchImpl=gl
    }
    try{
     const snap=await load(),fingerprint=JSON.stringify(snap);
-    if(job.provider_calendar_id&&job.provider_calendar_id!==snap.calendar_id)throw review();
+    if(!isCalendarSecondaryDestination(snap.calendar_id)||
+     (job.provider_calendar_id&&job.provider_calendar_id!==snap.calendar_id))throw review();
     const beforeWrite=async()=>{if(JSON.stringify(await load())!==fingerprint)throw changed();};
     let credentials;
     try{credentials=await getAccessToken({companyId:job.company_id,credentialRef:snap.credential_ref});}catch{throw issue('CALENDAR_CREDENTIAL_UNAVAILABLE');}
