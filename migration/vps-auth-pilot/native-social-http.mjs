@@ -1,5 +1,5 @@
 import {createHash,randomBytes} from 'node:crypto';
-import {privateProofPage,privateProofStart,showPrivateGoogleProofPage} from './native-private-google-proof-page.mjs';
+import {privateProofPage,privateProofPair,privateProofStart,showPrivateGoogleProofPage,showPrivateGoogleProofPairPage} from './native-private-google-proof-page.mjs';
 const known=new Set(['google','microsoft','apple']);
 const shape=/^[A-Za-z0-9_-]{43}$/;
 const hash=v=>createHash('sha256').update(v).digest('hex');
@@ -11,7 +11,6 @@ const clearFlow=flowCookie+'=; '+flowAttrs+'; Max-Age=0';
 const startEnrollment='/auth/first-access/google';
 const startCheckout='/auth/checkout/google';
 const startPrincipal='/auth/platform/start/google';
-const privateProofPair='/auth/private-proof/pair';
 const privateProofCookie='__Host-nextos_private_proof';
 const proofCookieAttrs='Path=/; Secure; HttpOnly; SameSite=Lax';
 const privateProofState=/^proof\.[A-Za-z0-9_-]{43}$/;
@@ -114,6 +113,12 @@ export function createNativeSocialHttp({origin,protocol,state,store,revokeSessio
    }
    if(path===privateProofPair){
     if(!proofReady||typeof privateGoogleProof.claimReviewedPair!=='function')return reply(res,404,{error:'not_found'});
+    if(req.method==='GET'){
+     if(!proofOnly||target!==privateProofPair||req.headers.authorization!==undefined||
+      readCookie(req,staffCookie)||readCookie(req,privateProofCookie)||Number(req.headers['content-length']??0)!==0||
+      req.headers['transfer-encoding']!==undefined)return reply(res,404,{error:'not_found'});
+     return showPrivateGoogleProofPairPage(res);
+    }
     if(req.method!=='POST'||url.search||req.headers.origin!==origin||req.headers.authorization||
       readCookie(req,staffCookie)||readCookie(req,privateProofCookie))return reply(res,403,{error:'access_denied'});
     let pairingCode;
