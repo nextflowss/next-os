@@ -140,3 +140,20 @@ do not widen scopes to force the check. The command emits booleans or a
 fixed reason code. It performs OAuth refresh and then only Drive reads. A
 successful check does not validate media upload, does not enqueue work and
 does not activate the integration. Do not enable a timer for this service.
+
+## Manual Google Calendar provider check (no writes)
+
+`nextos-calendar-provider-check.service` has no database, timer or queue.
+Use separately approved Calendar credentials as above and a protected 0600
+`calendar-target.json` containing exactly `companyId`, `credentialRef` and
+`calendarId`. Enter only the exact pre-approved secondary calendar ID in
+`@group.calendar.google.com` format. Never commit these values. The binding
+between the calendar and company must be verified independently.
+
+After refreshing the scoped credential, the check issues one Google
+[Events: list](https://developers.google.com/workspace/calendar/api/v3/reference/events/list)
+GET requesting only the collection kind and access role, not event content.
+It requires the documented `owner` access role; this role alone does not
+verify the Google identity or calendar data ownership. Run the approved
+isolated synthetic-event test before enabling real queue gates. A passing
+check never writes an event, changes a gate or proves write delivery.
