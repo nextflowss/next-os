@@ -87,7 +87,11 @@ test('provider POST is stable and returns only canonical trial based on server-v
  assert.equal(held.length,3);
  const {args}=held[2];const body=new URLSearchParams(args.body);
  assert.equal(body.get('subscription_data[trial_period_days]'),'7');
- assert.equal(body.get('line_items[0][price]'),'price_start');
+ assert.deepEqual([...body].filter(([key])=>key.startsWith('line_items[')),[
+  ['line_items[0][price]','price_start'],['line_items[0][quantity]','1'],
+ ]);
+ assert.equal(body.get('payment_method_collection'),'always');
+ assert.equal(body.get('subscription_data[trial_settings][end_behavior][missing_payment_method]'),'cancel');
  assert.ok(body.get('success_url').includes('{CHECKOUT_SESSION_ID}#activation_token='));
  assert.equal(body.get('metadata[admin_email]'),null);
  assert.equal(body.get('payment_method_types[0]'),null);
