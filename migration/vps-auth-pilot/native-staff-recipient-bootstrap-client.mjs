@@ -1,6 +1,6 @@
 import {createBrowserStaffRecipientSession} from './native-staff-browser-recipient.mjs';
 import {
- staffRecipientBootstrapOrigin,staffRecipientBootstrapPath,validBootstrapTick,validStaffRecipientBootstrap,
+ allowedStaffRecipientBootstrapOrigin,staffRecipientBootstrapOrigin,staffRecipientBootstrapPath,validBootstrapTick,validStaffRecipientBootstrap,
 } from './native-staff-recipient-bootstrap-contract.mjs';
 
 async function readLimitedJson(response){
@@ -23,17 +23,17 @@ async function readLimitedJson(response){
 // No URL parameters, hand-typed scope, token, credential, recipient ID, or
 // assertion derived from an incoming challenge. Only the site-pinned private
 // bootstrap response can initialize this path.
-export async function bootstrapBrowserStaffRecipientSession({browser=globalThis.window,now=Date.now,signal}={}){
+export async function bootstrapBrowserStaffRecipientSession({browser=globalThis.window,origin=staffRecipientBootstrapOrigin,now=Date.now,signal}={}){
  try{
-  if(!browser?.isSecureContext||browser.top!==browser||browser.location?.origin!==staffRecipientBootstrapOrigin||
+  if(!allowedStaffRecipientBootstrapOrigin(origin)||!browser?.isSecureContext||browser.top!==browser||browser.location?.origin!==origin||
      typeof browser.fetch!=='function'||typeof now!=='function'||signal?.aborted)return null;
-  const url=staffRecipientBootstrapOrigin+staffRecipientBootstrapPath;
+  const url=origin+staffRecipientBootstrapPath;
   const response=await browser.fetch(url,{method:'POST',mode:'same-origin',credentials:'same-origin',
    cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal});
   if(response.status!==200||response.url!==url||response.redirected||signal?.aborted)return null;
   const bootstrap=await readLimitedJson(response);
   const start=now();
-  if(!validStaffRecipientBootstrap(bootstrap,start)||signal?.aborted)return null;
+  if(!validStaffRecipientBootstrap(bootstrap,start,origin)||signal?.aborted)return null;
   const scopedClock=()=>{
    const tick=now();
    return !signal?.aborted&&validBootstrapTick(tick)&&tick>=start&&tick<bootstrap.expiresAtMs?tick:0;
