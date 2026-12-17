@@ -6,7 +6,7 @@ import {constants} from 'node:fs';
 import {join} from 'node:path';
 import {X509Certificate,createPrivateKey} from 'node:crypto';
 import {verifyNativeCompanyIdentityRole} from './native-company-identity.mjs';
-import {privatePlatformApprovalSignature} from './native-private-platform-mtls.mjs';
+import {privatePlatformApprovalSignature,privatePlatformOrigins} from './native-private-platform-mtls.mjs';
 import {loadNativeStaffUi} from './native-staff-ui.mjs';
 
 export const privateRoles=Object.freeze({
@@ -20,7 +20,7 @@ const keyNames=['audit','limiter','identifier','portal','crm','operational'];
 const invalid=()=>Error('PRIVATE_RUNTIME_CONFIG_INVALID');
 const plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 export function parsePrivateSettings(value){
- if(!plain(value)||Object.keys(value).some(k=>!['database','port','firstAccess','portalPdfs','portalPdfVersions','salesSandbox','salesPreview','platformPrincipal','driveConsent','googleOnly','pushOptOut','companyIdentityRead','privatePlatformActivation'].includes(k))
+ if(!plain(value)||Object.keys(value).some(k=>!['database','port','firstAccess','portalPdfs','portalPdfVersions','salesSandbox','salesPreview','platformPrincipal','driveConsent','googleOnly','pushOptOut','companyIdentityRead','privatePlatformActivation','privatePlatformOrigin'].includes(k))
  ||typeof value.database!=='string'||!/^nextos(?:_migration_[a-z0-9_]{3,60})?$/.test(value.database)
  ||!Number.isInteger(value.port)||value.port<1024||value.port>65535
  ||(value.firstAccess!==undefined&&typeof value.firstAccess!=='boolean')
@@ -33,6 +33,7 @@ export function parsePrivateSettings(value){
  ||(value.driveConsent===true&&(!value.database.startsWith('nextos_migration_')||value.salesSandbox===true))
  ||(value.privatePlatformActivation!==undefined&&typeof value.privatePlatformActivation!=='boolean')
  ||(value.privatePlatformActivation===true&&(value.platformPrincipal!==true||value.googleOnly!==true||value.salesSandbox===true||value.firstAccess===true))
+ ||(value.privatePlatformOrigin!==undefined&&(value.privatePlatformActivation!==true||!privatePlatformOrigins.includes(value.privatePlatformOrigin)))
  ||(value.platformPrincipal!==undefined&&typeof value.platformPrincipal!=='boolean')
  ||(value.platformPrincipal===true&&!value.database.startsWith('nextos_migration_'))
  ||(value.salesPreview!==undefined&&typeof value.salesPreview!=='boolean')
@@ -43,7 +44,7 @@ export function parsePrivateSettings(value){
  ||(value.pushOptOut===true&&(!value.database.startsWith('nextos_migration_')||value.salesSandbox===true))
  ||(value.salesSandbox!==undefined&&typeof value.salesSandbox!=='boolean')
  ||(value.salesSandbox===true&&!/^nextos_migration_sales_[a-z0-9_]{3,48}$/.test(value.database)))throw invalid();
- return {database:value.database,port:value.port,...(value.privatePlatformActivation===true?{privatePlatformActivation:true}:{}),firstAccess:value.firstAccess===true,portalPdfs:value.portalPdfs===true,...(value.googleOnly===true?{googleOnly:true}:{}),...(value.portalPdfVersions===true?{portalPdfVersions:true}:{}),...(value.salesPreview===true?{salesPreview:true}:{}),...(value.salesSandbox===true?{salesSandbox:true}:{}),...(value.platformPrincipal===true?{platformPrincipal:true}:{}),...(value.driveConsent===true?{driveConsent:true}:{}),...(value.pushOptOut===true?{pushOptOut:true}:{}),...(value.companyIdentityRead===true?{companyIdentityRead:true}:{})};
+ return {database:value.database,port:value.port,...(value.privatePlatformOrigin===undefined?{}:{privatePlatformOrigin:value.privatePlatformOrigin}),...(value.privatePlatformActivation===true?{privatePlatformActivation:true}:{}),firstAccess:value.firstAccess===true,portalPdfs:value.portalPdfs===true,...(value.googleOnly===true?{googleOnly:true}:{}),...(value.portalPdfVersions===true?{portalPdfVersions:true}:{}),...(value.salesPreview===true?{salesPreview:true}:{}),...(value.salesSandbox===true?{salesSandbox:true}:{}),...(value.platformPrincipal===true?{platformPrincipal:true}:{}),...(value.driveConsent===true?{driveConsent:true}:{}),...(value.pushOptOut===true?{pushOptOut:true}:{}),...(value.companyIdentityRead===true?{companyIdentityRead:true}:{})};
 }
 export function privateDbConfig(database,kind,password){
  if(!Object.hasOwn(privateRoles,kind)||!/^nextos(?:_migration_[a-z0-9_]{3,60})?$/.test(database)
@@ -86,9 +87,9 @@ export function parsePrivateGoogle(value){
  value.clientId.length>255||typeof value.clientSecret!=='string'||!value.clientSecret||value.clientSecret.length>2048)throw invalid();
  return {clientId:value.clientId,clientSecret:value.clientSecret};
 }
-export function verifyPrivateTls(cert,key,now=Date.now()){
+export function verifyPrivateTls(cert,key,now=Date.now(),hostname='nextflowss.com'){
  const leaf=new X509Certificate(cert);
- if(!leaf.checkHost('nextflowss.com',{subject:'never'})||!leaf.checkPrivateKey(createPrivateKey(key))
+ if(!privatePlatformOrigins.includes('https://'+hostname)||!leaf.checkHost(hostname,{subject:'never'})||!leaf.checkPrivateKey(createPrivateKey(key))
  ||Date.parse(leaf.validFrom)>now||Date.parse(leaf.validTo)<=now)throw invalid();
  return {cert,key,minVersion:'TLSv1.2'};
 }

@@ -18,7 +18,10 @@ test('private activation is off by default and cannot coexist with ordinary firs
  assert.equal(parsePrivateSettings(base).privatePlatformActivation,undefined);
  const settings={...base,platformPrincipal:true,googleOnly:true,privatePlatformActivation:true};
  assert.equal(parsePrivateSettings(settings).privatePlatformActivation,true);
- for(const bad of [{platformPrincipal:false},{googleOnly:false},{firstAccess:true},{salesSandbox:true},{privatePlatformActivation:'true'}])
+ const pinned={...settings,privatePlatformOrigin:'https://www.nextflowss.com'};
+ assert.equal(parsePrivateSettings(pinned).privatePlatformOrigin,pinned.privatePlatformOrigin);
+ assert.throws(()=>parsePrivateSettings({...base,privatePlatformOrigin:pinned.privatePlatformOrigin}));
+ for(const bad of [{platformPrincipal:false},{googleOnly:false},{firstAccess:true},{salesSandbox:true},{privatePlatformActivation:'true'},{privatePlatformOrigin:'https://www.nextflowss.com/'},{privatePlatformOrigin:'https://invalid.example'}])
   assert.throws(()=>parsePrivateSettings({...settings,...bad}),/PRIVATE_RUNTIME_CONFIG_INVALID/);
 });
 
@@ -35,11 +38,17 @@ test('the exact reviewed mTLS browser and live approval are both required',async
   const mtls=createPrivatePlatformMtls({origin,authorization,issuerPool,grantId});
   assert.equal(mtls.tls.requestCert,true);
   assert.equal(mtls.tls.rejectUnauthorized,true);
-  assert.throws(()=>createPrivatePlatformMtls({origin:'https://www.nextflowss.com',authorization,issuerPool,grantId}));
+  assert.throws(()=>createPrivatePlatformMtls({origin:'https://example.test',authorization,issuerPool,grantId}));
   const req={headers:{host:'nextflowss.com'},socket:{encrypted:true,authorized:true,remoteAddress:'127.0.0.1',
    servername:'nextflowss.com',getPeerX509Certificate:()=>({ca:false,raw})}};
   const ref=mtls.capability.resolveReviewedBrowser(req);
   assert.match(ref,/^[A-Za-z0-9_-]{43}$/);
+  const www=createPrivatePlatformMtls({origin:'https://www.nextflowss.com',authorization,issuerPool,grantId});
+  assert.equal(www.capability.resolveReviewedBrowser(req),null);
+  const wwwRef=www.capability.resolveReviewedBrowser({...req,headers:{host:'www.nextflowss.com'},socket:{...req.socket,servername:'www.nextflowss.com'}});
+  assert.match(wwwRef,/^[A-Za-z0-9_-]{43}$/);
+  assert.notEqual(wwwRef,ref);
+  assert.equal(await www.capability.hasArmedApproval(ref),false);
   for(const socket of [{encrypted:false},{authorized:false},{remoteAddress:'192.0.2.100'},{servername:'www.nextflowss.com'},
     {getPeerX509Certificate:()=>({ca:false,raw:Buffer.from('wrong leaf')})},{getPeerX509Certificate:()=>({ca:true,raw})}])
    assert.equal(mtls.capability.resolveReviewedBrowser({...req,socket:{...req.socket,...socket}}),null);

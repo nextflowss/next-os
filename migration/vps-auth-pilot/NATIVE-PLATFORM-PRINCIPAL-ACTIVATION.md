@@ -81,3 +81,19 @@ Limite: esta opção só abre a primeira ativação. Uma aprovação consumida
 não habilita automaticamente login recorrente no mesmo listener. O
 caminho recorrente do principal e a validação real com o navegador do
 titular precisam ser homologados separadamente antes de uso operacional.
+
+### Nome canônico na ativação privada
+
+Para validar a sessão no mesmo nome que a versão `www` do navegador, defina
+`privatePlatformOrigin: "https://www.nextflowss.com"` **apenas** no runtime
+dedicado de ativação por mTLS. A configuração normal e o default do candidato
+continuam inalterados. Verifique que o certificado do servidor cobre o nome
+escolhido e que o cliente OAuth usado aceita exatamente
+`https://www.nextflowss.com/auth/callback/google`. O SNI, Host, referência
+de sessão revisada e callback devem corresponder ao mesmo nome. Não amplie
+o escopo do cookie e não faça redirecionamento apex→www no meio do fluxo.
+
+Isso não publica a rota no Traefik nem configura login administrativo
+recorrente. Mantenha a ligação privada e o certificado do titular ainda não
+provisionados fora da configuração pública. Não arme a autorização até
+validar o acesso direto do navegador correto e avisar o titular.

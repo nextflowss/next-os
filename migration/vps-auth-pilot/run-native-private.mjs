@@ -13,7 +13,6 @@ import {createPrivatePlatformMtls} from './native-private-platform-mtls.mjs';
 import {openPrivateDriveConsent} from './native-private-drive-consent.mjs';
 import {openPrivatePortalPdfStore} from './native-private-portal-pdf.mjs';
 
-const origin='https://nextflowss.com';
 let server,pools,pdfStore,sandbox,platformPrincipal,driveConsent;
 async function main(){
  const [mode,...rest]=process.argv.slice(2);
@@ -22,11 +21,13 @@ async function main(){
  dir!=='/run/credentials/nextos-private.service')throw Error('PRIVATE_RUNTIME_CONFIG_INVALID');
  const read=(name,max)=>readPrivateCredential(dir,name,max);
  const settings=parsePrivateSettings(JSON.parse(await read('settings',4096)));
+ const origin=settings.privatePlatformOrigin??'https://nextflowss.com';
+ const host=new URL(origin).host;
  const passwords=Object.fromEntries(await Promise.all(Object.keys(privateRoles).map(async k=>[k,(await read('db-'+k,256)).trim()])));
  const keys=parsePrivateKeys(Object.fromEntries(await Promise.all(['audit','limiter','identifier','portal','crm','operational'].map(async k=>[k,(await read('key-'+k,256)).trim()]))));
  if(Object.values(keys).some(k=>Object.values(passwords).includes(k.toString('hex'))))throw Error('PRIVATE_RUNTIME_CONFIG_INVALID');
  const google=parsePrivateGoogle(JSON.parse(await read('google',8192)));
- const tls=verifyPrivateTls(await read('tls-cert',65536),await read('tls-key',32768));
+ const tls=verifyPrivateTls(await read('tls-cert',65536),await read('tls-key',32768),Date.now(),host);
  const assets=await loadPrivateAssets(dirname(fileURLToPath(import.meta.url)));
  const {default:pg}=await import('pg');
  pools=await openPrivatePools({Pool:pg.Pool,database:settings.database,passwords});
@@ -75,13 +76,13 @@ async function main(){
   tenant_access:createPlatformOperationalProbe(pools.operational),
  });
  server=createServer({...tls,...privatePlatform?.tls,requestTimeout:30000,headersTimeout:10000,keepAliveTimeout:5000,maxHeaderSize:16384},(req,res)=>{
-  if(req.socket.encrypted&&req.headers.host==='nextflowss.com'&&req.url==='/health/live'&&['GET','HEAD'].includes(req.method)){
+  if(req.socket.encrypted&&req.headers.host===host&&req.url==='/health/live'&&['GET','HEAD'].includes(req.method)){
    res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
    return res.end(req.method==='HEAD'?undefined:'{"status":"private_candidate_alive","publicReady":false}');
   }
   Promise.resolve().then(async()=>{
-   if(await serveNativePublicReadiness(req,res,{host:'nextflowss.com',probe:publicReady}))return;
-   if(req.url==='/health/private-ready'&&await serveNativeRuntimeReadiness(req,res,{host:'nextflowss.com',probe,platformProbe}))return;
+   if(await serveNativePublicReadiness(req,res,{host,probe:publicReady}))return;
+   if(req.url==='/health/private-ready'&&await serveNativeRuntimeReadiness(req,res,{host,probe,platformProbe}))return;
    return handle(req,res);
   }).catch(()=>{
    if(res.headersSent)return res.destroy();
