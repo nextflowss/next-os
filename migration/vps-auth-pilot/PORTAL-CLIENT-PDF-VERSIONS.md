@@ -27,3 +27,27 @@ Required before recommending rollout: verified staged manifest/storage,
 reviewed permissions and HTTPS/browser/PG16 tests covering multiple versions,
 wrong company/client/link, revoked versions and technical rollback. This is
 not a customer release, no writes to real data, and no public DNS change.
+
+## Integration checkpoint: dedicated Docker candidate
+
+This integration carries the three reviewed revisions from `91e948b` onto
+deployment baseline `ab8acf6`, preserving the worker ACL fix and pinned
+PostgreSQL mirror. The old runtime `4ded000` remains installed on the VPS.
+The integrated PostgreSQL 16 smoke test now exercises the optional schema
+and direct LOGIN role, authenticated HTTPS selection of two distinct PDFs,
+foreign-scope rejection, duplicate selectors, revocation and logout.
+It uses synthetic documents; no real customer approval is inferred.
+
+For the private Docker operator: use a disposable database clone and the
+existing encrypted volume, not the active database, for first integration.
+Mount only a dedicated verified manifest/object directory read-only at
+`/var/lib/nextos/private-pdfs`, with a protected root-owned directory
+chain and file permissions compatible with the non-root runtime. Never
+mount the entire encrypted volume or the Docker socket. Keep the 5
+production PDFs out of the customer reader. Do not replace the running
+container or enable either portal flag before the exact source approval
+and link reconciliation, ACL review and private QA are complete. Verify
+the same container and settings through `--check` before serving. Preserve
+the current release, settings and prior bindings for rollback. Public
+readiness, the DNS, the shared proxy, real identities and providers stay
+unchanged. A successful CI run is not authorization to publish.
