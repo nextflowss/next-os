@@ -18,7 +18,7 @@ const jwk={...publicKey.export({format:'jwk'}),kid:'fixture-key',alg:'RS256',use
 const b64=obj=>Buffer.from(JSON.stringify(obj)).toString('base64url');
 const hash=x=>createHash('sha256').update(x).digest('hex');
 
-function fixture({configured=true,grant=true,validSignature=true,rows=new Map(),auditFail=false,subject='fixture-principal-sub',reservationUnavailable=false,privateGoogleProof}={}){
+function fixture({configured=true,grant=true,validSignature=true,rows=new Map(),auditFail=false,subject='fixture-principal-sub',reservationUnavailable=false,privateGoogleProof,proofOnly=false}={}){
  const events={signed:0,provider:[],principal:[],reservation:[],normal:[],enrollment:[],revoked:[]};
  let nonce,providerState;
  const json=obj=>new Response(JSON.stringify(obj),{headers:{'Content-Type':'application/json'}});
@@ -51,7 +51,8 @@ function fixture({configured=true,grant=true,validSignature=true,rows=new Map(),
   store:{async grantFederatedSession(data){events.normal.push(data);return true;}},
   async revokeSessionHash(tokenHash){events.revoked.push(tokenHash);},
   async record(event){if(auditFail&&event.outcome==='ok')throw Error('fixture unavailable');},
-  async redeemGoogleInvitation(data){events.enrollment.push(data);return true;},
+  ...(proofOnly?{}:{async redeemGoogleInvitation(data){events.enrollment.push(data);return true;}}),
+  proofOnly,
   ...(privateGoogleProof===undefined?{}:{privateGoogleProof}),
   ...(configured?{issueGooglePrincipalSession:principalIssue,isReservedGooglePrincipal:principalCheck}:{}),now:()=>now,
  });
@@ -61,7 +62,7 @@ function fixture({configured=true,grant=true,validSignature=true,rows=new Map(),
    headers:{host:'nextflowss.com',origin,'content-length':String(raw.length),...(body?{'content-type':'application/json'}:{}),...headers}});
   const result={};
   await http(req,{writeHead(status,h){result.status=status;result.headers=h;},end(data){result.body=data;}});
-  if(method==='POST'&&result.status===200){
+  if(method==='POST'&&result.status===200&&JSON.parse(result.body).authorizeUrl){
    const u=new URL(JSON.parse(result.body).authorizeUrl);
    nonce=u.searchParams.get('nonce');providerState=u.searchParams.get('state');result.authorize=u;
   }
@@ -240,5 +241,38 @@ test('the confirmation screen is private and starts only Google proof after an e
  redirectUrl=valid;
  await click();
  assert.deepEqual(actions.slice(-2),[['fetch',proofRoute,'POST',undefined],['navigate',valid]]);
+ assert.deepEqual([f.events.principal,f.events.normal,f.events.enrollment],[[],[],[]]);
+});
+
+test('pairing establishes a proof cookie only and excludes all existing login modes',async()=>{
+ const pair='/auth/private-proof/pair';
+ const oneTime='B'.repeat(43), bearer='C'.repeat(43), seen=[];
+ const f=fixture({configured:false,proofOnly:true,privateGoogleProof:{
+  async claimReviewedPair(code){
+   seen.push(code);
+   return code===oneTime&&seen.length===1?bearer:null;
+  },
+  async resolvePrivateChannel(req){
+   return req.headers.cookie?.includes('='+bearer)?fixtureChannel:null;
+  },
+  async recordVerifiedSubjectOnce(){return true;},
+ }});
+ assert.equal((await f.request('/auth/start/google',post)).status,404);
+ assert.equal((await f.request('/auth/providers')).status,404);
+ assert.equal((await f.request(pair,{...post,headers:{origin:'https://elsewhere.invalid'},body:{pairingCode:oneTime}})).status,403);
+ assert.equal((await f.request(pair,{...post,body:{pairingCode:oneTime,role:'admin'}})).status,400);
+ assert.deepEqual(seen,[]);
+ const paired=await f.request(pair,{...post,body:{pairingCode:oneTime}});
+ assert.equal(paired.status,200);
+ assert.match(paired.headers['Set-Cookie'],/^__Host-nextos_private_proof=.*; Secure; HttpOnly; SameSite=Lax; Max-Age=300$/);
+ assert.equal(paired.body.includes(bearer),false);
+ assert.equal((await f.request(pair,{...post,body:{pairingCode:oneTime}})).status,404);
+ const proofCookie=cookie(paired);
+ assert.equal((await f.request('/auth/private-proof',{headers:{cookie:proofCookie}})).status,200);
+ const start=await f.request(proofRoute,{...post,headers:{cookie:proofCookie}});
+ const result=await f.request(cb(f.state()),{headers:{cookie:proofCookie+'; '+cookie(start)}});
+ assert.equal(result.status,200);
+ assert.equal(result.headers['Set-Cookie'].some(value=>value.includes('__Host-nextos_staff')),false);
+ assert.equal(result.headers['Set-Cookie'].some(value=>value.startsWith('__Host-nextos_private_proof=;')&&value.endsWith('Max-Age=0')),true);
  assert.deepEqual([f.events.principal,f.events.normal,f.events.enrollment],[[],[],[]]);
 });

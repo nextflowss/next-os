@@ -11,11 +11,14 @@ const clearFlow=flowCookie+'=; '+flowAttrs+'; Max-Age=0';
 const startEnrollment='/auth/first-access/google';
 const startCheckout='/auth/checkout/google';
 const startPrincipal='/auth/platform/start/google';
+const privateProofPair='/auth/private-proof/pair';
+const privateProofCookie='__Host-nextos_private_proof';
+const proofCookieAttrs='Path=/; Secure; HttpOnly; SameSite=Lax';
 const privateProofState=/^proof\.[A-Za-z0-9_-]{43}$/;
 const principalState=/^platform\.[A-Za-z0-9_-]{43}$/;
 const principalTtlSeconds=900;
 const stateDigest=(raw,principal,privateRef=null)=>hash(privateRef!==null?'nextos-private-proof-v1\0'+privateRef+'\0'+raw:principal?'nextos-platform-oidc-v1\0'+raw:raw);
-export const socialRoutes=new Set(['/auth/providers',startEnrollment,startCheckout,startPrincipal,privateProofStart,privateProofPage,...Array.from(known).flatMap(p=>['/auth/start/'+p,'/auth/callback/'+p])]);
+export const socialRoutes=new Set(['/auth/providers',startEnrollment,startCheckout,startPrincipal,privateProofStart,privateProofPage,privateProofPair,...Array.from(known).flatMap(p=>['/auth/start/'+p,'/auth/callback/'+p])]);
 function readCookie(req,name){
  const all=String(req.headers.cookie??'').split(';').map(v=>v.trim()).filter(v=>v.startsWith(name+'='));
  if(all.length!==1)return null;
@@ -70,7 +73,7 @@ async function parseCheckout(req){
    typeof body.activationToken!=='string'||!shape.test(body.activationToken))throw Error('Invalid checkout');
  return {sessionId:body.sessionId,activationHash:hash(body.activationToken)};
 }
-export function createNativeSocialHttp({origin,protocol,state,store,revokeSessionHash,record,redeemGoogleInvitation,checkoutActivation,issueGooglePrincipalSession,isReservedGooglePrincipal,privateGoogleProof,now=Date.now}){
+export function createNativeSocialHttp({origin,protocol,state,store,revokeSessionHash,record,redeemGoogleInvitation,checkoutActivation,issueGooglePrincipalSession,isReservedGooglePrincipal,privateGoogleProof,proofOnly=false,now=Date.now}){
  const expected=new URL(origin);
  if(expected.origin!==origin||expected.protocol!=='https:'||!Array.isArray(protocol?.availableProviders)||protocol.availableProviders.some(p=>!known.has(p))||
   typeof protocol.authorize!=='function'||typeof protocol.exchange!=='function'||typeof state?.start!=='function'||typeof state?.consume!=='function'||
@@ -88,6 +91,10 @@ export function createNativeSocialHttp({origin,protocol,state,store,revokeSessio
  if(privateGoogleProof!==undefined&&(!configured.has('google')||typeof privateGoogleProof?.resolvePrivateChannel!=='function'||
   typeof privateGoogleProof?.recordVerifiedSubjectOnce!=='function'))throw TypeError('Restricted private Google proof capabilities required');
  const proofReady=privateGoogleProof!==undefined;
+ if(typeof proofOnly!=='boolean'||(proofOnly&&(!proofReady||enrollmentReady||checkoutReady||principalReady)))
+  throw TypeError('Invalid identity-only mode');
+ if(proofReady&&privateGoogleProof.claimReviewedPair!==undefined&&typeof privateGoogleProof.claimReviewedPair!=='function')
+  throw TypeError('Invalid reviewed proof pairing capability');
  async function resolvePrivateChannel(req){
   const ref=await privateGoogleProof.resolvePrivateChannel(req);
   return typeof ref==='string'&&shape.test(ref)?ref:null;
@@ -98,10 +105,27 @@ export function createNativeSocialHttp({origin,protocol,state,store,revokeSessio
   try{
    if(!req.socket.encrypted||req.headers.host!==expected.host||target.length>6144)return reply(res,403,{error:'access_denied'});
    const url=new URL(target,origin);
+   if(proofOnly&&![privateProofPage,privateProofPair,privateProofStart,'/auth/callback/google'].includes(path))
+    return reply(res,404,{error:'not_found'});
    if(path==='/auth/providers'){
     if(req.method!=='GET'||url.search)return reply(res,405,{error:'invalid_request'});
     return reply(res,200,{providers:[...configured],...(enrollmentReady?{firstAccess:true}:{}),
      ...(principalReady?{platformPrincipal:true}:{})});
+   }
+   if(path===privateProofPair){
+    if(!proofReady||typeof privateGoogleProof.claimReviewedPair!=='function')return reply(res,404,{error:'not_found'});
+    if(req.method!=='POST'||url.search||req.headers.origin!==origin||req.headers.authorization||
+      readCookie(req,staffCookie)||readCookie(req,privateProofCookie))return reply(res,403,{error:'access_denied'});
+    let pairingCode;
+    try{
+     const body=await readEnrollmentBody(req);
+     if(!body||Array.isArray(body)||Object.keys(body).length!==1||
+       typeof body.pairingCode!=='string'||!shape.test(body.pairingCode))throw Error('Invalid proof pairing');
+     pairingCode=body.pairingCode;
+    }catch{return reply(res,400,{error:'invalid_request'});}
+    const bearer=await privateGoogleProof.claimReviewedPair(pairingCode);
+    if(typeof bearer!=='string'||!shape.test(bearer))return reply(res,404,{error:'not_found'});
+    return reply(res,200,{confirmationPath:privateProofPage},{'Set-Cookie':privateProofCookie+'='+bearer+'; '+proofCookieAttrs+'; Max-Age=300'});
    }
    if(path===privateProofPage){
     if(!proofReady||req.method!=='GET'||url.search||readCookie(req,staffCookie)||
@@ -146,7 +170,7 @@ export function createNativeSocialHttp({origin,protocol,state,store,revokeSessio
     const stateValue=field(params,'state'),browser=readCookie(req,flowCookie);
     const principalIntent=principalState.test(stateValue);
     const proofIntent=privateProofState.test(stateValue);
-    if(!browser||(!shape.test(stateValue)&&!principalIntent&&!proofIntent)||
+    if((proofOnly&&!proofIntent)||!browser||(!shape.test(stateValue)&&!principalIntent&&!proofIntent)||
        (proofIntent&&(!proofReady||provider!=='google'||readCookie(req,staffCookie)))||
        (principalIntent&&(!principalReady||provider!=='google')))throw Error('Invalid flow');
     const privateRef=proofIntent?await resolvePrivateChannel(req):null;
@@ -163,7 +187,7 @@ export function createNativeSocialHttp({origin,protocol,state,store,revokeSessio
        await resolvePrivateChannel(req)!==privateRef||
        await privateGoogleProof.recordVerifiedSubjectOnce({channelRef:privateRef,issuer:claims.issuer,subject:claims.subject})!==true)
       throw Error('Private Google proof rejected');
-     res.writeHead(200,{...headers,'Content-Type':'text/html; charset=utf-8','Set-Cookie':clearFlow});
+     res.writeHead(200,{...headers,'Content-Type':'text/html; charset=utf-8','Set-Cookie':[clearFlow,privateProofCookie+'=; '+proofCookieAttrs+'; Max-Age=0']});
      return res.end('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Identidade Google | Next OS</title><p>Identidade confirmada. Nenhum acesso ao Next OS foi ativado nesta etapa.</p></html>');
     }
     if(flow.checkout){

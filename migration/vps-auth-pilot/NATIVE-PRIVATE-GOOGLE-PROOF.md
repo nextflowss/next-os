@@ -43,3 +43,50 @@ e sem sessão de equipe. Não renderiza e-mail, identificador, token ou
 referência de canal. O botão inicia apenas a prova; recusa redirecionamento
 fora do endpoint Google e do callback canônico. Sem opção configurada, ou
 sem a sessão privada, retorna 404. Não criar ingresso público para essa tela.
+
+## Serviço e repositório isolados
+
+`run-native-private-google-proof.mjs` é um processo separado, somente
+loopback. Não carrega o banco operacional, credenciais de perfis, portal,
+Stripe ou concessão de administrador. Nenhuma rota pública não pode
+apontar para esse serviço. Google usa o callback canônico já registrado.
+No modo proof-only, um estado OAuth criado pelo login comum é recusado.
+
+Crie o banco dedicado `nextos_proof_*` e aplique
+`native-private-google-proof-store.sql` com o proprietário do schema. A
+migração não cria usuários de produto, credenciais nem permissões. Um
+operador deve configurar um login PostgreSQL separado
+`nextos_app_private_proof`, sem herança, proprietário ou acesso direto
+às tabelas, com acesso apenas ao banco dedicado, USAGE no schema e
+EXECUTE somente nas cinco funções nominadas na migração. Revogue
+acesso CREATE/TEMP e confirme o isolamento por banco também no pg_hba.
+Nunca conceda a esse login acesso às tabelas de autenticação ou negócios.
+
+A unidade dedicada `nextos-private-proof.service` deve ter seu próprio
+usuário sem privilégios, passagem isolada do socket PostgreSQL e
+credenciais systemd `settings` (database/port), `database-password`,
+`google`, `tls-cert` e `tls-key`. Use arquivos de origem protegidos,
+credencial exclusiva e armazenamento cifrado. Faça `--check` antes de
+`--serve`; não aprova Google de verdade nem publica DNS. O processo só
+escuta em 127.0.0.1 e deve ter encaminhamento de homologação autorizado
+e independente, filtrado ao navegador do titular.
+
+O revisor autenticado e autorizado escolhe a revisão nominal do titular
+fora da aplicação e grava uma linha privada com referência imutável da
+revisão, referência aleatória do canal e hash SHA-256 de um código
+aleatório de 32 bytes, base64url sem padding, válido por até cinco
+minutos. Não guardar nem transmitir o código em chat, URL, histórico,
+logs ou registro de aprovação. Entregue-o pelo canal privado controlado
+do titular aprovado, para POST de mesma origem em
+`/auth/private-proof/pair`, corpo JSON único `{pairingCode}`. O código
+confirma posse da sessão de entrega, não identidade Google nem cargo.
+O consumo em PostgreSQL é atômico, de uso único, troca para cookie
+HttpOnly Secure de cinco minutos, e devolve apenas o caminho da tela.
+
+A confirmação OAuth grava o digest do subject assinado, não Google
+token, código de retorno ou e-mail. A gravação encerra a capacidade de
+reusá-la e não provisiona, ativa ou emite sessões de painel. O operador
+deve reconciliar a evidência e o vínculo nominativo antes da cerimônia
+separada para administrador. CI ou confirmação em ambiente isolado
+não substitui uma tentativa real com o titular. Uma falha incerta
+não deve ser repetida: consultar a revisão exata antes de emitir outra.
