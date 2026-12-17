@@ -1,3 +1,4 @@
+import {createGooglePrincipalSessionIssuer,createGooglePrincipalReservationCheck} from './native-platform-principal.mjs';
 import {createNativeSalesSurface} from './native-sales-surface.mjs';
 import {createNativeDriveConsentHttp,driveConsentPaths} from './native-drive-consent-http.mjs';
 import {postgresDriveConsentState} from './native-drive-consent-state.mjs';
@@ -76,12 +77,21 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
  if(social!==undefined){
   const googleProviders=social.providers?.google?{google:social.providers.google}:{};
   if(social.checkoutActivation!==undefined&&!saleSurface)throw TypeError('Checkout surface required for sales OAuth');
-  const capabilities=[social.statePool,social.federationPool,...(social.enrollmentPool===undefined?[]:[social.enrollmentPool])];
+  const platformPrincipal=social.platformPrincipal;
+  if(platformPrincipal!==undefined&&(!googleProviders.google||!platformPrincipal||typeof platformPrincipal!=='object'||
+     Object.keys(platformPrincipal).length!==2||!Object.hasOwn(platformPrincipal,'issuerPool')||!Object.hasOwn(platformPrincipal,'grantId')))
+   throw TypeError('Separate verified Google platform principal capability required');
+  const capabilities=[social.statePool,social.federationPool,...(social.enrollmentPool===undefined?[]:[social.enrollmentPool]),
+    ...(platformPrincipal===undefined?[]:[platformPrincipal.issuerPool])];
   if(capabilities.some(p=>typeof p?.query!=='function'||Object.values(pools).includes(p))||new Set(capabilities).size!==capabilities.length)throw TypeError('Separate OAuth state and federation capabilities required');
   if(social.enrollmentPool!==undefined&&!googleProviders.google)throw TypeError('Google staff OAuth required for first access');
   socialAuth=createNativeSocialHttp({origin,protocol:createSocialProtocol({origin,providers:googleProviders,fetcher:social.fetcher}),
    state:postgresSocialState(social.statePool,{enrollmentEnabled:social.enrollmentPool!==undefined,checkoutEnabled:social.checkoutActivation!==undefined}),
    checkoutActivation:social.checkoutActivation,
+   ...(platformPrincipal===undefined?{}:{issueGooglePrincipalSession:createGooglePrincipalSessionIssuer({
+     pool:platformPrincipal.issuerPool,grantId:platformPrincipal.grantId}),
+      isReservedGooglePrincipal:createGooglePrincipalReservationCheck({
+       pool:platformPrincipal.issuerPool,grantId:platformPrincipal.grantId})}),
    ...(social.enrollmentPool===undefined?{}:{redeemGoogleInvitation:postgresGoogleStaffEnrollment(social.enrollmentPool)}),store:postgresSocialFederation(social.federationPool),
    revokeSessionHash:hash=>postgresStore(pools.auth).revokeSession(hash),
    record:createPrivacyAudit({key:staffKeys.auditKey,append:postgresAuditAppend(pools.audit)})});
@@ -91,7 +101,7 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
   const {statePool,key,vaultPool,vaultKey,clientId,clientSecret,fetcher}=driveConsent;
   const dedicated=[statePool,vaultPool];
   if(statePool===vaultPool||!Buffer.isBuffer(key)||!Buffer.isBuffer(vaultKey)||key.equals(vaultKey)||
-     dedicated.some(p=>typeof p?.query!=='function'||Object.values(pools).includes(p)||p===social?.statePool||p===social?.federationPool||p===social?.enrollmentPool))
+     dedicated.some(p=>typeof p?.query!=='function'||Object.values(pools).includes(p)||p===social?.statePool||p===social?.federationPool||p===social?.enrollmentPool||p===social?.platformPrincipal?.issuerPool))
    throw TypeError('Separate Drive OAuth state and vault pools and keys required');
   driveAuth=createNativeDriveConsentHttp({origin,clientId,clientSecret,fetcher,
    ...createDriveConsentVault({pool:vaultPool,key:vaultKey}),store:postgresDriveConsentState(statePool,key)});

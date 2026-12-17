@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
-import {privateRoles,privateCredentialModeAllowed,parsePrivateSettings,privateDbConfig,parsePrivateKeys,parsePrivateGoogle,privateTransaction,verifyPrivateRole,openPrivatePools} from './native-private-runtime.mjs';
+import {privateRoles,privateCredentialModeAllowed,parsePrivateSettings,privateDbConfig,parsePrivateKeys,parsePrivateGoogle,privateTransaction,verifyPrivateRole,openPrivatePools,openPrivateGooglePrincipal} from './native-private-runtime.mjs';
 const secret=()=>randomBytes(32).toString('hex');
 test('private service accepts only explicit local target and port; no arbitrary DB URI',()=>{
  assert.deepEqual(parsePrivateSettings({database:'nextos_migration_p0_20261216',port:18443}),{database:'nextos_migration_p0_20261216',port:18443,firstAccess:false,portalPdfs:false});
@@ -67,4 +67,34 @@ test('only a trusted canonical systemd credential directory permits its 0440 ACL
  assert.equal(await privateCredentialModeAllowed('/tmp/private',{...file,mode:0o100400},uid,inspect),true);
  assert.equal(await privateCredentialModeAllowed('/tmp/private',{...file,uid,mode:0o100600},uid,inspect),true);
  assert.equal(await privateCredentialModeAllowed('/tmp/private',{...file,uid:uid+1,mode:0o100600},uid,inspect),false);
+});
+
+
+test('principal runtime reuses no secret, pool or ordinary database; only its own two capabilities',async()=>{
+ const database='nextos_migration_authqa';
+ const {platformPrincipal}=parsePrivateSettings({database,port:18443,platformPrincipal:true});
+ assert.equal(platformPrincipal,true);
+ assert.throws(()=>parsePrivateSettings({database:'nextos',port:18443,platformPrincipal:true}));
+ assert.throws(()=>parsePrivateSettings({database,port:18443,platformPrincipal:'true'}));
+ const opts={database,password:secret(),grantId:'00000000-0000-4000-8000-000000000001'};
+ const calls=[];
+ let ended=0;
+ class Pool {
+  constructor(config){assert.equal(config.host,'/run/nextos/postgres');assert.equal(config.user,'nextos_app_google_principal');}
+  on(){}
+  async query(sql,args){calls.push([sql,args]);return args?{rows:[{permitted:true}]}:{rows:[{...validRow,role:'nextos_app_google_principal',database}]};}
+  async end(){ended++;}
+ }
+ const cap=await openPrivateGooglePrincipal({...opts,Pool});
+ assert.equal(cap.grantId,opts.grantId);
+ assert.equal(calls[1][1].length,2);
+ assert.match(calls[1][0],/has_any_column_privilege/);
+ assert.match(calls[1][0],/NOT IN \(to_regprocedure/);
+ await assert.rejects(openPrivateGooglePrincipal({...opts,Pool,excluded:[opts.password]}),/CONFIG_INVALID/);
+ class Excessive extends Pool {
+  async query(sql,args){return args?{rows:[{permitted:false}]}:super.query(sql,args);}
+ }
+ await assert.rejects(openPrivateGooglePrincipal({...opts,Pool:Excessive}),/ROLE_INVALID/);
+ assert.equal(ended,1);
+ await cap.issuerPool.end();
 });

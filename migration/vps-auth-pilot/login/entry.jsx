@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import EntrarOSLayout, { LoginBackLink, LoginPrimaryButton } from '@/pages/EntrarOSLayout';
 import '@/index.css';
-import { checkNativeLoginSession, nativePasswordLogin, readNativeLoginOptions, startNativeSocialProvider, startNativeFirstAccess } from '../native-login-client.mjs';
+import { checkNativeLoginSession, nativePasswordLogin, readNativeLoginOptions, startNativeSocialProvider, startNativeFirstAccess, startNativePlatformPrincipal } from '../native-login-client.mjs';
 
 const messages = {
   invalid_input: 'Confere o e-mail e a senha.',
@@ -19,6 +19,7 @@ function NativeLogin() {
   const [providers, setProviders] = useState([]);
   const [showFirstAccess, setShowFirstAccess] = useState(false);
   const [firstAccess, setFirstAccess] = useState(false);
+  const [platformPrincipal, setPlatformPrincipal] = useState(false);
   const invitationField = useRef(null);
   const [socialMessage, setSocialMessage] = useState('');
   const submitLock = useRef(null);
@@ -31,7 +32,7 @@ function NativeLogin() {
       if (found && !initial.signal.aborted && !touched.current) window.location.replace('/os');
     });
     void readNativeLoginOptions({signal:initial.signal}).then(options=>{
-      if(!initial.signal.aborted){setProviders(options.providers);setFirstAccess(options.firstAccess);}
+      if(!initial.signal.aborted){setProviders(options.providers);setFirstAccess(options.firstAccess);setPlatformPrincipal(options.platformPrincipal===true);}
     });
     return () => { initial.abort(); submitLock.current?.abort(); };
   }, []);
@@ -60,15 +61,15 @@ function NativeLogin() {
 
   useEffect(() => { if (showFirstAccess) invitationField.current?.focus(); }, [showFirstAccess]);
 
-  async function social(provider, invitation) {
-    if (submitLock.current) return;
+  async function social(provider, invitation, platform = false) {
+    if (submitLock.current || (platform && !platformPrincipal)) return;
     touched.current = true;
     const attempt = new AbortController();
     submitLock.current = attempt;
     setBusy(true);
     setSocialMessage('');
-    const url = invitation===undefined
-      ? await startNativeSocialProvider(provider,{signal:attempt.signal})
+    const url = platform ? await startNativePlatformPrincipal({signal:attempt.signal})
+      : invitation===undefined ? await startNativeSocialProvider(provider,{signal:attempt.signal})
       : await startNativeFirstAccess(invitation,{signal:attempt.signal});
     if (attempt.signal.aborted) return;
     if (url) { window.location.assign(url); return; }
@@ -95,6 +96,7 @@ function NativeLogin() {
     {providers.length>0 && <div className="mt-5 space-y-2">
       <p className="text-xs text-white/60">Ou entra com uma conta vinculada</p>
       {providers.map(provider=><button key={provider} type="button" disabled={busy} onClick={()=>void social(provider)} className="w-full rounded-xl border border-white/20 px-3 py-3 text-sm font-semibold text-white hover:bg-white/10 disabled:opacity-60">Entrar com {providerLabels[provider]}</button>)}
+      {platformPrincipal && <button type="button" disabled={busy} onClick={()=>void social('google',undefined,true)} className="w-full rounded-xl border border-white/20 px-3 py-3 text-sm font-semibold text-white hover:bg-white/10 disabled:opacity-60">Entrar como superadmin com Google</button>}
       {firstAccess && (showFirstAccess ? <form className="space-y-2" onSubmit={event=>{
         event.preventDefault();
         if(submitLock.current)return;

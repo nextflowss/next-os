@@ -18,7 +18,7 @@ const keyNames=['audit','limiter','identifier','portal','crm','operational'];
 const invalid=()=>Error('PRIVATE_RUNTIME_CONFIG_INVALID');
 const plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 export function parsePrivateSettings(value){
- if(!plain(value)||Object.keys(value).some(k=>!['database','port','firstAccess','portalPdfs','portalPdfVersions','salesSandbox'].includes(k))
+ if(!plain(value)||Object.keys(value).some(k=>!['database','port','firstAccess','portalPdfs','portalPdfVersions','salesSandbox','platformPrincipal'].includes(k))
  ||typeof value.database!=='string'||!/^nextos(?:_migration_[a-z0-9_]{3,60})?$/.test(value.database)
  ||!Number.isInteger(value.port)||value.port<1024||value.port>65535
  ||(value.firstAccess!==undefined&&typeof value.firstAccess!=='boolean')
@@ -26,9 +26,11 @@ export function parsePrivateSettings(value){
  ||(value.portalPdfVersions!==undefined&&typeof value.portalPdfVersions!=='boolean')
  ||(value.portalPdfVersions===true&&value.portalPdfs!==true)
  ||(value.portalPdfs===true&&!value.database.startsWith('nextos_migration_'))
+ ||(value.platformPrincipal!==undefined&&typeof value.platformPrincipal!=='boolean')
+ ||(value.platformPrincipal===true&&!value.database.startsWith('nextos_migration_'))
  ||(value.salesSandbox!==undefined&&typeof value.salesSandbox!=='boolean')
  ||(value.salesSandbox===true&&!/^nextos_migration_sales_[a-z0-9_]{3,48}$/.test(value.database)))throw invalid();
- return {database:value.database,port:value.port,firstAccess:value.firstAccess===true,portalPdfs:value.portalPdfs===true,...(value.portalPdfVersions===true?{portalPdfVersions:true}:{}),...(value.salesSandbox===true?{salesSandbox:true}:{})};
+ return {database:value.database,port:value.port,firstAccess:value.firstAccess===true,portalPdfs:value.portalPdfs===true,...(value.portalPdfVersions===true?{portalPdfVersions:true}:{}),...(value.salesSandbox===true?{salesSandbox:true}:{}),...(value.platformPrincipal===true?{platformPrincipal:true}:{})};
 }
 export function privateDbConfig(database,kind,password){
  if(!Object.hasOwn(privateRoles,kind)||!/^nextos(?:_migration_[a-z0-9_]{3,60})?$/.test(database)
@@ -107,14 +109,48 @@ const requiredPrivilege={
  social_federation:"has_function_privilege(current_user,'nextos_auth.issue_social_session(text,text,text,text,timestamptz)','EXECUTE')",
  google_enroll:"has_function_privilege(current_user,'nextos_auth.redeem_google_staff_invitation(text,text,text,text,text)','EXECUTE')"
 };
+function validatePrivateRoleRow(rows,role,database,canReadPassword){
+ const row=rows[0];
+ if(rows.length!==1||row.role!==role||row.database!==database||
+ !['direct_login','rolcanlogin','independent','nonowner','no_ddl','no_activation'].every(k=>row[k]===true)||
+ !['rolsuper','rolcreaterole','rolcreatedb','rolreplication','rolbypassrls','rolinherit'].every(k=>row[k]===false)||
+ row.password_read!==canReadPassword)throw Error('PRIVATE_RUNTIME_ROLE_INVALID');
+}
+const principalRole='nextos_app_google_principal';
+const principalFunctions=[
+ 'nextos_platform.issue_google_principal_session(uuid,text,text,text,timestamptz)',
+ 'nextos_platform.is_configured_google_principal(uuid,text,text)',
+];
+export async function openPrivateGooglePrincipal({Pool,database,password,grantId,excluded=[]}={}){
+ if(typeof Pool!=='function'||typeof database!=='string'||!/^nextos_migration_[a-z0-9_]{3,60}$/.test(database)||
+    typeof password!=='string'||!(/^[a-f0-9]{64}$/.test(password))||excluded.includes(password)||
+    typeof grantId!=='string'||!(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(grantId)))throw invalid();
+ const pool=new Pool({...privateDbConfig(database,'social_federation',password),user:principalRole,
+  application_name:'nextos-private-google-principal'});
+ try{
+  pool.on('error',()=>console.error('NEXTOS_PRIVATE_PRINCIPAL_IDLE_DB_ERROR'));
+  validatePrivateRoleRow((await pool.query(roleQuery)).rows,principalRole,database,false);
+  const {rows}=await pool.query(`
+   SELECT has_schema_privilege(current_user,'nextos_platform','USAGE')
+    AND has_function_privilege(current_user,$1::text,'EXECUTE')
+    AND has_function_privilege(current_user,$2::text,'EXECUTE')
+    AND NOT EXISTS(SELECT 1 FROM pg_namespace n WHERE left(n.nspname,7)='nextos_'
+      AND n.nspname<>'nextos_platform' AND has_schema_privilege(current_user,n.oid,'USAGE'))
+    AND NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+      WHERE n.nspname='nextos_platform' AND p.oid NOT IN (to_regprocedure($1::text),to_regprocedure($2::text))
+      AND has_function_privilege(current_user,p.oid,'EXECUTE'))
+    AND NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+      WHERE n.nspname='nextos_platform' AND c.relkind IN ('r','p','v')
+      AND (has_any_column_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE,REFERENCES')
+        OR has_table_privilege(current_user,c.oid,'DELETE,TRUNCATE,TRIGGER'))) AS permitted`,principalFunctions);
+  if(rows.length!==1||rows[0].permitted!==true)throw Error('PRIVATE_RUNTIME_ROLE_INVALID');
+  return {issuerPool:pool,grantId};
+ }catch(error){await pool.end();throw error;}
+}
 export async function verifyPrivateRole(pool,kind,database){
  if(!Object.hasOwn(privateRoles,kind))throw invalid();
  const {rows}=await pool.query(roleQuery);
- const row=rows[0];
- if(rows.length!==1||row.role!==privateRoles[kind]||row.database!==database||
- !['direct_login','rolcanlogin','independent','nonowner','no_ddl','no_activation'].every(k=>row[k]===true)||
- !['rolsuper','rolcreaterole','rolcreatedb','rolreplication','rolbypassrls','rolinherit'].every(k=>row[k]===false)||
- row.password_read!==(kind==='auth'))throw Error('PRIVATE_RUNTIME_ROLE_INVALID');
+ validatePrivateRoleRow(rows,privateRoles[kind],database,kind==='auth');
  const check=await pool.query('SELECT '+requiredPrivilege[kind]+' AS permitted');
  if(check.rows.length!==1||check.rows[0].permitted!==true)throw Error('PRIVATE_RUNTIME_ROLE_INVALID');
 }
@@ -175,7 +211,9 @@ export async function loadPrivateAssets(base){
  if(![...reactAssets.keys()].some(k=>k.endsWith('.js')))throw invalid();
  return {nativeLoginAssets,reactAssets,nativeStaffAssets:await loadNativeStaffUi({dist:join(base,'original-ui','dist')})};
 }
-export async function createPrivateHandler({origin,pools,keys,google,firstAccess=false,assets,portalPdfVersions=false,readPrivatePdf=async()=>null,sandbox}){
+export async function createPrivateHandler({origin,pools,keys,google,firstAccess=false,assets,portalPdfVersions=false,readPrivatePdf=async()=>null,sandbox,platformPrincipal}){
+ if(platformPrincipal!==undefined&&Object.values(pools).includes(platformPrincipal?.issuerPool))
+  throw TypeError('Platform principal issuer cannot reuse a private runtime pool');
  if(portalPdfVersions)await pools.portal.query(
   'SELECT link_hash,company_id,client_id,scope_type,scope_id,version_id,source_version,object_id,approved_at,revoked_at FROM nextos_portal_pilot.approved_client_pdf_version WHERE false');
  const config={
@@ -185,7 +223,8 @@ export async function createPrivateHandler({origin,pools,keys,google,firstAccess
   crmEdit:{withTransaction:privateTransaction(pools.crm),key:keys.crm},
   operational:{withTransaction:privateTransaction(pools.operational),key:keys.operational},
   social:{providers:{google},statePool:pools.social_state,federationPool:pools.social_federation,
-   ...(firstAccess?{enrollmentPool:pools.google_enroll}:{}),checkoutActivation:sandbox?.checkoutActivation},
+   ...(firstAccess?{enrollmentPool:pools.google_enroll}:{}),checkoutActivation:sandbox?.checkoutActivation,
+   ...(platformPrincipal===undefined?{}:{platformPrincipal})},
   sales:sandbox?.sales,
   ...assets,
   // File delivery remains closed until private bytes and bindings are reconciled.

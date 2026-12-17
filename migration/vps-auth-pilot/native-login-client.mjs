@@ -36,7 +36,8 @@ export async function readNativeLoginOptions({transport=fetch,signal}={}){
   const result=await r.json();
   const list=result?.providers;
   const providers=Array.isArray(list)?[...new Set(list.filter(x=>typeof x==='string'&&Object.hasOwn(socialProviderEndpoints,x)))]:[];
-  return {providers,firstAccess:providers.includes('google')&&result?.firstAccess===true};
+  return {providers,firstAccess:providers.includes('google')&&result?.firstAccess===true,
+   ...(providers.includes('google')&&result?.platformPrincipal===true?{platformPrincipal:true}:{})};
  }catch{return fallback;}
 }
 export async function listNativeSocialProviders(options){
@@ -61,4 +62,8 @@ export async function startNativeFirstAccess(invitation,{transport=fetch,signal}
  if(typeof invitation!=='string'||!(/^[A-Za-z0-9_-]{1,120}\.[A-Za-z0-9_-]{43}$/).test(invitation))return null;
  return getProviderUrl(transport,'/auth/first-access/google','google',{signal,
   headers:{'Content-Type':'application/json'},body:JSON.stringify({invitation})});
+}
+
+export async function startNativePlatformPrincipal({transport=fetch,signal}={}){
+ return getProviderUrl(transport,'/auth/platform/start/google','google',{signal});
 }

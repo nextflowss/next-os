@@ -40,6 +40,11 @@ BEGIN
  INSERT INTO nextos_platform.principal_grant(grant_id,company_id,identity_id,google_subject,approval_ref)
  VALUES (grp,'fixture-platform','fixture-principal','fixture-approved-sub','00000000-0000-4000-8000-000000000002');
 
+ IF nextos_platform.is_configured_google_principal(grp,'https://accounts.google.com','fixture-approved-sub') IS DISTINCT FROM true
+ OR nextos_platform.is_configured_google_principal(grp,'https://accounts.google.com','fixture-other-sub') IS DISTINCT FROM false
+ OR nextos_platform.is_configured_google_principal('00000000-0000-4000-8000-000000000099','https://accounts.google.com','fixture-approved-sub') IS NOT NULL
+ THEN RAISE EXCEPTION 'principal reservation scope failed'; END IF;
+
  -- A session without the privileged OIDC proof is not sufficient, even
  -- for the approved identity that also has an enabled Google binding.
  INSERT INTO nextos_auth.session(token_hash,identity_id,credential_version,expires_at)
@@ -78,7 +83,8 @@ BEGIN
  UPDATE nextos_platform.google_session_proof SET valid_until=now()+interval '1 minute' WHERE token_hash=reissued;
  UPDATE nextos_platform.principal_grant SET revoked_at=now() WHERE grant_id=grp;
  IF nextos_platform.can_read_principal_context(reissued,'fixture-platform') IS DISTINCT FROM false
- THEN RAISE EXCEPTION 'revoked entitlement accepted'; END IF;
+ OR nextos_platform.is_configured_google_principal(grp,'https://accounts.google.com','fixture-approved-sub') IS DISTINCT FROM true
+ THEN RAISE EXCEPTION 'revoked entitlement accepted or lost reservation'; END IF;
  IF EXISTS(
   SELECT 1 FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON p.pronamespace=n.oid,
     LATERAL pg_catalog.aclexplode(COALESCE(p.proacl,pg_catalog.acldefault('f',p.proowner))) acl

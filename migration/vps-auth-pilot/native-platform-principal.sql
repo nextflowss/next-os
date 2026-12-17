@@ -100,4 +100,18 @@ $fn$;
 REVOKE ALL ON FUNCTION nextos_platform.active_principal(uuid),
  nextos_platform.issue_google_principal_session(uuid,text,text,text,timestamptz),
  nextos_platform.can_read_principal_context(text,text) FROM PUBLIC;
+
+-- Authenticated Google principal must not quietly fall back to a generic
+-- tenant admin session. Bind the server-configured grant UUID and exact
+-- signed issuer/subject. A revoked grant is still reserved; a missing grant
+-- is NULL so a misconfigured server cannot infer that this is normal staff.
+CREATE FUNCTION nextos_platform.is_configured_google_principal(
+ p_grant uuid,p_issuer text,p_subject text)
+ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
+ SET search_path=pg_catalog,nextos_platform AS $fn$
+ SELECT g.google_subject=p_subject FROM nextos_platform.principal_grant g
+ WHERE g.grant_id=p_grant AND p_issuer='https://accounts.google.com'
+  AND p_subject IS NOT NULL AND length(p_subject) BETWEEN 1 AND 255
+$fn$;
+REVOKE ALL ON FUNCTION nextos_platform.is_configured_google_principal(uuid,text,text) FROM PUBLIC;
 COMMIT;

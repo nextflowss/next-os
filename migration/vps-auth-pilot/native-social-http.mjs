@@ -9,7 +9,11 @@ const staffAttrs='Path=/; Secure; HttpOnly; SameSite=Strict';
 const clearFlow=flowCookie+'=; '+flowAttrs+'; Max-Age=0';
 const startEnrollment='/auth/first-access/google';
 const startCheckout='/auth/checkout/google';
-export const socialRoutes=new Set(['/auth/providers',startEnrollment,startCheckout,...Array.from(known).flatMap(p=>['/auth/start/'+p,'/auth/callback/'+p])]);
+const startPrincipal='/auth/platform/start/google';
+const principalState=/^platform\.[A-Za-z0-9_-]{43}$/;
+const principalTtlSeconds=900;
+const stateDigest=(raw,principal)=>hash(principal?'nextos-platform-oidc-v1\0'+raw:raw);
+export const socialRoutes=new Set(['/auth/providers',startEnrollment,startCheckout,startPrincipal,...Array.from(known).flatMap(p=>['/auth/start/'+p,'/auth/callback/'+p])]);
 function readCookie(req,name){
  const all=String(req.headers.cookie??'').split(';').map(v=>v.trim()).filter(v=>v.startsWith(name+'='));
  if(all.length!==1)return null;
@@ -64,7 +68,7 @@ async function parseCheckout(req){
    typeof body.activationToken!=='string'||!shape.test(body.activationToken))throw Error('Invalid checkout');
  return {sessionId:body.sessionId,activationHash:hash(body.activationToken)};
 }
-export function createNativeSocialHttp({origin,protocol,state,store,revokeSessionHash,record,redeemGoogleInvitation,checkoutActivation,now=Date.now}){
+export function createNativeSocialHttp({origin,protocol,state,store,revokeSessionHash,record,redeemGoogleInvitation,checkoutActivation,issueGooglePrincipalSession,isReservedGooglePrincipal,now=Date.now}){
  const expected=new URL(origin);
  if(expected.origin!==origin||expected.protocol!=='https:'||!Array.isArray(protocol?.availableProviders)||protocol.availableProviders.some(p=>!known.has(p))||
   typeof protocol.authorize!=='function'||typeof protocol.exchange!=='function'||typeof state?.start!=='function'||typeof state?.consume!=='function'||
@@ -75,6 +79,10 @@ export function createNativeSocialHttp({origin,protocol,state,store,revokeSessio
  if(checkoutActivation!==undefined&&(!configured.has('google')||typeof checkoutActivation?.canClaim!=='function'||typeof checkoutActivation?.redeem!=='function'))
   throw TypeError('Verified Google checkout claim capability required');
  const checkoutReady=checkoutActivation!==undefined;
+ if((issueGooglePrincipalSession!==undefined||isReservedGooglePrincipal!==undefined)&&
+    (!configured.has('google')||typeof issueGooglePrincipalSession!=='function'||typeof isReservedGooglePrincipal!=='function'))
+  throw TypeError('Dedicated verified Google principal capabilities required');
+ const principalReady=issueGooglePrincipalSession!==undefined;
  return async(req,res)=>{
   const target=String(req.url??''),path=target.split('?')[0];
   if(!socialRoutes.has(path))return reply(res,404,{error:'not_found'});
@@ -83,16 +91,19 @@ export function createNativeSocialHttp({origin,protocol,state,store,revokeSessio
    const url=new URL(target,origin);
    if(path==='/auth/providers'){
     if(req.method!=='GET'||url.search)return reply(res,405,{error:'invalid_request'});
-    return reply(res,200,{providers:[...configured],...(enrollmentReady?{firstAccess:true}:{})});
+    return reply(res,200,{providers:[...configured],...(enrollmentReady?{firstAccess:true}:{}),
+     ...(principalReady?{platformPrincipal:true}:{})});
    }
    const provider=path.split('/').at(-1);
    if(!configured.has(provider))return reply(res,404,{error:'not_found'});
    const startingEnrollment=path===startEnrollment;
    const startingCheckout=path===startCheckout;
-   if(startingEnrollment&&!enrollmentReady||startingCheckout&&!checkoutReady)return reply(res,404,{error:'not_found'});
-   if(startingCheckout||startingEnrollment||path.startsWith('/auth/start/')){
+   const startingPrincipal=path===startPrincipal;
+   if(startingEnrollment&&!enrollmentReady||startingCheckout&&!checkoutReady||startingPrincipal&&!principalReady)return reply(res,404,{error:'not_found'});
+   if(startingCheckout||startingEnrollment||startingPrincipal||path.startsWith('/auth/start/')){
     if(req.method!=='POST'||url.search||req.headers.origin!==origin||
      (!startingCheckout&&!startingEnrollment&&(Number(req.headers['content-length']??0)!==0||req.headers['transfer-encoding'])))return reply(res,403,{error:'access_denied'});
+    if(startingPrincipal&&readCookie(req,staffCookie))return reply(res,403,{error:'access_denied'});
     let enrollment;
     if(startingEnrollment){
      if(readCookie(req,staffCookie))return reply(res,403,{error:'access_denied'});
@@ -104,9 +115,9 @@ export function createNativeSocialHttp({origin,protocol,state,store,revokeSessio
      try{checkout=await parseCheckout(req);}catch{return reply(res,400,{error:'invalid_request'});}
      if(await checkoutActivation.canClaim(checkout)!==true)return reply(res,404,{error:'not_found'});
     }
-    const stateValue=random(),browser=random(),nonce=random(),verifier=random(),old=readCookie(req,staffCookie);
-    const location=protocol.authorize(provider,{state:stateValue,nonce,verifier,enrollment:startingCheckout||startingEnrollment});
-    if(await state.start({provider,stateHash:hash(stateValue),browserHash:hash(browser),nonceHash:hash(nonce),verifier,previousSessionHash:old?hash(old):null,...(enrollment?{enrollment}:{}),...(checkout?{checkout}:{})})!==true)
+    const stateValue=(startingPrincipal?'platform.':'')+random(),browser=random(),nonce=random(),verifier=random(),old=readCookie(req,staffCookie);
+    const location=protocol.authorize(provider,{state:stateValue,nonce,verifier,enrollment:startingCheckout||startingEnrollment,...(startingPrincipal?{principal:true}:{})});
+    if(await state.start({provider,stateHash:stateDigest(stateValue,startingPrincipal),browserHash:hash(browser),nonceHash:hash(nonce),verifier,previousSessionHash:old?hash(old):null,...(enrollment?{enrollment}:{}),...(checkout?{checkout}:{})})!==true)
      return reply(res,429,{error:'try_later'},{'Retry-After':'60'});
     return reply(res,200,{authorizeUrl:location},{'Set-Cookie':flowCookie+'='+browser+'; '+flowAttrs+'; Max-Age=300'});
    }
@@ -114,10 +125,13 @@ export function createNativeSocialHttp({origin,protocol,state,store,revokeSessio
    try{
     const params=await paramsFor(req,url,provider);
     const stateValue=field(params,'state'),browser=readCookie(req,flowCookie);
-    if(!shape.test(stateValue)||!browser)throw Error('Invalid flow');
+    const principalIntent=principalState.test(stateValue);
+    if(!browser||(!shape.test(stateValue)&&!principalIntent)||
+       (principalIntent&&(!principalReady||provider!=='google')))throw Error('Invalid flow');
     // Atomic one-use consume, bound to the initiating browser.
-    const flow=await state.consume({provider,stateHash:hash(stateValue),browserHash:hash(browser)});
-    if(!flow||field(params,'error',true))throw Error('Invalid flow');
+    const flow=await state.consume({provider,stateHash:stateDigest(stateValue,principalIntent),browserHash:hash(browser)});
+    if(!flow||field(params,'error',true)||
+       (principalIntent&&(flow.checkout||flow.enrollment||flow.previousSessionHash!==null)))throw Error('Invalid flow');
     const code=field(params,'code');
     const claims=await protocol.exchange(provider,{code,flow});
     if(!claims||typeof claims.issuer!=='string'||typeof claims.subject!=='string'||!claims.subject)throw Error('Invalid claims');
@@ -133,14 +147,26 @@ export function createNativeSocialHttp({origin,protocol,state,store,revokeSessio
      res.writeHead(200,{...headers,'Content-Type':'text/html; charset=utf-8','Set-Cookie':clearFlow});
      return res.end('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Primeiro acesso | Next OS</title><p>Conta vinculada. <a href="/entrar">Volte para entrar com Google</a>.</p></html>');
     }
-    const token=random(),tokenHash=hash(token),expires=now()+28800000;
-    if(await store.grantFederatedSession({provider,issuer:claims.issuer,subject:claims.subject,tokenHash,expires})!==true)throw Error('Unknown identity');
+    if(!principalIntent&&principalReady&&provider==='google'){
+     const reserved=await isReservedGooglePrincipal({issuer:claims.issuer,subject:claims.subject});
+     if(reserved!==false)throw Error('Distinct principal login required');
+    }
+    const seconds=principalIntent?principalTtlSeconds:28800;
+    const token=random(),tokenHash=hash(token),expires=now()+seconds*1000;
+    if(principalIntent){
+     if(claims.issuer!=='https://accounts.google.com')throw Error('Invalid claims');
+     // If a privileged issuance response is uncertain, revoke before denial.
+     issued=tokenHash;
+     if(await issueGooglePrincipalSession({issuer:claims.issuer,subject:claims.subject,tokenHash,expires})!==true)
+      throw Error('Principal session denied');
+    }else if(await store.grantFederatedSession({provider,issuer:claims.issuer,subject:claims.subject,tokenHash,expires})!==true)
+     throw Error('Unknown identity');
     issued=tokenHash;
     // No email matching, account creation or role inheritance.
     await record({action:'federation',outcome:'ok',provider});
     if(flow.previousSessionHash)await revokeSessionHash(flow.previousSessionHash);
     success=true;
-    return finish(res,true,staffCookie+'='+token+'; '+staffAttrs+'; Max-Age=28800');
+    return finish(res,true,staffCookie+'='+token+'; '+staffAttrs+'; Max-Age='+seconds);
    }catch{
     if(issued&&!success){try{await revokeSessionHash(issued);}catch{return reply(res,503,{error:'service_unavailable'},{'Set-Cookie':clearFlow});}}
     try{await record({action:'federation',outcome:'invalid',provider});}catch{return reply(res,503,{error:'service_unavailable'},{'Set-Cookie':clearFlow});}

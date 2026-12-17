@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
-import {checkNativeLoginSession,nativePasswordLogin,listNativeSocialProviders,startNativeSocialProvider,readNativeLoginOptions,startNativeFirstAccess} from './native-login-client.mjs';
+import {checkNativeLoginSession,nativePasswordLogin,listNativeSocialProviders,startNativeSocialProvider,readNativeLoginOptions,startNativeFirstAccess,startNativePlatformPrincipal} from './native-login-client.mjs';
 import {createNativeLoginUi} from './native-login-ui.mjs';
 
 const origin='https://nextflowss.com';
@@ -94,4 +94,22 @@ test('first access appears only when configured and sends the invitation only in
   return result(200,{authorizeUrl:valid});
  }}),valid);
  assert.equal(await startNativeFirstAccess(invitation,{transport:async()=>result(200,{authorizeUrl:'https://elsewhere.invalid/'})}),null);
+});
+
+
+test('principal button capability is explicit and the client only takes the dedicated Google path',async()=>{
+ const calls=[];
+ const transport=async(path,options)=>{
+  calls.push([path,options]);
+  if(path==='/auth/providers')return result(200,{providers:['google'],platformPrincipal:true});
+  return result(200,{authorizeUrl:'https://accounts.google.com/o/oauth2/v2/auth?state=platform.example'});
+ };
+ assert.deepEqual(await readNativeLoginOptions({transport}),{providers:['google'],firstAccess:false,platformPrincipal:true});
+ assert.deepEqual(await readNativeLoginOptions({transport:async()=>result(200,{providers:['google'],platformPrincipal:'true'})}),{providers:['google'],firstAccess:false});
+ assert.deepEqual(await readNativeLoginOptions({transport:async()=>result(200,{providers:['apple'],platformPrincipal:true})}),{providers:[],firstAccess:false});
+ assert.match(await startNativePlatformPrincipal({transport}),/^https:\/\/accounts[.]google[.]com\//);
+ assert.equal(calls[1][0],'/auth/platform/start/google');
+ assert.equal(calls[1][1].method,'POST');
+ assert.equal(calls[1][1].body,undefined);
+ assert.equal(await startNativePlatformPrincipal({transport:async()=>result(200,{authorizeUrl:'https://invalid.example/auth'})}),null);
 });
