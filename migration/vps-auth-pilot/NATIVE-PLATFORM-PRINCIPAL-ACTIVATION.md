@@ -34,3 +34,50 @@ exigem o mesmo navegador e uma aprovação vigente. O serviço deve isolar
 essa fase do login comum e, após consumir a indicação, distinguir a
 autenticação recorrente de um principal já ativo. Sem configuração
 adicional, a tela não existe. Não reutilizar a sessão de prova já consumida.
+
+## Candidato de transporte privado com mTLS
+
+A opção `privatePlatformActivation:true` é separada do serviço público,
+exige `platformPrincipal:true` e `googleOnly:true`, e é incompatível com o
+resgate comum de convites e com sandbox. **Não trocar o contêiner de www
+por este listener**: ele exige certificado de cliente em toda conexão.
+O certificado do navegador deve ter sido emitido para o dispositivo
+confirmado e ter chave exclusiva do titular; não reutilizar certificados ou
+sessões do ensaio de prova. Só se aplica ao hostname canônico
+`nextflowss.com` e ao listener TLS direto por loopback 127.0.0.1, sem
+Traefik nem cabeçalhos de encaminhamento. Antes de configurar confirme o
+certificado do servidor e o callback canônico no cliente OAuth real. O
+listener não cria acesso de rede. Um canal privado novo precisa de
+autorização própria; não reutilize túnel vencido.
+
+O operador entrega como credencial protegida de systemd
+`platform-private-mtls` um JSON com exatamente `approvalRef` (UUID nominal
+já revisado), `clientCa` (um PEM de CA de cliente dedicado) e
+`clientFingerprint` (SHA-256 hex minúsculo do certificado DER do
+navegador). A chave da CA e a chave do dispositivo não entram nesta
+credencial. O runtime cruza mTLS, folha exata, sessão do fluxo e a consulta
+booleana do PostgreSQL a cada etapa. O SQL de ativação existente ainda
+confere identidade Google, vínculo, escopo, vigência e consumo atômico.
+Não inserir sujeito Google bruto nem copiar credenciais para chat.
+
+Antes da migração opcional `native-private-platform-mtls.sql`, confirme
+a função emissora existente e provisione separadamente a role técnica
+`nextos_app_google_principal` se ausente: login direto sem INHERIT, sem
+membership, sem SUPERUSER, CREATEDB, CREATEROLE, REPLICATION ou BYPASSRLS
+e sem propriedade/DDL. Use uma credencial nova e exclusiva (64 hex)
+injetada no servidor como `db-google_principal`, nunca inline. A role
+recebe CONNECT no banco revisado, USAGE somente no esquema
+`nextos_platform`, e EXECUTE exclusivamente nas funções existentes
+`issue_google_principal_session(uuid,text,text,text,timestamptz)` e
+`is_configured_google_principal(uuid,text,text)`, além da consulta
+booleana opcional da migração. Nenhum SELECT em tabela, capacidade de armar
+aprovação ou papel administrativo é concedido pelo runtime. Instâncias
+sem a opção mantêm sua allowlist anterior: não compartilhar uma role
+ampliada com um launcher antigo. Não armar sem handoff e verificação
+prévia do navegador. Reverter parando só o listener privado e revogando
+a revisão nominal; a produção existente permanece intacta.
+
+Limite: esta opção só abre a primeira ativação. Uma aprovação consumida
+não habilita automaticamente login recorrente no mesmo listener. O
+caminho recorrente do principal e a validação real com o navegador do
+titular precisam ser homologados separadamente antes de uso operacional.

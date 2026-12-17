@@ -6,6 +6,7 @@ import {constants} from 'node:fs';
 import {join} from 'node:path';
 import {X509Certificate,createPrivateKey} from 'node:crypto';
 import {verifyNativeCompanyIdentityRole} from './native-company-identity.mjs';
+import {privatePlatformApprovalSignature} from './native-private-platform-mtls.mjs';
 import {loadNativeStaffUi} from './native-staff-ui.mjs';
 
 export const privateRoles=Object.freeze({
@@ -19,7 +20,7 @@ const keyNames=['audit','limiter','identifier','portal','crm','operational'];
 const invalid=()=>Error('PRIVATE_RUNTIME_CONFIG_INVALID');
 const plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 export function parsePrivateSettings(value){
- if(!plain(value)||Object.keys(value).some(k=>!['database','port','firstAccess','portalPdfs','portalPdfVersions','salesSandbox','salesPreview','platformPrincipal','driveConsent','googleOnly','pushOptOut','companyIdentityRead'].includes(k))
+ if(!plain(value)||Object.keys(value).some(k=>!['database','port','firstAccess','portalPdfs','portalPdfVersions','salesSandbox','salesPreview','platformPrincipal','driveConsent','googleOnly','pushOptOut','companyIdentityRead','privatePlatformActivation'].includes(k))
  ||typeof value.database!=='string'||!/^nextos(?:_migration_[a-z0-9_]{3,60})?$/.test(value.database)
  ||!Number.isInteger(value.port)||value.port<1024||value.port>65535
  ||(value.firstAccess!==undefined&&typeof value.firstAccess!=='boolean')
@@ -30,6 +31,8 @@ export function parsePrivateSettings(value){
  ||(value.portalPdfs===true&&!value.database.startsWith('nextos_migration_'))
  ||(value.driveConsent!==undefined&&typeof value.driveConsent!=='boolean')
  ||(value.driveConsent===true&&(!value.database.startsWith('nextos_migration_')||value.salesSandbox===true))
+ ||(value.privatePlatformActivation!==undefined&&typeof value.privatePlatformActivation!=='boolean')
+ ||(value.privatePlatformActivation===true&&(value.platformPrincipal!==true||value.googleOnly!==true||value.salesSandbox===true||value.firstAccess===true))
  ||(value.platformPrincipal!==undefined&&typeof value.platformPrincipal!=='boolean')
  ||(value.platformPrincipal===true&&!value.database.startsWith('nextos_migration_'))
  ||(value.salesPreview!==undefined&&typeof value.salesPreview!=='boolean')
@@ -40,7 +43,7 @@ export function parsePrivateSettings(value){
  ||(value.pushOptOut===true&&(!value.database.startsWith('nextos_migration_')||value.salesSandbox===true))
  ||(value.salesSandbox!==undefined&&typeof value.salesSandbox!=='boolean')
  ||(value.salesSandbox===true&&!/^nextos_migration_sales_[a-z0-9_]{3,48}$/.test(value.database)))throw invalid();
- return {database:value.database,port:value.port,firstAccess:value.firstAccess===true,portalPdfs:value.portalPdfs===true,...(value.googleOnly===true?{googleOnly:true}:{}),...(value.portalPdfVersions===true?{portalPdfVersions:true}:{}),...(value.salesPreview===true?{salesPreview:true}:{}),...(value.salesSandbox===true?{salesSandbox:true}:{}),...(value.platformPrincipal===true?{platformPrincipal:true}:{}),...(value.driveConsent===true?{driveConsent:true}:{}),...(value.pushOptOut===true?{pushOptOut:true}:{}),...(value.companyIdentityRead===true?{companyIdentityRead:true}:{})};
+ return {database:value.database,port:value.port,...(value.privatePlatformActivation===true?{privatePlatformActivation:true}:{}),firstAccess:value.firstAccess===true,portalPdfs:value.portalPdfs===true,...(value.googleOnly===true?{googleOnly:true}:{}),...(value.portalPdfVersions===true?{portalPdfVersions:true}:{}),...(value.salesPreview===true?{salesPreview:true}:{}),...(value.salesSandbox===true?{salesSandbox:true}:{}),...(value.platformPrincipal===true?{platformPrincipal:true}:{}),...(value.driveConsent===true?{driveConsent:true}:{}),...(value.pushOptOut===true?{pushOptOut:true}:{}),...(value.companyIdentityRead===true?{companyIdentityRead:true}:{})};
 }
 export function privateDbConfig(database,kind,password){
  if(!Object.hasOwn(privateRoles,kind)||!/^nextos(?:_migration_[a-z0-9_]{3,60})?$/.test(database)
@@ -131,8 +134,8 @@ const principalFunctions=[
  'nextos_platform.issue_google_principal_session(uuid,text,text,text,timestamptz)',
  'nextos_platform.is_configured_google_principal(uuid,text,text)',
 ];
-export async function openPrivateGooglePrincipal({Pool,database,password,grantId,excluded=[]}={}){
- if(typeof Pool!=='function'||typeof database!=='string'||!/^nextos_migration_[a-z0-9_]{3,60}$/.test(database)||
+export async function openPrivateGooglePrincipal({Pool,database,password,grantId,excluded=[],privateActivation=false}={}){
+ if(typeof privateActivation!=='boolean'||typeof Pool!=='function'||typeof database!=='string'||!/^nextos_migration_[a-z0-9_]{3,60}$/.test(database)||
     typeof password!=='string'||!(/^[a-f0-9]{64}$/.test(password))||excluded.includes(password)||
     typeof grantId!=='string'||!(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(grantId)))throw invalid();
  const pool=new Pool({...privateDbConfig(database,'social_federation',password),user:principalRole,
@@ -144,15 +147,17 @@ export async function openPrivateGooglePrincipal({Pool,database,password,grantId
    SELECT has_schema_privilege(current_user,'nextos_platform','USAGE')
     AND has_function_privilege(current_user,$1::text,'EXECUTE')
     AND has_function_privilege(current_user,$2::text,'EXECUTE')
+    AND ($3::text IS NULL OR has_function_privilege(current_user,$3::text,'EXECUTE'))
     AND NOT EXISTS(SELECT 1 FROM pg_namespace n WHERE left(n.nspname,7)='nextos_'
       AND n.nspname<>'nextos_platform' AND has_schema_privilege(current_user,n.oid,'USAGE'))
     AND NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
       WHERE n.nspname='nextos_platform' AND p.oid NOT IN (to_regprocedure($1::text),to_regprocedure($2::text))
+      AND ($3::text IS NULL OR p.oid<>to_regprocedure($3::text))
       AND has_function_privilege(current_user,p.oid,'EXECUTE'))
     AND NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
       WHERE n.nspname='nextos_platform' AND c.relkind IN ('r','p','v')
       AND (has_any_column_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE,REFERENCES')
-        OR has_table_privilege(current_user,c.oid,'DELETE,TRUNCATE,TRIGGER'))) AS permitted`,principalFunctions);
+        OR has_table_privilege(current_user,c.oid,'DELETE,TRUNCATE,TRIGGER'))) AS permitted`,[...principalFunctions,privateActivation?privatePlatformApprovalSignature:null]);
   if(rows.length!==1||rows[0].permitted!==true)throw Error('PRIVATE_RUNTIME_ROLE_INVALID');
   return {issuerPool:pool,grantId};
  }catch(error){await pool.end();throw error;}

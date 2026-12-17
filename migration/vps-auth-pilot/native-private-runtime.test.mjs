@@ -87,7 +87,10 @@ test('principal runtime reuses no secret, pool or ordinary database; only its ow
  }
  const cap=await openPrivateGooglePrincipal({...opts,Pool});
  assert.equal(cap.grantId,opts.grantId);
- assert.equal(calls[1][1].length,2);
+ assert.equal(calls[1][1].length,3);
+ assert.equal(calls[1][1][2],null);
+ const privateCap=await openPrivateGooglePrincipal({...opts,Pool,privateActivation:true});
+ assert.equal(calls[3][1][2],'nextos_platform.is_principal_digest_nomination_armed(uuid,uuid)');
  assert.match(calls[1][0],/has_any_column_privilege/);
  assert.match(calls[1][0],/NOT IN \(to_regprocedure/);
  await assert.rejects(openPrivateGooglePrincipal({...opts,Pool,excluded:[opts.password]}),/CONFIG_INVALID/);
@@ -97,6 +100,7 @@ test('principal runtime reuses no secret, pool or ordinary database; only its ow
  await assert.rejects(openPrivateGooglePrincipal({...opts,Pool:Excessive}),/ROLE_INVALID/);
  assert.equal(ended,1);
  await cap.issuerPool.end();
+ await privateCap.issuerPool.end();
 });
 
 test('Drive consent is explicitly opt-in in migration without sales and rejects reused runtime pools',async()=>{

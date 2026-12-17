@@ -9,6 +9,7 @@ import {
 
 import {createNativeRuntimeProbe,createPlatformOperationalProbe,serveNativeRuntimeReadiness} from './native-runtime-readiness.mjs';
 import {createNativePublicReadiness,serveNativePublicReadiness} from './native-public-readiness.mjs';
+import {createPrivatePlatformMtls} from './native-private-platform-mtls.mjs';
 import {openPrivateDriveConsent} from './native-private-drive-consent.mjs';
 import {openPrivatePortalPdfStore} from './native-private-portal-pdf.mjs';
 
@@ -30,13 +31,18 @@ async function main(){
  const {default:pg}=await import('pg');
  pools=await openPrivatePools({Pool:pg.Pool,database:settings.database,passwords});
  const excluded=[...Object.values(passwords),...Object.values(keys).map(key=>key.toString('hex'))];
+ let privatePlatform;
  if(settings.platformPrincipal){
   const principalPassword=(await read('db-google_principal',256)).trim();
   platformPrincipal=await openPrivateGooglePrincipal({Pool:pg.Pool,database:settings.database,
    password:principalPassword,
    grantId:(await read('platform-principal-grant',256)).trim(),
+   privateActivation:settings.privatePlatformActivation===true,
    excluded});
   excluded.push(principalPassword);
+  if(settings.privatePlatformActivation)privatePlatform=createPrivatePlatformMtls({origin,
+   issuerPool:platformPrincipal.issuerPool,grantId:platformPrincipal.grantId,
+   authorization:JSON.parse(await read('platform-private-mtls',35000))});
  }
  let pushOptOutKey;
  if(settings.pushOptOut){
@@ -57,7 +63,7 @@ async function main(){
   const {loadNativeSalesAssets}=await import('./native-sales-surface.mjs');
   salesPreview=await loadNativeSalesAssets({dist:join(dirname(fileURLToPath(import.meta.url)),'sales-ui','dist')});
  }
- const handle=await createPrivateHandler({origin,pools,keys,google,firstAccess:settings.firstAccess,googleOnly:settings.googleOnly,assets,portalPdfVersions:settings.portalPdfVersions,readPrivatePdf:pdfStore?.readPrivatePdf,sandbox,salesPreview,platformPrincipal,driveConsent,pushOptOutKey,companyIdentityRead:settings.companyIdentityRead});
+ const handle=await createPrivateHandler({origin,pools,keys,google,firstAccess:settings.firstAccess,googleOnly:settings.googleOnly,assets,portalPdfVersions:settings.portalPdfVersions,readPrivatePdf:pdfStore?.readPrivatePdf,sandbox,salesPreview,platformPrincipal,privatePlatform:privatePlatform?.capability,driveConsent,pushOptOutKey,companyIdentityRead:settings.companyIdentityRead});
  if(mode==='--check'){
   console.log(JSON.stringify({status:'private_configuration_checked',publicReady:false,providerVerified:false}));
   return;
@@ -68,7 +74,7 @@ async function main(){
   postgres_runtime:createNativeRuntimeProbe({pools,roles:privateRoles,database:settings.database,ttlMs:0}),
   tenant_access:createPlatformOperationalProbe(pools.operational),
  });
- server=createServer({...tls,requestTimeout:30000,headersTimeout:10000,keepAliveTimeout:5000,maxHeaderSize:16384},(req,res)=>{
+ server=createServer({...tls,...privatePlatform?.tls,requestTimeout:30000,headersTimeout:10000,keepAliveTimeout:5000,maxHeaderSize:16384},(req,res)=>{
   if(req.socket.encrypted&&req.headers.host==='nextflowss.com'&&req.url==='/health/live'&&['GET','HEAD'].includes(req.method)){
    res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
    return res.end(req.method==='HEAD'?undefined:'{"status":"private_candidate_alive","publicReady":false}');

@@ -41,8 +41,25 @@ END $qa$;
 """])
 print("NEXTOS_PRINCIPAL_ACTIVATION_PG16_SINGLE_OK: legacy, no default privileges, exact approval, scope isolation, normal fallback denial, expiry, revocation, and rollback")
 
+digest_test = (base / "native-platform-principal-digest-activation.qa.sql").read_text()
+digest_test = digest_test.replace("IF NOT nextos_platform.arm_principal_digest_nomination(grant_id_param,approval) THEN RAISE EXCEPTION 'arm failed'; END IF;",
+"""IF nextos_platform.is_principal_digest_nomination_armed(grant_id_param,approval)
+ THEN RAISE EXCEPTION 'unarmed is armed'; END IF;
+ IF NOT nextos_platform.arm_principal_digest_nomination(grant_id_param,approval) THEN RAISE EXCEPTION 'arm failed'; END IF;
+ IF NOT nextos_platform.is_principal_digest_nomination_armed(grant_id_param,approval)
+ OR nextos_platform.is_principal_digest_nomination_armed(grant_id_param,gen_random_uuid())
+ THEN RAISE EXCEPTION 'invalid nominal readiness'; END IF;""")
+digest_test = digest_test.replace("UPDATE nextos_platform.principal_digest_nomination SET revoked_at=clock_timestamp();",
+"""UPDATE nextos_platform.principal_digest_nomination SET revoked_at=clock_timestamp();
+ IF nextos_platform.is_principal_digest_nomination_armed(grant_id_param,approval)
+ THEN RAISE EXCEPTION 'revoked is armed'; END IF;""")
+digest_test = digest_test.replace("THEN RAISE EXCEPTION 'digest activation denied'; END IF;",
+"""THEN RAISE EXCEPTION 'digest activation denied'; END IF;
+ IF nextos_platform.is_principal_digest_nomination_armed(grant_id_param,approval)
+ THEN RAISE EXCEPTION 'consumed is armed'; END IF;""")
 run(digest_db, [*schemas, (base / "native-platform-principal-digest-activation.sql").read_text(),
-                (base / "native-platform-principal-digest-activation.qa.sql").read_text(), """
+                "CREATE ROLE nextos_app_google_principal NOLOGIN NOINHERIT;",
+                (base / "native-private-platform-mtls.sql").read_text(), digest_test, """
 DO $qa$ BEGIN
  IF has_function_privilege('qa_activation_untrusted','nextos_platform.arm_principal_digest_nomination(uuid,uuid)','EXECUTE')
  OR has_function_privilege('qa_activation_untrusted','nextos_platform.materialize_principal_digest_nomination(uuid,text,text)','EXECUTE')
@@ -52,3 +69,14 @@ DO $qa$ BEGIN
 END $qa$;
 """])
 print("NEXTOS_PRINCIPAL_DIGEST_ACTIVATION_PG16_SINGLE_OK: unarmed fingerprint, exact verified claims, 5 minute one-time arming, scope, preserved normal login, session rollback and ACL")
+
+run(digest_db, ["""
+DO $qa$ BEGIN
+ IF has_function_privilege('qa_activation_untrusted','nextos_platform.is_principal_digest_nomination_armed(uuid,uuid)','EXECUTE')
+ OR NOT has_function_privilege('nextos_app_google_principal','nextos_platform.is_principal_digest_nomination_armed(uuid,uuid)','EXECUTE')
+ OR has_function_privilege('nextos_app_google_principal','nextos_platform.arm_principal_digest_nomination(uuid,uuid)','EXECUTE')
+ OR has_table_privilege('nextos_app_google_principal','nextos_platform.principal_digest_nomination','SELECT,INSERT,UPDATE')
+ THEN RAISE EXCEPTION 'invalid private activation probe role'; END IF;
+END $qa$;
+"""])
+print("NEXTOS_PRIVATE_ACTIVATION_PROBE_PG16_SINGLE_OK: fail closed before arm, wrong approval, revocation, consumption and ACL")
