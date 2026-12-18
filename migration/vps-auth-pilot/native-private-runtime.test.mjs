@@ -244,3 +244,51 @@ test('unified private runtime forwards reviewed platform capabilities only over 
  assert.ok([403,404].includes(unavailable.status));
  assert.equal(armedChecks,1);
 });
+
+test('public renewal is isolated from private activation and enrollment, and exposes only recurring Google entry',async()=>{
+ const database='nextos_migration_renewal_qa',port=18443;
+ const settings={database,port,platformPrincipal:true,googleOnly:true,publicPrincipalRenewal:true};
+ assert.equal(parsePrivateSettings(settings).publicPrincipalRenewal,true);
+ for(const extra of [{googleOnly:false},{platformPrincipal:false},{privatePlatformActivation:true},
+   {firstAccess:true},{salesSandbox:true},{salesPreview:true},{publicPrincipalRenewal:'true'}])
+  assert.throws(()=>parsePrivateSettings({...settings,...extra}),/CONFIG_INVALID/);
+ const noQuery=async()=>assert.fail('disabled routes must not consult the database');
+ const pools=Object.fromEntries(Object.keys(privateRoles).map(k=>[k,{query:noQuery}]));
+ const keys=Object.fromEntries(['audit','limiter','identifier','portal','crm','operational'].map(k=>[k,randomBytes(32)]));
+ const grantId='00000000-0000-4000-8000-000000000001', calls=[];
+ class RenewalPool {
+  constructor(config){assert.equal(config.user,'nextos_app_google_renewal');assert.equal(config.host,'/run/nextos/postgres');}
+  on(){}
+  async query(sql,args){
+   calls.push([sql,args]);
+   return args?{rows:[{permitted:true}]}:{rows:[{...validRow,role:'nextos_app_google_renewal',database}]};
+  }
+  async end(){}
+ }
+ const capability=await openPrivateGooglePrincipal({Pool:RenewalPool,database,grantId,password:secret(),renewalOnly:true});
+ assert.equal(capability.renewalOnly,true);
+ assert.deepEqual(calls[1][1],[
+  'nextos_platform.issue_renewal_google_principal_session(uuid,text,text,text,timestamptz)',
+  'nextos_platform.is_renewal_google_principal(uuid,text,text)',null
+ ]);
+ const nativeLoginAssets={html:'<!doctype html><html data-staff-login-policy="native-v1"><body></body></html>',
+  js:"const mode=document.documentElement.dataset.staffLoginPolicy==='google-only';",css:'body{}'};
+ const config={origin:'https://www.nextflowss.com',pools,keys,googleOnly:true,assets:{nativeLoginAssets},
+  platformPrincipal:{issuerPool:{query:noQuery},grantId,renewalOnly:true},
+  google:{clientId:'staff.apps.googleusercontent.com',clientSecret:'fixture-only'}};
+ await assert.rejects(createPrivateHandler({...config,origin:'https://nextflowss.com'}),/CONFIG_INVALID/);
+ await assert.rejects(createPrivateHandler({...config,firstAccess:true}),/CONFIG_INVALID/);
+ const handler=await createPrivateHandler(config);
+ async function call(url,method='GET',origin=config.origin){
+  const result={};
+  await handler({method,url,headers:{host:'www.nextflowss.com',origin},
+   socket:{encrypted:true,remoteAddress:'127.0.0.1'},resume(){}},{
+   writeHead(status){result.status=status;this.headersSent=true;},
+   end(body){result.body=body?.toString();}});
+  return result;
+ }
+ assert.deepEqual(JSON.parse((await call('/auth/providers')).body),{providers:['google'],platformPrincipal:true});
+ assert.equal((await call('/auth/platform/verify')).status,404);
+ assert.equal((await call('/auth/platform/start/google','POST','https://untrusted.example')).status,403);
+ assert.equal((await call('/health/ready')).status,503);
+});

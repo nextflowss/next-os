@@ -7,6 +7,7 @@ import {join} from 'node:path';
 import {X509Certificate,createPrivateKey} from 'node:crypto';
 import {verifyNativeCompanyIdentityRole} from './native-company-identity.mjs';
 import {privatePlatformApprovalSignature,privatePlatformOrigins} from './native-private-platform-mtls.mjs';
+import {renewalPrincipalFunctions} from './native-platform-principal.mjs';
 import {loadNativeStaffUi} from './native-staff-ui.mjs';
 
 export const privateRoles=Object.freeze({
@@ -20,7 +21,7 @@ const keyNames=['audit','limiter','identifier','portal','crm','operational'];
 const invalid=()=>Error('PRIVATE_RUNTIME_CONFIG_INVALID');
 const plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 export function parsePrivateSettings(value){
- if(!plain(value)||Object.keys(value).some(k=>!['database','port','firstAccess','portalPdfs','portalPdfVersions','salesSandbox','salesPreview','platformPrincipal','driveConsent','googleOnly','pushOptOut','companyIdentityRead','privatePlatformActivation','privatePlatformOrigin'].includes(k))
+ if(!plain(value)||Object.keys(value).some(k=>!['database','port','firstAccess','portalPdfs','portalPdfVersions','salesSandbox','salesPreview','platformPrincipal','driveConsent','googleOnly','pushOptOut','companyIdentityRead','privatePlatformActivation','privatePlatformOrigin','publicPrincipalRenewal'].includes(k))
  ||typeof value.database!=='string'||!/^nextos(?:_migration_[a-z0-9_]{3,60})?$/.test(value.database)
  ||!Number.isInteger(value.port)||value.port<1024||value.port>65535
  ||(value.firstAccess!==undefined&&typeof value.firstAccess!=='boolean')
@@ -34,6 +35,9 @@ export function parsePrivateSettings(value){
  ||(value.privatePlatformActivation!==undefined&&typeof value.privatePlatformActivation!=='boolean')
  ||(value.privatePlatformActivation===true&&(value.platformPrincipal!==true||value.googleOnly!==true||value.salesSandbox===true||value.firstAccess===true))
  ||(value.privatePlatformOrigin!==undefined&&(value.privatePlatformActivation!==true||!privatePlatformOrigins.includes(value.privatePlatformOrigin)))
+ ||(value.publicPrincipalRenewal!==undefined&&typeof value.publicPrincipalRenewal!=='boolean')
+ ||(value.publicPrincipalRenewal===true&&(value.platformPrincipal!==true||value.googleOnly!==true||
+     value.privatePlatformActivation===true||value.firstAccess===true||value.salesSandbox===true||value.salesPreview===true))
  ||(value.platformPrincipal!==undefined&&typeof value.platformPrincipal!=='boolean')
  ||(value.platformPrincipal===true&&!value.database.startsWith('nextos_migration_'))
  ||(value.salesPreview!==undefined&&typeof value.salesPreview!=='boolean')
@@ -44,7 +48,7 @@ export function parsePrivateSettings(value){
  ||(value.pushOptOut===true&&(!value.database.startsWith('nextos_migration_')||value.salesSandbox===true))
  ||(value.salesSandbox!==undefined&&typeof value.salesSandbox!=='boolean')
  ||(value.salesSandbox===true&&!/^nextos_migration_sales_[a-z0-9_]{3,48}$/.test(value.database)))throw invalid();
- return {database:value.database,port:value.port,...(value.privatePlatformOrigin===undefined?{}:{privatePlatformOrigin:value.privatePlatformOrigin}),...(value.privatePlatformActivation===true?{privatePlatformActivation:true}:{}),firstAccess:value.firstAccess===true,portalPdfs:value.portalPdfs===true,...(value.googleOnly===true?{googleOnly:true}:{}),...(value.portalPdfVersions===true?{portalPdfVersions:true}:{}),...(value.salesPreview===true?{salesPreview:true}:{}),...(value.salesSandbox===true?{salesSandbox:true}:{}),...(value.platformPrincipal===true?{platformPrincipal:true}:{}),...(value.driveConsent===true?{driveConsent:true}:{}),...(value.pushOptOut===true?{pushOptOut:true}:{}),...(value.companyIdentityRead===true?{companyIdentityRead:true}:{})};
+ return {database:value.database,port:value.port,...(value.publicPrincipalRenewal===true?{publicPrincipalRenewal:true}:{}),...(value.privatePlatformOrigin===undefined?{}:{privatePlatformOrigin:value.privatePlatformOrigin}),...(value.privatePlatformActivation===true?{privatePlatformActivation:true}:{}),firstAccess:value.firstAccess===true,portalPdfs:value.portalPdfs===true,...(value.googleOnly===true?{googleOnly:true}:{}),...(value.portalPdfVersions===true?{portalPdfVersions:true}:{}),...(value.salesPreview===true?{salesPreview:true}:{}),...(value.salesSandbox===true?{salesSandbox:true}:{}),...(value.platformPrincipal===true?{platformPrincipal:true}:{}),...(value.driveConsent===true?{driveConsent:true}:{}),...(value.pushOptOut===true?{pushOptOut:true}:{}),...(value.companyIdentityRead===true?{companyIdentityRead:true}:{})};
 }
 export function privateDbConfig(database,kind,password){
  if(!Object.hasOwn(privateRoles,kind)||!/^nextos(?:_migration_[a-z0-9_]{3,60})?$/.test(database)
@@ -135,15 +139,18 @@ const principalFunctions=[
  'nextos_platform.issue_google_principal_session(uuid,text,text,text,timestamptz)',
  'nextos_platform.is_configured_google_principal(uuid,text,text)',
 ];
-export async function openPrivateGooglePrincipal({Pool,database,password,grantId,excluded=[],privateActivation=false}={}){
- if(typeof privateActivation!=='boolean'||typeof Pool!=='function'||typeof database!=='string'||!/^nextos_migration_[a-z0-9_]{3,60}$/.test(database)||
+export async function openPrivateGooglePrincipal({Pool,database,password,grantId,excluded=[],privateActivation=false,renewalOnly=false}={}){
+ if(typeof privateActivation!=='boolean'||typeof renewalOnly!=='boolean'||(privateActivation&&renewalOnly)||typeof Pool!=='function'||typeof database!=='string'||!/^nextos_migration_[a-z0-9_]{3,60}$/.test(database)||
     typeof password!=='string'||!(/^[a-f0-9]{64}$/.test(password))||excluded.includes(password)||
     typeof grantId!=='string'||!(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(grantId)))throw invalid();
- const pool=new Pool({...privateDbConfig(database,'social_federation',password),user:principalRole,
-  application_name:'nextos-private-google-principal'});
+ const role=renewalOnly?'nextos_app_google_renewal':principalRole;
+ const signatures=renewalOnly?[renewalPrincipalFunctions.issuer+'(uuid,text,text,text,timestamptz)',
+  renewalPrincipalFunctions.reservation+'(uuid,text,text)']:principalFunctions;
+ const pool=new Pool({...privateDbConfig(database,'social_federation',password),user:role,
+  application_name:renewalOnly?'nextos-public-google-renewal':'nextos-private-google-principal'});
  try{
   pool.on('error',()=>console.error('NEXTOS_PRIVATE_PRINCIPAL_IDLE_DB_ERROR'));
-  validatePrivateRoleRow((await pool.query(roleQuery)).rows,principalRole,database,false);
+  validatePrivateRoleRow((await pool.query(roleQuery)).rows,role,database,false);
   const {rows}=await pool.query(`
    SELECT has_schema_privilege(current_user,'nextos_platform','USAGE')
     AND has_function_privilege(current_user,$1::text,'EXECUTE')
@@ -158,9 +165,9 @@ export async function openPrivateGooglePrincipal({Pool,database,password,grantId
     AND NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
       WHERE n.nspname='nextos_platform' AND c.relkind IN ('r','p','v')
       AND (has_any_column_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE,REFERENCES')
-        OR has_table_privilege(current_user,c.oid,'DELETE,TRUNCATE,TRIGGER'))) AS permitted`,[...principalFunctions,privateActivation?privatePlatformApprovalSignature:null]);
+        OR has_table_privilege(current_user,c.oid,'DELETE,TRUNCATE,TRIGGER'))) AS permitted`,[...signatures,privateActivation?privatePlatformApprovalSignature:null]);
   if(rows.length!==1||rows[0].permitted!==true)throw Error('PRIVATE_RUNTIME_ROLE_INVALID');
-  return {issuerPool:pool,grantId};
+  return {issuerPool:pool,grantId,...(renewalOnly?{renewalOnly:true}:{})};
  }catch(error){await pool.end();throw error;}
 }
 export async function verifyPrivateRole(pool,kind,database){
@@ -266,6 +273,8 @@ export async function createPrivateHandler({origin,pools,keys,google,firstAccess
   await checkPrivatePushOptOutRole(pools.operational);
  }
  if(salesPreview!==undefined&&sandbox!==undefined)throw TypeError('Choose one sales mode');
+ if(platformPrincipal?.renewalOnly===true&&(origin!=='https://www.nextflowss.com'||firstAccess||!googleOnly||privatePlatform||privateGoogleProof||sandbox||salesPreview))
+  throw invalid();
  if(platformPrincipal!==undefined&&Object.values(pools).includes(platformPrincipal?.issuerPool))
   throw TypeError('Platform principal issuer cannot reuse a private runtime pool');
  if(driveConsent!==undefined){

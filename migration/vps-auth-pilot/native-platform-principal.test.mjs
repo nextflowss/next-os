@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-import {createPrincipalContextReader} from './native-platform-principal.mjs';
+import {createPrincipalContextReader,createGooglePrincipalSessionIssuer,createGooglePrincipalReservationCheck} from './native-platform-principal.mjs';
 const token='a'.repeat(43), companyId='fixture-company-A';
 
 test('the trusted read adapter passes only the token digest and exact tenant',async()=>{
@@ -39,4 +39,18 @@ test('candidate DDL has no seeds or service grants and requires bounded Google s
  assert.match(sql,/i\.credential_version=s\.credential_version/);
  assert.match(sql,/now\(\)\+interval '15 minutes'/);
  assert.match(sql,/REVOKE ALL ON FUNCTION/);
+});
+
+test('public renewal uses only the recurrent SQL API, never the activation issuer',async()=>{
+ const grantId='00000000-0000-4000-8000-000000000001';
+ const calls=[];
+ const pool={async query(sql,params){calls.push([sql,params]);return {rows:[{granted:true,reserved:true}]};}};
+ const issuer=createGooglePrincipalSessionIssuer({pool,grantId,renewalOnly:true});
+ const reserve=createGooglePrincipalReservationCheck({pool,grantId,renewalOnly:true});
+ const claims={issuer:'https://accounts.google.com',subject:'fixture-only'};
+ assert.equal(await issuer({...claims,tokenHash:'a'.repeat(64),expires:Date.now()+60000}),true);
+ assert.equal(await reserve(claims),true);
+ assert.match(calls[0][0],/\.issue_renewal_google_principal_session\(/);
+ assert.match(calls[1][0],/\.is_renewal_google_principal\(/);
+ assert.ok(calls.every(([,args])=>args[0]===grantId));
 });

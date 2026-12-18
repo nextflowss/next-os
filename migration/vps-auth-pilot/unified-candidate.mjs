@@ -82,7 +82,10 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
   if(social.checkoutActivation!==undefined&&!saleSurface)throw TypeError('Checkout surface required for sales OAuth');
   const platformPrincipal=social.platformPrincipal;
   if(platformPrincipal!==undefined&&(!googleProviders.google||!platformPrincipal||typeof platformPrincipal!=='object'||
-     Object.keys(platformPrincipal).length!==2||!Object.hasOwn(platformPrincipal,'issuerPool')||!Object.hasOwn(platformPrincipal,'grantId')))
+     Object.keys(platformPrincipal).some(key=>!['issuerPool','grantId','renewalOnly'].includes(key))||
+     !Object.hasOwn(platformPrincipal,'issuerPool')||!Object.hasOwn(platformPrincipal,'grantId')||
+     (Object.hasOwn(platformPrincipal,'renewalOnly')&&platformPrincipal.renewalOnly!==true)||
+     (platformPrincipal.renewalOnly===true&&(origin!=='https://www.nextflowss.com'||social.privatePlatform!==undefined||social.privateGoogleProof!==undefined))))
    throw TypeError('Separate verified Google platform principal capability required');
   const capabilities=[social.statePool,social.federationPool,...(social.enrollmentPool===undefined?[]:[social.enrollmentPool]),
     ...(platformPrincipal===undefined?[]:[platformPrincipal.issuerPool])];
@@ -94,9 +97,9 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
    privateGoogleProof:social.privateGoogleProof,
    privatePlatform:social.privatePlatform,
    ...(platformPrincipal===undefined?{}:{issueGooglePrincipalSession:createGooglePrincipalSessionIssuer({
-     pool:platformPrincipal.issuerPool,grantId:platformPrincipal.grantId}),
+     pool:platformPrincipal.issuerPool,grantId:platformPrincipal.grantId,renewalOnly:platformPrincipal.renewalOnly}),
       isReservedGooglePrincipal:createGooglePrincipalReservationCheck({
-       pool:platformPrincipal.issuerPool,grantId:platformPrincipal.grantId})}),
+       pool:platformPrincipal.issuerPool,grantId:platformPrincipal.grantId,renewalOnly:platformPrincipal.renewalOnly})}),
    ...(social.enrollmentPool===undefined?{}:{redeemGoogleInvitation:postgresGoogleStaffEnrollment(social.enrollmentPool)}),store:postgresSocialFederation(social.federationPool),
    revokeSessionHash:hash=>postgresStore(pools.auth).revokeSession(hash),
    record:createPrivacyAudit({key:staffKeys.auditKey,append:postgresAuditAppend(pools.audit)})});

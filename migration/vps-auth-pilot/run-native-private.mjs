@@ -21,7 +21,7 @@ async function main(){
  dir!=='/run/credentials/nextos-private.service')throw Error('PRIVATE_RUNTIME_CONFIG_INVALID');
  const read=(name,max)=>readPrivateCredential(dir,name,max);
  const settings=parsePrivateSettings(JSON.parse(await read('settings',4096)));
- const origin=settings.privatePlatformOrigin??'https://nextflowss.com';
+ const origin=settings.publicPrincipalRenewal?'https://www.nextflowss.com':(settings.privatePlatformOrigin??'https://nextflowss.com');
  const host=new URL(origin).host;
  const passwords=Object.fromEntries(await Promise.all(Object.keys(privateRoles).map(async k=>[k,(await read('db-'+k,256)).trim()])));
  const keys=parsePrivateKeys(Object.fromEntries(await Promise.all(['audit','limiter','identifier','portal','crm','operational'].map(async k=>[k,(await read('key-'+k,256)).trim()]))));
@@ -34,11 +34,12 @@ async function main(){
  const excluded=[...Object.values(passwords),...Object.values(keys).map(key=>key.toString('hex'))];
  let privatePlatform;
  if(settings.platformPrincipal){
-  const principalPassword=(await read('db-google_principal',256)).trim();
+  const principalPassword=(await read(settings.publicPrincipalRenewal?'db-google_renewal':'db-google_principal',256)).trim();
   platformPrincipal=await openPrivateGooglePrincipal({Pool:pg.Pool,database:settings.database,
    password:principalPassword,
    grantId:(await read('platform-principal-grant',256)).trim(),
    privateActivation:settings.privatePlatformActivation===true,
+   renewalOnly:settings.publicPrincipalRenewal===true,
    excluded});
   excluded.push(principalPassword);
   if(settings.privatePlatformActivation)privatePlatform=createPrivatePlatformMtls({origin,
