@@ -1,5 +1,6 @@
 import {createHash,timingSafeEqual} from 'node:crypto';
 
+export const privateGoogleProofSeconds=15*60;
 const channelCookie='__Host-nextos_private_proof';
 const symbol=/^[A-Za-z0-9_-]{43}$/;
 const sha256=/^[a-f0-9]{64}$/;
@@ -31,7 +32,7 @@ export function createPrivateGoogleProofChannel({sessions,receiptWriter,now=Date
    if(!row||row.purpose!=='google_identity_only'||row.revoked!==false||
      !is(row.channelRef,symbol)||!is(row.bearerDigest,sha256)||
      !Number.isSafeInteger(row.issuedAtMs)||!Number.isSafeInteger(row.expiresAtMs)||!Number.isSafeInteger(tick)||
-     row.issuedAtMs>tick||row.expiresAtMs<=tick||row.expiresAtMs-row.issuedAtMs>300_000||
+     row.issuedAtMs>tick||row.expiresAtMs<=tick||row.expiresAtMs-row.issuedAtMs>privateGoogleProofSeconds*1000||
      !timingSafeEqual(Buffer.from(row.bearerDigest,'hex'),Buffer.from(presented,'hex')))return null;
    return row.channelRef;
   },

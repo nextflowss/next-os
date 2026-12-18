@@ -19,7 +19,7 @@ test('proof channel requires one specific issued, current, unrevoked HttpOnly se
  }
  assert.equal(queries,0);
  assert.equal(await channel.resolvePrivateChannel({headers:{cookie}}),ref);
- for(const changed of [{revoked:true},{purpose:'staff_login'},{bearerDigest:'a'.repeat(64)},{expiresAtMs:at},{issuedAtMs:at+1},{expiresAtMs:at+400_000}]){
+ for(const changed of [{revoked:true},{purpose:'staff_login'},{bearerDigest:'a'.repeat(64)},{expiresAtMs:at},{issuedAtMs:at+1},{expiresAtMs:at+900_000}]){
   active={...valid,...changed};
   assert.equal(await channel.resolvePrivateChannel({headers:{cookie}}),null);
  }
@@ -34,4 +34,14 @@ test('receipt writer receives no raw Google subject, browser cookie or administr
  assert.equal(await channel.recordVerifiedSubjectOnce(identity),true);
  assert.equal(await channel.recordVerifiedSubjectOnce(identity),false);
  assert.deepEqual(seen[0],{channelRef:ref,issuer:identity.issuer,subjectDigest:sha(identity.subject)});
+});
+
+test('a private session is usable after ten minutes and expires at fifteen, without renewal',async()=>{
+ let tick=at+600_000;
+ const row={...valid,issuedAtMs:at,expiresAtMs:at+900_000};
+ const channel=createPrivateGoogleProofChannel({now:()=>tick,
+  sessions:{async resolveIssuedSession(){return row;}},receiptWriter:{async recordOnce(){return false;}}});
+ assert.equal(await channel.resolvePrivateChannel({headers:{cookie}}),ref);
+ tick=at+900_000;
+ assert.equal(await channel.resolvePrivateChannel({headers:{cookie}}),null);
 });

@@ -24,7 +24,7 @@ CREATE TABLE nextos_private_proof.ceremony (
  revoked_at timestamptz,
  CHECK(pair_expires_at>created_at AND pair_expires_at<=created_at+interval '5 minutes'),
  CHECK((bearer_digest IS NULL)=(paired_at IS NULL) AND (paired_at IS NULL)=(expires_at IS NULL)),
- CHECK(paired_at IS NULL OR (paired_at>=created_at AND paired_at<pair_expires_at AND expires_at=paired_at+interval '5 minutes')),
+ CHECK(paired_at IS NULL OR (paired_at>=created_at AND paired_at<pair_expires_at AND expires_at-paired_at IN (interval '5 minutes',interval '15 minutes'))),
  CHECK((proven_at IS NULL)=(subject_digest IS NULL)),
  CHECK(proven_at IS NULL OR (paired_at IS NOT NULL AND proven_at>=paired_at AND proven_at<expires_at))
 );
@@ -40,7 +40,7 @@ BEGIN
  WHERE pair_digest=p_pair AND bearer_digest IS NULL AND revoked_at IS NULL FOR UPDATE;
  IF NOT FOUND THEN RETURN false; END IF;
  tick:=clock_timestamp();
- UPDATE nextos_private_proof.ceremony SET bearer_digest=p_bearer,paired_at=tick,expires_at=tick+interval '5 minutes'
+ UPDATE nextos_private_proof.ceremony SET bearer_digest=p_bearer,paired_at=tick,expires_at=tick+interval '15 minutes'
  WHERE channel_ref=target AND tick>=created_at AND tick<pair_expires_at;
  RETURN FOUND;
 END
@@ -87,7 +87,7 @@ BEGIN
  IF session_user<>'nextos_app_private_proof' THEN RETURN false; END IF;
  -- A bounded, dedicated evidence store, not the operational OAuth table.
  PERFORM pg_advisory_xact_lock(678004217,2206011);
- DELETE FROM nextos_private_proof.oauth_state WHERE created_at<=clock_timestamp()-interval '5 minutes';
+ DELETE FROM nextos_private_proof.oauth_state WHERE created_at<=clock_timestamp()-interval '15 minutes';
  IF (SELECT count(*) FROM nextos_private_proof.oauth_state)>=32 THEN RETURN false; END IF;
  INSERT INTO nextos_private_proof.oauth_state(state_hash,browser_hash,nonce_hash,verifier)
  VALUES(p_state,p_browser,p_nonce,p_verifier) ON CONFLICT DO NOTHING;
@@ -100,7 +100,7 @@ CREATE FUNCTION nextos_private_proof.consume_oauth(p_state text,p_browser text)
  LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $fn$
  DELETE FROM nextos_private_proof.oauth_state s WHERE session_user='nextos_app_private_proof'
  AND s.state_hash=p_state AND s.browser_hash=p_browser AND s.created_at<=clock_timestamp()
- AND s.created_at>clock_timestamp()-interval '5 minutes'
+ AND s.created_at>clock_timestamp()-interval '15 minutes'
  RETURNING s.nonce_hash,s.verifier,(extract(epoch FROM s.created_at)*1000)::bigint
 $fn$;
 REVOKE ALL ON FUNCTION nextos_private_proof.claim_pair(text,text),

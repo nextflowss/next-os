@@ -43,7 +43,7 @@ try{
   password,max:2,ssl:false,statement_timeout:8000,connectionTimeoutMillis:3000,idleTimeoutMillis:10000});
  const capabilities=await setupReviewedPrivateGoogleProof({pool,database:settings.database});
  const refuse=async()=>{throw invalid();};
- const handler=createNativeSocialHttp({origin,protocol:createSocialProtocol({origin,providers:{google}}),
+ const handler=createNativeSocialHttp({origin,protocol:createSocialProtocol({origin,providers:{google},standaloneGoogleProof:true}),
   ...capabilities,proofOnly:true,store:{grantFederatedSession:refuse},revokeSessionHash:refuse,record:async()=>{}});
  if(mode==='--check')console.log('PRIVATE_GOOGLE_PROOF_CONFIG_OK_NO_LIVE_AUTH');
  else{

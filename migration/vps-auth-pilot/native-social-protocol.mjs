@@ -1,3 +1,4 @@
+import {privateGoogleProofSeconds} from './native-private-google-proof-channel.mjs';
 import {createHash,createPublicKey,createPrivateKey,sign,verify,timingSafeEqual} from 'node:crypto';
 
 const fixed=Object.freeze({
@@ -96,7 +97,7 @@ async function verifyIdToken({config,token,flow,fetcher,now}){
 }
 // Fixed issuer endpoints, no discovery URL or key URL accepted from a request.
 // Provider secrets are injected by the native host from protected server files.
-export function createSocialProtocol({origin,providers,fetcher=fetch,now=Date.now}){
+export function createSocialProtocol({origin,providers,fetcher=fetch,now=Date.now,standaloneGoogleProof=false}){
  const url=new URL(origin);
  if(url.protocol!=='https:'||url.origin!==origin||typeof fetcher!=='function')throw TypeError('HTTPS and server HTTP required');
  const configs=new Map(Object.entries(providers??{}).map(([name,config])=>[name,configProvider(name,config)]));
@@ -118,7 +119,8 @@ export function createSocialProtocol({origin,providers,fetcher=fetch,now=Date.no
   },
   async exchange(provider,{code,flow}){
    const config=configs.get(provider);
-   if(!config||!text(code,4096)||!plain(flow)||flow.provider!==provider||!flowValue.test(flow.verifier)||!Number.isFinite(flow.createdAt)||now()-flow.createdAt>300000||flow.createdAt>now()+1000)invalid();
+   const maxAge=standaloneGoogleProof===true&&provider==='google'?privateGoogleProofSeconds*1000:300000;
+   if(!config||!text(code,4096)||!plain(flow)||flow.provider!==provider||!flowValue.test(flow.verifier)||!Number.isFinite(flow.createdAt)||now()-flow.createdAt>maxAge||flow.createdAt>now()+1000)invalid();
    const secret=provider==='apple'?appleSecret(config,now()):config.clientSecret;
    const form=new URLSearchParams({grant_type:'authorization_code',client_id:config.clientId,client_secret:secret,code,redirect_uri:redirectUri(provider)});
    if(config.pkce)form.set('code_verifier',flow.verifier);

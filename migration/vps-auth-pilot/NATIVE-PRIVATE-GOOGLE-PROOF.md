@@ -81,7 +81,7 @@ do titular aprovado, para POST de mesma origem em
 `/auth/private-proof/pair`, corpo JSON único `{pairingCode}`. O código
 confirma posse da sessão de entrega, não identidade Google nem cargo.
 O consumo em PostgreSQL é atômico, de uso único, troca para cookie
-HttpOnly Secure de cinco minutos, e devolve apenas o caminho da tela.
+HttpOnly Secure de quinze minutos, e devolve apenas o caminho da tela.
 
 A confirmação OAuth grava o digest do subject assinado, não Google
 token, código de retorno ou e-mail. A gravação encerra a capacidade de
@@ -90,3 +90,8 @@ deve reconciliar a evidência e o vínculo nominativo antes da cerimônia
 separada para administrador. CI ou confirmação em ambiente isolado
 não substitui uma tentativa real com o titular. Uma falha incerta
 não deve ser repetida: consultar a revisão exata antes de emitir outra.
+
+A extensão só vale no daemon privado de evidência; o código de
+pareamento continua de uso único e vale cinco minutos. A sessão privada
+e o retorno Google não duram mais que quinze minutos, sem mudança no
+login público, nas permissões ou nos vínculos operacionais.

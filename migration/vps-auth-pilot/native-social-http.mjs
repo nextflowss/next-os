@@ -1,3 +1,4 @@
+import {privateGoogleProofSeconds} from './native-private-google-proof-channel.mjs';
 import {createHash,randomBytes} from 'node:crypto';
 import {privateProofPage,privateProofPair,privateProofStart,showPrivateGoogleProofPage,showPrivateGoogleProofPairPage} from './native-private-google-proof-page.mjs';
 const known=new Set(['google','microsoft','apple']);
@@ -130,7 +131,7 @@ export function createNativeSocialHttp({origin,protocol,state,store,revokeSessio
     }catch{return reply(res,400,{error:'invalid_request'});}
     const bearer=await privateGoogleProof.claimReviewedPair(pairingCode);
     if(typeof bearer!=='string'||!shape.test(bearer))return reply(res,404,{error:'not_found'});
-    return reply(res,200,{confirmationPath:privateProofPage},{'Set-Cookie':privateProofCookie+'='+bearer+'; '+proofCookieAttrs+'; Max-Age=300'});
+    return reply(res,200,{confirmationPath:privateProofPage},{'Set-Cookie':privateProofCookie+'='+bearer+'; '+proofCookieAttrs+'; Max-Age='+(proofOnly?privateGoogleProofSeconds:300)});
    }
    if(path===privateProofPage){
     if(!proofReady||req.method!=='GET'||url.search||readCookie(req,staffCookie)||
@@ -167,7 +168,7 @@ export function createNativeSocialHttp({origin,protocol,state,store,revokeSessio
     const location=protocol.authorize(provider,{state:stateValue,nonce,verifier,enrollment:startingCheckout||startingEnrollment,...(startingPrincipal?{principal:true}:{}),...(startingProof?{privateProof:true}:{})});
     if(await state.start({provider,stateHash:stateDigest(stateValue,startingPrincipal,privateRef),browserHash:hash(browser),nonceHash:hash(nonce),verifier,previousSessionHash:old?hash(old):null,...(enrollment?{enrollment}:{}),...(checkout?{checkout}:{})})!==true)
      return reply(res,429,{error:'try_later'},{'Retry-After':'60'});
-    return reply(res,200,{authorizeUrl:location},{'Set-Cookie':flowCookie+'='+browser+'; '+flowAttrs+'; Max-Age=300'});
+    return reply(res,200,{authorizeUrl:location},{'Set-Cookie':flowCookie+'='+browser+'; '+flowAttrs+'; Max-Age='+(startingProof&&proofOnly?privateGoogleProofSeconds:300)});
    }
    let issued=null,success=false;
    try{
