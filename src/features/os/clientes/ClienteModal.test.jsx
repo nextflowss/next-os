@@ -99,6 +99,19 @@ describe("ClienteModal e estrutura do Drive", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" })); });
     expect(screen.getByRole("link", { name: "Abrir no Drive" }).getAttribute("href")).toBe("https://drive.test/retry");
   });
+  it("preserva a versão do formulário aberto mesmo se uma releitura atualizar o mesmo cliente", async () => {
+    mocks.nativeSession = true;
+    mocks.save.mutateAsync.mockRejectedValueOnce(Object.assign(new Error("Conflito"), { code: "CRM_VERSION_CONFLICT" }));
+    const onOpenChange = vi.fn();
+    const original = { ...cliente, native_revision: "12" };
+    const { rerender } = render(<ClienteModal open onOpenChange={onOpenChange} cliente={original} />);
+    rerender(<ClienteModal open onOpenChange={onOpenChange} cliente={{ ...original, native_revision: "13" }} />);
+    await act(async () => { fireEvent.submit(screen.getByRole("button", { name: "Salvar" }).closest("form")); });
+    expect(mocks.save.mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ expectedRevision: "12" }));
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toContain("Reabra o cadastro");
+  });
+
   it("CRM nativo não fecha antes da confirmação e repete o mesmo comando", async () => {
     mocks.nativeSession = true;
     let rejectAttempt;

@@ -18,8 +18,16 @@ export const clienteService = {
     return executeClienteWrite("create", () => authorizedDataService.command("Cliente", "create", { data: payload, commandId }));
   },
 
-  update(id, payload, commandId = undefined) {
-    return executeClienteWrite("update", () => authorizedDataService.command("Cliente", payload?.arquivado === true ? "archive" : payload?.arquivado === false ? "restore" : "update", { id, data: payload, reason: payload?.motivo_arquivamento, commandId }));
+  update(id, payload, commandId = undefined, expectedRevision = undefined) {
+    return executeClienteWrite("update", () => authorizedDataService.command("Cliente", payload?.arquivado === true ? "archive" : payload?.arquivado === false ? "restore" : "update", { id, data: payload, reason: payload?.motivo_arquivamento, commandId, expectedRevision }));
+  },
+
+  listNativeArchived(scope) {
+    return executeClienteWrite("list", () => authorizedDataService.listNativeArchivedClients(scope));
+  },
+
+  restoreNative(intent) {
+    return executeClienteWrite("restore", () => authorizedDataService.restoreNativeClient(intent));
   },
 
   hardDelete(id) {

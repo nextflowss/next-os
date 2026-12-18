@@ -17,6 +17,8 @@ import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway"
 export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) {
     const { canPerform, empresaId, nativeCapabilities, user } = useAuth();
     const nativeSaveIntent = useRef(null);
+    const nativeFormSnapshot = useRef(null);
+    const [nativeVersionError, setNativeVersionError] = useState("");
     const nativeSaveInFlight = useRef(false);
     const canSave = canPerform(cliente?.id ? "update" : "create", "Cliente");
     const canArchive = canPerform("archive", "Cliente");
@@ -95,6 +97,8 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
             driveStructureVersion: Number(cliente?.driveStructureVersion || 0),
             driveStructureStatus: cliente?.driveStructureStatus || "",
         });
+        nativeFormSnapshot.current = cliente?.id ? { id: cliente.id, userId: user?.id, empresaId, revision: cliente.native_revision } : null;
+        setNativeVersionError("");
         reset(getClienteDefaultValues(cliente));
     }, [cliente?.id, reset]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -110,16 +114,27 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
             return;
         }
         if (nativeSaveInFlight.current || !user?.id || !empresaId || !canSave) return;
-        const scope = JSON.stringify([user.id, empresaId, id ?? "", data]);
+        const snapshot = nativeFormSnapshot.current;
+        const expectedRevision = id ? snapshot?.revision : undefined;
+        if (id && (snapshot?.id !== id || snapshot.userId !== user.id || snapshot.empresaId !== empresaId ||
+            typeof expectedRevision !== "string" || !/^[1-9][0-9]{0,18}$/.test(expectedRevision))) {
+            setNativeVersionError("Atualize a página e reabra este cliente para carregar sua versão antes de editar.");
+            return;
+        }
+        setNativeVersionError("");
+        const scope = JSON.stringify([user.id, empresaId, id ?? "", expectedRevision ?? "", data]);
         const existing = nativeSaveIntent.current;
         const commandId = existing?.scope === scope ? existing.commandId : globalThis.crypto.randomUUID();
         nativeSaveIntent.current = { scope, commandId };
         nativeSaveInFlight.current = true;
-        return saveCliente.mutateAsync({ id, data, commandId }).then(() => {
+        return saveCliente.mutateAsync({ id, data, commandId, ...(id ? { expectedRevision } : {}) }).then(() => {
             nativeSaveIntent.current = null;
             onOpenChange(false);
-        }).catch(() => {
-            // The hook reports the failure; keep the form and intent for a retry.
+        }).catch((error) => {
+            if (["CRM_VERSION_CONFLICT", "CRM_VERSION_REQUIRED"].includes(error?.code)) {
+                setNativeVersionError("Este cliente foi alterado em outra tela. Reabra o cadastro antes de salvar novamente.");
+            }
+            // Keep form values and the request id for retries of the same intent.
         }).finally(() => { nativeSaveInFlight.current = false; });
     });
 
@@ -343,6 +358,7 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
             </FormField>
           </div>
 
+          {nativeVersionError ? <p role="alert" className="px-4 py-2 text-sm text-red-500">{nativeVersionError}</p> : null}
           <div className="os-modal-footer flex flex-wrap items-center justify-between gap-3">
             <div>
               {cliente?.id && canArchive ? (<button type="button" onClick={() => setDeleteDialogOpen(true)} className="text-sm text-red-400 transition-colors hover:text-red-300" disabled={isBusy}>Arquivar cliente</button>) : null}

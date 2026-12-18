@@ -6,13 +6,15 @@ import {normalizeClientPatch,applyClientPatch} from './native-crm-editor.mjs';
 const id=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(v);
 const plain=v=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&[Object.prototype,null].includes(Object.getPrototypeOf(v));
 const fail=(status,code)=>{throw Object.assign(Error(code),{status,code});};
+const revision=value=>typeof value==='string'&&/^[1-9][0-9]{0,18}$/.test(value)&&BigInt(value)<=9223372036854775807n;
 const archiveFields=new Set(['arquivado','arquivado_em','arquivado_por','motivo_arquivamento']);
 export function normalizeCrmLifecycle(body){
  if(!plain(body)||body.resource!=='Cliente'||body.operation!=='command'||!id(body.empresaId)||
   !['create','update','archive','restore'].includes(body.action)||
   typeof body.commandId!=='string'||body.commandId.startsWith(crmDuplicateReceiptPrefix)||!/^[A-Za-z0-9:_-]{8,128}$/.test(body.commandId)||
   (body.action==='create'?body.id!==undefined:!id(body.id))||
-  Object.keys(body).some(k=>!['resource','operation','action','empresaId','commandId','id','data','reason','origin'].includes(k)))fail(400,'INVALID_CRM_COMMAND');
+  Object.keys(body).some(k=>!['resource','operation','action','empresaId','commandId','id','data','reason','origin','expectedRevision'].includes(k))||
+  (Object.hasOwn(body,'expectedRevision')&&(body.action!=='update'||!revision(body.expectedRevision))))fail(400,'INVALID_CRM_COMMAND');
  const action=body.action,raw=body.data??{};let data={},reason='';
  if(!plain(raw))fail(400,'INVALID_CRM_PATCH');
  if(action==='archive'||action==='restore'){
@@ -29,7 +31,7 @@ export function normalizeCrmLifecycle(body){
  }
  return {...body,data,reason};
 }
-export async function prepareCrmLifecycle({db,scope,body,key,entities,lookupProfile}){
+export async function prepareCrmLifecycle({db,scope,body,key,entities,lookupProfile,clientRevision}){
  const company=body.empresaId,actor=scope.user.id,action=body.action;
  const profile={...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true};
  if(!canPerform(profile,action,'Cliente'))fail(403,'FORBIDDEN');
@@ -38,9 +40,14 @@ export async function prepareCrmLifecycle({db,scope,body,key,entities,lookupProf
   JOIN nextos_read_model.staff_client_grant r ON r.company_id=w.company_id AND r.identity_id=w.identity_id
   WHERE g.company_id=$1 AND w.identity_id=$2`,[company,actor]);
  if(gate.rows.length!==1||gate.rows[0].write_ready!==true)fail(503,'CRM_NOT_READY');
- const fingerprint=createHmac('sha256',key).update('crm-lifecycle\0'+JSON.stringify([company,actor,action,body.id??'',body.data,body.reason])).digest('hex');
+ // Keep the original fingerprint for existing receipts and actions other than versioned updates.
+ const identity=[company,actor,action,body.id??'',body.data,body.reason];
+ if(body.expectedRevision!==undefined)identity.push(body.expectedRevision);
+ const fingerprint=createHmac('sha256',key).update('crm-lifecycle\0'+JSON.stringify(identity)).digest('hex');
  const prior=(await db.query('SELECT actor_id,action,client_id,fingerprint,revision::text FROM nextos_native.crm_lifecycle_command WHERE company_id=$1 AND command_id=$2',[company,body.commandId])).rows[0];
  if(prior&&(prior.actor_id!==actor||prior.action!==action||prior.fingerprint!==fingerprint||action!=='create'&&prior.client_id!==body.id))fail(409,'COMMAND_REPLAY_CONFLICT');
+ // A legacy receipt may be retried but a new update without its original snapshot may not write.
+ if(!prior&&action==='update'&&body.expectedRevision===undefined)fail(409,'CRM_VERSION_REQUIRED');
  let written=null,event=false,rejection=null;
  const getProfile=entities.UsuarioAcesso.get;
  entities.UsuarioAcesso.get=async profileId=>{
@@ -54,6 +61,7 @@ export async function prepareCrmLifecycle({db,scope,body,key,entities,lookupProf
   const current=creating?null:(await db.query('SELECT payload,revision::text FROM nextos_native.client WHERE company_id=$1 AND client_id=$2 FOR UPDATE',[company,clientId])).rows[0];
   if(!creating&&(!current||clientId!==body.id))fail(404,'RECORD_NOT_FOUND');
   if(current&&(current.payload.id!==clientId||current.payload.empresa_id!==company))fail(503,'CRM_SCOPE_MISMATCH');
+  if(action==='update'&&current.revision!==body.expectedRevision)fail(409,'CRM_VERSION_CONFLICT');
   const archived=current?.payload.arquivado===true;
   if(action==='update'&&archived||action==='archive'&&archived||action==='restore'&&!archived)fail(409,'CRM_STATE_CHANGED');
   const now=new Date().toISOString();
@@ -92,6 +100,8 @@ export async function prepareCrmLifecycle({db,scope,body,key,entities,lookupProf
  return {rejection:()=>rejection,confirm(payload){
   if(!payload?.record?.id||payload.auditRecorded!==true||(payload.idempotentReplay===true)!==Boolean(prior)||
    (prior?payload.record.id!==prior.client_id:!written||!event||payload.record.id!==written.payload.id))fail(503,'CRM_WRITE_UNCONFIRMED');
-  return payload;
+  const version=prior?clientRevision(payload.record.id):written.revision;
+  // This value accompanies the exact row that was returned; it is never taken from JSON payload fields.
+  return revision(version)?{...payload,record:{...payload.record,native_revision:version}}:payload;
  }};
 }

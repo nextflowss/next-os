@@ -761,8 +761,17 @@ try {
  assert.equal((await q('SELECT count(*)::int AS n FROM nextos_native.crm_lifecycle_command WHERE company_id=$1 AND command_id=$2',['QA-A',lifecycle.commandId])).rows[0].n,1);
  assert.equal((await op(lifecycle,lifecycleCookie)).body.idempotentReplay,true);
  const newId=newClient.body.record.id;
- const renamed=await op({...lifecycle,action:'update',id:newId,commandId:'crm-life-qa-002',data:{nome:'Cadastro atualizado QA'}},lifecycleCookie);
+ const getClient=()=>op({operation:'get_record',resource:'Cliente',id:newId},lifecycleCookie);
+ const version=(await getClient()).body.record.native_revision;
+ assert.equal(version,'1');
+ const update={...lifecycle,action:'update',id:newId,commandId:'crm-life-qa-002',expectedRevision:version,data:{nome:'Cadastro atualizado QA'}};
+ const renamed=await op(update,lifecycleCookie);
  assert.equal(renamed.status,200,JSON.stringify(renamed.body));
+ const secondTab=await op({...update,commandId:'crm-life-qa-stale-tab',data:{nome:'Cadastro obsoleto QA'}},lifecycleCookie);
+ assert.equal(secondTab.status,409,JSON.stringify(secondTab.body));assert.equal(secondTab.body.code,'CRM_VERSION_CONFLICT');
+ assert.equal((await op(update,lifecycleCookie)).body.idempotentReplay,true);
+ assert.equal((await getClient()).body.record.native_revision,'2');
+ assert.equal((await q('SELECT count(*)::int AS n FROM nextos_native.crm_lifecycle_command WHERE company_id=$1 AND client_id=$2',['QA-A',newId])).rows[0].n,2);
  assert.equal((await op({operation:'command',resource:'Cliente',action:'archive',id:newId,commandId:'crm-life-qa-003'},lifecycleCookie)).status,403);
  assert.deepEqual((await q('SELECT display_name,archived FROM nextos_read_model.client_summary WHERE company_id=$1 AND client_id=$2',['QA-A',newId])).rows,[{display_name:'Cadastro atualizado QA',archived:false}]);
  assert.equal((await call('/pilot/staff/logout',{method:'POST',cookie:lifecycleCookie})).status,200);

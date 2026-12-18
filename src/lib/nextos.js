@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { appParams } from "@/lib/app-params";
 import { authorizedDataService } from "@/services/access/access.service";
 import { arquivarProdutoOferta, atualizarProdutoOferta, criarProdutoOferta } from "@/commands/catalogo/catalogo.commands";
 import { atualizarCiclo, criarCiclo } from "@/commands/ciclos/ciclo.commands";
@@ -185,7 +186,9 @@ export async function syncClientStatusById(clientId) {
   if (!client) return null;
   const nextStatus = resolveClientStatusAfterContractSync(client.status, relatedContracts);
   if (client.status === nextStatus) return client;
-  return unwrapCommandResult(await atualizarCliente(clientId, { status: nextStatus }));
+  return unwrapCommandResult(await (appParams.nativeSession === true
+    ? atualizarCliente(clientId, { status: nextStatus }, {}, undefined, client.native_revision)
+    : atualizarCliente(clientId, { status: nextStatus })));
 }
 
 export async function syncCycleMetrics(cycleId) {

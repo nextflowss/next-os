@@ -19,6 +19,7 @@ import { contractFinancialSchedulePatch, shouldReconcileContractFinancialSchedul
 import { accessService, authorizedDataService } from "@/services/access/access.service";
 import { conversaIAService } from "@/services/ia/conversa-ia.service";
 import { useAuth } from "@/lib/AuthContext";
+import { appParams } from "@/lib/app-params";
 
 /** @typedef {Record<string, unknown>} EntityPayload */
 /** @typedef {{ id?: string, data: EntityPayload }} SaveMutationVariables */
@@ -44,8 +45,8 @@ function invalidate(queryClient, keys) {
 function optimisticId(prefix) {
     return `optimistic-${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
-export function useClientes(enabled = true) {
-    return useQuery({ queryKey: nextOsKeys.clientes(), queryFn: async () => (await authorizedDataService.listResource("Cliente", "-created_date")).filter((item) => item.arquivado !== true), enabled });
+export function useClientes(enabled = true, recheckOnMount = false) {
+    return useQuery({ queryKey: nextOsKeys.clientes(), queryFn: async () => (await authorizedDataService.listResource("Cliente", "-created_date")).filter((item) => item.arquivado !== true), enabled, ...(recheckOnMount ? { refetchOnMount: /** @type {const} */ ("always") } : {}) });
 }
 export function useContratos(enabled = true, includeArchived = false) {
     return useQuery({
@@ -502,15 +503,18 @@ export function useSaveClienteMutation() {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async (
-            /** @type {SaveMutationVariables & { commandId?: string }} */
-            { id, data, commandId }
+            /** @type {SaveMutationVariables & { commandId?: string, expectedRevision?: string }} */
+            { id, data, commandId, expectedRevision }
         ) => {
             const result = id
-                ? await atualizarCliente(id, data, {}, commandId)
+                ? await atualizarCliente(id, data, {}, commandId, expectedRevision)
                 : await criarCliente(data, {}, commandId);
             return unwrapCommandResult(result);
         },
         onMutate: ({ id, data }) => {
+            // A versioned native update stays uncommitted in the UI until the server confirms it.
+            // In particular, a conflict from an outdated form must not restore an old snapshot over newer cache data.
+            if (id && appParams.nativeSession === true) return {};
             const key = nextOsKeys.clientes();
             const previous = queryClient.getQueryData(key);
             const tempId = id || optimisticId("cliente");
@@ -530,6 +534,10 @@ export function useSaveClienteMutation() {
         },
         onError: (error, _variables, context) => {
             if (context?.previous) queryClient.setQueryData(nextOsKeys.clientes(), context.previous);
+            if (appParams.nativeSession === true && ["CRM_VERSION_CONFLICT", "CRM_VERSION_REQUIRED"].includes(error?.code)) {
+                invalidate(queryClient, [nextOsKeys.clientes()]);
+                return; // The open form explains the conflict without discarding its inputs.
+            }
             toast.error(getErrorMessage(error));
         },
     });
@@ -843,8 +851,9 @@ export function useCatalogoPageData() {
     };
 }
 export function useClientesPageData() {
-    const { canAccessModule } = useAuth();
-    const clientesQuery = useClientes();
+    const { canAccessModule, canPerform } = useAuth();
+    // A warm snapshot is useful for reading, but a reopened native editor should revalidate its version.
+    const clientesQuery = useClientes(true, appParams.nativeSession === true && canPerform("update", "Cliente"));
     const contratosQuery = useContratos(canAccessModule("contratos"));
     const clientes = clientesQuery.data ?? [];
     const contratos = contratosQuery.data ?? [];

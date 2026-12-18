@@ -97,16 +97,22 @@ function checkedRecord(row,company,id){
 function makeEntities({db,scope,companyId,write,body,key}){
  const tables={Cliente:{table:'nextos_native.client',id:'client_id'},record:{table:'nextos_native.operational_record',id:'record_id'}};
  const entities={};
+ const crmVersions=new Map();
+ const crmCanUpdate=canPerform({...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true},'update','Cliente');
+ const clientRevision=id=>crmVersions.get(id);
  let eventWritten=false,mutationWritten=false;
  const fingerprint=write?createHmac('sha256',key).update(JSON.stringify([companyId,scope.user.id,body.id,body.data.status])).digest('hex'):null;
  async function readRecord(resource,id,lock=false){
   if(!validId(id))throw fail(400,'INVALID_NATIVE_ID');
   const t=resource==='Cliente'?tables.Cliente:tables.record;
-  const query=resource==='Cliente'?`SELECT payload FROM ${t.table} WHERE company_id=$1 AND ${t.id}=$2`:
+  const query=resource==='Cliente'?`SELECT payload${crmCanUpdate?',revision::text AS native_revision':''} FROM ${t.table} WHERE company_id=$1 AND ${t.id}=$2`:
     `SELECT payload FROM ${t.table} WHERE company_id=$1 AND ${t.id}=$2 AND resource=$3`;
   const {rows}=await db.query(query+(lock?' FOR UPDATE':''),resource==='Cliente'?[companyId,id]:[companyId,id,resource]);
   if(rows.length>1)throw fail(503,'NATIVE_SCOPE_MISMATCH');
-  return rows.length?checkedRecord(rows[0].payload,companyId,id):null;
+  if(!rows.length)return null;
+  const record=checkedRecord(rows[0].payload,companyId,id);
+  if(resource==='Cliente'&&crmCanUpdate)crmVersions.set(record.id,rows[0].native_revision);
+  return record;
  }
  for(const resource of resources){
   entities[resource]={
@@ -118,12 +124,13 @@ function makeEntities({db,scope,companyId,write,body,key}){
     const args=[companyId,JSON.stringify(query),field,limit+1];
     const extra=resource==='Cliente'?'':' AND resource=$5';
     if(extra)args.push(resource);
-    const revision=resource==='Projeto'?',revision::text AS native_revision':'';
+    const revision=resource==='Projeto'||resource==='Cliente'&&crmCanUpdate?',revision::text AS native_revision':'';
     const {rows}=await db.query(`SELECT payload${revision} FROM ${t.table} WHERE company_id=$1 AND payload @> $2::jsonb${extra}
       ORDER BY payload->$3 ${direction} NULLS LAST,${t.id} ASC LIMIT $4`,args);
     if(rows.length>limit)throw fail(503,'NATIVE_SCOPE_INCOMPLETE');
     return rows.map(row=>{
      const record=checkedRecord(row.payload,companyId);
+     if(resource==='Cliente'&&crmCanUpdate)crmVersions.set(record.id,row.native_revision);
      return resource==='Projeto'?{...record,native_revision:row.native_revision}:record;
     });
    }
@@ -169,7 +176,7 @@ function makeEntities({db,scope,companyId,write,body,key}){
   if(rowCount!==1)throw fail(503,'NATIVE_WRITE_UNCONFIRMED');
   mutationWritten=true;return checkedRecord(rows[0].payload,companyId,id);
  };
- return {entities,readRecord,confirmed:()=>mutationWritten&&eventWritten};
+ return {entities,readRecord,clientRevision,confirmed:()=>mutationWritten&&eventWritten};
 }
 // A real PostgreSQL transaction, supplied by the existing native driver adapter.
 // The browser only talks to the same-origin service, not a generic entity API.
@@ -361,7 +368,7 @@ export function createNativeOperationalService({withTransaction,record,key,push,
      }
     }
     const runCore=async(operationBody,kind)=>{
-     const {entities,readRecord,confirmed}=makeEntities({db,scope,companyId:operationBody.empresaId,write:kind==='task',body:operationBody,key:secret});
+     const {entities,readRecord,clientRevision,confirmed}=makeEntities({db,scope,companyId:operationBody.empresaId,write:kind==='task',body:operationBody,key:secret});
      const finance=kind==='finance'?await createFinanceSettlementAdapter({db,scope,body:operationBody,key:secret,readRecord,finance:entities.Financeiro}):null;
      if(finance)entities.EventoSistema.create=finance.capture;
      const result=await handleRequest(new Request('https://nextflowss.com/api/v1/native/authorized-data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(operationBody)}),
@@ -370,6 +377,18 @@ export function createNativeOperationalService({withTransaction,record,key,push,
      if(kind&&(!result.ok||payload.auditRecorded!==true||(kind==='task'&&!payload.idempotentReplay&&!confirmed())))
       throw fail(result.ok?503:result.status,result.ok?'NATIVE_WRITE_UNCONFIRMED':(payload.code??'NATIVE_COMMAND_REJECTED'));
      if(finance)await finance.confirm(payload);
+     if(!kind&&result.ok){
+      const projectClient=record=>{
+       // Preserve all of the original role-specific projections. Only editors receive the scoped counter.
+       const version=clientRevision(record?.id);
+       return typeof version==='string'?{...record,native_revision:version}:record;
+      };
+      if(Array.isArray(payload.resources?.Cliente))payload.resources.Cliente=payload.resources.Cliente.map(projectClient);
+      if(operationBody.resource==='Cliente'){
+       if(payload.record)payload.record=projectClient(payload.record);
+       if(Array.isArray(payload.records))payload.records=payload.records.map(projectClient);
+      }
+     }
      return {status:result.status,ok:result.ok,payload};
     };
     let result;
@@ -378,14 +397,14 @@ export function createNativeOperationalService({withTransaction,record,key,push,
      if(!payload)throw fail(503,'PUSH_NOT_READY');
      result={status:200,ok:true,payload};
     }else if(write==='crm'||write==='module'){
-     const {entities,readRecord}=makeEntities({db,scope,companyId:body.empresaId,write:false,body,key:secret});
+     const {entities,readRecord,clientRevision}=makeEntities({db,scope,companyId:body.empresaId,write:false,body,key:secret});
      const lookupProfile=async id=>{
       const {rows}=await db.query('SELECT i.id,i.email,m.role,p.payload AS profile FROM nextos_native.operational_profile p JOIN nextos_auth.identity i ON i.id=p.identity_id AND i.enabled JOIN nextos_auth.membership m ON m.company_id=p.company_id AND m.identity_id=p.identity_id AND m.enabled WHERE p.company_id=$1 AND p.profile_id=$2',[body.empresaId,id]);
       if(rows.length!==1)return null;
       const verified=validatedScope({...rows[0],company:scope.company,manualTaskReady:scope.manualTaskReady},body.empresaId);
       return verified?{...verified.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true}:null;
      };
-     const op=await (write==='crm'?prepareCrmLifecycle:prepareModuleLifecycle)({db,scope,body,key:secret,entities,readRecord,lookupProfile});
+     const op=await (write==='crm'?prepareCrmLifecycle:prepareModuleLifecycle)({db,scope,body,key:secret,entities,readRecord,lookupProfile,clientRevision});
      const response=await handleRequest(new Request('https://nextflowss.com/api/v1/native/authorized-data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),{createClient:()=>({auth:{me:async()=>scope.user},asServiceRole:{entities}})});
      const payload=await response.json();
      if(!response.ok)throw op.rejection()??fail(response.status,payload.code??'NATIVE_COMMAND_REJECTED');
