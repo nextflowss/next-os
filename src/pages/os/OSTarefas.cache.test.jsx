@@ -4,9 +4,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { nextOsKeys } from "@/hooks/next-os/queryKeys";
 
-const mocks = vi.hoisted(() => ({ read: vi.fn(), sync: vi.fn(), listeners: new Set(), write: vi.fn(), manualWrite: vi.fn(), canEdit: false }));
+const mocks = vi.hoisted(() => ({ read: vi.fn(), sync: vi.fn(), listeners: new Set(), write: vi.fn(), manualWrite: vi.fn(), canEdit: false, params: { nativeSession: false } }));
 vi.mock("@/commands/producao/tarefa.commands", () => ({ alterarStatusTarefaManualmente: mocks.manualWrite, arquivarTarefa: mocks.write, atualizarTarefa: mocks.write, concluirTarefa: mocks.write, criarTarefa: mocks.write, reabrirTarefa: mocks.write }));
-vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ canPerform: () => mocks.canEdit }) }));
+vi.mock("@/lib/app-params", () => ({ appParams: mocks.params }));
+vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({
+  canPerform: () => mocks.canEdit, empresaId: "tenant", user: { id: "actor" }, accessProfile: { id: "profile" },
+}) }));
 vi.mock("@/services/access/operational-cache", () => ({
   subscribeOperationalChanges: (callback) => {
     mocks.listeners.add(callback);
@@ -44,7 +47,8 @@ vi.mock("@/features/os/tarefas/TaskAgenda", () => ({
 vi.mock("@/features/os/tarefas/OperationalCycleTaskModal", () => ({
   OperationalCycleTaskModal: () => null, isOperationalCycleTask: () => false,
 }));
-vi.mock("@/components/os/ResponsibleUserSelect", () => ({ ResponsibleUserSelect: () => null }));
+vi.mock("@/components/os/ResponsibleUserSelect", () => ({ ResponsibleUserSelect: ({ onChange }) => mocks.params.nativeSession
+  ? <button type="button" onClick={() => onChange("profile", { nome: "Pessoa QA" })}>Selecionar responsável QA</button> : null }));
 
 import OSTarefas from "./OSTarefas";
 
@@ -66,6 +70,7 @@ beforeEach(() => {
   mocks.write.mockReset();
   mocks.manualWrite.mockReset();
   mocks.canEdit = false;
+  mocks.params.nativeSession = false;
   mocks.listeners.clear();
   Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
 });
@@ -332,5 +337,36 @@ describe("status manual em interface isolada", () => {
     await waitFor(()=>expect(mocks.manualWrite).toHaveBeenCalledWith("task-1","concluida",{deferProductionSync:true}));
     await waitFor(()=>expect(container.querySelector(".os-task-group-header").textContent).toContain("1/1 concluídas"));
     expect(mocks.write).not.toHaveBeenCalled();
+  });
+});
+
+describe("salvar tarefa pendente original na implantação nativa", () => {
+  it("mantém o formulário, reenvia o mesmo comando e omite o comentário IA vazio", async () => {
+    mocks.canEdit = true;
+    mocks.params.nativeSession = true;
+    const snapshot = data();
+    snapshot.Projeto = [{ id: "project", nome_projeto: "Projeto QA", cliente_id: "client-1" }];
+    mocks.read.mockImplementation(async (resource) => snapshot[resource]);
+    mocks.write.mockResolvedValueOnce({ success: false, error: Object.assign(new Error("Confirmação perdida"), { status: 503 }) });
+    mocks.write.mockResolvedValueOnce({ success: true, data: { id: "task-created", titulo: "Teste retentativa" } });
+    page(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+    fireEvent.click(await screen.findByRole("button", { name: "Nova tarefa" }));
+    const project = await screen.findByLabelText("Projeto One-Demand");
+    await waitFor(() => expect(project.querySelector('option[value="project"]')).toBeTruthy());
+    fireEvent.change(project, { target: { value: "project" } });
+    fireEvent.change(screen.getByLabelText("Título *"), { target: { value: "Teste retentativa" } });
+    fireEvent.change(screen.getByLabelText("Prazo *"), { target: { value: "2026-12-22" } });
+    fireEvent.click(screen.getByRole("button", { name: "Responsável operacional *" }));
+    const save = screen.getByRole("button", { name: "Salvar tarefa" });
+    expect(save.disabled).toBe(false);
+    fireEvent.click(save);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Salvar tarefa" }).disabled).toBe(false));
+    expect(screen.getByLabelText("Título *").value).toBe("Teste retentativa");
+    fireEvent.click(screen.getByRole("button", { name: "Salvar tarefa" }));
+    await waitFor(() => expect(mocks.write).toHaveBeenCalledTimes(2));
+    expect(mocks.write.mock.calls[0][0]).not.toHaveProperty("comentario_ia");
+    expect(mocks.write.mock.calls[0][1]?.nativeTaskCommand?.commandId).toMatch(/^[a-f0-9-]{36}$/);
+    expect(mocks.write.mock.calls[1]).toEqual(mocks.write.mock.calls[0]);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Salvar tarefa" })).toBeNull());
   });
 });
