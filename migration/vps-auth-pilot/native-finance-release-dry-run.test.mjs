@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {test} from 'node:test';
 import {PGlite} from '@electric-sql/pglite';
 import {createNativeOperationalService} from './native-operational-service.mjs';
-import {financeReleaseQaDatabase,financeReleaseQaRole,nativeFinanceReleaseIntentDigest,nativeFinanceReleaseProfileDigest} from './native-finance-release.mjs';
+import {financeReleaseQaDatabase,financeReleaseQaRole,financeReleaseQaTransactionRole,nativeFinanceReleaseIntentDigest,nativeFinanceReleaseProfileDigest} from './native-finance-release.mjs';
 
 const testTime=()=>new Date();
 const qaDate='2026-12-18';
@@ -18,6 +18,7 @@ const batch={operation:'settle_financial_batch',empresaId:companyId,batchId:'qa-
 const token='A'.repeat(43);
 const sha=s=>createHash('sha256').update(s).digest('hex');
 const testDbIdentity={database:financeReleaseQaDatabase,role:financeReleaseQaRole,version:160016,read_only:true,gate_can_read:true,gate_cannot_write:true};
+const txDbIdentity={...testDbIdentity,role:financeReleaseQaTransactionRole,read_only:false};
 const nominate=(body,p=profile,from=-3000,to=300000)=>({
  companyId,identityId:p.user_id,profileId:p.id,profileDigest:nativeFinanceReleaseProfileDigest(p),operation:body.operation,
  intentDigest:nativeFinanceReleaseIntentDigest(body),startsAt:new Date(testTime().getTime()+from).toISOString(),expiresAt:new Date(testTime().getTime()+to).toISOString(),
@@ -38,21 +39,21 @@ async function harness(t) {
  await q('INSERT INTO nextos_native.operational_finance_gate(company_id,settlement_ready) VALUES($1,false)',[companyId]);
  await q("INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES($1,'Financeiro','qa-invoice',$2::jsonb)",[companyId,JSON.stringify({id:'qa-invoice',empresa_id:companyId,arquivado:false,natureza:'conta_receber',tipo_movimento:'entrada',status_pagamento:'pendente',total_previsto:25,total_baixado:0,saldo_aberto:25})]);
  const attempts=[],audit=[];
- const make=(mode,database=testDbIdentity)=>createNativeOperationalService({
+ const make=(mode,database=testDbIdentity,failAudit=false)=>createNativeOperationalService({
   key:Buffer.alloc(32,8),financeReleaseQaMode:mode,
-  withTransaction:async fn=>{await q('BEGIN READ ONLY');try {
+  withTransaction:async fn=>{await q(mode.phase==='transactional_fixture'?'BEGIN':'BEGIN READ ONLY');try {
    const result=await fn({query:async(sql,args)=>{
     if(sql.includes("rolname=current_user AND NOT"))return {rows:[database]};
     if(!/^SELECT\b/i.test(sql.trim()))attempts.push(sql);
-    return q(sql,args);
+    const x=await q(sql,args);return {...x,rowCount:x.affectedRows??x.rows.length};
    }});
    await q('COMMIT');return result;
   }catch(e){await q('ROLLBACK');throw e;}},
-  record:async entry=>{audit.push(entry);},
+  record:async entry=>{if(failAudit&&entry.outcome==='allowed')throw Error('QA induced audit outage');audit.push(entry);},
  });
  const call=async(body,opts={})=>{
-  const r=await make(opts.mode??authorization(opts.nomination),opts.database)({token:opts.raw??token,body});
-  return {status:r.status,code:(await r.json()).code};
+  const r=await make(opts.mode??authorization(opts.nomination),opts.database,opts.failAudit)({token:opts.raw??token,body});
+  const data=await r.json();return opts.full?{status:r.status,data}:{status:r.status,code:data.code};
  };
  const snapshot=async()=>({
   ledger:(await q("SELECT record_id,revision::text,payload FROM nextos_native.operational_record ORDER BY record_id")).rows,
@@ -91,4 +92,65 @@ test('wrong database, major version, role, transaction mode and gate access all 
  assert.equal((await h.call(single,{nomination:nominate(single)})).status,403);
  assert.deepEqual(await h.snapshot(),before);
  assert.deepEqual(h.attempts,[]);
+});
+
+const scopeFixture=nomination=>({mode:{enabled:true,phase:'transactional_fixture',nomination},database:txDbIdentity});
+test('transactional fixture commits only the nominated account and reverses only its approved movement',async t=>{
+ const h=await harness(t);
+ const unrelated={id:'qa-untouched',empresa_id:companyId,natureza:'conta_receber',tipo_movimento:'entrada',status_pagamento:'pendente',arquivado:false,total_previsto:40,total_baixado:0,saldo_aberto:40};
+ await h.q("INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES($1,'Financeiro',$2,$3::jsonb)",[companyId,unrelated.id,JSON.stringify(unrelated)]);
+ const before=await h.snapshot();
+ assert.deepEqual(await h.call(single,scopeFixture(nominate(single))),{status:503,code:'NATIVE_FINANCIAL_NOT_READY'});
+ await h.q('UPDATE nextos_native.operational_finance_gate SET settlement_ready=true');
+ const seeded=await h.snapshot();
+ assert.deepEqual(await h.call({...single,id:'qa-untouched'},scopeFixture(nominate(single))),{status:403,code:'NATIVE_FINANCE_RELEASE_INTENT_MISMATCH'});
+ assert.deepEqual(await h.call(single,{...scopeFixture(nominate(single)),raw:'B'.repeat(43)}),{status:403,code:'NATIVE_FINANCE_RELEASE_SCOPE'});
+ assert.deepEqual(await h.call({...single,empresaId:'WRONG-TENANT'},scopeFixture(nominate(single))),{status:403,code:'FORBIDDEN'});
+ assert.equal((await h.call(single,{...scopeFixture(nominate(single)),failAudit:true})).status,503);
+ assert.deepEqual(await h.snapshot(),seeded);
+ const approved=scopeFixture(nominate(single));
+ const result=await h.call(single,{...approved,full:true});
+ assert.equal(result.status,200,JSON.stringify(result.data));
+ const posted=await h.snapshot(),cash=result.data.settlement.id;
+ assert.equal(posted.ledger.find(x=>x.record_id==='qa-invoice').payload.saldo_aberto,0);
+ assert.deepEqual(posted.ledger.find(x=>x.record_id==='qa-untouched'),before.ledger.find(x=>x.record_id==='qa-untouched'));
+ assert.equal(posted.ledger.length,seeded.ledger.length+1);
+ assert.equal(posted.receipts.length,1);
+ const retry=await h.call(single,{...approved,full:true});
+ assert.equal(retry.status,200);
+ assert.equal(retry.data.idempotentReplay,true);
+ assert.deepEqual(await h.snapshot(),posted);
+ const command={...reverse,data:{...reverse.data,movementId:cash}};
+ assert.equal((await h.call(command,scopeFixture(nominate(single)))).status,403);
+ assert.deepEqual(await h.snapshot(),posted);
+ const reversed=await h.call(command,{...scopeFixture(nominate(command)),full:true});
+ assert.equal(reversed.status,200,JSON.stringify(reversed.data));
+ assert.equal(reversed.data.record.saldo_aberto,25);
+ assert.equal(reversed.data.settlement.baixa_estorno_de_id,cash);
+ assert.equal((await h.snapshot()).receipts.length,2);
+});
+test('transactional batch rolls back as a unit and rejects any account outside the reviewed intent',async t=>{
+ const h=await harness(t);
+ await h.q("UPDATE nextos_native.operational_record SET payload=payload||jsonb_build_object('data_vencimento',$1::text) WHERE record_id='qa-invoice'",[qaDate]);
+ await h.q('UPDATE nextos_native.operational_finance_gate SET settlement_ready=true');
+ const invoice2={id:'qa-invoice-b',empresa_id:companyId,arquivado:false,natureza:'conta_receber',tipo_movimento:'entrada',
+  status_pagamento:'pendente',total_previsto:40,total_baixado:0,saldo_aberto:40,data_vencimento:qaDate};
+ await h.q("INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES($1,'Financeiro',$2,$3::jsonb)",[companyId,invoice2.id,JSON.stringify(invoice2)]);
+ const grouped={...batch,accounts:[...batch.accounts,{id:invoice2.id,natureza:invoice2.natureza,saldo_aberto:40,data_vencimento:qaDate}],
+  methods:[...batch.methods,{method:'dinheiro',amount:40}]};
+ const approved=scopeFixture(nominate(grouped)),before=await h.snapshot();
+ assert.equal((await h.call({...grouped,accounts:[grouped.accounts[0],{...grouped.accounts[1],id:'qa-other-invoice'}]},approved)).status,403);
+ assert.equal((await h.call(grouped,{...approved,failAudit:true})).status,503);
+ assert.deepEqual(await h.snapshot(),before);
+ const result=await h.call(grouped,{...approved,full:true});
+ assert.equal(result.status,200,JSON.stringify(result.data));
+ assert.equal(result.data.results.length,2);
+ assert.equal(result.data.summary.remainingCents,0);
+ const after=await h.snapshot();
+ assert.equal(after.ledger.length,before.ledger.length+2);
+ assert.equal(after.batches.length,1);
+ assert.equal(after.receipts.length,2);
+ assert.deepEqual(after.ledger.filter(row=>grouped.accounts.some(account=>account.id===row.record_id)).map(row=>row.payload.saldo_aberto),[0,0]);
+ assert.equal((await h.call(grouped,{...approved,full:true})).data.idempotentReplay,true);
+ assert.deepEqual(await h.snapshot(),after);
 });

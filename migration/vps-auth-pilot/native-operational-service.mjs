@@ -373,15 +373,17 @@ export function createNativeOperationalService({withTransaction,record,key,push,
      }
     }
     // This hook exists solely for the isolated QA constructor; no production
-    // runtime setting maps to it. It always exits before mutation adapters.
+    // runtime setting maps to it. Only the dedicated transactional fixture
+    // with an exact nomination may reach the existing adapters.
     if(financeQa&&(write==='finance'||write==='batch')){
-     try{await checkFinanceReleaseQaMode({db,scope,body,mode:financeQa});}
+     let transactional=false;
+     try{transactional=await checkFinanceReleaseQaMode({db,scope,body,mode:financeQa});}
      catch(error){
-      if(error?.status===503&&['NATIVE_FINANCE_RELEASE_UNAVAILABLE','NATIVE_FINANCE_QA_WRONG_DATABASE','NATIVE_FINANCE_QA_GATE_OPEN'].includes(error.code))
+      if(error?.status===503&&['NATIVE_FINANCE_RELEASE_UNAVAILABLE','NATIVE_FINANCE_QA_WRONG_DATABASE','NATIVE_FINANCE_QA_GATE_OPEN','NATIVE_FINANCIAL_NOT_READY'].includes(error.code))
        return reply(503,error.code);
       throw error;
      }
-     return reply(503,'NATIVE_FINANCE_QA_DRY_RUN');
+     if(!transactional)return reply(503,'NATIVE_FINANCE_QA_DRY_RUN');
     }
     const runCore=async(operationBody,kind)=>{
      const {entities,readRecord,clientRevision,confirmed}=makeEntities({db,scope,companyId:operationBody.empresaId,write:kind==='task',body:operationBody,key:secret});

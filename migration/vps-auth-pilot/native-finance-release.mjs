@@ -67,11 +67,13 @@ export function requireNominalFinanceRelease({scope,body,nomination,now=Date.now
 // decision may be used only as a QA dry run response, before financial adapters.
 export const financeReleaseQaDatabase='nextos_finance_release_qa';
 export const financeReleaseQaRole='nextos_qa_finance_dry_run';
+export const financeReleaseQaTransactionRole='nextos_qa_finance_transaction';
 export function copyFinanceReleaseQaMode(value){
  if(value===undefined)return undefined;
- if(!plain(value)||Object.keys(value).some(k=>!['enabled','nomination'].includes(k))||value.enabled!==true||
+ if(!plain(value)||Object.keys(value).some(k=>!['enabled','nomination','phase'].includes(k))||value.enabled!==true||
+  (value.phase!==undefined&&value.phase!=='transactional_fixture')||
   (value.nomination!==undefined&&!validFinanceReleaseNomination(value.nomination)))throw TypeError('Invalid isolated finance QA mode');
- return Object.freeze({nomination:value.nomination===undefined?undefined:Object.freeze({...value.nomination})});
+ return Object.freeze({transactional:value.phase==='transactional_fixture',nomination:value.nomination===undefined?undefined:Object.freeze({...value.nomination})});
 }
 export async function checkFinanceReleaseQaMode({db,scope,body,mode}){
  const {rows}=await db.query(`SELECT current_database() AS database,current_user AS role,
@@ -82,13 +84,17 @@ export async function checkFinanceReleaseQaMode({db,scope,body,mode}){
     AND NOT pg_catalog.has_table_privilege(current_user,'nextos_native.operational_finance_gate','DELETE,TRUNCATE') AS gate_cannot_write
   FROM pg_catalog.pg_roles WHERE rolname=current_user AND NOT (rolsuper OR rolbypassrls)`);
  const settings=rows.length===1?rows[0]:null;
- if(settings?.database!==financeReleaseQaDatabase||settings.role!==financeReleaseQaRole||
+ const expectedRole=mode.transactional?financeReleaseQaTransactionRole:financeReleaseQaRole;
+ if(settings?.database!==financeReleaseQaDatabase||settings.role!==expectedRole||
   !Number.isInteger(settings.version)||settings.version<160000||settings.version>=170000||
-  settings.read_only!==true||settings.gate_can_read!==true||settings.gate_cannot_write!==true)
+  settings.read_only===mode.transactional||typeof settings.read_only!=='boolean'||settings.gate_can_read!==true||settings.gate_cannot_write!==true)
   fail(503,'NATIVE_FINANCE_QA_WRONG_DATABASE');
  if(!scope||!canPerform({...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true},'update','Financeiro'))
   fail(403,'NATIVE_FINANCE_RELEASE_SCOPE');
  requireNominalFinanceRelease({scope,body,nomination:mode.nomination});
  const gate=await db.query('SELECT settlement_ready FROM nextos_native.operational_finance_gate WHERE company_id=$1',[body.empresaId]);
- if(gate.rows.length>1||gate.rows.some(row=>row.settlement_ready!==false))fail(503,'NATIVE_FINANCE_QA_GATE_OPEN');
+ if(mode.transactional){
+  if(gate.rows.length!==1||gate.rows[0].settlement_ready!==true)fail(503,'NATIVE_FINANCIAL_NOT_READY');
+ }else if(gate.rows.length>1||gate.rows.some(row=>row.settlement_ready!==false))fail(503,'NATIVE_FINANCE_QA_GATE_OPEN');
+ return mode.transactional;
 }
