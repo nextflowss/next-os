@@ -49,3 +49,20 @@ export function changedTaskFields(initialForm, currentForm, lockedTask = null, c
   return Object.fromEntries(Object.entries(current).filter(([field, value]) =>
     JSON.stringify(value) !== JSON.stringify(initial[field])));
 }
+
+const pendingTaskMetadata = new Set(["titulo", "link_arquivo", "prazo", "prioridade", "checklist", "estimativa_horas", "descricao", "orcamento"]);
+
+// Only standalone project work in this rollout. Cycle/briefing/Drive and
+// workflow transitions have separate effects and their own release criteria.
+export function nativeProjectTaskIntent(previous, { userId, empresaId, profileId, id, task, data },
+  newId = () => globalThis.crypto.randomUUID()) {
+  if (!task?.projeto_id || task.ciclo_mensal_id || task.peca_conteudo_id ||
+      task.template_tarefa_id || task.status !== "pendente" ||
+      (id ? !Object.keys(data).every((key) => pendingTaskMetadata.has(key)) : data.dependencias?.length)) {
+    return null;
+  }
+  if (!userId || !empresaId || !profileId) throw new Error("A sessão de trabalho mudou. Reabra a tarefa antes de salvar.");
+  const payload = Object.entries(data).filter(([, value]) => value !== undefined).sort(([a], [b]) => a.localeCompare(b));
+  const scope = JSON.stringify([userId, empresaId, profileId, id || "", payload]);
+  return previous?.scope === scope ? previous : { scope, command: { commandId: newId(), empresaId, profileId } };
+}

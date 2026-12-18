@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changedTaskFields, mergeTaskRead, rowsAfterRead, taskEditablePayload } from "./task-state-consistency";
+import { changedTaskFields, nativeProjectTaskIntent, mergeTaskRead, rowsAfterRead, taskEditablePayload } from "./task-state-consistency";
 import { agendaPatchFromTask } from "../../../../base44/shared/agenda-task-state";
 
 const oldTask = { id: "task", titulo: "Editar", status: "pendente", responsavel_id: "old", updated_date: "2026-10-13T10:00:00" };
@@ -61,5 +61,34 @@ describe("regra real usada pelo backend da agenda", () => {
   });
   it("nao modifica compromissos arquivados", () => {
     expect(agendaPatchFromTask({ status: "cancelada" }, { ...event, arquivado: true }, "2026-10-14")).toEqual({});
+  });
+});
+
+describe("identidade do salvamento nativo de tarefa pendente em projeto", () => {
+  const context = { userId: "user", empresaId: "tenant", profileId: "profile",
+    task: { projeto_id: "project", status: "pendente" }, data: { descricao: "Notas", prazo: "2026-12-21" } };
+  it("reusa o comando na mesma intenção, mesmo se a resposta se perder", () => {
+    const first = nativeProjectTaskIntent(null, context, () => "persistiu-1");
+    const retry = nativeProjectTaskIntent(first, { ...context, data: { prazo: "2026-12-21", descricao: "Notas", campo: undefined } }, () => "nao-usado");
+    expect(retry).toBe(first);
+    const edit = { ...context, id: "task" };
+    expect(nativeProjectTaskIntent(first, edit, () => "edicao-1").command.commandId).toBe("edicao-1");
+  });
+  it("não reutiliza comando após mudar dados, usuário, empresa ou perfil", () => {
+    const first = nativeProjectTaskIntent(null, context, () => "uma-intencao");
+    for (const change of [{ userId: "outro" }, { empresaId: "outra" }, { profileId: "outro" },
+      { data: { ...context.data, descricao: "Outras notas" } }]) {
+      expect(nativeProjectTaskIntent(first, { ...context, ...change }, () => "nova-intencao").command.commandId).toBe("nova-intencao");
+    }
+    expect(() => nativeProjectTaskIntent(first, { ...context, profileId: "" })).toThrow(/sessão de trabalho/);
+  });
+  it("não mexe em status, dependências, ciclos e entregáveis", () => {
+    for (const task of [{ status: "concluida" }, { ciclo_mensal_id: "cycle" }, { peca_conteudo_id: "piece" }, { template_tarefa_id: "template" }]) {
+      expect(nativeProjectTaskIntent(null, { ...context, task: { ...context.task, ...task } })).toBeNull();
+    }
+    expect(nativeProjectTaskIntent(null, { ...context, data: { dependencias: ["blocker"] } })).toBeNull();
+    for (const data of [{ status: "concluida" }, { responsavel_id: "new" }, { projeto_id: "different" }, { comentario_ia: "novo" }]) {
+      expect(nativeProjectTaskIntent(null, { ...context, id: "task", data })).toBeNull();
+    }
   });
 });

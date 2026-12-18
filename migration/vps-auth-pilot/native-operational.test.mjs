@@ -881,3 +881,34 @@ test('CRM marker stays off by default and launcher accepts only a nominal review
   {crmDuplicateMarkerAuthorization:{...authorization,unknown:false}}])
   assert.throws(()=>parsePrivateSettings({...base,googleOnly:true,crmDuplicateMarkerAuthorization:authorization,...extra}),/PRIVATE_RUNTIME_CONFIG_INVALID/);
 });
+
+test('pending project task writes use the existing PostgreSQL gate, profile, receipt and rollback',async t=>{
+ const h=await harness(t);
+ const client={id:'c1',empresa_id:scopeId,nome:'Cliente teste',tipo_pessoa:'pf',status:'ativo',arquivado:false};
+ await h.db.query('INSERT INTO nextos_native.client(company_id,client_id,payload) VALUES($1,$2,$3::jsonb)',[scopeId,client.id,JSON.stringify(client)]);
+ const project=make('Projeto','project',scopeId,{nome_projeto:'Projeto teste',cliente_id:'c1',status:'planejamento',tipo_projeto:'servico_avulso'});
+ await h.db.query('INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES($1,$2,$3,$4::jsonb)',[project.company,project.resource,project.id,JSON.stringify(project.payload)]);
+ const data={titulo:'Projeto / pendente QA',ciclo_mensal_id:'',projeto_id:'project',cliente_id:'c1',peca_conteudo_id:'',template_tarefa_id:'',
+   link_arquivo:'',ordem:0,prazo:'2026-12-22',prioridade:'normal',produto:'',responsavel:'Pessoa QA',responsavel_id:'access-prod',
+   responsaveis_ids:['access-prod'],status:'pendente',tipo:'outro',checklist:'',dependencias:[],descricao:'Notas QA',concluida:false};
+ const cmd={resource:'Tarefa',operation:'command',action:'create',commandId:'native-task-retry-fixture',data};
+ assert.equal((await h.call(cmd)).status,503);
+ await h.db.query("INSERT INTO nextos_native.module_lifecycle_gate VALUES($1,'Tarefa',true)",[scopeId]);
+ assert.equal((await h.call({...cmd,data:{...data,comentario_ia:''}})).status,400);
+ assert.equal((await h.call({...cmd,empresaId:otherId})).status,403);
+ assert.equal((await h.call(cmd,h.finance)).status,403);
+ const first=await h.call(cmd); assert.equal(first.status,200,JSON.stringify(first.body));
+ assert.equal(first.body.auditRecorded,true);
+ const id=first.body.record.id;
+ const replay=await h.call(cmd); assert.equal(replay.status,200,JSON.stringify(replay.body)); assert.equal(replay.body.record.id,id); assert.equal(replay.body.idempotentReplay,true);
+ assert.equal((await h.call({...cmd,data:{...data,descricao:'Intent different'}})).status,409);
+ const edit={...cmd,id,action:'update',commandId:'native-task-edit-fixture',data:{descricao:'Persistiu em PG16'}};
+ const result=await h.call(edit); assert.equal(result.status,200,JSON.stringify(result.body));
+ assert.equal((await h.call(edit)).body.idempotentReplay,true);
+ h.failAudit();
+ assert.equal((await h.call({...edit,commandId:'native-task-rollback-fixture',data:{descricao:'Nao pode persistir'}})).status,503);
+ h.restoreAudit();
+ const {rows}=await h.db.query("SELECT payload,revision::int FROM nextos_native.operational_record WHERE company_id=$1 AND resource='Tarefa' AND payload->>'projeto_id'='project'",[scopeId]);
+ assert.equal(rows.length,1); assert.equal(rows[0].payload.descricao,'Persistiu em PG16'); assert.equal(rows[0].payload.status,'pendente'); assert.equal(rows[0].revision,2);
+ assert.equal((await h.db.query("SELECT count(*)::int AS n FROM nextos_native.module_lifecycle_command WHERE resource='Tarefa'")).rows[0].n,2);
+});
