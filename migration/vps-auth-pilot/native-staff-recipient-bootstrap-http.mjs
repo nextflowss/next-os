@@ -2,6 +2,7 @@ import {
  allowedStaffRecipientBootstrapOrigin,exactBootstrapFields,staffRecipientBootstrapOrigin,staffRecipientBootstrapPath,staffRecipientBootstrapTtlMs,
  staffRecipientBootstrapVersion,validBootstrapTick,validStaffRecipientBootstrap,
 } from './native-staff-recipient-bootstrap-contract.mjs';
+import {createPrivateStaffEnvelopeHttp,staffEnvelopePath} from './native-staff-envelope-http.mjs';
 
 const protectedHeaders={
  'Cache-Control':'private, no-store',
@@ -43,14 +44,17 @@ export function createPrivateStaffRecipientBootstrapHttp({authorizeBootstrap,ori
 
 // Optional candidate composition. The resolver is provided by a separately
 // reviewed private ingress/session deployment, never inferred from headers.
-export function withPrivateStaffRecipientBootstrap(fallback,{authorizeBootstrap,origin=staffRecipientBootstrapOrigin,now=Date.now}={}){
- if(typeof fallback!=='function'||!allowedStaffRecipientBootstrapOrigin(origin)||typeof now!=='function')
+export function withPrivateStaffRecipientBootstrap(fallback,{authorizeBootstrap,authorizeEnvelopeRecipient,origin=staffRecipientBootstrapOrigin,now=Date.now}={}){
+ if(typeof fallback!=='function'||!allowedStaffRecipientBootstrapOrigin(origin)||typeof now!=='function'||
+    (authorizeEnvelopeRecipient!==undefined&&typeof authorizeBootstrap!=='function'))
   throw Error('STAFF_RECIPIENT_BOOTSTRAP_CAPABILITY_REQUIRED');
  const bootstrap=authorizeBootstrap===undefined?undefined:createPrivateStaffRecipientBootstrapHttp({authorizeBootstrap,origin,now});
+ const envelope=authorizeEnvelopeRecipient===undefined?undefined:
+  createPrivateStaffEnvelopeHttp({authorizeRecipient:authorizeEnvelopeRecipient,origin,now});
  return (req,res)=>{
-  if(typeof req.url==='string'&&req.url.split('?',1)[0]===staffRecipientBootstrapPath){
-   return bootstrap?bootstrap(req,res):deny(res);
-  }
+  const path=typeof req.url==='string'?req.url.split('?',1)[0]:null;
+  if(path===staffRecipientBootstrapPath)return bootstrap?bootstrap(req,res):deny(res);
+  if(path===staffEnvelopePath)return envelope?envelope(req,res):deny(res);
   return fallback(req,res);
  };
 }

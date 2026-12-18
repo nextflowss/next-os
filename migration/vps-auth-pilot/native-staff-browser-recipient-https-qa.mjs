@@ -10,8 +10,14 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createStaffDevicePossessionChallenge} from './native-staff-device-possession.mjs';
 import {createSealedPrivateStaffDelivery} from './native-staff-sealed-delivery.mjs';
-import {createPrivateStaffEnvelopeHttp,staffEnvelopePath} from './native-staff-envelope-http.mjs';
+import {staffEnvelopePath} from './native-staff-envelope-http.mjs';
+import {staffRecipientBootstrapPath} from './native-staff-recipient-bootstrap-contract.mjs';
+import {withPrivateStaffRecipientBootstrap} from './native-staff-recipient-bootstrap-http.mjs';
 
+const origins=['https://nextflowss.com','https://www.nextflowss.com'];
+const origin=process.argv[2]??origins[0];
+assert.ok(process.argv.length<=3&&origins.includes(origin),'unexpected local fixture origin');
+const host=new URL(origin).hostname;
 const work=await mkdtemp(join(tmpdir(),'nextos-recipient-browser-qa-'));
 const receipt='a0123456-789a-4bcd-8def-0123456789ab',code='fixture-org.'+'x'.repeat(43);
 let chrome,server,challenge,fixturePacket,issued=false,accepted=false;
@@ -21,24 +27,33 @@ verified.catch(()=>{});
 const timeout=setTimeout(()=>rejectResult(Error('Chromium recipient proof timed out')),12000);
 try{
  const keyFile=join(work,'localhost.key'),certFile=join(work,'localhost.crt');
- execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=nextflowss.com',
-  '-addext','subjectAltName=DNS:nextflowss.com','-keyout',keyFile,'-out',certFile],{stdio:'ignore'});
+ execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN='+host,
+  '-addext','subjectAltName=DNS:'+host,'-keyout',keyFile,'-out',certFile],{stdio:'ignore'});
  const cert=await readFile(certFile);
  const spki=createHash('sha256').update(new X509Certificate(cert).publicKey.export({type:'spki',format:'der'})).digest('base64');
- const module=await readFile(new URL('./native-staff-browser-recipient.mjs',import.meta.url));
+ const modules=new Map(await Promise.all(['native-staff-browser-recipient.mjs','native-staff-recipient-bootstrap-client.mjs',
+  'native-staff-recipient-bootstrap-contract.mjs'].map(async name=>['/fixture-only/'+name,await readFile(new URL('./'+name,import.meta.url))])));
  const [start,prove,done]=['/fixture-only/start','/fixture-only/prove','/fixture-only/done'];
  const envelope=staffEnvelopePath,google='/auth/first-access/google';
- const origin='https://nextflowss.com';
- const takeEnvelope=createPrivateStaffEnvelopeHttp({origin,async authorizeRecipient(req){
-  if(req.headers.cookie!=='__Host-nextos-qa-grant=fixture-only'||!challenge)return null;
-  return {verified:true,receipt,recipientRef:challenge.verifiedScope.recipientRef,
-   sessionExpiresAt:Date.now()+30_000,async takeOnce(exactReceipt){
-    assert.equal(exactReceipt,receipt);
-    assert.ok(fixturePacket&&!issued);issued=true;
-    return JSON.stringify(fixturePacket);
-   }};
- }});
  const reviewed={company:'fixture-org',identity:'qa-staff',reviewRef:'a'.repeat(24),channelRef:'h'.repeat(43)};
+ const privateCookie='__Host-nextos-qa-grant=fixture-only';
+ const approvedAt=Date.now();
+ const protectedRecipient=withPrivateStaffRecipientBootstrap(()=>{throw Error('unexpected private path');},{
+  origin,async authorizeBootstrap(req){
+   if(req.headers.cookie!==privateCookie)return null;
+   return {verified:true,purpose:'private_recipient_enrollment',role:'producao',
+    scope:{origin,...reviewed},authenticatedAtMs:approvedAt,expiresAtMs:approvedAt+60000};
+  },
+  async authorizeEnvelopeRecipient(req){
+   if(req.headers.cookie!==privateCookie||!challenge)return null;
+   return {verified:true,receipt,recipientRef:challenge.verifiedScope.recipientRef,
+    sessionExpiresAt:Date.now()+30_000,async takeOnce(exactReceipt){
+     assert.equal(exactReceipt,receipt);
+     assert.ok(fixturePacket&&!issued);issued=true;
+     return JSON.stringify(fixturePacket);
+    }};
+  },
+ });
  const send=(res,body,headers={})=>{
   res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store',...headers});res.end(JSON.stringify(body));
  };
@@ -48,19 +63,18 @@ try{
   return chunks;
  }
  async function serve(req,res){
-  if(req.method==='GET'&&req.url==='/fixture-only/module.js'){
-   res.writeHead(200,{'Content-Type':'text/javascript','Cache-Control':'no-store'});res.end(module);return;
+  if(req.method==='GET'&&modules.has(req.url)){
+   res.writeHead(200,{'Content-Type':'text/javascript','Cache-Control':'no-store'});res.end(modules.get(req.url));return;
   }
   if(req.method==='GET'&&req.url==='/'){
-   const scopes=JSON.stringify({origin,...reviewed});
-   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
+   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
+    'Set-Cookie':privateCookie+'; Secure; HttpOnly; SameSite=Strict; Path=/'});
    res.end(`<!doctype html><meta charset="utf-8"><title>Private browser fixture</title>
 <script type="module">
- import {createBrowserStaffRecipientSession} from '/fixture-only/module.js';
- const scope=${scopes};
+ import {bootstrapBrowserStaffRecipientSession} from '/fixture-only/native-staff-recipient-bootstrap-client.mjs';
  const post=(path,value)=>fetch(path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(value)});
  try{
-  const d=await createBrowserStaffRecipientSession({reviewedScope:scope});
+  const d=await bootstrapBrowserStaffRecipientSession({origin:${JSON.stringify(origin)}});
   const challenge=await (await post('${start}',d.device)).json();
   const proof=await d.answerOnce(challenge);
   const {receipt}=await (await post('${prove}',proof)).json();
@@ -70,7 +84,7 @@ try{
 </script>`);return;
   }
   assert.equal(req.method,'POST');assert.equal(req.headers.origin,origin);
-  if(req.url===envelope)return takeEnvelope(req,res);
+  if(req.url===envelope||req.url===staffRecipientBootstrapPath)return protectedRecipient(req,res);
   const raw=await body(req);
   if(req.url===start){
    const metadata=JSON.parse(raw);
@@ -109,7 +123,7 @@ try{
  });
  server.listen(0,'127.0.0.1');
  await once(server,'listening');
- const resolver='--host-resolver-rules=MAP nextflowss.com 127.0.0.1:'+server.address().port+', MAP * ~NOTFOUND';
+ const resolver='--host-resolver-rules=MAP '+host+' 127.0.0.1:'+server.address().port+', MAP * ~NOTFOUND';
  chrome=spawn(process.env.NEXTOS_QA_CHROME??'chromium',[
   '--headless','--no-sandbox','--disable-dev-shm-usage','--disable-background-networking','--no-first-run',
   '--proxy-server=direct://',resolver,

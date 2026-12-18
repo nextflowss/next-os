@@ -11,7 +11,7 @@ const sample='fixture-org.'+'x'.repeat(43);
 
 const request=(props={})=>({
  method:'POST',url:staffEnvelopePath,socket:{encrypted:true},
- headers:{host:'nextflowss.com',origin,'sec-fetch-site':'same-origin','content-length':'0'},...props,
+ headers:{host:'nextflowss.com',origin,'sec-fetch-site':'same-origin','content-length':'0',cookie:'fixture-unverified'},...props,
 });
 async function call(handler,req=request()){
  const response={};
@@ -68,7 +68,7 @@ test('external origins, unencrypted requests, URL parameters and request bodies 
   request({method:'GET'}),request({url:staffEnvelopePath+'?receipt='+receipt}),
   request({socket:{encrypted:false}}),
   ...[{origin:'https://other.example.invalid'},{host:'other.example.invalid'},{'sec-fetch-site':'cross-site'},
-   {'content-length':'1'},{'transfer-encoding':'chunked'}].map(changes=>request({headers:{...request().headers,...changes}})),
+   {'content-length':'1'},{'transfer-encoding':'chunked'},{cookie:undefined},{cookie:'  '},{authorization:'fixture-bearer'}].map(changes=>request({headers:{...request().headers,...changes}})),
  ]){
   assert.deepEqual(await call(handler,bad),await call(handler,request({method:'HEAD'})));
  }
@@ -94,5 +94,27 @@ test('wrong-scope packet, extra fields and expiry during retrieval never return 
   const denied=await call(handler);
   assert.equal(denied.status,404);
   assert.equal(denied.body,'{"error":"not_found"}');
+ }
+});
+
+test('allows the explicitly selected WWW origin without making apex and WWW interchangeable',async()=>{
+ const www='https://www.nextflowss.com';
+ const {packet,recipientRef}=await sealed();
+ let claims=0;
+ const handler=createPrivateStaffEnvelopeHttp({origin:www,now:()=>tick,authorizeRecipient(req){
+  claims++;
+  return req.headers.cookie==='fixture-verified'?claimFor(recipientRef,async()=>JSON.stringify(packet)):null;
+ }});
+ const strictHeaders={...request().headers,host:'www.nextflowss.com',origin:www,cookie:'fixture-verified'};
+ for(const change of [{host:'nextflowss.com'},{origin},{origin:'https://www.nextflowss.com:444'}]){
+  assert.equal((await call(handler,request({headers:{...strictHeaders,...change}}))).status,404);
+ }
+ assert.equal(claims,0);
+ const response=await call(handler,request({headers:strictHeaders}));
+ assert.equal(response.status,200);
+ assert.equal(JSON.parse(response.body).receipt,receipt);
+ assert.equal(claims,1);
+ for(const unsafe of ['http://www.nextflowss.com','https://www.nextflowss.com:444','https://www.nextflowss.com/','https://other.nextflowss.com']){
+  assert.throws(()=>createPrivateStaffEnvelopeHttp({origin:unsafe,authorizeRecipient(){}}),/STAFF_ENVELOPE_CHANNEL_REQUIRED/);
  }
 });

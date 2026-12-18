@@ -6,6 +6,7 @@ import {
  staffRecipientBootstrapOrigin as origin,staffRecipientBootstrapWwwOrigin as www,staffRecipientBootstrapPath as path,
 } from './native-staff-recipient-bootstrap-contract.mjs';
 import {createPrivateStaffRecipientBootstrapHttp,withPrivateStaffRecipientBootstrap} from './native-staff-recipient-bootstrap-http.mjs';
+import {staffEnvelopePath} from './native-staff-envelope-http.mjs';
 import {bootstrapBrowserStaffRecipientSession} from './native-staff-recipient-bootstrap-client.mjs';
 
 function fixture(overrides={},site=origin,compose=false){
@@ -168,6 +169,8 @@ test('optional composition never forwards an unconfigured or malformed bootstrap
  }
  assert.equal(await invoke(path),404);
  assert.equal(await invoke(path+'?scope=untrusted'),404);
+ assert.equal(await invoke(staffEnvelopePath),404);
+ assert.equal(await invoke(staffEnvelopePath+'?receipt=untrusted'),404);
  assert.equal(await invoke('/auth/providers'),204);
  assert.equal(calls,1);
  const enabled=fixture({},www,true);
@@ -176,4 +179,5 @@ test('optional composition never forwards an unconfigured or malformed bootstrap
  assert.equal(enabled.getCalls(),0);
  assert.throws(()=>withPrivateStaffRecipientBootstrap(()=>{},{origin:'https://outside.invalid'}),/CAPABILITY_REQUIRED/);
  assert.throws(()=>withPrivateStaffRecipientBootstrap(()=>{},{authorizeBootstrap:null}),/CAPABILITY_REQUIRED/);
+ assert.throws(()=>withPrivateStaffRecipientBootstrap(()=>{},{origin:www,authorizeEnvelopeRecipient(){}}),/CAPABILITY_REQUIRED/);
 });

@@ -180,6 +180,24 @@ describe("UsuariosAcessosPanel isolado da Base44", () => {
     expect(screen.getByText("1 ativo(s)")).toBeTruthy();
   });
 
+  it("distingue primeiro acesso Google de convite legado sem expor envio nem reenviar pelo Base44", async () => {
+    mocks.nativeSession = true;
+    await renderLoaded([profile({ status: "pendente_ativacao" })]);
+    expect(screen.getByText("Aguardando ativação")).toBeTruthy();
+    expect(screen.getByText(/própria conta Google autorizada/)).toBeTruthy();
+    expect(screen.getByText(/envio de convites ainda não está disponível neste painel/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /convidar|reenviar convite/i })).toBeNull();
+    expect(mocks.inviteNativeUser).not.toHaveBeenCalled();
+    expect(mocks.retryNativeInvite).not.toHaveBeenCalled();
+  });
+
+  it("não mostra o aviso de primeiro acesso se não houver perfis pendentes visíveis", async () => {
+    mocks.nativeSession = true;
+    await renderLoaded([profile(), profile({ id: "old", status: "pendente_ativacao", arquivado: true })]);
+    expect(screen.queryByText(/própria conta Google autorizada/)).toBeNull();
+    expect(screen.getByText("1 ativo(s)")).toBeTruthy();
+  });
+
   it("envia convite pelo backend e só confirma sucesso real", async () => {
     await renderLoaded([profile({ status: "convidado", user_id: "", convite_nativo_enviado_em: "" })]);
     fireEvent.click(screen.getByRole("button", { name: "Convidar" }));

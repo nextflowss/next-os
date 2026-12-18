@@ -1,5 +1,7 @@
 // Private recipient delivery boundary. Deliberately not mounted by the
 // runtime: callers must supply independently verified recipient sessions.
+import {allowedStaffRecipientBootstrapOrigin} from './native-staff-recipient-bootstrap-contract.mjs';
+
 export const staffEnvelopePath='/auth/first-access/envelope';
 const receiptId=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const ref=/^[A-Za-z0-9_-]{43}$/;
@@ -39,14 +41,14 @@ function validPacket(raw,receipt,recipientRef,tick){
 // backed by the recipient's own restricted DB role. It must not accept a
 // recipient, role or receipt derived from caller-supplied parameters.
 export function createPrivateStaffEnvelopeHttp({origin,authorizeRecipient,now=Date.now}={}){
- const u=new URL(origin);
- if(u.protocol!=='https:'||u.origin!==origin||u.hostname!=='nextflowss.com'||u.port||
-   typeof authorizeRecipient!=='function'||typeof now!=='function')throw TypeError('STAFF_ENVELOPE_CHANNEL_REQUIRED');
+ if(!allowedStaffRecipientBootstrapOrigin(origin)||typeof authorizeRecipient!=='function'||typeof now!=='function')
+  throw TypeError('STAFF_ENVELOPE_CHANNEL_REQUIRED');
+ const host=new URL(origin).host;
  return async(req,res)=>{
   const h=req.headers;
   if(!exactPath(req)||req.method!=='POST'||req.socket?.encrypted!==true||
-   h.host!==u.host||h.origin!==origin||h['sec-fetch-site']!=='same-origin'||
-   h['transfer-encoding']!==undefined||(h['content-length']!==undefined&&h['content-length']!=='0'))return denied(res);
+   h?.host!==host||h.origin!==origin||h['sec-fetch-site']!=='same-origin'||
+   typeof h.cookie!=='string'||!h.cookie.trim()||h.authorization!==undefined||h['transfer-encoding']!==undefined||(h['content-length']!==undefined&&h['content-length']!=='0'))return denied(res);
   try{
    const claim=await authorizeRecipient(req);
    const tick=now();
