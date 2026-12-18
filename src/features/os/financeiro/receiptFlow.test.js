@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { presentConfirmedReceipt } from "./receiptFlow";
+import { findNativeReceiptMovement, presentConfirmedReceipt } from "./receiptFlow";
 import { paymentReceiptData } from "./paymentReceipt";
 
 const confirmed = { id: "cash-1", baixa_id: "operation-1", baixa_tipo: "parcial", total_previsto: 250 };
@@ -103,5 +103,47 @@ describe("recibo apos baixa financeira confirmada", () => {
     history.resolve([confirmed]);
     await request;
     expect(previewReceipt).toHaveBeenCalledOnce();
+  });
+});
+
+describe("recibo individual nativo", () => {
+  const accountId = "invoice";
+  const criteria = { accountId, baixaId: "operation-1", movementId: "cash-1" };
+  const current = { ...confirmed, financeiro_origem_id: accountId, status_pagamento: "pago", arquivado: false };
+  const reversal = { id: "reverse-1", baixa_id: "reverse-operation", baixa_tipo: "estorno",
+    financeiro_origem_id: accountId, baixa_estorno_de_id: current.id, status_pagamento: "pago" };
+  it("aceita exatamente a baixa vigente da conta e rejeita baixa de outra conta", () => {
+    expect(findNativeReceiptMovement([current], criteria)).toBe(current);
+    expect(findNativeReceiptMovement([{ ...current, financeiro_origem_id: "other" }], criteria)).toBeNull();
+    expect(findNativeReceiptMovement([{ ...current, id: "other" }], criteria)).toBeNull();
+  });
+  it("rejeita estorno, baixa arquivada ou não paga, duplicidade e histórico possivelmente truncado", () => {
+    for (const history of [
+      [current, reversal], [{ ...current, arquivado: true }], [{ ...current, status_pagamento: "cancelado" }],
+      [current, current], Array(500).fill(current),
+    ]) expect(findNativeReceiptMovement(history, criteria)).toBeNull();
+  });
+  it("não abre automaticamente um recibo estornado, mas atualiza a listagem", async () => {
+    const previewReceipt = vi.fn(), refreshFinancials = vi.fn();
+    const result = await presentConfirmedReceipt({
+      baixaId: current.baixa_id, nativeAccountId: accountId, loadHistory: async () => [current, reversal],
+      previewReceipt, refreshFinancials,
+    });
+    expect(result).toEqual({ entry: null, opened: false });
+    expect(previewReceipt).not.toHaveBeenCalled();
+    expect(refreshFinancials).toHaveBeenCalledOnce();
+  });
+  it("não abre recibo nem refaz consulta se a sessão mudou durante a leitura", async () => {
+    const history = deferred(), previewReceipt = vi.fn(), refreshFinancials = vi.fn();
+    let currentScope = true;
+    const request = presentConfirmedReceipt({
+      baixaId: current.baixa_id, nativeAccountId: accountId, loadHistory: () => history.promise,
+      previewReceipt, refreshFinancials, isCurrent: () => currentScope,
+    });
+    currentScope = false;
+    history.resolve([current]);
+    expect(await request).toEqual({ entry: null, opened: false });
+    expect(previewReceipt).not.toHaveBeenCalled();
+    expect(refreshFinancials).not.toHaveBeenCalled();
   });
 });
