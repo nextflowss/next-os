@@ -643,3 +643,33 @@ test('original native /os branding and proposal issuer read reconciled PostgreSQ
  await assert.rejects(createPrivateHandler({...configuration,companyIdentityRead}),/ROLE_INVALID/);
  await sql('RESET ROLE');
 });
+
+test('admin roster lists active staff and staged profiles only in the selected company',async t=>{
+ const h=await harness(t), op={operation:'list_access_profiles'};
+ assert.equal((await h.call(op)).status,403);
+ const adminToken='A'.repeat(43);
+ const add=async(id,role,papel,company,enabled,arquivado=false)=>{
+  const profile={id:'access-'+id,user_id:id,empresa_id:company,nome:id,email_normalizado:id+'@example.invalid',
+   papel,status:'ativo',arquivado,modulos_habilitados:papel==='admin'?['usuarios']:['tarefas'],categorias_responsabilidade:[],
+   observacoes:'private-fixture',whatsapp_numero_autorizado:'private-phone'};
+  await h.db.query('INSERT INTO nextos_auth.identity(id,email,password_hash,enabled) VALUES($1,$2,$3,$4)',[id,profile.email_normalizado,'scrypt.v1.'+'a'.repeat(32)+'.'+'b'.repeat(64),enabled]);
+  await h.db.query('INSERT INTO nextos_auth.membership VALUES($1,$2,$3,$4)',[id,company,role,enabled]);
+  await h.db.query('INSERT INTO nextos_native.operational_profile VALUES($1,$2,$3,$4::jsonb)',[company,id,profile.id,JSON.stringify(profile)]);
+ };
+ await add('manager','admin','admin',scopeId,true);
+ await add('pending','operations','producao',scopeId,false);
+ await add('archived','operations','producao',scopeId,false,true);
+ await add('foreign','operations','producao',otherId,true);
+ await h.db.query("INSERT INTO nextos_auth.session SELECT $1,id,credential_version,now()+interval '1 hour' FROM nextos_auth.identity WHERE id='manager'",[createHash('sha256').update(adminToken).digest('hex')]);
+ const r=await h.call(op,adminToken);
+ assert.equal(r.status,200,JSON.stringify(r.body));
+ assert.equal(r.body.readOnly,true);
+ assert.equal(r.body.profiles.find(x=>x.id==='access-prod').status,'ativo');
+ assert.equal(r.body.profiles.find(x=>x.id==='access-pending').status,'pendente_ativacao');
+ assert.ok(!JSON.stringify(r.body).match(/private-fixture|private-phone|access-foreign|access-archived|password|scrypt/));
+ assert.equal((await h.call({...op,empresaId:otherId},adminToken)).status,403);
+ assert.equal((await h.call({...op,empresaId:undefined},adminToken)).status,400);
+ h.failAudit();assert.equal((await h.call(op,adminToken)).status,503);h.restoreAudit();
+ await h.db.query("UPDATE nextos_auth.session SET expires_at=now() WHERE identity_id='manager'");
+ assert.equal((await h.call(op,adminToken)).status,403);
+});

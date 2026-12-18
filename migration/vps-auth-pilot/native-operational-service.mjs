@@ -1,6 +1,6 @@
 import {createHash,createHmac} from 'node:crypto';
 import {handleRequest} from '../../base44/shared/function-handlers/nextosAuthorizedDataCore.ts';
-import {NEXTOS_MODULES,PLAN_MAX_MODULES,resolveAccessProfile,policyMetadata,canPerform} from '../../base44/shared/nextos-access.ts';
+import {NEXTOS_MODULES,PLAN_MAX_MODULES,resolveAccessProfile,policyMetadata,canPerform,getEffectiveModules} from '../../base44/shared/nextos-access.ts';
 import {publicResponsibleProfile} from '../../base44/shared/responsible-users.ts';
 import {createFinanceSettlementAdapter,normalizeNativeSettlement,normalizeNativeReversal} from './native-finance-settlement.mjs';
 import {normalizeFinanceBatch,executeNativeFinanceBatch} from './native-finance-batch.mjs';
@@ -47,7 +47,7 @@ function validatedScope(row,companyId){
 function checkedBody(body,{companyIdentityRead}){
  if(body?.operation==='native_push')return 'push';
  if(!plain(body)||!validId(body.empresaId))throw fail(400,'INVALID_NATIVE_SCOPE');
- if(body.operation==='resolve_current_access'&&Object.keys(body).every(k=>['operation','empresaId'].includes(k)))return false;
+ if(['resolve_current_access','list_access_profiles'].includes(body.operation)&&Object.keys(body).every(k=>['operation','empresaId'].includes(k)))return false;
  if(body.operation==='list_responsible_directory'){
   if(!responsibleResources.has(body.resource)||Object.keys(body).some(k=>!['operation','empresaId','resource'].includes(k)))throw fail(400,'INVALID_RESPONSIBLE_RESOURCE');
   return false;
@@ -215,6 +215,37 @@ export function createNativeOperationalService({withTransaction,record,key,push,
      const companyIdentity=await readNativeCompanyIdentity(db,body.empresaId,{includeLegal});
      await record({action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId});
      return Response.json(proposal?{companyIdentity}:{companyBranding:companyIdentity});
+    }
+    if(body.operation==='list_access_profiles'){
+     const actor={...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true};
+     if(!canPerform(actor,'manage_users','UsuarioAcesso')){
+      await record({action:'access',outcome:'denied'});
+      return reply(403,'FORBIDDEN');
+     }
+     // This is the selected company's administrative directory, not the
+     // responsible-user picker. Do not expose credentials or other companies.
+     const {rows:listed}=await db.query(`SELECT p.profile_id AS id,p.identity_id AS identity,i.email,m.role,
+       i.enabled AS "identityEnabled",m.enabled AS "memberEnabled",p.payload AS profile
+      FROM nextos_native.operational_profile p
+      JOIN nextos_auth.membership m ON m.company_id=p.company_id AND m.identity_id=p.identity_id
+      JOIN nextos_auth.identity i ON i.id=p.identity_id
+      WHERE p.company_id=$1 AND p.payload->'arquivado'='false'::jsonb
+      ORDER BY p.profile_id LIMIT 501`,[body.empresaId]);
+     if(listed.length>500)throw fail(503,'NATIVE_SCOPE_INCOMPLETE');
+     const profiles=listed.map(row=>{
+      const p=row.profile;
+      if(!plain(p)||!validId(row.id)||!validId(row.identity)||p.id!==row.id||p.user_id!==row.identity||
+        p.empresa_id!==body.empresaId||p.arquivado!==false||!Object.hasOwn(roles,row.role)||p.papel!==roles[row.role]||
+        typeof row.email!=='string'||row.email!==p.email_normalizado||
+        !['ativo','convidado','suspenso','revogado'].includes(p.status)||
+        typeof row.memberEnabled!=='boolean'||typeof row.identityEnabled!=='boolean')throw fail(503,'NATIVE_SCOPE_MISMATCH');
+      const enabled=p.status==='ativo'&&row.memberEnabled&&row.identityEnabled;
+      return {id:row.id,nome:String(p.nome||'').trim().slice(0,160),email_normalizado:row.email,papel:p.papel,
+       status:enabled?'ativo':['revogado','suspenso'].includes(p.status)?p.status:'pendente_ativacao',
+       effectiveModules:enabled?getEffectiveModules({...p,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true}):[]};
+     }).sort((a,b)=>(a.nome||a.email_normalizado).localeCompare(b.nome||b.email_normalizado,'pt-BR'));
+     await record({action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId});
+     return Response.json({profiles,readOnly:true});
     }
     if(body.operation==='list_responsible_directory'){
      const profile={...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true};
