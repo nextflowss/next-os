@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   nativeSession: false,
+  scope: "qa-scope",
+  canArchive: true,
   ensure: { mutateAsync: vi.fn(), isPending: false },
   save: { mutateAsync: vi.fn(), isPending: false },
   remove: { mutateAsync: vi.fn(), isPending: false },
@@ -24,8 +26,9 @@ vi.mock("react-hook-form", () => ({
 }));
 vi.mock("@/components/os/ResponsibleUserSelect", () => ({ ResponsibleUserSelect: () => <div>Responsible select</div> }));
 vi.mock("@hookform/resolvers/zod", () => ({ zodResolver: () => undefined }));
-vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ canPerform: () => true, empresaId: "qa-company", user: { id: "qa-staff" } }) }));
+vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ canPerform: action => action !== "archive" || mocks.canArchive, empresaId: "qa-company", user: { id: "qa-staff" } }) }));
 vi.mock("@/lib/app-params", () => ({ appParams: { get nativeSession() { return mocks.nativeSession; } } }));
+vi.mock("@/services/access/operational-cache", () => ({ getOperationalAccessScope: () => mocks.scope }));
 vi.mock("@/hooks/next-os/useNextOS", () => ({
   useEnsureDriveStructureMutation: () => mocks.ensure,
   useSaveClienteMutation: () => mocks.save,
@@ -39,8 +42,10 @@ vi.mock("@/components/shared/FormField", () => ({
   formControlClassName: "input",
 }));
 vi.mock("@/components/ui/alert-dialog", () => ({
-  AlertDialog: ({ children }) => <>{children}</>, AlertDialogAction: ({ children }) => <button>{children}</button>,
-  AlertDialogCancel: ({ children }) => <button>{children}</button>, AlertDialogContent: ({ children }) => <div>{children}</div>,
+  AlertDialog: ({ open, children }) => open ? <>{children}</> : null,
+  AlertDialogAction: ({ children, onClick, disabled }) => <button onClick={onClick} disabled={disabled}>{children}</button>,
+  AlertDialogCancel: ({ children, disabled }) => <button disabled={disabled}>{children}</button>,
+  AlertDialogContent: ({ children }) => <div role="alertdialog">{children}</div>,
   AlertDialogDescription: ({ children }) => <p>{children}</p>, AlertDialogFooter: ({ children }) => <div>{children}</div>,
   AlertDialogHeader: ({ children }) => <div>{children}</div>, AlertDialogTitle: ({ children }) => <h2>{children}</h2>,
 }));
@@ -54,6 +59,8 @@ describe("ClienteModal e estrutura do Drive", () => {
     vi.clearAllMocks();
     mocks.ensure.isPending = false;
     mocks.nativeSession = false;
+    mocks.scope = "qa-scope";
+    mocks.canArchive = true;
   });
 
   it("mantém o modal de edição aberto e troca o botão imediatamente", async () => {
@@ -133,5 +140,51 @@ describe("ClienteModal e estrutura do Drive", () => {
     await act(async () => { fireEvent.submit(form); });
     expect(mocks.save.mutateAsync).toHaveBeenNthCalledWith(2, submitted);
     expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+  });
+  it("aguarda confirmação auditada de arquivamento, bloqueia duplo clique e repete a mesma intenção", async () => {
+    mocks.nativeSession = true;
+    let rejectAttempt;
+    let confirmAttempt;
+    mocks.remove.mutateAsync
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectAttempt = reject; }))
+      .mockImplementationOnce(() => new Promise(resolve => { confirmAttempt = resolve; }));
+    const onOpenChange = vi.fn();
+    render(<ClienteModal open onOpenChange={onOpenChange} cliente={{ ...cliente, empresa_id: "qa-company" }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Arquivar cliente" }));
+    const confirmation = screen.getByRole("button", { name: "Arquivar" });
+    expect(fireEvent.click(confirmation)).toBe(false);
+    fireEvent.click(confirmation);
+    expect(mocks.remove.mutateAsync).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Arquivando..." }).disabled).toBe(true);
+    const intent = mocks.remove.mutateAsync.mock.calls[0][0];
+    expect(intent).toEqual({ id: cliente.id, nativeIntent: {
+      empresaId: "qa-company", accessScope: "qa-scope", commandId: expect.stringMatching(/^crm-archive:[a-f0-9-]{36}$/i),
+    } });
+    await act(async () => { rejectAttempt(new Error("Resposta perdida")); });
+    expect(screen.getByRole("alertdialog").textContent).toContain("Resposta perdida");
+    expect(onOpenChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Arquivar" }));
+    expect(mocks.remove.mutateAsync).toHaveBeenNthCalledWith(2, intent);
+    expect(onOpenChange).not.toHaveBeenCalled();
+    await act(async () => { confirmAttempt({ id: cliente.id, arquivado: true }); });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it("não envia intenção iniciada em outra sessão e respeita permissão de arquivar", () => {
+    mocks.nativeSession = true;
+    const client = { ...cliente, empresa_id: "qa-company" };
+    const onOpenChange = vi.fn();
+    const { rerender } = render(<ClienteModal open onOpenChange={onOpenChange} cliente={client} />);
+    fireEvent.click(screen.getByRole("button", { name: "Arquivar cliente" }));
+    mocks.scope = "changed";
+    fireEvent.click(screen.getByRole("button", { name: "Arquivar" }));
+    expect(screen.getByRole("alertdialog").textContent).toContain("O acesso mudou");
+    expect(mocks.remove.mutateAsync).not.toHaveBeenCalled();
+    mocks.canArchive = false;
+    rerender(<ClienteModal open onOpenChange={onOpenChange} cliente={client} />);
+    expect(screen.queryByRole("button", { name: "Arquivar cliente" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Arquivar" }).disabled).toBe(true);
   });
 });

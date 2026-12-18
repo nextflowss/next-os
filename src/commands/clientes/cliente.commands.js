@@ -45,7 +45,13 @@ export function atualizarCliente(id, payload, auditOptions = {}, commandId = und
   }, (_, context) => auditoriaService.appendEntityEvent({ entity: "Cliente", action: "update", before, after: clienteService.getById(id), command: context.command, context: context.auditContext }));
 }
 
-export function arquivarCliente(id, motivo = "", auditOptions = {}) {
+export function arquivarCliente(id, motivo = "", auditOptions = {}, nativeIntent = null) {
+  if (nativeIntent) {
+    return executeClienteCommand("ArquivarCliente", "update", id, auditOptions,
+      () => clienteService.archiveNative({ ...nativeIntent, id }),
+      () => { throw new Error("O arquivamento nativo precisa ser auditado pelo servidor."); }
+    );
+  }
   let before;
   return executeClienteCommand("ArquivarCliente", "update", id, auditOptions, async () => { before = await clienteService.getById(id); return clienteService.update(id, { arquivado: true, arquivado_em: new Date().toISOString(), arquivado_por: await getAvailableUserIdentifier(), motivo_arquivamento: String(motivo || "").trim() }); }, (_, context) => auditoriaService.appendEntityEvent({ entity: "Cliente", action: "update", before, after: clienteService.getById(id), command: context.command, context: context.auditContext }));
 }

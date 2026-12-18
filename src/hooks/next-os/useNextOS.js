@@ -545,20 +545,12 @@ export function useSaveClienteMutation() {
 export function useDeleteClienteMutation() {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async (/** @type {string} */ clienteId) => unwrapCommandResult(await arquivarCliente(clienteId)),
-        onMutate: (clienteId) => {
-            const key = nextOsKeys.clientes();
-            const previous = queryClient.getQueryData(key);
-            queryClient.setQueryData(key, (/** @type {any[]} */ current = []) => current.filter((item) => item.id !== clienteId));
-            return { previous };
-        },
+        retry: false,
+        mutationFn: async (/** @type {{ id: string, nativeIntent?: { empresaId: string, accessScope: string, commandId: string } }} */ { id, nativeIntent }) =>
+            unwrapCommandResult(await arquivarCliente(id, "", {}, nativeIntent)),
         onSuccess: () => {
-            invalidate(queryClient, [nextOsKeys.clientes(), nextOsKeys.contratos(), nextOsKeys.ciclos()]);
-            toast.success("Cliente excluído com sucesso.");
-        },
-        onError: (error, _variables, context) => {
-            if (context?.previous) queryClient.setQueryData(nextOsKeys.clientes(), context.previous);
-            toast.error(getErrorMessage(error));
+            invalidate(queryClient, [nextOsKeys.clientes(), nextOsKeys.contratos(), nextOsKeys.ciclos(), [...nextOsKeys.all, "clientes-arquivados"]]);
+            toast.success("Cliente arquivado com sucesso.");
         },
     });
 }

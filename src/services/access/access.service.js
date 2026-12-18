@@ -316,6 +316,26 @@ export const authorizedDataService = {
       ({ id, nome, nome_fantasia, razao_social, arquivado_em }) => ({ id, nome, nome_fantasia, razao_social, arquivado_em })
     );
   },
+  async archiveNativeClient({ id, empresaId, commandId, accessScope }) {
+    requireClientArchiveScope(empresaId, accessScope);
+    if (!clientArchiveId(id) || typeof commandId !== "string" ||
+        !/^crm-archive:[A-Za-z0-9_-]{8,80}$/.test(commandId)) {
+      throw new Base44FunctionError("Referência inválida de arquivamento.", { status: 400, code: "CRM_ARCHIVE_INVALID" });
+    }
+    const result = await invoke("nextosAuthorizedData", {
+      operation: "command", resource: "Cliente", action: "archive", id, empresaId, commandId,
+      data: { arquivado: true },
+    });
+    const record = result?.record;
+    if (result?.auditRecorded !== true || record?.id !== id || record?.empresa_id !== empresaId || record?.arquivado !== true) {
+      throw new Base44FunctionError("O servidor não confirmou o arquivamento. Tente novamente nesta janela.", {
+        status: 503, code: "MUTATION_UNCONFIRMED",
+      });
+    }
+    backendAuditedRecords.add(record);
+    await reconcileOperationalCache("Cliente", record, undefined, accessScope).catch(() => undefined);
+    return record;
+  },
   async restoreNativeClient({ id, empresaId, commandId, accessScope }) {
     requireClientArchiveScope(empresaId, accessScope);
     if (!clientArchiveId(id) || typeof commandId !== "string" ||

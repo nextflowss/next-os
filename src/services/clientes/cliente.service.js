@@ -26,6 +26,10 @@ export const clienteService = {
     return executeClienteWrite("list", () => authorizedDataService.listNativeArchivedClients(scope));
   },
 
+  archiveNative(intent) {
+    return executeClienteWrite("archive", () => authorizedDataService.archiveNativeClient(intent));
+  },
+
   restoreNative(intent) {
     return executeClienteWrite("restore", () => authorizedDataService.restoreNativeClient(intent));
   },

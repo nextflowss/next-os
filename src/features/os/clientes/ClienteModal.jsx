@@ -14,6 +14,8 @@ import { ClienteDuplicateMarker } from './ClienteDuplicateMarker';
 import { ClientSocialChannelsPanel } from "@/features/os/clientes/ClientSocialChannelsPanel";
 import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 
+import { getOperationalAccessScope } from "@/services/access/operational-cache";
+
 export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) {
     const { canPerform, empresaId, nativeCapabilities, user } = useAuth();
     const nativeSaveIntent = useRef(null);
@@ -23,6 +25,10 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
     const canSave = canPerform(cliente?.id ? "update" : "create", "Cliente");
     const canArchive = canPerform("archive", "Cliente");
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+    const [archivePending, setArchivePending] = useState(false);
+    const [archiveError, setArchiveError] = useState("");
+    const archiveIntent = useRef(null);
+    const archiveInFlight = useRef(false);
     const [driveError, setDriveError] = useState("");
     const [driveState, setDriveState] = useState(() => ({
         driveFolderId: cliente?.driveFolderId || "",
@@ -138,14 +144,52 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
         }).finally(() => { nativeSaveInFlight.current = false; });
     });
 
-    const handleDelete = () => {
-        if (!cliente?.id) return;
-        setDeleteDialogOpen(false);
-        onOpenChange(false);
-        void deleteCliente.mutateAsync(cliente.id).catch(() => onOpenChange(true));
+    const startArchive = () => {
+        const id = cliente?.id;
+        if (!id || !canArchive || archiveInFlight.current) return;
+        const accessScope = getOperationalAccessScope();
+        const native = appParams.nativeSession === true;
+        if (native && (!user?.id || !empresaId || !accessScope || cliente.empresa_id !== empresaId)) return;
+        const previous = archiveIntent.current;
+        if (previous?.id !== id || previous?.accessScope !== accessScope || previous?.empresaId !== empresaId ||
+            previous?.userId !== user?.id || previous?.native !== native) {
+            archiveIntent.current = { id, accessScope, empresaId, userId: user?.id, native,
+                commandId: native ? "crm-archive:" + globalThis.crypto.randomUUID() : undefined };
+        }
+        setArchiveError("");
+        setDeleteDialogOpen(true);
     };
 
-    const isBusy = saveCliente.isPending || deleteCliente.isPending || portalPinSaving;
+    const handleDelete = async (event) => {
+        // Radix fecha a confirmação por padrão. Apenas o recebimento do comprovante pode fechá-la.
+        event.preventDefault();
+        const intent = archiveIntent.current;
+        if (!intent || archiveInFlight.current || !canArchive) return;
+        if (intent.id !== cliente?.id || intent.userId !== user?.id || intent.empresaId !== empresaId ||
+            intent.accessScope !== getOperationalAccessScope() || intent.native !== (appParams.nativeSession === true)) {
+            setArchiveError("O acesso mudou. Reabra o cadastro antes de arquivar.");
+            return;
+        }
+        archiveInFlight.current = true;
+        setArchivePending(true);
+        setArchiveError("");
+        try {
+            await deleteCliente.mutateAsync(intent.native ? { id: intent.id, nativeIntent: {
+                empresaId: intent.empresaId, accessScope: intent.accessScope, commandId: intent.commandId,
+            } } : { id: intent.id });
+            archiveIntent.current = null;
+            setDeleteDialogOpen(false);
+            if (intent.accessScope === getOperationalAccessScope()) onOpenChange(false);
+        } catch (error) {
+            // Resposta perdida e demais falhas mantêm o mesmo commandId para reconciliação.
+            setArchiveError(error instanceof Error ? error.message : "Não foi possível confirmar o arquivamento.");
+        } finally {
+            archiveInFlight.current = false;
+            setArchivePending(false);
+        }
+    };
+
+    const isBusy = saveCliente.isPending || archivePending || portalPinSaving;
 
     const handleSetPortalPin = async () => {
         if (!cliente?.id) return;
@@ -183,7 +227,7 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
     };
 
     return (<>
-      <BaseModal open={open} onOpenChange={onOpenChange} title={cliente?.id ? "Editar cliente" : "Novo cliente"} description="Leads e clientes do Next OS" className="max-w-3xl">
+      <BaseModal open={open} onOpenChange={next => { if (!archiveInFlight.current) onOpenChange(next); }} title={cliente?.id ? "Editar cliente" : "Novo cliente"} description="Leads e clientes do Next OS" className="max-w-3xl">
         <form onSubmit={onSubmit} className="os-modal-form space-y-6" noValidate>
           <div className="space-y-4">
             <input type="hidden" {...register("status")} />
@@ -361,7 +405,7 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
           {nativeVersionError ? <p role="alert" className="px-4 py-2 text-sm text-red-500">{nativeVersionError}</p> : null}
           <div className="os-modal-footer flex flex-wrap items-center justify-between gap-3">
             <div>
-              {cliente?.id && canArchive ? (<button type="button" onClick={() => setDeleteDialogOpen(true)} className="text-sm text-red-400 transition-colors hover:text-red-300" disabled={isBusy}>Arquivar cliente</button>) : null}
+              {cliente?.id && canArchive ? (<button type="button" onClick={startArchive} className="text-sm text-red-400 transition-colors hover:text-red-300" disabled={isBusy}>Arquivar cliente</button>) : null}
             </div>
             <div className="flex gap-3">
               <button type="button" onClick={() => onOpenChange(false)} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-foreground/60" disabled={isBusy}>Cancelar</button>
@@ -373,16 +417,17 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
         </form>
       </BaseModal>
 
-      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+      <AlertDialog open={open && deleteDialogOpen} onOpenChange={next => { if (!archiveInFlight.current) setDeleteDialogOpen(next); }}>
         <AlertDialogContent className="border-border bg-card text-foreground">
           <AlertDialogHeader>
             <AlertDialogTitle>Arquivar cliente?</AlertDialogTitle>
             <AlertDialogDescription className="text-muted-foreground">Essa ação removerá o registro do CRM interno.</AlertDialogDescription>
           </AlertDialogHeader>
+          {archiveError ? <p role="alert" className="text-sm text-red-400">{archiveError}</p> : null}
           <AlertDialogFooter>
-            <AlertDialogCancel className="border-border bg-secondary text-foreground hover:bg-secondary/80">Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} className="bg-red-500 text-white hover:bg-red-500/90">
-              {deleteCliente.isPending ? "Arquivando..." : "Arquivar"}
+            <AlertDialogCancel disabled={archivePending} className="border-border bg-secondary text-foreground hover:bg-secondary/80">Cancelar</AlertDialogCancel>
+            <AlertDialogAction disabled={archivePending || !canArchive} onClick={handleDelete} className="bg-red-500 text-white hover:bg-red-500/90">
+              {archivePending ? "Arquivando..." : "Arquivar"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
