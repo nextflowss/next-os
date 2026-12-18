@@ -1,0 +1,4 @@
+# CRM nativo: confirmar antes de fechar e repetir a mesma intenção
+Base: 0721378. A operação já estava serializada no PostgreSQL 16.16: dois pedidos concorrentes com o mesmo ID confirmaram um cadastro e um replay. Não se adiciona lock no servidor. O problema está no fluxo do formulário: fechava antes da confirmação, e uma nova tentativa gerava outro ID.
+Escopo: formulário Cliente, hook, comando e serviço existentes. No modo nativo, manter o modal aberto até confirmar, bloquear envio simultâneo, preservar o ID de repetição em memória por perfil, empresa, cliente e conteúdo. Nenhum novo acesso no banco, mudança de gate, configuração ou ação externa. A versão Base44 mantém o caminho anterior. Esta repetição não é persistida entre recargas completas.
+Reversão: reverter somente o patch de aplicação; não desfazer cadastros já confirmados.

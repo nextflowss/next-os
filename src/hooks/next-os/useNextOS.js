@@ -502,12 +502,12 @@ export function useSaveClienteMutation() {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async (
-            /** @type {SaveMutationVariables} */
-            { id, data }
+            /** @type {SaveMutationVariables & { commandId?: string }} */
+            { id, data, commandId }
         ) => {
             const result = id
-                ? await atualizarCliente(id, data)
-                : await criarCliente(data);
+                ? await atualizarCliente(id, data, {}, commandId)
+                : await criarCliente(data, {}, commandId);
             return unwrapCommandResult(result);
         },
         onMutate: ({ id, data }) => {

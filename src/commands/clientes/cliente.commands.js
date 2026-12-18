@@ -31,17 +31,17 @@ function validateClientLifecycle(record) {
   }
 }
 
-export function criarCliente(payload, auditOptions = {}) {
+export function criarCliente(payload, auditOptions = {}, commandId = undefined) {
   validateClientLifecycle(payload);
-  return executeClienteCommand("CriarCliente", "create", "", auditOptions, () => clienteService.create(payload), async (created, context) => auditoriaService.appendEntityEvent({ entity: "Cliente", action: "create", before: null, after: await clienteService.getById(created.id), command: context.command, context: context.auditContext }));
+  return executeClienteCommand("CriarCliente", "create", "", auditOptions, () => clienteService.create(payload, commandId), async (created, context) => auditoriaService.appendEntityEvent({ entity: "Cliente", action: "create", before: null, after: await clienteService.getById(created.id), command: context.command, context: context.auditContext }));
 }
 
-export function atualizarCliente(id, payload, auditOptions = {}) {
+export function atualizarCliente(id, payload, auditOptions = {}, commandId = undefined) {
   let before;
   return executeClienteCommand("AtualizarCliente", "update", id, auditOptions, async () => {
     before = await clienteService.getById(id);
     validateClientLifecycle({ ...before, ...payload });
-    return clienteService.update(id, payload);
+    return clienteService.update(id, payload, commandId);
   }, (_, context) => auditoriaService.appendEntityEvent({ entity: "Cliente", action: "update", before, after: clienteService.getById(id), command: context.command, context: context.auditContext }));
 }
 

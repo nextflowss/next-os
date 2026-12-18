@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  nativeSession: false,
   ensure: { mutateAsync: vi.fn(), isPending: false },
   save: { mutateAsync: vi.fn(), isPending: false },
   remove: { mutateAsync: vi.fn(), isPending: false },
@@ -23,7 +24,8 @@ vi.mock("react-hook-form", () => ({
 }));
 vi.mock("@/components/os/ResponsibleUserSelect", () => ({ ResponsibleUserSelect: () => <div>Responsible select</div> }));
 vi.mock("@hookform/resolvers/zod", () => ({ zodResolver: () => undefined }));
-vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ canPerform: () => true }) }));
+vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ canPerform: () => true, empresaId: "qa-company", user: { id: "qa-staff" } }) }));
+vi.mock("@/lib/app-params", () => ({ appParams: { get nativeSession() { return mocks.nativeSession; } } }));
 vi.mock("@/hooks/next-os/useNextOS", () => ({
   useEnsureDriveStructureMutation: () => mocks.ensure,
   useSaveClienteMutation: () => mocks.save,
@@ -51,6 +53,7 @@ describe("ClienteModal e estrutura do Drive", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.ensure.isPending = false;
+    mocks.nativeSession = false;
   });
 
   it("mantém o modal de edição aberto e troca o botão imediatamente", async () => {
@@ -95,5 +98,27 @@ describe("ClienteModal e estrutura do Drive", () => {
     expect(screen.getByText("falha controlada")).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" })); });
     expect(screen.getByRole("link", { name: "Abrir no Drive" }).getAttribute("href")).toBe("https://drive.test/retry");
+  });
+  it("CRM nativo não fecha antes da confirmação e repete o mesmo comando", async () => {
+    mocks.nativeSession = true;
+    let rejectAttempt;
+    mocks.save.mutateAsync
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectAttempt = reject; }))
+      .mockResolvedValueOnce({ id: "qa-created" });
+    const onOpenChange = vi.fn();
+    render(<ClienteModal open onOpenChange={onOpenChange} />);
+    const form = screen.getByRole("button", { name: "Salvar" }).closest("form");
+
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    expect(mocks.save.mutateAsync).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).not.toHaveBeenCalled();
+    const submitted = mocks.save.mutateAsync.mock.calls[0][0];
+    expect(submitted.commandId).toMatch(/^[a-f0-9-]{36}$/i);
+    await act(async () => { rejectAttempt(new Error("Resposta perdida")); });
+    expect(onOpenChange).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.submit(form); });
+    expect(mocks.save.mutateAsync).toHaveBeenNthCalledWith(2, submitted);
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
   });
 });

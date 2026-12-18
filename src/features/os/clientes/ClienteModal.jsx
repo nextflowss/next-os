@@ -9,12 +9,15 @@ import { clienteFormSchema, getClienteDefaultValues } from "@/features/os/client
 import { useDeleteClienteMutation, useEnsureDriveStructureMutation, useSaveClienteMutation } from "@/hooks/next-os/useNextOS";
 import { BRAZIL_STATES, CLIENT_ORIGIN_OPTIONS } from "@/lib/next-os-constants";
 import { useAuth } from "@/lib/AuthContext";
+import { appParams } from "@/lib/app-params";
 import { ClienteDuplicateMarker } from './ClienteDuplicateMarker';
 import { ClientSocialChannelsPanel } from "@/features/os/clientes/ClientSocialChannelsPanel";
 import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 
 export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) {
-    const { canPerform, empresaId, nativeCapabilities } = useAuth();
+    const { canPerform, empresaId, nativeCapabilities, user } = useAuth();
+    const nativeSaveIntent = useRef(null);
+    const nativeSaveInFlight = useRef(false);
     const canSave = canPerform(cliente?.id ? "update" : "create", "Cliente");
     const canArchive = canPerform("archive", "Cliente");
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -99,9 +102,25 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
 
     const onSubmit = handleSubmit((values) => {
         const { id: _id, ...data } = values;
-        const saving = saveCliente.mutateAsync({ id: cliente?.id, data });
-        onOpenChange(false);
-        void saving.catch(() => onOpenChange(true));
+        const id = cliente?.id;
+        if (appParams.nativeSession !== true) {
+            const saving = saveCliente.mutateAsync({ id, data });
+            onOpenChange(false);
+            void saving.catch(() => onOpenChange(true));
+            return;
+        }
+        if (nativeSaveInFlight.current || !user?.id || !empresaId || !canSave) return;
+        const scope = JSON.stringify([user.id, empresaId, id ?? "", data]);
+        const existing = nativeSaveIntent.current;
+        const commandId = existing?.scope === scope ? existing.commandId : globalThis.crypto.randomUUID();
+        nativeSaveIntent.current = { scope, commandId };
+        nativeSaveInFlight.current = true;
+        return saveCliente.mutateAsync({ id, data, commandId }).then(() => {
+            nativeSaveIntent.current = null;
+            onOpenChange(false);
+        }).catch(() => {
+            // The hook reports the failure; keep the form and intent for a retry.
+        }).finally(() => { nativeSaveInFlight.current = false; });
     });
 
     const handleDelete = () => {

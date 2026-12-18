@@ -753,7 +753,12 @@ try {
  assert.equal(lifecycleLogin.status,200);
  const lifecycleCookie=lifecycleLogin.headers['set-cookie'][0].split(';')[0];
  const lifecycle={operation:'command',resource:'Cliente',action:'create',commandId:'crm-life-qa-001',data:{nome:'Cadastro nativo QA',tipo_pessoa:'pf',status:'lead'}};
- const newClient=await op(lifecycle,lifecycleCookie);assert.equal(newClient.status,200,JSON.stringify(newClient.body));
+ const concurrent=await Promise.all([op(lifecycle,lifecycleCookie),op(lifecycle,lifecycleCookie)]);
+ for(const result of concurrent)assert.equal(result.status,200,JSON.stringify(result.body));
+ assert.deepEqual(concurrent.map(result=>Boolean(result.body.idempotentReplay)).sort(),[false,true]);
+ const newClient=concurrent.find(result=>result.body.idempotentReplay!==true);
+ assert.equal(concurrent[0].body.record.id,concurrent[1].body.record.id);
+ assert.equal((await q('SELECT count(*)::int AS n FROM nextos_native.crm_lifecycle_command WHERE company_id=$1 AND command_id=$2',['QA-A',lifecycle.commandId])).rows[0].n,1);
  assert.equal((await op(lifecycle,lifecycleCookie)).body.idempotentReplay,true);
  const newId=newClient.body.record.id;
  const renamed=await op({...lifecycle,action:'update',id:newId,commandId:'crm-life-qa-002',data:{nome:'Cadastro atualizado QA'}},lifecycleCookie);

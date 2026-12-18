@@ -4,7 +4,7 @@ import {runInNewContext} from 'node:vm';
 import {readFile,mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {createNativeStaffUi,loadNativeStaffUi,nativeStaffPackagedFiles} from './native-staff-ui.mjs';
+import {createNativeStaffUi,loadNativeStaffUi,nativeStaffPackagedFiles,nativePublicLegalFiles} from './native-staff-ui.mjs';
 const origin='https://nextflowss.com';
 const fixture=()=>new Map([
  ['/index.html',['text/html',Buffer.from('<html>STATIC UI</html>')]],
@@ -61,6 +61,17 @@ test('frontend package loads entirely from dist, missing or symlink assets fail 
  assert.equal(JSON.parse(loaded.get('/nextos-ui/manifest.webmanifest')[1]).scope,'/os/');
  assert.equal(loaded.has('/service-worker.js'),false);
  assert.ok(createNativeStaffUi({origin,assets:loaded}).matches('/os/hoje'));
+ assert.equal(createNativeStaffUi({origin,assets:loaded}).matches('/next-os/termos'),false);
+ for(const {file,route} of nativePublicLegalFiles){
+  await writeFile(join(dir,file),Buffer.from(route));
+  if(file===nativePublicLegalFiles[0].file)
+   await assert.rejects(loadNativeStaffUi({dist:dir}),/Incomplete native public legal bundle/);
+ }
+ const withLegal=await loadNativeStaffUi({dist:dir});
+ for(const {alias,route} of nativePublicLegalFiles){
+  assert.equal(withLegal.get(route)[1].toString(),route);
+  assert.equal(createNativeStaffUi({origin,assets:withLegal}).matches(alias),true);
+ }
  const required=join(dir,nativeStaffPackagedFiles[0].file);
  await rm(required);
  await assert.rejects(loadNativeStaffUi({dist:dir}),e=>e.code==='ENOENT');
@@ -95,4 +106,43 @@ test('protected staff pages converge on one login without blocking static assets
  assert.equal((await visit('/nextos-ui/assets/app.js')).status,200);
  assert.equal((await visit('/os/push-worker.js')).status,200);
  assert.equal(checked,6);
+});
+
+
+test('original legal URLs and existing .html links use the same public documents without opening commerce',async()=>{
+ const assets=fixture();
+ const docs={'privacidade':'Política de Privacidade','termos':'Termos de Serviço'};
+ for(const {route} of nativePublicLegalFiles)assets.set(route,['text/html',Buffer.from(docs[route.split('/').at(-1).split('.')[0]])]);
+ let loginChecks=0;
+ const ui=createNativeStaffUi({origin,assets,hasStaffSession(){loginChecks++;return false;}});
+ async function visit(url,method='GET',host='nextflowss.com',encrypted=true){
+  const reply={}; await ui.handle({url,method,headers:{host},socket:{encrypted}},
+   {writeHead(status,headers){Object.assign(reply,{status,headers});},end(body){reply.body=body;}});return reply;
+ }
+ for(const [slug,body] of Object.entries(docs)){
+  const route='/next-os/'+slug;
+  for(const url of [route,route+'.html']){
+   assert.equal(ui.matches(url),true);
+   const reply=await visit(url);
+   assert.equal(reply.status,200);
+   assert.equal(reply.body.toString(),body);
+   assert.equal(reply.headers['Content-Type'],'text/html; charset=utf-8');
+   assert.match(reply.headers['Content-Security-Policy'],/default-src 'none'/);
+   assert.equal(reply.headers['Referrer-Policy'],'no-referrer');
+   assert.equal(reply.headers['Set-Cookie'],undefined);
+   assert.equal((await visit(url,'HEAD')).body,undefined);
+   assert.equal((await visit(url,'POST')).status,405);
+   assert.equal((await visit(url,'GET','another.invalid')).status,403);
+   assert.equal((await visit(url,'GET','nextflowss.com',false)).status,403);
+   assert.equal((await visit(url+'?q=1')).status,404);
+  }
+ }
+ for(const url of ['/next-os','/next-os/ativar','/api/v1/public/checkout/start','/api/v1/public/checkout/status','/api/v1/webhooks/stripe','/contato','/portal']){
+  assert.equal(ui.matches(url),false);
+ }
+ assert.equal(loginChecks,0);
+ assert.equal((await visit('/os')).headers.Location,'/entrar');
+ assert.equal(loginChecks,1);
+ assets.delete(nativePublicLegalFiles[0].route);
+ assert.throws(()=>createNativeStaffUi({origin,assets}),/Incomplete native public legal bundle/);
 });
