@@ -129,16 +129,24 @@ test('private startup retains readiness gate and routes Drive only with dedicate
   clientId:'drive.apps.googleusercontent.com',clientSecret:'drive-fixture',
   fetcher:async()=>{throw Error('local test may not call provider');}};
  const closed=await createPrivateHandler(configuration), opened=await createPrivateHandler({...configuration,driveConsent:configured});
- async function get(handler,url){
+ async function get(handler,url,host='nextflowss.com'){
   let status;
   const res={headersSent:false,writeHead(value){status=value;this.headersSent=true;},end(){}};
-  await handler({method:'GET',headers:{host:'nextflowss.com'},socket:{encrypted:true},url},res);
+  await handler({method:'GET',headers:{host},socket:{encrypted:true},url},res);
   return status;
  }
  assert.equal(await get(closed,'/oauth/google/callback'),404);
  assert.equal(await get(opened,'/oauth/google/callback'),400);
  assert.equal(await get(closed,'/health/ready'),503);
  assert.equal(await get(opened,'/health/ready'),503);
+ const www='https://www.nextflowss.com', callback='/oauth/google/callback';
+ const onWww={...configuration,origin:www};
+ await assert.rejects(createPrivateHandler({...onWww,driveConsent:configured}),/Exact registered Drive redirect/);
+ const wwwOff=await createPrivateHandler(onWww), wwwQa=await createPrivateHandler({...onWww,driveConsent:{...configured,configuredRedirect:www+callback}});
+ assert.equal(await get(wwwOff,callback,'www.nextflowss.com'),404);
+ assert.equal(await get(wwwQa,callback,'www.nextflowss.com'),400);
+ assert.equal(await get(wwwQa,callback),403);
+ assert.equal(await get(wwwQa,'/health/ready','www.nextflowss.com'),503);
 });
 
 test('Google-only is explicit, requires Google and native UI, and denies password before limiter/body/SQL',async()=>{

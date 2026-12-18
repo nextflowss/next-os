@@ -1,4 +1,5 @@
 // Dedicated private Drive OAuth pools; no provider calls, DDL, or activation here.
+import {canonicalDriveConsentRedirect} from './native-drive-consent-http.mjs';
 const scope='nextos_drive_consent';
 const stateRole='nextos_app_drive_consent_state',vaultRole='nextos_app_drive_consent_vault';
 const requiredFunctions=[
@@ -71,7 +72,7 @@ const accessProof=`
   AND has_function_privilege(current_user,to_regprocedure($3::text),'EXECUTE')
  END AS permitted`;
 
-export async function openPrivateDriveConsent({Pool,database,read,staffGoogle,excluded=[]}={}){
+export async function openPrivateDriveConsent({Pool,database,read,staffGoogle,origin='https://nextflowss.com',excluded=[]}={}){
  if(typeof Pool!=='function'||typeof read!=='function'||typeof database!=='string'||!databaseName.test(database)
  ||typeof staffGoogle?.clientId!=='string'||typeof staffGoogle?.clientSecret!=='string'
  ||!Array.isArray(excluded))throw invalid();
@@ -83,8 +84,12 @@ export async function openPrivateDriveConsent({Pool,database,read,staffGoogle,ex
  if(inputs.some(v=>typeof v!=='string'))throw invalid();
  const secrets=inputs.map(v=>v.trim());
  let google;
- try{google=JSON.parse(googleRaw);}catch{throw invalid();}
- if(!google||Object.keys(google).length!==2||typeof google.clientId!=='string'||!clientId.test(google.clientId)||google.clientId.length>255
+ let configuredRedirect;
+ try{
+  google=JSON.parse(googleRaw);
+  configuredRedirect=canonicalDriveConsentRedirect(origin,google?.redirectUri);
+ }catch{throw invalid();}
+ if(!google||Object.keys(google).some(k=>!['clientId','clientSecret','redirectUri'].includes(k))||typeof google.clientId!=='string'||!clientId.test(google.clientId)||google.clientId.length>255
  ||typeof google.clientSecret!=='string'||!google.clientSecret||google.clientSecret.length>2048||google.clientSecret.trim()!==google.clientSecret
  ||/\s/.test(google.clientSecret)||google.clientId===staffGoogle.clientId
  ||google.clientSecret===staffGoogle.clientSecret||excluded.includes(google.clientSecret)
@@ -108,6 +113,6 @@ export async function openPrivateDriveConsent({Pool,database,read,staffGoogle,ex
   const statePool=await open(stateRole,secrets[0],true);
   const vaultPool=await open(vaultRole,secrets[1],false);
   return {statePool,vaultPool,key:Buffer.from(secrets[2],'hex'),vaultKey:Buffer.from(secrets[3],'hex'),
-   clientId:google.clientId,clientSecret:google.clientSecret,close};
+   clientId:google.clientId,clientSecret:google.clientSecret,configuredRedirect,close};
  }catch(error){await close();throw error;}
 }

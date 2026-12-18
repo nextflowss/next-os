@@ -107,12 +107,12 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
  }
  let driveAuth=null;
  if(driveConsent!==undefined){
-  const {statePool,key,vaultPool,vaultKey,clientId,clientSecret,fetcher}=driveConsent;
+  const {statePool,key,vaultPool,vaultKey,clientId,clientSecret,configuredRedirect,fetcher}=driveConsent;
   const dedicated=[statePool,vaultPool];
   if(statePool===vaultPool||!Buffer.isBuffer(key)||!Buffer.isBuffer(vaultKey)||key.equals(vaultKey)||
      dedicated.some(p=>typeof p?.query!=='function'||Object.values(pools).includes(p)||p===social?.statePool||p===social?.federationPool||p===social?.enrollmentPool||p===social?.platformPrincipal?.issuerPool))
    throw TypeError('Separate Drive OAuth state and vault pools and keys required');
-  driveAuth=createNativeDriveConsentHttp({origin,clientId,clientSecret,fetcher,
+  driveAuth=createNativeDriveConsentHttp({origin,clientId,clientSecret,configuredRedirect,fetcher,
    ...createDriveConsentVault({pool:vaultPool,key:vaultKey}),store:postgresDriveConsentState(statePool,key)});
  }
  const nativeLoginUi=nativeLoginAssets===undefined?null:createNativeLoginUi({origin,assets:nativeLoginAssets,googleOnly});

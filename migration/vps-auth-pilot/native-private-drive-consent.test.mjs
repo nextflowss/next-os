@@ -43,6 +43,7 @@ test('Drive checks distinct socket roles, capabilities and encryption keys',asyn
  assert.equal(result.vaultPool.calls[1].args[0],false);
  assert.notDeepEqual(result.key,result.vaultKey);
  assert.equal(result.clientId,google.clientId);
+ assert.equal(result.configuredRedirect,'https://nextflowss.com/oauth/google/callback');
  await result.close();
  assert.deepEqual(s.pools.map(p=>p.closed),[1,1]);
 });
@@ -55,12 +56,26 @@ test('ordinary target, malformed secrets, and reused staff/key material fail bef
   s=>{s.input['google-drive']=JSON.stringify({...google,clientSecret:staffGoogle.clientSecret});},
   s=>{s.input['google-drive']=JSON.stringify({...google,clientId:staffGoogle.clientId});},
   s=>{s.input['google-drive']=JSON.stringify({...google,redirect:'https://elsewhere.invalid'});},
+  s=>{s.input['google-drive']=JSON.stringify({...google,redirectUri:'https://www.nextflowss.com/oauth/google/callback'});},
+  s=>{s.params.origin='https://www.nextflowss.com';},
+  s=>{s.params.origin='https://www.nextflowss.com';s.input['google-drive']=JSON.stringify({...google,redirectUri:'https://www.nextflowss.com/auth/callback/google'});},
+  s=>{s.params.origin='https://www.nextflowss.com';s.input['google-drive']=JSON.stringify({...google,redirectUri:'https://www.nextflowss.com/oauth/google/callback?extra'});},
   s=>{s.input['google-drive']='{';}
  ]){
   const s=setup(); mutate(s);
   await assert.rejects(openPrivateDriveConsent(s.params),/PRIVATE_DRIVE_CONSENT_CONFIG_INVALID/);
   assert.equal(s.pools.length,0);
  }
+});
+test('WWW requires an explicitly approved same-host Drive callback; staff credentials remain separate',async()=>{
+ const s=setup();
+ s.params.origin='https://www.nextflowss.com';
+ const redirectUri=s.params.origin+'/oauth/google/callback';
+ s.input['google-drive']=JSON.stringify({...google,redirectUri});
+ const result=await openPrivateDriveConsent(s.params);
+ assert.equal(result.configuredRedirect,redirectUri);
+ assert.equal(result.clientId,google.clientId);
+ await result.close();
 });
 test('biased roles or unexpected DB privileges fail closed and close previously opened pools',async()=>{
  for(const options of [

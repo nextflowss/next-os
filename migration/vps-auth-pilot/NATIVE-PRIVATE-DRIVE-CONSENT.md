@@ -92,3 +92,34 @@ under the approved Drive OAuth client. Activation needs a separately
 authorized, auditable worker credential handoff; never expose the pending
 secret or give existing runtime roles a direct table reader. No loader,
 operational resolver, endpoint, worker or systemd unit is changed here.
+
+## Isolated QA for the WWW staff hostname
+
+The staff session cookie is host-only and must not be shared across the domain.
+For the existing HTTPS WWW staff runtime, the protected `google-drive` credential
+therefore needs a third field, `redirectUri`, exactly
+`https://www.nextflowss.com/oauth/google/callback`. The same exact URI must be
+registered with the **dedicated Drive OAuth client** separately from staff
+sign-in. It is used in both authorize and token exchange. This is an explicit
+alternative in QA; the old proof at `https://nextflowss.com` still accepts the
+two-field configuration with its original exact callback. Neither runtime
+accepts the other hostname's return, any staff auth callback, wildcard, or
+redirect received from an HTTP request. No infrastructure, proxy, DNS, Google
+console, or runtime configuration was changed.
+
+This isolated candidate keeps `driveConsent` opt-in and migration-database only.
+Before any provider test, verify the existing staff route and approve exact
+routing for the five Drive-specific paths with query-string logging disabled,
+as well as explicit admin membership and the one-company target. An OAuth
+`drive.file` grant does not automatically expose folders from a different
+application. Prove that the scoped folder is available and that its ACL and
+`appProperties.nextos_company_id` are visible to this Google application.
+Do not assume the old Base44 property is visible: it is private to the app
+that set it. Keep the consent gate closed if the target cannot be proven.
+Successful consent only stages the pending vault envelope; worker promotion,
+operational credential loading, uploads and share changes are explicitly
+not implemented or exercised by this candidate.
+
+References: [fixed OAuth redirects](https://developers.google.com/identity/protocols/oauth2/web-server),
+[per-file Drive scope](https://developers.google.com/workspace/drive/api/guides/api-specific-auth),
+[private Drive appProperties](https://developers.google.com/workspace/drive/api/reference/rest/v3/files).

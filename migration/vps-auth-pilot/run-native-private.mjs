@@ -59,7 +59,7 @@ async function main(){
   staffDisplayPool=await openPrivateStaffDisplayFunction({Pool:pg.Pool,database:settings.database,password:credential,excluded:[...excluded,google.clientSecret]});
   excluded.push(credential);
  }
- if(settings.driveConsent)driveConsent=await openPrivateDriveConsent({Pool:pg.Pool,database:settings.database,read,staffGoogle:google,excluded});
+ if(settings.driveConsent)driveConsent=await openPrivateDriveConsent({Pool:pg.Pool,database:settings.database,read,staffGoogle:google,origin,excluded});
  if(settings.portalPdfs)pdfStore=await openPrivatePortalPdfStore('/var/lib/nextos/private-pdfs');
  if(settings.salesSandbox){
   const {openNativeSalesSandbox}=await import('./native-sales-sandbox.mjs');

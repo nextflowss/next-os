@@ -4,6 +4,15 @@ export const driveConsentPaths=Object.freeze({
  panel:'/os/config/google-drive',panelScript:'/os/config/google-drive.js',start:'/api/v1/native/drive-consent/start',callback:'/oauth/google/callback',confirm:'/oauth/google/confirmar',
 });
 const scope='https://www.googleapis.com/auth/drive.file';
+const apexOrigin='https://nextflowss.com', wwwOrigin='https://www.nextflowss.com';
+// Old isolated apex configurations keep their exact callback; WWW must be
+// opted into by the owner of the dedicated Drive OAuth client on this runtime.
+export function canonicalDriveConsentRedirect(origin,configuredRedirect){
+ if(origin!==apexOrigin&&origin!==wwwOrigin)throw TypeError('Exact registered workspace hostname required');
+ const expected=origin+driveConsentPaths.callback;
+ if(configuredRedirect===expected||(origin===apexOrigin&&configuredRedirect===undefined))return expected;
+ throw TypeError('Exact registered Drive redirect required');
+}
 const handle=()=>randomBytes(32).toString('base64url');
 const key=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(v);
 const token=v=>typeof v==='string'&&v.length>0&&v.length<=8192&&!/[\x00-\x20\x7f]/.test(v);
@@ -72,13 +81,12 @@ const sameSession=(a,b)=>a&&key(a.actorId)&&sessionDigest(a.sessionRef)&&a.actor
 // Capabilities must be injected by a trusted server. Never enable with an in-memory
 // production store. Flow transitions must be durable, single-use and atomic;
 // authorize must verify current in-scope company admin session AND the company Drive gate.
-export function createNativeDriveConsentHttp({origin,clientId,clientSecret,authorize,lookupTarget,store,stageCredential,fetcher=fetch,now=Date.now}){
+export function createNativeDriveConsentHttp({origin,clientId,clientSecret,configuredRedirect,authorize,lookupTarget,store,stageCredential,fetcher=fetch,now=Date.now}){
  const u=new URL(origin);
  if(u.origin!==origin||u.protocol!=='https:'||!token(clientId)||!token(clientSecret)||typeof authorize!=='function'||
   typeof lookupTarget!=='function'||typeof stageCredential!=='function'||typeof fetcher!=='function'||
   !['begin','prepare','readPending','consume'].every(k=>typeof store?.[k]==='function'))throw TypeError('Dedicated Drive authorization capabilities required');
- const redirectUri='https://nextflowss.com'+driveConsentPaths.callback;
- if(u.hostname!=='nextflowss.com'||u.port)throw TypeError('Exact registered workspace hostname required');
+ const redirectUri=canonicalDriveConsentRedirect(origin,configuredRedirect);
  return async(req,res)=>{
   try{
    if(!req.socket.encrypted||req.headers.host!==u.host)return reply(res,403,{error:'origin_required'});
