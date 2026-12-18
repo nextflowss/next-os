@@ -30,12 +30,19 @@ function reply(res,status,payload,extra={}){
  res.writeHead(status,{...headers,'Content-Type':'application/json; charset=utf-8',...extra});
  res.end(JSON.stringify(payload));
 }
+const handoffScript="location.replace('/os/');";
+const handoffStyle='html{background:#fafafa;color-scheme:light dark}@media(prefers-color-scheme:dark){html{background:#050505}}';
+const cspHash=text=>"'sha256-"+createHash('sha256').update(text).digest('base64')+"'";
 function finish(res,success,sessionCookie){
  const cookies=[clearFlow];if(sessionCookie)cookies.push(sessionCookie);
- // A document on our own origin breaks the cross-site redirect chain before
- // using the Strict staff cookie. No tokens, provider messages or personal data.
- res.writeHead(success?200:401,{...headers,'Content-Type':'text/html; charset=utf-8','Set-Cookie':cookies});
- res.end(success?'<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/os"><title>Next OS</title><p>Sessão iniciada. <a href="/os">Abrir Next OS</a>.</p></html>':
+ // Commit a same-origin document before using the Strict cookie. The bridge
+ // renders no user-facing success message and does not keep the callback in history.
+ const extra=success?{'Content-Security-Policy':headers['Content-Security-Policy']+
+  '; script-src '+cspHash(handoffScript)+'; style-src '+cspHash(handoffStyle)}:{};
+ res.writeHead(success?200:401,{...headers,...extra,'Content-Type':'text/html; charset=utf-8','Set-Cookie':cookies});
+ res.end(success?'<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Next OS</title>'+
+  '<style>'+handoffStyle+'</style><noscript><meta http-equiv="refresh" content="0;url=/os/"></noscript></head>'+
+  '<body><script>'+handoffScript+'</script></body></html>':
   '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Next OS</title><p>Não foi possível entrar. <a href="/entrar">Voltar ao login</a>.</p></html>');
 }
 async function paramsFor(req,url,provider){

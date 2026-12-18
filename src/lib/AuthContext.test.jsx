@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from "@/lib/AuthContext";
 
 const mocks = vi.hoisted(() => ({
   me: vi.fn(),
+  appParams: { token: "session-token", nativeSession: false },
   logout: vi.fn(),
   redirectToLogin: vi.fn(),
   resolveCurrentAccess: vi.fn(),
@@ -21,7 +22,7 @@ vi.mock("@/api/base44Client", () => ({
     entities: { UsuarioAcesso: { create: (...args) => mocks.nativeProfileCreate(...args) } },
   },
 }));
-vi.mock("@/lib/app-params", () => ({ appParams: { token: "session-token" } }));
+vi.mock("@/lib/app-params", () => ({ appParams: mocks.appParams }));
 vi.mock("@/services/access/access.service", () => ({
   accessService: { resolveCurrentAccess: (...args) => mocks.resolveCurrentAccess(...args), listMyWorkspaces: (...args) => mocks.listMyWorkspaces(...args) },
 }));
@@ -72,6 +73,7 @@ function renderAuth() {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  mocks.appParams.nativeSession = false;
 });
 
 describe("resolução de acesso após autenticação Base44", () => {
@@ -272,5 +274,37 @@ describe("resolução de acesso após autenticação Base44", () => {
     await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("allowed"));
     expect(mocks.resolveCurrentAccess).toHaveBeenCalledTimes(1);
     expect(mocks.nativeProfileCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe("saída da sessão nativa", () => {
+  it("não volta a renderizar o painel nem o login SPA enquanto aguarda a revogação", async () => {
+    mocks.appParams.nativeSession = true;
+    mocks.me.mockResolvedValue(user);
+    mocks.resolveCurrentAccess.mockResolvedValue(resolved());
+    let finish;
+    mocks.logout.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    renderAuth();
+    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("allowed"));
+    fireEvent.click(screen.getByRole("button", { name: "logout" }));
+    expect(screen.queryByTestId("user")).toBeNull();
+    await waitFor(() => expect(mocks.logout).toHaveBeenCalledTimes(1));
+    await act(async () => finish());
+    expect(screen.queryByTestId("user")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+  it("mostra somente a opção de tentar de novo quando o servidor não confirma a saída", async () => {
+    mocks.appParams.nativeSession = true;
+    mocks.me.mockResolvedValue(user);
+    mocks.resolveCurrentAccess.mockResolvedValue(resolved());
+    mocks.logout.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(undefined);
+    renderAuth();
+    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("allowed"));
+    fireEvent.click(screen.getByRole("button", { name: "logout" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Não foi possível confirmar a saída.");
+    expect(screen.queryByTestId("user")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    await waitFor(() => expect(mocks.logout).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

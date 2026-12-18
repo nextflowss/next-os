@@ -68,6 +68,8 @@ export const AuthProvider = ({ children }) => {
   const [isLoadingAuth, setIsLoadingAuth] = useState(true);
   const [authChecked, setAuthChecked] = useState(false);
   const [authError, setAuthError] = useState(null);
+  const [nativeLogout, setNativeLogout] = useState(null);
+  const nativeLogoutPendingRef = useRef(false);
   const [accessResolutionStatus, setAccessResolutionStatus] = useState("idle");
   const [accessResolutionError, setAccessResolutionError] = useState(null);
   const accessRecoveryCountRef = useRef(0);
@@ -113,6 +115,7 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   const checkUserAuth = useCallback(async () => {
+    if (nativeLogoutPendingRef.current) return;
     const generation = ++authGenerationRef.current;
     accessRefreshPendingRef.current = null;
     workspaceSwitchPendingRef.current = false;
@@ -167,6 +170,7 @@ export const AuthProvider = ({ children }) => {
   }, [checkUserAuth]);
 
   const logout = useCallback((shouldRedirect = true) => {
+    if (nativeLogoutPendingRef.current) return;
     authGenerationRef.current++;
     accessRefreshPendingRef.current = null;
     workspaceSwitchPendingRef.current = false;
@@ -187,7 +191,18 @@ export const AuthProvider = ({ children }) => {
     setAccessResolutionStatus("idle");
     setAccessResolutionError(null);
     setAuthError(null);
-    base44.auth.logout(shouldRedirect ? "/entrar" : undefined);
+    if (appParams.nativeSession === true) {
+      // Keep the router and the signed-out shell offscreen until the server
+      // confirms revocation and the native client replaces the document.
+      nativeLogoutPendingRef.current = true;
+      setNativeLogout("pending");
+      void Promise.resolve().then(() => base44.auth.logout()).catch(() => {
+        nativeLogoutPendingRef.current = false;
+        setNativeLogout("error");
+      });
+    } else {
+      base44.auth.logout(shouldRedirect ? "/entrar" : undefined);
+    }
   }, []);
 
   const navigateToLogin = useCallback(() => base44.auth.redirectToLogin(window.location.href), []);
@@ -295,7 +310,20 @@ export const AuthProvider = ({ children }) => {
     canPerform: (action, resource) => profileCanPerform(accessProfile, action, resource),
   }), [user, accessProfile, accessReason, policy, nativeAdmin, nativeCapabilities, workspaces, switchingWorkspace, switchWorkspace, isAuthenticated, isLoadingAuth, authChecked, authError, accessResolutionStatus, accessResolutionError, logout, navigateToLogin, checkUserAuth, refreshAccess]);
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      {nativeLogout ? (
+        <main className="fixed inset-0 grid place-items-center bg-background text-foreground" aria-busy={nativeLogout === "pending"}>
+          {nativeLogout === "error" && (
+            <div className="space-y-4 p-6 text-center" role="alert">
+              <p>Não foi possível confirmar a saída.</p>
+              <button type="button" onClick={() => logout(true)} className="rounded-lg border px-4 py-2">Tentar novamente</button>
+            </div>
+          )}
+        </main>
+      ) : children}
+    </AuthContext.Provider>
+  );
 };
 
 export const useAuth = () => {

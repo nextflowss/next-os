@@ -4,14 +4,14 @@ const unavailable=()=>Promise.reject(denied());
 const validObject=v=>v&&typeof v==='object'&&!Array.isArray(v);
 const api='/api/v1/native/authorized-data';
 const operations=new Set(['list_resources','list_related_records','get_record','list_financial_settlements','list_time_entries','get_company_branding','get_proposal_company_identity','settle_financial','reverse_financial','settle_financial_batch','generate_contract_financial','create_recurring_tasks','command']);
-export function createNativeClient({transport=globalThis.fetch?.bind(globalThis),navigate=path=>globalThis.window?.location.assign(path)}={}){
+export function createNativeClient({transport=globalThis.fetch?.bind(globalThis),navigate=path=>globalThis.window?.location.replace(path)}={}){
  let loginRequested=false;
  function requireLogin(){
   if(!loginRequested){loginRequested=true;navigate('/entrar');}
  }
- async function post(path,payload,{multipartCompany}={}){
+ async function post(path,payload,{multipartCompany,signal}={}){
   if(typeof transport!=='function')throw denied();
-  const r=await transport(path,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',...(multipartCompany?{headers:{'X-NextOS-Company':multipartCompany},body:payload}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})});
+  const r=await transport(path,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',...(signal?{signal}:{}),...(multipartCompany?{headers:{'X-NextOS-Company':multipartCompany},body:payload}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})});
   let value;try{value=await r.json();}catch{throw Object.assign(new Error('Resposta inválida do servidor independente.'),{status:503,code:'INVALID_DATA_RESPONSE'});}
   if(path===api&&r.status===401&&(value?.code??value?.error)==='UNAUTHENTICATED')requireLogin();
   if(!r.ok)throw Object.assign(new Error(typeof value?.error==='string'?value.error:'Solicitação recusada.'),{status:r.status,code:typeof value?.code==='string'?value.code:'NATIVE_REQUEST_FAILED'});
@@ -24,7 +24,11 @@ export function createNativeClient({transport=globalThis.fetch?.bind(globalThis)
   async me(){const r=await post(api,{operation:'native_session'});if(!r.user?.id)throw denied();return r.user;},
   async isAuthenticated(){try{await auth.me();return true;}catch(e){if(e.status===401)return false;throw e;}},
   redirectToLogin:requireLogin,
-  async logout(){try{await post('/pilot/staff/logout',{});navigate('/entrar');}catch(e){console.error('Não foi possível confirmar o encerramento da sessão nativa.',e.code||'NATIVE_LOGOUT_FAILED');}}
+  async logout(){
+   const r=await post('/pilot/staff/logout',{},{signal:AbortSignal.timeout?.(15000)});
+   if(r.authenticated!==false)throw denied();
+   navigate('/entrar');
+  }
  };
  return {auth,entities:namespace,integrations:namespace,appLogs:unsupported,users:unsupported,agents:unsupported,
   functions:{

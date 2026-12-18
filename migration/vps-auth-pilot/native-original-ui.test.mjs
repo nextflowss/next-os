@@ -4,7 +4,7 @@ import {createNativeClient} from './original-ui/native-client.mjs';
 
 test('native React facade uses same-origin cookie requests and blocks unsupported operations',async()=>{
  const calls=[];const routes=[];
- const c=createNativeClient({navigate:p=>routes.push(p),transport:async(path,init)=>{const body=JSON.parse(init.body);calls.push({path,init,body});return Response.json(body.operation==='native_session'?{user:{id:'u'}}:body.operation==='native_workspaces'?{workspaces:[]}:{allowed:true});}});
+ const c=createNativeClient({navigate:p=>routes.push(p),transport:async(path,init)=>{const body=JSON.parse(init.body);calls.push({path,init,body});return Response.json(path==='/pilot/staff/logout'?{authenticated:false}:body.operation==='native_session'?{user:{id:'u'}}:body.operation==='native_workspaces'?{workspaces:[]}:{allowed:true});}});
  assert.equal((await c.auth.me()).id,'u');
  await c.functions.invoke('manageNextOSAccess',{operation:'list_my_workspaces',empresaId:'stale'});
  assert.deepEqual(calls[1].body,{operation:'native_workspaces'});
@@ -36,4 +36,16 @@ test('native directory bridge forwards only the selected tenant and eligible res
  const c=createNativeClient({transport:async(path,init)=>{sent={path,body:JSON.parse(init.body)};return Response.json({profiles:[]});}});
  assert.deepEqual(await c.functions.invoke('manageNextOSAccess',{operation:'list_responsible_directory',empresaId:'tenant',resource:'Tarefa',untrusted:'ignored'}),{data:{profiles:[]}});
  assert.deepEqual(sent,{path:'/api/v1/native/authorized-data',body:{operation:'list_responsible_directory',empresaId:'tenant',resource:'Tarefa'}});
+});
+
+test('logout waits for revocation, replaces once and does not navigate on rejection',async()=>{
+ let finish; const routes=[];
+ const c=createNativeClient({navigate:p=>routes.push(p),transport:()=>new Promise(resolve=>{finish=resolve;})});
+ const done=c.auth.logout();
+ assert.deepEqual(routes,[]);
+ finish(Response.json({authenticated:false})); await done;
+ assert.deepEqual(routes,['/entrar']);
+ const rejected=createNativeClient({navigate:()=>assert.fail('unexpected navigation'),
+  transport:async()=>Response.json({error:'logout_unavailable'},{status:503})});
+ await assert.rejects(rejected.auth.logout(),{status:503});
 });

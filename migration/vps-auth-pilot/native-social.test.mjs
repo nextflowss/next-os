@@ -112,6 +112,13 @@ test('SQL flow is one-use and provider/browser bound, grants only prelinked acco
   const options={method:provider==='apple'?'POST':'GET',body:provider==='apple'?params:'',cookie};
   if(provider==='google')assert.equal((await call(path,{...options,cookie:'__Host-nextos_oauth='+'X'.repeat(43)})).status,401);
   const done=await call(path,options);assert.equal(done.status,200);
+  assert.doesNotMatch(done.body,/Sessão iniciada|Abrir Next OS/);
+  const navigation=done.body.match(/<script>([^<]+)<\/script>/)[1];
+  assert.equal(navigation,"location.replace('/os/');");
+  assert.ok(done.headers['Content-Security-Policy'].includes("script-src 'sha256-"+
+   createHash('sha256').update(navigation).digest('base64')+"'"));
+  assert.equal(done.headers['Cache-Control'],'private, no-store');
+
   staff=getCookie(done,'__Host-nextos_staff');assert.ok(staff);
   assert.match(done.headers['Set-Cookie'][1],/Secure; HttpOnly; SameSite=Strict/);
   assert.equal((await db.query('SELECT count(*)::int AS n FROM nextos_auth.session')).rows[0].n,1);
