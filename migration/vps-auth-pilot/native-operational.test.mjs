@@ -112,6 +112,7 @@ test('native settlement uses original ledger rules and atomic replay for partial
  assert.equal((await h.db.query("SELECT revision::int AS revision FROM nextos_native.operational_record WHERE record_id='invoice'")).rows[0].revision,3);
  const history=await h.call({operation:'list_financial_settlements',id:'invoice'},h.finance);
  assert.equal(history.status,200);assert.equal(history.body.settlements.length,2);
+ assert.ok(history.body.settlements.every(entry=>entry.arquivado===false&&entry.financeiro_origem_id==='invoice'&&entry.status_pagamento==='pago'));
  assert.deepEqual(new Set(history.body.settlements.map(x=>x.metodo_pagamento)),new Set(['pix','dinheiro']));
 });
 
