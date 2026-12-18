@@ -99,7 +99,7 @@ it("salva somente um compromisso interno, sem tarefa ou efeitos externos", async
   expect(mocks.command).toHaveBeenCalledTimes(2);
   expect(mocks.command.mock.calls[1]).toEqual(mocks.command.mock.calls[0]);
   expect(mocks.command.mock.calls[0]).toEqual(["Agenda", "create", {
-    commandId: expect.stringMatching(/^agenda:/),
+    commandId: expect.stringMatching(/^agenda-local:/),
     data: expect.objectContaining({ titulo: "Reunião de equipe", cliente_id: "client", responsavel_id: "owner",
       projeto_id: "project", ciclo_mensal_id: "", tarefa_id: "", status: "agendado", tipo: "reuniao" }),
   }]);

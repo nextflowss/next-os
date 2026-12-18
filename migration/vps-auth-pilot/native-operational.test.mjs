@@ -998,7 +998,7 @@ test('nominal local Agenda persists once without opening its Calendar gate',asyn
  const project=make('Projeto','agenda-project',scopeId,{titulo:'Projeto QA',status:'em_andamento',cliente_id:client.id});
  await h.db.query("INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES($1,'Projeto',$2,$3::jsonb)",[scopeId,project.id,JSON.stringify(project.payload)]);
  const data={titulo:'Reunião interna QA',tipo:'reuniao',cliente_id:client.id,projeto_id:project.id,responsavel_id:'access-prod',data:'2026-12-28',hora_inicio:'09:00',hora_fim:'10:00',status:'agendado'};
- const body={operation:'command',resource:'Agenda',action:'create',commandId:'agenda:4b103e31-97d8-421c-8d35-3e6c0a5584de',data};
+ const body={operation:'command',resource:'Agenda',action:'create',commandId:'agenda-local:4b103e31-97d8-421c-8d35-3e6c0a5584de',data};
  assert.equal((await h.call(body)).status,503);
  assert.equal((await h.call({operation:'resolve_current_access'})).body.nativeManualAgenda,undefined);
  h.setManualAgendaNomination({...nomination,profileDigest:'0'.repeat(64)});
@@ -1026,7 +1026,12 @@ test('nominal local Agenda persists once without opening its Calendar gate',asyn
  const replay=await h.call(body);assert.equal(replay.status,200,JSON.stringify(replay.body));assert.equal(replay.body.record.id,id);
  assert.equal(replay.body.idempotentReplay,true);
  assert.equal((await h.call({...body,data:{...data,titulo:'different'}})).status,409);
- assert.equal((await h.call({...body,action:'update',id,commandId:'agenda:bb103e31-97d8-421c-8d35-3e6c0a5584de',data:{titulo:'different'}})).status,403);
+ assert.equal((await h.call({...body,action:'update',id,commandId:'agenda-local:bb103e31-97d8-421c-8d35-3e6c0a5584de',data:{titulo:'different'}})).status,403);
  assert.equal((await h.db.query('SELECT count(*)::int AS n FROM nextos_native.calendar_sync_job')).rows[0].n,0);
  assert.equal((await h.db.query('SELECT count(*)::int AS n FROM nextos_native.agenda_command')).rows[0].n,1);
+ h.setManualAgendaNomination(undefined);
+ await h.db.query('UPDATE nextos_native.agenda_gate SET write_ready=true');
+ // A stale local-only request is never eligible for reclassification as an external write.
+ assert.equal((await h.call(body)).status,503);
+ assert.equal((await h.db.query('SELECT count(*)::int AS n FROM nextos_native.calendar_sync_job')).rows[0].n,0);
 });

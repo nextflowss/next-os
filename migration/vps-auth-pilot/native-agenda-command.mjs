@@ -69,14 +69,16 @@ export async function prepareAgendaCommand({db,scope,body,key,entities,readRecor
  const profile={...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true};
  if(!canPerform(profile,action,'Agenda'))fail(403,'FORBIDDEN');
  const gate=await db.query('SELECT write_ready FROM nextos_native.agenda_gate WHERE company_id=$1',[company]);
- const manual=manualAgendaAuthorization?.companyId===company;
+ const manual=body.commandId.startsWith('agenda-local:');
+ if(!manual&&manualAgendaAuthorization?.companyId===company)fail(403,'MANUAL_AGENDA_OUT_OF_SCOPE');
  let localProject;
  const localData=row=>['outro','reuniao'].includes(row.tipo)&&row.status==='agendado'&&
   row.projeto_id===localProject.id&&row.cliente_id===localProject.cliente_id&&row.responsavel_id===scope.profile.id&&
   !row.ciclo_mensal_id&&!row.tarefa_id&&!row.peca_conteudo_id;
  if(manual){
+  if(manualAgendaAuthorization?.companyId!==company)fail(503,'NATIVE_AGENDA_NOT_READY');
   localProject=await reviewedManualAgendaProject({db,scope,company,authorization:manualAgendaAuthorization,readRecord,lock:true});
-  if(action!=='create'||!/^agenda:[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(body.commandId))
+  if(action!=='create'||!/^agenda-local:[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(body.commandId))
    fail(403,'MANUAL_AGENDA_OUT_OF_SCOPE');
   if(!localData(body.data))fail(409,'MANUAL_AGENDA_OUT_OF_SCOPE');
  }else if(gate.rows[0]?.write_ready!==true)fail(503,'NATIVE_AGENDA_NOT_READY');

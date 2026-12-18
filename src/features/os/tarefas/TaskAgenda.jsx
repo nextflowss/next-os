@@ -180,7 +180,7 @@ export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = 
       if (event?.id && !Object.keys(operationData).length) { onClose(); return; }
       const intent = JSON.stringify([event?.id || "new", operationData]);
       if (saveIntentRef.current?.intent !== intent) saveIntentRef.current = {
-        intent, commandId: `agenda:${globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2)}`,
+        intent, commandId: `${isInternal ? 'agenda-local' : 'agenda'}:${globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2)}`,
       };
       const savedAgenda = await authorizedDataService.command("Agenda", event?.id ? "update" : "create", {
         ...(event?.id ? { id: event.id } : {}), data: operationData, commandId: saveIntentRef.current.commandId,
