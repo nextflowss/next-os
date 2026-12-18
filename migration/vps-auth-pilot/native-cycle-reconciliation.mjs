@@ -4,6 +4,7 @@ import {createHmac} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import {canPerform} from '../../base44/shared/nextos-access.ts';
 import {planNativeCycleReconciliation,reconciliationError} from './native-cycle-reconciliation-plan.mjs';
+import {loadNativeCycleLockedScope} from './native-cycle-locked-scope.mjs';
 
 const id=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(v);
 const rev=v=>typeof v==='string'&&/^[1-9][0-9]{0,18}$/.test(v)&&BigInt(v)<=9223372036854775807n;
@@ -14,11 +15,9 @@ const fail=(code,status)=>{throw reconciliationError(code,status);};
 const exactRow=(result,code)=>{if(result.rows.length!==1)fail(code);return result.rows[0];};
 const safeNumber=v=>Number.isInteger(v)&&v>=0&&v<=100;
 
-export function createNativeManualCycleReconciliation({withTransaction,loadLockedScope,key,clock=()=>new Date()}){
- // loadLockedScope must read and lock the existing canonical session,
- // provider identity, membership and access profile for the transaction;
- // no caller-supplied role, browser JWT claims or staged-actor grant.
- if(typeof withTransaction!=='function'||typeof loadLockedScope!=='function'||!Buffer.isBuffer(key)||key.length!==32)
+export function createNativeManualCycleReconciliation({withTransaction,key,clock=()=>new Date()}){
+ // Authentication, profile, gate and company locks are not injectable.
+ if(typeof withTransaction!=='function'||!Buffer.isBuffer(key)||key.length!==32)
   throw TypeError('Transactional runtime capability is required');
  return async({token,body}={})=>{
   if(typeof token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(token))fail('UNAUTHENTICATED',401);
@@ -30,7 +29,7 @@ export function createNativeManualCycleReconciliation({withTransaction,loadLocke
     await db.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
     await db.query("SET LOCAL lock_timeout='250ms'");
     await db.query("SET LOCAL statement_timeout='10s'");
-    const scope=await loadLockedScope({db,token,companyId:body.empresaId});
+    const scope=await loadNativeCycleLockedScope({db,token,companyId:body.empresaId,cycleId:body.cycleId});
     const actor=scope?.user?.id;
     const profile={...scope?.profile,empresa_plano:scope?.company?.plano,empresa_is_plataforma:scope?.company?.is_plataforma===true};
     // Conservatively keep this one-graph action for authenticated internal
@@ -39,10 +38,7 @@ export function createNativeManualCycleReconciliation({withTransaction,loadLocke
       profile.status!=='ativo'||profile.arquivado!==false||profile.papel!=='admin'||
       !['CicloMensal','PecaConteudo','Tarefa'].every(resource=>canPerform(profile,'update',resource)))fail('FORBIDDEN',403);
     const {empresaId:company,cycleId,expectedRevision,commandId}=body;
-    const companyLock=await db.query('SELECT company_id FROM nextos_native.operational_company WHERE company_id=$1 AND read_ready FOR UPDATE NOWAIT',[company]);
-    if(companyLock.rows.length!==1)fail('CYCLE_RECONCILIATION_NOT_READY');
-    const gate=await db.query('SELECT enabled FROM nextos_native.cycle_reconciliation_gate WHERE company_id=$1 AND cycle_id=$2 FOR SHARE NOWAIT',[company,cycleId]);
-    if(gate.rows.length!==1||gate.rows[0].enabled!==true)fail('CYCLE_RECONCILIATION_NOT_READY');
+    if(scope.lockedCompanyId!==company||scope.lockedCycleId!==cycleId)fail('CYCLE_RECONCILIATION_NOT_READY');
     // The anchor's nondeferrable FK fences inserts and moves into this company.
     // Existing records in the nominal tenant are locked regardless of their
     // pre-operation resource/link, fencing moves into this cycle too.
@@ -62,8 +58,7 @@ export function createNativeManualCycleReconciliation({withTransaction,loadLocke
     if(canonical.rows.length!==1)fail('CYCLE_NOT_FOUND',404);
     const {payload:cycle,revision}=canonical.rows[0];
     if(revision!==expectedRevision)fail('CYCLE_REVISION_CHANGED');
-    const client=id(cycle?.cliente_id)?(await db.query(`SELECT payload FROM nextos_native.client
-      WHERE company_id=$1 AND client_id=$2 FOR SHARE NOWAIT`,[company,cycle.cliente_id])).rows[0]?.payload:null;
+    const client=scope.client;
     const contract=id(cycle?.contrato_id)?(await db.query(`SELECT payload FROM nextos_native.operational_record
       WHERE company_id=$1 AND resource='Contrato' AND record_id=$2`,[company,cycle.contrato_id])).rows[0]?.payload:null;
     const read=async(resource,order)=>db.query(`SELECT revision::text, payload FROM nextos_native.operational_record

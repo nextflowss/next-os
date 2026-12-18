@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 import {calculatePiece} from '../../base44/shared/production-piece-calculation.ts';
@@ -91,9 +92,14 @@ async function harness(t){
    modulos_habilitados:['ciclos','pecas','tarefas'],categorias_responsabilidade:[]}});
  const service=(options={})=>createNativeManualCycleReconciliation({
   key:Buffer.alloc(32,9),clock:()=>now,
-  loadLockedScope:async()=>options.scope??permitted(),
   withTransaction:async fn=>{await query('BEGIN');try{
     const result=await fn({query:async(sql,p)=>{
+      if(sql.includes('nextos_cycle_lock_qa.lock_scope')){
+        assert.deepEqual(p,[createHash('sha256').update(token).digest('hex'),'compA','cycleA']);
+        const gate=await query("SELECT enabled FROM nextos_native.cycle_reconciliation_gate WHERE company_id='compA' AND cycle_id='cycleA'");
+        const s=options.scope??permitted();
+        return {rows:gate.rows[0]?.enabled===true?[{actor_id:s.user.id,company:s.company,profile:s.profile,client:f.client}]:[]};
+      }
       if(options.failAt&&sql.includes(options.failAt))throw Error('fixture-only audit failure');
       if(options.busyAt&&sql.includes(options.busyAt))throw Object.assign(Error('fixture-only busy'),{code:'55P03'});
       return query(sql,p);
@@ -105,7 +111,7 @@ async function harness(t){
 
 test('exact nominal gate defaults off; no auth bypass or writes from wrong role or tenant',async t=>{
  const h=await harness(t),before=await h.state();
- await assert.rejects(h.service()(h.request),{code:'CYCLE_RECONCILIATION_NOT_READY'});
+ await assert.rejects(h.service()(h.request),{code:'FORBIDDEN'});
  await h.activate();
  await assert.rejects(h.service({scope:h.permitted('producao')})(h.request),{code:'FORBIDDEN'});
  await assert.rejects(h.service({scope:h.permitted('admin','compB')})(h.request),{code:'FORBIDDEN'});
