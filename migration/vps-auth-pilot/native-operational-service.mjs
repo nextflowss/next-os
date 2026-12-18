@@ -8,6 +8,7 @@ import {normalizeNativeAutomation,prepareNativeAutomation} from './native-automa
 import {normalizeAgendaCommand,prepareAgendaCommand} from './native-agenda-command.mjs';
 import {crmDuplicateOperations,validateCrmDuplicateIntent,executeCrmDuplicateMarker,canUseCrmDuplicateMarker,validCrmMarkerAuthorization} from './native-crm-duplicate-marker.mjs';
 import {normalizeCrmLifecycle,prepareCrmLifecycle} from './native-crm-lifecycle.mjs';
+import {contractNoteOperations,normalizeContractNote,runContractNote,validContractNoteNomination} from './native-contract-note.mjs';
 import {normalizeModuleLifecycle,prepareModuleLifecycle} from './native-module-lifecycle.mjs';
 import {validProjectTaskNomination} from './native-project-task-release.mjs';
 import {readNativeCompanyIdentity} from './native-company-identity.mjs';
@@ -58,6 +59,7 @@ function checkedBody(body,{companyIdentityRead,staffDisplayNameEdit,crmDuplicate
   return 'crm_marker';
  }
  if(body.operation==='set_access_display_name'){if(!staffDisplayNameEdit)throw fail(503,'NATIVE_DISPLAY_UNAVAILABLE');return 'staff_display';}
+ if(contractNoteOperations.has(body.operation))return 'contract_note';
  if(body.operation==='preview_cycle_progress')return 'cycle_progress_preview';
  if(['get_project_piece_metadata','update_project_piece_metadata'].includes(body.operation))return 'project_piece_metadata';
  if(['resolve_current_access','list_access_profiles'].includes(body.operation)&&Object.keys(body).every(k=>['operation','empresaId'].includes(k)))return false;
@@ -181,13 +183,15 @@ function makeEntities({db,scope,companyId,write,body,key}){
 }
 // A real PostgreSQL transaction, supplied by the existing native driver adapter.
 // The browser only talks to the same-origin service, not a generic entity API.
-export function createNativeOperationalService({withTransaction,record,key,push,companyIdentityRead=false,withStaffDisplayTransaction,staffDisplayCapability,crmDuplicateMarkerAuthorization,projectTaskLifecycleAuthorization}){
+export function createNativeOperationalService({withTransaction,record,key,push,companyIdentityRead=false,withStaffDisplayTransaction,staffDisplayCapability,crmDuplicateMarkerAuthorization,projectTaskLifecycleAuthorization,contractNoteAuthorization}){
  if(withStaffDisplayTransaction!==undefined&&(typeof withStaffDisplayTransaction!=='function'||withStaffDisplayTransaction===withTransaction))throw TypeError('Separate display name capability required');
  if(staffDisplayCapability!==undefined&&(withStaffDisplayTransaction!==undefined||
     typeof staffDisplayCapability?.read!=='function'||typeof staffDisplayCapability?.append!=='function'))
   throw TypeError('Separate typed display capability required');
  if(crmDuplicateMarkerAuthorization!==undefined&&!validCrmMarkerAuthorization(crmDuplicateMarkerAuthorization))throw TypeError('Reviewed CRM marker identity required');
  if(projectTaskLifecycleAuthorization!==undefined&&!validProjectTaskNomination(projectTaskLifecycleAuthorization))throw TypeError("Reviewed project task nomination required");
+ if(contractNoteAuthorization!==undefined&&!validContractNoteNomination(contractNoteAuthorization))throw TypeError('Reviewed contract note nomination required');
+ const contractNoteNomination=contractNoteAuthorization===undefined?undefined:Object.freeze({...contractNoteAuthorization});
  const projectTaskNomination=projectTaskLifecycleAuthorization===undefined?undefined:Object.freeze({...projectTaskLifecycleAuthorization});
  const crmMarkerNomination=crmDuplicateMarkerAuthorization===undefined?undefined:Object.freeze({...crmDuplicateMarkerAuthorization});
  if(typeof withTransaction!=='function'||typeof record!=='function'||!Buffer.isBuffer(key)||key.length!==32)throw TypeError('Dedicated storage, privacy audit and key required');
@@ -229,13 +233,18 @@ export function createNativeOperationalService({withTransaction,record,key,push,
     });
    } catch { return reply(503,'NATIVE_SERVICE_UNAVAILABLE'); }
   }
-  let write,batch,automation;try{write=checkedBody(body,{companyIdentityRead,crmDuplicateMarkerAuthorization:crmMarkerNomination,staffDisplayNameEdit:withStaffDisplayTransaction!==undefined||staffDisplayCapability!==undefined});if(write==='staff_display')body=normalizeStaffDisplayEdit(body);if(write==='finance')body=body.operation==='reverse_financial'?normalizeNativeReversal(body):normalizeNativeSettlement(body);if(write==='batch')batch=normalizeFinanceBatch(body);if(write==='automation')automation=normalizeNativeAutomation(body);if(write==='agenda')body=normalizeAgendaCommand(body);if(write==='crm')body=normalizeCrmLifecycle(body);if(write==='module')body=normalizeModuleLifecycle(body);if(write==='push')body=normalizePushRequest(body);if(write==='project_piece_metadata')body=normalizeProjectPieceMetadata(body);if(write==='cycle_progress_preview')body=normalizeCycleProgressPreview(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
+  let write,batch,automation;try{write=checkedBody(body,{companyIdentityRead,crmDuplicateMarkerAuthorization:crmMarkerNomination,staffDisplayNameEdit:withStaffDisplayTransaction!==undefined||staffDisplayCapability!==undefined});if(write==='staff_display')body=normalizeStaffDisplayEdit(body);if(write==='finance')body=body.operation==='reverse_financial'?normalizeNativeReversal(body):normalizeNativeSettlement(body);if(write==='batch')batch=normalizeFinanceBatch(body);if(write==='automation')automation=normalizeNativeAutomation(body);if(write==='agenda')body=normalizeAgendaCommand(body);if(write==='crm')body=normalizeCrmLifecycle(body);if(write==='module')body=normalizeModuleLifecycle(body);if(write==='contract_note')normalizeContractNote(body);if(write==='push')body=normalizePushRequest(body);if(write==='project_piece_metadata')body=normalizeProjectPieceMetadata(body);if(write==='cycle_progress_preview')body=normalizeCycleProgressPreview(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
   try{
    const executeScoped=(transaction,withDisplayRead=false)=>transaction(async db=>{
     if(write==='crm_marker'||write==='staff_display'&&!staffDisplayCapability)await db.query('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE');
     const {rows}=await db.query(nativeScopeSql,[hash(token),body.empresaId]);
     const scope=rows.length===1?validatedScope(rows[0],body.empresaId):null;
     if(!scope){await record({action:'access',outcome:'denied'});return reply(403,'FORBIDDEN');}
+    if(write==='contract_note'){
+     const payload=await runContractNote({db,scope,body,key:secret,authorization:contractNoteNomination});
+     await record({action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId});
+     return Response.json(payload);
+    }
     if(write==='cycle_progress_preview'||write==='project_piece_metadata'||write==='crm_marker'){
      const payload=write==='cycle_progress_preview'
       ?await runCycleProgressPreview({db,scope,body})
