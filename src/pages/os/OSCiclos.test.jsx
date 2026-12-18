@@ -1,5 +1,5 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -7,6 +7,10 @@ const mocks = vi.hoisted(() => ({
   listResourcesPartial: vi.fn(),
   listResource: vi.fn(),
   batchPromise: null,
+  nativeSession: false,
+  preview: vi.fn(),
+  profile: null,
+  canPerform: (action, resource) => action === "read" && resource === "ConversaIA",
 }));
 
 vi.mock("@/services/access/operational-reads", () => ({
@@ -23,7 +27,7 @@ vi.mock("@/services/access/operational-reads", () => ({
   },
 }));
 vi.mock("@/lib/AuthContext", () => ({
-  useAuth: () => ({ canPerform: (action, resource) => action === "read" && resource === "ConversaIA", papel: "producao" }),
+  useAuth: () => ({ canPerform: mocks.canPerform, papel: mocks.profile?.papel ?? "producao", empresaId: mocks.profile?.empresa_id, accessProfile: mocks.profile }),
 }));
 vi.mock("@/hooks/next-os/useNextOS", () => ({
   useResponsibleDirectory: () => ({ data: [] }),
@@ -47,6 +51,8 @@ vi.mock("@/features/os/ciclos/GerarTarefasCicloDialog", () => ({
   ),
 }));
 vi.mock("@/features/os/ciclos/CycleLifecycleDialog", () => ({ CycleLifecycleDialog: () => null }));
+vi.mock("@/services/base44/function-gateway", () => ({ invokeNextOSBackendFunction: mocks.preview }));
+vi.mock("@/lib/app-params", () => ({ appParams: { get nativeSession() { return mocks.nativeSession; }, appId: "test" } }));
 
 import OSCiclos from "./OSCiclos";
 
@@ -167,5 +173,85 @@ describe("Ciclos: recuperação de falhas de leitura", () => {
     await waitFor(() => expect(mocks.listResourcesPartial).toHaveBeenCalledTimes(2));
     expect(screen.getByText("Cliente Teste")).toBeTruthy();
     expect(screen.getByText(/últimos ciclos confirmados foram preservados/)).toBeTruthy();
+  });
+});
+
+describe("Prévia nativa de progresso do ciclo", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.batchPromise = null;
+    mocks.listResource.mockResolvedValue([]);
+    mocks.profile = { id: "owner", papel: "producao", empresa_id: "company-a" };
+    mocks.canPerform = (action, resource) => action === "update" && (resource === "Tarefa" || resource === "CicloMensal");
+    mocks.nativeSession = true;
+    const first = { ...sample.resources.CicloMensal[0], arquivado: false, percentual_do_ciclo: 17 };
+    const second = { ...first, id: "cycle-2", nome_ciclo: "Ciclo que não foi selecionado", responsavel_id: "outra", responsaveis_ids: ["outra"] };
+    mocks.listResourcesPartial.mockResolvedValue({ ...sample, resources: { ...sample.resources, CicloMensal: [first, second] } });
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    mocks.nativeSession = false;
+    mocks.profile = null;
+    mocks.canPerform = (action, resource) => action === "read" && resource === "ConversaIA";
+  });
+
+  it("usa somente o ID focalizado da empresa e distingue registro, sugestão e override que continua ativo", async () => {
+    vi.stubEnv("VITE_NEXTOS_CYCLE_PROGRESS_PREVIEW", "true");
+    mocks.preview.mockResolvedValueOnce({ previewOnly: true, cycleId: "cycle-1",
+      persisted: { status: "planejamento", statusOverride: true, percentual: 17, totalTasks: 9, completedTasks: 1, health: "bom" },
+      calculated: { automaticStatus: "em_andamento", percentual: 50, totalTasks: 2, completedTasks: 1, health: "critico" } });
+    renderPage("/os/ciclos?ciclo=cycle-1");
+    expect(await screen.findByText("Cliente Teste")).toBeTruthy();
+    expect(mocks.preview).not.toHaveBeenCalled();
+    const control = await screen.findByRole("button", { name: "Prévia de progresso: Cliente Teste" });
+    expect(screen.getAllByRole("button", { name: /Prévia de progresso:/ })).toHaveLength(1);
+    fireEvent.click(control);
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/Não altera nenhum registro, status ou custo/)).toBeTruthy();
+    expect(await within(dialog).findByText("50%")).toBeTruthy();
+    expect(within(dialog).getByText("17%")).toBeTruthy();
+    expect(within(dialog).getByText(/O ajuste manual de status continua valendo/)).toBeTruthy();
+    expect(mocks.preview).toHaveBeenCalledExactlyOnceWith("nextosAuthorizedData", {
+      operation: "preview_cycle_progress", empresaId: "company-a", id: "cycle-1",
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Fechar prévia" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText("17%")).toBeTruthy();
+  });
+
+  it("não exibe controle quando a opção de compilação está apagada", async () => {
+    renderPage("/os/ciclos?ciclo=cycle-1");
+    await screen.findByText("Cliente Teste");
+    expect(screen.queryByRole("button", { name: /Prévia de progresso:/ })).toBeNull();
+    expect(mocks.preview).not.toHaveBeenCalled();
+  });
+
+  it("não expõe a prévia de ciclo de outro responsável e não altera a seleção", async () => {
+    vi.stubEnv("VITE_NEXTOS_CYCLE_PROGRESS_PREVIEW", "true");
+    renderPage("/os/ciclos?ciclo=cycle-2");
+    await screen.findByText("Ciclo que não foi selecionado");
+    expect(screen.queryByRole("button", { name: /Prévia de progresso:/ })).toBeNull();
+    expect(mocks.preview).not.toHaveBeenCalled();
+  });
+
+  it("não confirma nem exibe porcentagens quando a resposta é de outro ciclo", async () => {
+    vi.stubEnv("VITE_NEXTOS_CYCLE_PROGRESS_PREVIEW", "true");
+    mocks.preview.mockResolvedValueOnce({ previewOnly: true, cycleId: "cycle-2",
+      persisted: { percentual: 97 }, calculated: { percentual: 98 } });
+    renderPage("/os/ciclos?ciclo=cycle-1");
+    fireEvent.click(await screen.findByRole("button", { name: "Prévia de progresso: Cliente Teste" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByRole("alert")).toBeTruthy();
+    expect(within(dialog).queryByText("97%")).toBeNull();
+    expect(within(dialog).queryByText("98%")).toBeNull();
+  });
+
+  it("não libera o controle no Base44 mesmo com a flag ligada", async () => {
+    vi.stubEnv("VITE_NEXTOS_CYCLE_PROGRESS_PREVIEW", "true");
+    mocks.nativeSession = false;
+    renderPage("/os/ciclos?ciclo=cycle-1");
+    await screen.findByText("Cliente Teste");
+    expect(screen.queryByRole("button", { name: /Prévia de progresso:/ })).toBeNull();
+    expect(mocks.preview).not.toHaveBeenCalled();
   });
 });

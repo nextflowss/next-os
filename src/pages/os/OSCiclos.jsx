@@ -8,6 +8,8 @@ import { toast } from "sonner";
 import { readOperationalResource, operationalKey, OPERATIONAL_STALE_MS } from "@/services/access/operational-reads";
 import { recordPerformanceMetric } from "@/services/diagnostics/performance-metrics.service";
 import { useAuth } from "@/lib/AuthContext";
+import { appParams } from "@/lib/app-params";
+import { NativeCycleProgressPreview, canOpenNativeCyclePreview } from "@/features/os/ciclos/NativeCycleProgressPreview";
 import { atualizarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
@@ -92,7 +94,7 @@ function normalizeWhatsAppNumber(value) {
 }
 
 export default function OSCiclos() {
-  const { canPerform, papel } = useAuth();
+  const { canPerform, papel, empresaId, accessProfile } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const focusedCycleId = searchParams.get("ciclo") || "";
   const clearCycleFocus = () => {
@@ -123,6 +125,10 @@ export default function OSCiclos() {
   const recoveryAttemptRef = useRef(0);
   const productionRefreshTimerRef = useRef(null);
   const [modal, setModal] = useState(null);
+  const [progressPreviewTarget, setProgressPreviewTarget] = useState(null);
+  const previewEnabled = appParams.nativeSession === true && import.meta.env.VITE_NEXTOS_CYCLE_PROGRESS_PREVIEW === "true";
+  const canPreview = (cycle) => previewEnabled && canOpenNativeCyclePreview({ cycle, empresaId, profile: accessProfile, canPerform });
+  useEffect(() => { setProgressPreviewTarget(null); }, [empresaId, focusedCycleId]);
   const [driveSyncingId, setDriveSyncingId] = useState("");
   const [sharingId, setSharingId] = useState("");
   const [copyingId, setCopyingId] = useState("");
@@ -371,6 +377,9 @@ export default function OSCiclos() {
     const matchResponsible = responsavelFilter === "todos" || responsibleIds.includes(responsavelFilter);
     return matchArchive && matchSearch && matchCliente && matchStatus && matchSaude && matchResponsible;
   }), [ciclos, cycleView, search, clienteFilter, statusFilter, saudeFilter, responsavelFilter, clientes, getSummary, responsibleDirectory, focusedCycleId]);
+  const previewedCycle = previewEnabled && progressPreviewTarget?.empresaId === empresaId
+    ? filtered.find((item) => item.id === progressPreviewTarget.id && canPreview(item))
+    : null;
 
   const cycleOwners = useMemo(() => {
     const ids = [...new Set(ciclos.flatMap((cycle) => (
@@ -676,6 +685,14 @@ export default function OSCiclos() {
                   </div>
                 </div>
 
+                {canPreview(ciclo) ? (
+                  <button type="button" aria-label={"Prévia de progresso: " + cardTitle}
+                    onClick={() => setProgressPreviewTarget({ id: ciclo.id, empresaId })}
+                    className="mt-2 rounded-lg border border-border px-3 py-2 text-xs font-semibold text-foreground">
+                    Prévia do progresso
+                  </button>
+                ) : null}
+
                 {/* Info grid */}
                 <div className="os-cycle-info-grid mt-4 grid grid-cols-2 gap-2">
                   <Info
@@ -736,6 +753,11 @@ export default function OSCiclos() {
           })}
         </div>
       )}
+
+      {previewedCycle ? (
+        <NativeCycleProgressPreview key={JSON.stringify([empresaId, previewedCycle.id])}
+          empresaId={empresaId} cycleId={previewedCycle.id} onClose={() => setProgressPreviewTarget(null)} />
+      ) : null}
 
       {modal ? <CicloModal modal={modal} contratos={contratos} clientes={clientes} catalogo={catalogo} papel={papel} onClose={() => setModal(null)} onSave={load} /> : null}
 

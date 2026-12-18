@@ -11,6 +11,8 @@ import {normalizeModuleLifecycle,prepareModuleLifecycle} from './native-module-l
 import {readNativeCompanyIdentity} from './native-company-identity.mjs';
 import {normalizePushRequest,createNativePushRegistry} from './native-push-registration.mjs';
 import {normalizeStaffDisplayEdit,readStaffDisplayNames,appendStaffDisplayEdit} from './native-staff-display.mjs';
+import {normalizeProjectPieceMetadata,runProjectPieceMetadata} from './native-project-piece-metadata.mjs';
+import {normalizeCycleProgressPreview,runCycleProgressPreview} from './native-cycle-progress-preview.mjs';
 
 const scopePattern=/^[A-Za-z0-9_-]{1,120}$/;
 const tokenPattern=/^[A-Za-z0-9_-]{43}$/;
@@ -49,6 +51,8 @@ function checkedBody(body,{companyIdentityRead,staffDisplayNameEdit}){
  if(body?.operation==='native_push')return 'push';
  if(!plain(body)||!validId(body.empresaId))throw fail(400,'INVALID_NATIVE_SCOPE');
  if(body.operation==='set_access_display_name'){if(!staffDisplayNameEdit)throw fail(503,'NATIVE_DISPLAY_UNAVAILABLE');return 'staff_display';}
+ if(body.operation==='preview_cycle_progress')return 'cycle_progress_preview';
+ if(['get_project_piece_metadata','update_project_piece_metadata'].includes(body.operation))return 'project_piece_metadata';
  if(['resolve_current_access','list_access_profiles'].includes(body.operation)&&Object.keys(body).every(k=>['operation','empresaId'].includes(k)))return false;
  if(body.operation==='list_responsible_directory'){
   if(!responsibleResources.has(body.resource)||Object.keys(body).some(k=>!['operation','empresaId','resource'].includes(k)))throw fail(400,'INVALID_RESPONSIBLE_RESOURCE');
@@ -207,13 +211,20 @@ export function createNativeOperationalService({withTransaction,record,key,push,
     });
    } catch { return reply(503,'NATIVE_SERVICE_UNAVAILABLE'); }
   }
-  let write,batch,automation;try{write=checkedBody(body,{companyIdentityRead,staffDisplayNameEdit:withStaffDisplayTransaction!==undefined||staffDisplayCapability!==undefined});if(write==='staff_display')body=normalizeStaffDisplayEdit(body);if(write==='finance')body=body.operation==='reverse_financial'?normalizeNativeReversal(body):normalizeNativeSettlement(body);if(write==='batch')batch=normalizeFinanceBatch(body);if(write==='automation')automation=normalizeNativeAutomation(body);if(write==='agenda')body=normalizeAgendaCommand(body);if(write==='crm')body=normalizeCrmLifecycle(body);if(write==='module')body=normalizeModuleLifecycle(body);if(write==='push')body=normalizePushRequest(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
+  let write,batch,automation;try{write=checkedBody(body,{companyIdentityRead,staffDisplayNameEdit:withStaffDisplayTransaction!==undefined||staffDisplayCapability!==undefined});if(write==='staff_display')body=normalizeStaffDisplayEdit(body);if(write==='finance')body=body.operation==='reverse_financial'?normalizeNativeReversal(body):normalizeNativeSettlement(body);if(write==='batch')batch=normalizeFinanceBatch(body);if(write==='automation')automation=normalizeNativeAutomation(body);if(write==='agenda')body=normalizeAgendaCommand(body);if(write==='crm')body=normalizeCrmLifecycle(body);if(write==='module')body=normalizeModuleLifecycle(body);if(write==='push')body=normalizePushRequest(body);if(write==='project_piece_metadata')body=normalizeProjectPieceMetadata(body);if(write==='cycle_progress_preview')body=normalizeCycleProgressPreview(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
   try{
    const executeScoped=(transaction,withDisplayRead=false)=>transaction(async db=>{
     if(write==='staff_display'&&!staffDisplayCapability)await db.query('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE');
     const {rows}=await db.query(nativeScopeSql,[hash(token),body.empresaId]);
     const scope=rows.length===1?validatedScope(rows[0],body.empresaId):null;
     if(!scope){await record({action:'access',outcome:'denied'});return reply(403,'FORBIDDEN');}
+    if(write==='cycle_progress_preview'||write==='project_piece_metadata'){
+     const payload=write==='cycle_progress_preview'
+      ?await runCycleProgressPreview({db,scope,body})
+      :await runProjectPieceMetadata({db,scope,body,key:secret});
+     await record({action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId});
+     return Response.json(payload);
+    }
     if(['get_company_branding','get_proposal_company_identity'].includes(body.operation)){
      const profile={...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true};
      const proposal=body.operation==='get_proposal_company_identity';
