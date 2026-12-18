@@ -42,11 +42,24 @@ O arquivo SQL não aplica nenhum grant. Quando a projeção não pode ser lida,
 revalidar a sessão no caminho original e mostrar o nome de origem sem
 controle de edição. Escrita nunca volta para o papel operacional geral.
 
-A renovação Google combinada pública em `www` fica incompatível com este
-opt-in nesta revisão. A função é só visual e não altera o provedor, mas
-a composição combinada ainda precisa prova real de sessão de admin, isolamento,
-ausência de efeitos no emissor Google, ACL do pool dedicado e retenção de
-nomes. Não habilite modificando os gates do login.
+O candidato admite testar a composição combinada Google de `www` com
+`publicPrincipalRenewal`, `platformPrincipal`, `googleOnly` e
+`staffDisplayNameEdit` explícitos. O startup confere que o pool operacional
+conecta ao mesmo banco validado pelo pool de exibição. A rota usa a sessão
+administrativa da empresa e exige o `read_ready` reconciliado; não altera
+esta marca, prontidão pública, callbacks, emissores, contas ou convites.
+As composições de prova/ativação privada, primeiro acesso ou vendas não
+podem ativar a opção conjuntamente.
+
+No QA isolado, `native-combined-google-staff-display.test.mjs` testa HTTPS
+localhost verificando hostname/certificado descartável, OIDC Google
+sintético assinado, sessão principal/comum e alteração/releitura, além dos
+bloqueios de origem e permissões. O emissor HTTP principal usa uma capacidade
+de teste; `native-combined-google-staff-display-pg16-single.py` exerce em
+PostgreSQL 16 as funções SQL reais dos dois emissores antes/depois da
+projeção, as aprovações e os hashes do cadastro original. A prova não
+altera a VPS nem valida contas reais; falta a homologação privada com os
+papéis de deploy e o domínio antes de habilitar. Não modifique gates do login.
 
 São exigidos QA concorrente e repetição no PostgreSQL isolado e teste da UI
 com a política real de sessão antes de qualquer configuração de instalação.

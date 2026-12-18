@@ -9,7 +9,7 @@ import {verifyNativeCompanyIdentityRole} from './native-company-identity.mjs';
 import {privatePlatformApprovalSignature,privatePlatformOrigins} from './native-private-platform-mtls.mjs';
 import {renewalPrincipalFunctions} from './native-platform-principal.mjs';
 import {loadNativeStaffUi} from './native-staff-ui.mjs';
-import {isCheckedPrivateStaffDisplayPool} from './native-private-staff-display.mjs';
+import {checkedPrivateStaffDisplayDatabase} from './native-private-staff-display.mjs';
 
 export const privateRoles=Object.freeze({
  auth:'nextos_app_auth',audit:'nextos_app_audit',limiter:'nextos_app_limiter',
@@ -48,8 +48,7 @@ export function parsePrivateSettings(value){
  ||(value.pushOptOut!==undefined&&typeof value.pushOptOut!=='boolean')
  ||(value.pushOptOut===true&&(!value.database.startsWith('nextos_migration_')||value.salesSandbox===true))
  ||(value.staffDisplayNameEdit!==undefined&&typeof value.staffDisplayNameEdit!=='boolean')
- ||(value.staffDisplayNameEdit===true&&(!value.database.startsWith('nextos_migration_')||value.publicPrincipalRenewal===true||
-    value.privatePlatformActivation===true||value.salesSandbox===true||value.salesPreview===true||value.firstAccess===true))
+ ||(value.staffDisplayNameEdit===true&&(!value.database.startsWith('nextos_migration_')||value.privatePlatformActivation===true||value.salesSandbox===true||value.salesPreview===true||value.firstAccess===true))
  ||(value.salesSandbox!==undefined&&typeof value.salesSandbox!=='boolean')
  ||(value.salesSandbox===true&&!/^nextos_migration_sales_[a-z0-9_]{3,48}$/.test(value.database)))throw invalid();
  return {database:value.database,port:value.port,...(value.staffDisplayNameEdit===true?{staffDisplayNameEdit:true}:{}),...(value.publicPrincipalRenewal===true?{publicPrincipalRenewal:true}:{}),...(value.privatePlatformOrigin===undefined?{}:{privatePlatformOrigin:value.privatePlatformOrigin}),...(value.privatePlatformActivation===true?{privatePlatformActivation:true}:{}),firstAccess:value.firstAccess===true,portalPdfs:value.portalPdfs===true,...(value.googleOnly===true?{googleOnly:true}:{}),...(value.portalPdfVersions===true?{portalPdfVersions:true}:{}),...(value.salesPreview===true?{salesPreview:true}:{}),...(value.salesSandbox===true?{salesSandbox:true}:{}),...(value.platformPrincipal===true?{platformPrincipal:true}:{}),...(value.driveConsent===true?{driveConsent:true}:{}),...(value.pushOptOut===true?{pushOptOut:true}:{}),...(value.companyIdentityRead===true?{companyIdentityRead:true}:{})};
@@ -263,7 +262,15 @@ export async function checkPrivatePushOptOutRole(pool){
  if(rows.length!==1||rows[0].permitted!==true)throw Error('PRIVATE_RUNTIME_ROLE_INVALID');
 }
 export async function createPrivateHandler({origin,pools,keys,google,firstAccess=false,googleOnly=false,assets,portalPdfVersions=false,readPrivatePdf=async()=>null,sandbox,salesPreview,platformPrincipal,privateGoogleProof,privatePlatform,driveConsent,pushOptOutKey,companyIdentityRead=false,staffDisplayPool}){
- if(staffDisplayPool!==undefined&&(!isCheckedPrivateStaffDisplayPool(staffDisplayPool)||[...Object.values(pools),platformPrincipal?.issuerPool,driveConsent?.statePool,driveConsent?.vaultPool].includes(staffDisplayPool)||platformPrincipal?.renewalOnly===true||privatePlatform||sandbox||salesPreview||firstAccess))throw invalid();
+ if(staffDisplayPool!==undefined){
+  const verifiedDatabase=checkedPrivateStaffDisplayDatabase(staffDisplayPool);
+  if(!verifiedDatabase||[...Object.values(pools),platformPrincipal?.issuerPool,driveConsent?.statePool,driveConsent?.vaultPool].includes(staffDisplayPool)||
+     privatePlatform||privateGoogleProof||sandbox||salesPreview||firstAccess)throw invalid();
+  // Compare to the actual operational connection, not a request body or host.
+  // The display registry is not a switch for any auth or readiness gate.
+  const {rows}=await pools.operational.query('SELECT current_database() AS database');
+  if(rows.length!==1||rows[0].database!==verifiedDatabase)throw invalid();
+ }
  if(privateGoogleProof!==undefined&&(sandbox!==undefined||!googleOnly))throw invalid();
  if(privatePlatform!==undefined&&(!platformPrincipal||privateGoogleProof!==undefined||sandbox!==undefined||
   !googleOnly||typeof privatePlatform?.resolveReviewedBrowser!=='function'||

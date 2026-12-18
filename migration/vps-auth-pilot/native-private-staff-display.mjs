@@ -1,5 +1,5 @@
 const role='nextos_app_staff_display';
-const checked=new WeakSet();
+const checked=new WeakMap();
 const invalid=()=>Error('PRIVATE_STAFF_DISPLAY_ROLE_INVALID');
 const canRead={
  'nextos_auth.session':['token_hash','identity_id','credential_version','expires_at'],
@@ -87,11 +87,12 @@ export async function openPrivateStaffDisplay({Pool,database,password,excluded=[
   if(rows.length!==1||rows[0].permitted!==true)throw invalid();
   const schema=await pool.query(staffDisplaySchemaSql);
   if(schema.rows.length!==1||schema.rows[0].present!==true)throw invalid();
-  checked.add(pool);
+  checked.set(pool,database);
   return pool;
  }catch{
   await pool.end().catch(()=>{});
   throw invalid();
  }
 }
-export const isCheckedPrivateStaffDisplayPool=pool=>Boolean(pool&&checked.has(pool));
+export const checkedPrivateStaffDisplayDatabase=pool=>checked.get(pool);
+export const isCheckedPrivateStaffDisplayPool=pool=>checked.has(pool);

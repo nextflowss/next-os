@@ -5,15 +5,16 @@ import {createPrivateHandler,parsePrivateSettings,privateRoles} from './native-p
 
 const database='nextos_migration_staff_display_qa', role='nextos_app_staff_display';
 const valid={database,password:'a'.repeat(64)};
-test('launcher display config is private, optional and incompatible with public renewal, enrollment and sales',()=>{
+test('launcher display config is optional and preserves exclusive activation, enrollment and sales modes',()=>{
  const base={database,port:18443};
  assert.equal(Object.hasOwn(parsePrivateSettings(base),'staffDisplayNameEdit'),false);
  assert.equal(Object.hasOwn(parsePrivateSettings({...base,staffDisplayNameEdit:false}),'staffDisplayNameEdit'),false);
  assert.equal(parsePrivateSettings({...base,googleOnly:true,staffDisplayNameEdit:true}).staffDisplayNameEdit,true);
  assert.ok(!Object.values(privateRoles).includes(role));
+ assert.equal(parsePrivateSettings({...base,platformPrincipal:true,googleOnly:true,publicPrincipalRenewal:true,staffDisplayNameEdit:true}).staffDisplayNameEdit,true);
  for(const bad of [{database:'nextos'},{firstAccess:true},{salesSandbox:true},{salesPreview:true},
   {platformPrincipal:true,googleOnly:true,privatePlatformActivation:true},
-  {platformPrincipal:true,googleOnly:true,publicPrincipalRenewal:true}])
+  {platformPrincipal:false,googleOnly:true,publicPrincipalRenewal:true}])
   assert.throws(()=>parsePrivateSettings({...base,...bad,staffDisplayNameEdit:true}),/PRIVATE_RUNTIME_CONFIG_INVALID/);
  assert.throws(()=>parsePrivateSettings({...base,staffDisplayNameEdit:'true'}),/PRIVATE_RUNTIME_CONFIG_INVALID/);
 });
@@ -68,6 +69,7 @@ test('composed private HTTPS route reads the verified display pool and preserves
  }
  const noDb=async()=>assert.fail('unexpected original DB call');
  const pools=Object.fromEntries(Object.keys(privateRoles).map(k=>[k,{query:noDb}]));
+ pools.operational.query=async sql=>{assert.equal(sql,'SELECT current_database() AS database');return {rows:[{database}]};};
  pools.audit.query=async sql=>{assert.match(sql,/INSERT INTO nextos_privacy.auth_event/);return {rowCount:1,rows:[]};};
  const config={origin,pools,keys:Object.fromEntries(['audit','limiter','identifier','portal','crm','operational'].map((k,i)=>[k,Buffer.alloc(32,i+1)])),
   google:{clientId:'staff.apps.googleusercontent.com',clientSecret:'fixture-only'},googleOnly:true,
@@ -75,6 +77,7 @@ test('composed private HTTPS route reads the verified display pool and preserves
  const staffDisplayPool=await openPrivateStaffDisplay({...valid,Pool:DisplayPool});
  await assert.rejects(createPrivateHandler({...config,staffDisplayPool:pools.operational}),/CONFIG_INVALID/);
  await assert.rejects(createPrivateHandler({...config,staffDisplayPool,pools:{...pools,operational:staffDisplayPool}}),/CONFIG_INVALID/);
+ await assert.rejects(createPrivateHandler({...config,staffDisplayPool,pools:{...pools,operational:{query:async()=>({rows:[{database:'nextos_migration_other'}]})}}}),/CONFIG_INVALID/);
  const route=await createPrivateHandler({...config,staffDisplayPool});
  async function call(url,operation){
   const result={};
