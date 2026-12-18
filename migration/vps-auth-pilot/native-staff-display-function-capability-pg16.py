@@ -152,6 +152,54 @@ RESET ROLE;
 GRANT INSERT(actor_ref) ON nextos_native.staff_display_event TO nextos_staff_display_definer;
 """
 
+launch_source=(base/"native-private-staff-display-function.mjs").read_text()
+def extraction(name,source=launch_source):
+    return re.search(r"export const "+name+r"=`(.*?)`;",source,re.S)[1]
+acl=extraction("displayFunctionAclSql")
+routine=extraction("displayFunctionCatalogSql")
+schemas=extraction("staffDisplaySchemaSql",(base/"native-private-staff-display.mjs").read_text())
+roles=["'nextos_app_staff_display_cap'","'nextos_staff_display_definer'",f"'{database}'","'nextos_staff_display_api'"]
+import json
+def permissions(kind):
+    body=re.search(r"const "+kind+r"=\{(.*?)\};",launch_source,re.S)[1]
+    return {match[1]:re.findall(r"'([^']+)'",match[2]) for match in re.finditer(r"'([^']+)':\[([^]]+)\]",body)}
+spec={table+'.'+col:{'s':True,'i':False} for table,cols in permissions("reads").items() for col in cols}
+for table,cols in permissions("inserts").items():
+    for col in cols:
+        spec.setdefault(table+'.'+col,{'s':False})['i']=True
+def bind(source,args):
+    for i,arg in reversed(list(enumerate(args,1))):
+        source=source.replace('$'+str(i),arg)
+    return source
+bound_acl=bind(acl,roles+["'"+json.dumps(spec)+"'"])
+bound_routines=bind(routine,[roles[1],roles[0],roles[3]])
+# Fixture sets direct-login semantics without opening a network socket or using real credentials.
+direct_begin=f"""ALTER ROLE nextos_app_staff_display_cap LOGIN;
+ REVOKE TEMP ON DATABASE {database} FROM PUBLIC;
+ SET SESSION AUTHORIZATION nextos_app_staff_display_cap;"""
+direct_end="RESET SESSION AUTHORIZATION;"
+def expect_guard(ok):
+    return f"""DO $probe$
+BEGIN
+ IF (SELECT permitted FROM ({bound_acl}) AS acl) IS DISTINCT FROM {'true' if ok else 'false'}
+  THEN RAISE EXCEPTION 'startup ACL probe must fail closed'; END IF;
+END;
+$probe$;"""
+signatures=f"""DO $probe$
+BEGIN
+ IF (SELECT count(*) FROM ({bound_routines}) AS r
+   WHERE owner AND settings AND private_acl AND definer=callable
+   AND CASE name
+    WHEN 'eligible' THEN NOT definer AND args='text, text, text, text[]' AND result='TABLE(profile_id text)' AND lang='sql' AND volatility='s'
+    WHEN 'read_names' THEN definer AND args='text, text, text, text[]' AND result='TABLE(profile_id text, revision integer, display_name text)' AND lang='sql' AND volatility='s'
+    WHEN 'append_name' THEN definer AND args='text, text, text, text, integer, text, text' AND result='integer' AND lang='plpgsql' AND volatility='v'
+    ELSE false END
+   AND encode(sha256(convert_to(source,'UTF8')),'hex') IN ({', '.join("'"+d+"'" for d in re.findall(r"digest:'([a-f0-9]+)'",launch_source))}))<>3
+ OR (SELECT present FROM ({schemas}) AS schema_check) IS DISTINCT FROM true
+ THEN RAISE EXCEPTION 'startup catalog or audit probe mismatch'; END IF;
+END;
+$probe$;"""
+
 with TemporaryDirectory(prefix="nextos-staff-display-function-pg16.",dir="/tmp") as directory:
     data = Path(directory)/"pg"
     subprocess.run([initdb, "-D", data, "--no-locale", "--encoding=UTF8", "--auth-local=trust", "--auth-host=reject"],
@@ -162,7 +210,7 @@ with TemporaryDirectory(prefix="nextos-staff-display-function-pg16.",dir="/tmp")
                                 text=True, capture_output=True, timeout=30)
         if result.returncode or re.search(r"ERROR:|FATAL:|PANIC:", result.stderr):
             raise RuntimeError('\n'.join(line for line in result.stderr.splitlines() if any(
-                marker in line for marker in ('ERROR:','FATAL:','PANIC:','CONTEXT:','LINE '))))
+                marker in line for marker in ('ERROR:','FATAL:','PANIC:','CONTEXT:','LINE ','NOTICE:'))))
     run("postgres", f"CREATE DATABASE {database};")
     run(database, (base/"schema.sql").read_text(), fixture.split("INSERT INTO")[0],
         (base/"native-operational-schema.sql").read_text(),
@@ -171,4 +219,16 @@ with TemporaryDirectory(prefix="nextos-staff-display-function-pg16.",dir="/tmp")
     run(database,"SET default_transaction_isolation TO 'serializable';",assertions)
     run(database,"SET default_transaction_isolation TO 'serializable';",rollback)
     run(database,verify)
+    run(database,direct_begin,expect_guard(True),signatures,direct_end)
+    for provision, revert in (
+        ("GRANT USAGE ON SCHEMA nextos_auth TO PUBLIC;","REVOKE USAGE ON SCHEMA nextos_auth FROM PUBLIC;"),
+        ("GRANT SELECT(password_hash) ON nextos_auth.identity TO nextos_app_staff_display_cap;",
+         "REVOKE SELECT(password_hash) ON nextos_auth.identity FROM nextos_app_staff_display_cap;"),
+        ("GRANT SELECT(password_hash) ON nextos_auth.identity TO nextos_staff_display_definer;",
+         "REVOKE SELECT(password_hash) ON nextos_auth.identity FROM nextos_staff_display_definer;"),
+    ):
+        run(database,provision)
+        run(database,"SET SESSION AUTHORIZATION nextos_app_staff_display_cap;",expect_guard(False),direct_end)
+        run(database,revert)
+        run(database,"SET SESSION AUTHORIZATION nextos_app_staff_display_cap;",expect_guard(True),signatures,direct_end)
 print("PG16_STAFF_DISPLAY_FUNCTION_CAPABILITY_BOUNDARY_OK")

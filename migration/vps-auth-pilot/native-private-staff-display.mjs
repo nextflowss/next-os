@@ -51,7 +51,11 @@ SELECT current_user=$1 AND current_database()=$2 AND current_user=session_user
   AND has_schema_privilege(current_user,n.oid,'USAGE') AND has_function_privilege(current_user,p.oid,'EXECUTE'))
  AS permitted FROM pg_roles r WHERE r.rolname=current_user`;
 
-export const staffDisplaySchemaSql=`WITH constraints AS (
+export const staffDisplaySchemaSql=`WITH targets AS (
+ SELECT n.nspname,c.relname,c.oid
+ FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+ WHERE n.nspname='nextos_native' AND c.relname IN ('staff_display_revision','staff_display_event','operational_profile')
+), constraints AS (
  SELECT c.conrelid,c.confrelid,c.contype,c.convalidated,c.condeferrable,c.condeferred,
   ARRAY(SELECT a.attname::text FROM unnest(c.conkey) WITH ORDINALITY k(att,n)
    JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=k.att ORDER BY k.n) AS cols,
@@ -59,20 +63,20 @@ export const staffDisplaySchemaSql=`WITH constraints AS (
    JOIN pg_attribute a ON a.attrelid=c.confrelid AND a.attnum=k.att ORDER BY k.n) AS foreign_cols,
   NOT EXISTS(SELECT 1 FROM pg_trigger t WHERE t.tgconstraint=c.oid AND t.tgenabled NOT IN ('O','A')) AS enforced
  FROM pg_constraint c
- WHERE c.conrelid IN (to_regclass('nextos_native.staff_display_revision'),to_regclass('nextos_native.staff_display_event'))
+ WHERE c.conrelid IN ((SELECT oid FROM targets WHERE relname='staff_display_revision'),(SELECT oid FROM targets WHERE relname='staff_display_event'))
 )
 SELECT
- (SELECT count(*) FROM pg_class c WHERE c.oid IN (to_regclass('nextos_native.staff_display_revision'),to_regclass('nextos_native.staff_display_event'))
+ (SELECT count(*) FROM pg_class c WHERE c.oid IN ((SELECT oid FROM targets WHERE relname='staff_display_revision'),(SELECT oid FROM targets WHERE relname='staff_display_event'))
    AND relkind='r' AND NOT relrowsecurity AND NOT relforcerowsecurity)=2
  AND (SELECT count(*) FROM constraints WHERE contype='p' AND convalidated AND NOT condeferrable AND cols=ARRAY['company_id','profile_id','revision'])=2
  AND EXISTS(SELECT 1 FROM constraints WHERE contype='f' AND convalidated AND enforced
-  AND conrelid=to_regclass('nextos_native.staff_display_revision') AND confrelid=to_regclass('nextos_native.operational_profile')
+  AND conrelid=(SELECT oid FROM targets WHERE relname='staff_display_revision') AND confrelid=(SELECT oid FROM targets WHERE relname='operational_profile')
   AND cols=ARRAY['company_id','profile_id'] AND cols=foreign_cols)
  AND EXISTS(SELECT 1 FROM constraints WHERE contype='f' AND convalidated AND enforced AND NOT condeferrable
-  AND conrelid=to_regclass('nextos_native.staff_display_event') AND confrelid=to_regclass('nextos_native.staff_display_revision')
+  AND conrelid=(SELECT oid FROM targets WHERE relname='staff_display_event') AND confrelid=(SELECT oid FROM targets WHERE relname='staff_display_revision')
   AND cols=ARRAY['company_id','profile_id','revision'] AND cols=foreign_cols)
  AND EXISTS(SELECT 1 FROM constraints WHERE contype='f' AND convalidated AND enforced AND condeferrable AND condeferred
-  AND conrelid=to_regclass('nextos_native.staff_display_revision') AND confrelid=to_regclass('nextos_native.staff_display_event')
+  AND conrelid=(SELECT oid FROM targets WHERE relname='staff_display_revision') AND confrelid=(SELECT oid FROM targets WHERE relname='staff_display_event')
   AND cols=ARRAY['company_id','profile_id','revision'] AND cols=foreign_cols)
  AS present`;
 

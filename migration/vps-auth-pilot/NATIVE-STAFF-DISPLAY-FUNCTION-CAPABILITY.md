@@ -9,8 +9,9 @@ without granting the caller access to either legacy schema.
 
 ## Tested boundary
 
-* Apply only in a fresh disposable or independently reviewed clone of a
-  nextos_migration_* database. Requires the existing opt-in display projection
+* Apply only in a fresh disposable or independent isolated PostgreSQL cluster
+  with a nextos_migration_* database. Roles are cluster-wide; matching the
+  database name alone does not authorize use on the production cluster. Requires the existing opt-in display projection
   and audit tables. Both newly created roles begin NOLOGIN, NOINHERIT and
   have no privilege to administer identities, sessions or tenant membership.
 * The future caller gets only USAGE in nextos_staff_display_api and EXECUTE
@@ -40,11 +41,13 @@ without granting the caller access to either legacy schema.
   digests in a new database process. A forced fixture audit failure confirms
   the second projection does not persist.
 
-## Go/no-go and expected runtime wiring
+## Follow-on runtime candidate: Go/no-go
 
-This commit **does not enable the feature** and is not a substitute for the
-runtime change. Do not apply this SQL to the shared VPS or connect the earlier
-raw-table launcher to this role.
+This candidate leaves the feature **OFF**. If explicitly configured on an
+approved isolated environment, the follow-on launcher now uses the API-only
+role and protected credential db-staff_display_cap (not db-staff_display).
+Do not apply this SQL to the shared VPS or connect the earlier raw-table
+launcher to this role.
 
 1. Keep the existing validatedScope and canPerform checks in the ordinary
    operational transaction. Do not construct a new capability from the request
@@ -63,8 +66,9 @@ raw-table launcher to this role.
    enabled, validated reciprocal audit FKs. Reject grants inherited via PUBLIC
    that create effective access; do not modify existing shared ones. Review
    socket peer access and pg_hba restriction to the intended role/database.
-3. Validate JS/SQL policy parity and active Google combined-mode login plus
-   eligible write while retaining real existing accounts and pending profiles.
+3. The synthetic HTTPS test checks JS/SQL policy and Google issuer split
+   before/after the scoped edit. Repeat with the real authorized provider and
+   existing accounts at the controlled release gate, retaining pending profiles.
    Validate two concurrent DB connections and a rollback after incomplete
    audit. The standalone fixture tests stale revision and atomic failure,
    not multi-client concurrency of these new functions or any OAuth provider.

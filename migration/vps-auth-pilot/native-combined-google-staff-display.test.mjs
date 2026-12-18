@@ -8,7 +8,8 @@ import {join} from 'node:path';
 import {createServer,request} from 'node:https';
 import {PGlite} from '@electric-sql/pglite';
 import {createPrivateHandler,parsePrivateSettings,privateRoles} from './native-private-runtime.mjs';
-import {openPrivateStaffDisplay,staffDisplayPrivilegeSql,staffDisplaySchemaSql} from './native-private-staff-display.mjs';
+import {staffDisplaySchemaSql} from './native-private-staff-display.mjs';
+import {openPrivateStaffDisplayFunction,displayFunctionAclSql,displayFunctionCatalogSql} from './native-private-staff-display-function.mjs';
 
 const host='www.nextflowss.com',origin='https://'+host,issuer='https://accounts.google.com';
 const database='nextos_migration_display_combined_qa',company='tenant-a';
@@ -50,6 +51,10 @@ test('combined Google HTTPS preserves issuer routes and auth records before and 
    company,id,profileId,JSON.stringify({id:profileId,empresa_id:company,user_id:id,status:'ativo',arquivado:false,nome:id,
     papel:pos,email_normalizado:email,modulos_habilitados:modules,categorias_responsabilidade:[]})]);
  }
+ const boundary=await readFile(new URL('./native-staff-display-function-capability.sql',import.meta.url),'utf8');
+ // PGlite has a fixed database name. The exact unmodified schema/ACL SQL is
+ // separately exercised in disposable PG16 with the real eligibility rule.
+ await engine.exec(boundary.replace(/DO \$guard\$[\s\S]+?\$guard\$;/,''));
  const trace=[];
  const authSnapshots=async()=>{
   const tables=['nextos_auth.identity','nextos_auth.membership','nextos_auth.federated_identity','nextos_auth.session','nextos_native.operational_profile'];
@@ -77,13 +82,23 @@ test('combined Google HTTPS preserves issuer routes and auth records before and 
    const r=await sql("INSERT INTO nextos_auth.session SELECT $1,id,credential_version,$2 FROM nextos_auth.identity WHERE id='principal' AND enabled RETURNING 1",[p[3],p[4]]);
    return {rows:[{granted:r.rows.length===1}]};
   }}}};
+ let projectionUnavailable=false;
  class DisplayPool{
   on(){}
   async end(){}
-  async query(q){assert.ok(q===staffDisplayPrivilegeSql||q===staffDisplaySchemaSql);return {rows:q===staffDisplayPrivilegeSql?[{permitted:true}]:[{present:true}]};}
+  async query(q,p){
+   if(q===displayFunctionAclSql)return {rows:[{permitted:true}]};
+   if(q===displayFunctionCatalogSql){
+    await engine.exec('SET ROLE nextos_app_staff_display_cap');
+    try{return await sql(q,p);}finally{await engine.exec('RESET ROLE');}
+   }
+   assert.ok(q===staffDisplaySchemaSql||q.includes('nextos_staff_display_api.read_names'));
+   if(projectionUnavailable&&q.includes('nextos_staff_display_api.read_names'))throw Error('fixture outage');
+   return sql(q,p);
+  }
   async connect(){return {query:sql,release(){}};}
  }
- const staffDisplayPool=await openPrivateStaffDisplay({Pool:DisplayPool,database,password:'f'.repeat(64)});
+ const staffDisplayFunctionPool=await openPrivateStaffDisplayFunction({Pool:DisplayPool,database,password:'f'.repeat(64)});
  async function tls(serve){
   const server=createServer({key,cert},serve);
   servers.push(server);
@@ -109,7 +124,7 @@ test('combined Google HTTPS preserves issuer routes and auth records before and 
   assert.equal(createHash('sha256').update(options.body.get('code_verifier')).digest('base64url'),googlePromise.challenge);
   return Response.json({id_token:googlePromise.token});
  };
- const closed=await createPrivateHandler(config),opened=await createPrivateHandler({...config,staffDisplayPool});
+ const closed=await createPrivateHandler(config),opened=await createPrivateHandler({...config,staffDisplayFunctionPool});
  const closedRead=await tls(closed),openedRead=await tls(opened);
  async function enter(client,subject){
   const start=await client('/auth/start/google',{method:'POST'});
@@ -153,7 +168,7 @@ test('combined Google HTTPS preserves issuer routes and auth records before and 
  const baseSnapshot=await authSnapshots();
  assert.equal((await edit(closedRead,oldPrincipal.cookie)).status,503);
  assert.equal((await edit(openedRead,oldStaff.cookie)).status,403);
- assert.equal((await edit(openedRead,oldPrincipal.cookie,{...write,profileId:'held-profile'})).status,404);
+ assert.equal((await edit(openedRead,oldPrincipal.cookie,{...write,profileId:'held-profile'})).status,409);
  assert.equal((await edit(openedRead,oldPrincipal.cookie,write,'https://untrusted.invalid')).status,403);
  await sql("UPDATE nextos_native.operational_company SET read_ready=false WHERE company_id=$1",[company]);
  assert.equal((await edit(openedRead,oldPrincipal.cookie)).status,403);
@@ -161,10 +176,19 @@ test('combined Google HTTPS preserves issuer routes and auth records before and 
  const done=await edit(openedRead,oldPrincipal.cookie);
  assert.equal(done.status,200,done.text);
  assert.equal(JSON.parse(done.text).displayNameRevision,1);
+ assert.equal((await edit(openedRead,oldPrincipal.cookie)).status,409);
+ await sql('REVOKE INSERT(actor_ref) ON nextos_native.staff_display_event FROM nextos_staff_display_definer');
+ assert.equal((await edit(openedRead,oldPrincipal.cookie,{...write,expectedRevision:1})).status,503);
+ await sql('GRANT INSERT(actor_ref) ON nextos_native.staff_display_event TO nextos_staff_display_definer');
  assert.deepEqual(await authSnapshots(),baseSnapshot);
  const names=await edit(openedRead,oldPrincipal.cookie,{operation:'list_access_profiles',empresaId:company});
  assert.equal(names.status,200);
  assert.equal(JSON.parse(names.text).profiles.find(p=>p.id==='staff-profile').nome,'Equipe Atualizada');
+ projectionUnavailable=true;
+ const fallback=await edit(openedRead,oldPrincipal.cookie,{operation:'list_access_profiles',empresaId:company});
+ const seeded=JSON.parse(fallback.text).profiles.find(p=>p.id==='staff-profile');
+ assert.equal(seeded.nome,'staff');assert.equal(Object.hasOwn(seeded,'displayNameRevision'),false);
+ projectionUnavailable=false;
  const reset=await edit(closedRead,oldPrincipal.cookie,{operation:'list_access_profiles',empresaId:company});
  assert.equal(JSON.parse(reset.text).profiles.find(p=>p.id==='staff-profile').nome,'staff');
  const audit=await sql('SELECT count(*)::int AS n FROM nextos_native.staff_display_event WHERE company_id=$1',[company]);

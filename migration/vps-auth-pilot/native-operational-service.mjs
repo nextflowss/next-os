@@ -163,8 +163,11 @@ function makeEntities({db,scope,companyId,write,body,key}){
 }
 // A real PostgreSQL transaction, supplied by the existing native driver adapter.
 // The browser only talks to the same-origin service, not a generic entity API.
-export function createNativeOperationalService({withTransaction,record,key,push,companyIdentityRead=false,withStaffDisplayTransaction}){
+export function createNativeOperationalService({withTransaction,record,key,push,companyIdentityRead=false,withStaffDisplayTransaction,staffDisplayCapability}){
  if(withStaffDisplayTransaction!==undefined&&(typeof withStaffDisplayTransaction!=='function'||withStaffDisplayTransaction===withTransaction))throw TypeError('Separate display name capability required');
+ if(staffDisplayCapability!==undefined&&(withStaffDisplayTransaction!==undefined||
+    typeof staffDisplayCapability?.read!=='function'||typeof staffDisplayCapability?.append!=='function'))
+  throw TypeError('Separate typed display capability required');
  if(typeof withTransaction!=='function'||typeof record!=='function'||!Buffer.isBuffer(key)||key.length!==32)throw TypeError('Dedicated storage, privacy audit and key required');
  const secret=Buffer.from(key);
  if(push&&Buffer.isBuffer(push.key)&&push.key.equals(secret))throw TypeError('Independent push key required');
@@ -204,10 +207,10 @@ export function createNativeOperationalService({withTransaction,record,key,push,
     });
    } catch { return reply(503,'NATIVE_SERVICE_UNAVAILABLE'); }
   }
-  let write,batch,automation;try{write=checkedBody(body,{companyIdentityRead,staffDisplayNameEdit:withStaffDisplayTransaction!==undefined});if(write==='staff_display')body=normalizeStaffDisplayEdit(body);if(write==='finance')body=body.operation==='reverse_financial'?normalizeNativeReversal(body):normalizeNativeSettlement(body);if(write==='batch')batch=normalizeFinanceBatch(body);if(write==='automation')automation=normalizeNativeAutomation(body);if(write==='agenda')body=normalizeAgendaCommand(body);if(write==='crm')body=normalizeCrmLifecycle(body);if(write==='module')body=normalizeModuleLifecycle(body);if(write==='push')body=normalizePushRequest(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
+  let write,batch,automation;try{write=checkedBody(body,{companyIdentityRead,staffDisplayNameEdit:withStaffDisplayTransaction!==undefined||staffDisplayCapability!==undefined});if(write==='staff_display')body=normalizeStaffDisplayEdit(body);if(write==='finance')body=body.operation==='reverse_financial'?normalizeNativeReversal(body):normalizeNativeSettlement(body);if(write==='batch')batch=normalizeFinanceBatch(body);if(write==='automation')automation=normalizeNativeAutomation(body);if(write==='agenda')body=normalizeAgendaCommand(body);if(write==='crm')body=normalizeCrmLifecycle(body);if(write==='module')body=normalizeModuleLifecycle(body);if(write==='push')body=normalizePushRequest(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
   try{
    const executeScoped=(transaction,withDisplayRead=false)=>transaction(async db=>{
-    if(write==='staff_display')await db.query('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE');
+    if(write==='staff_display'&&!staffDisplayCapability)await db.query('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE');
     const {rows}=await db.query(nativeScopeSql,[hash(token),body.empresaId]);
     const scope=rows.length===1?validatedScope(rows[0],body.empresaId):null;
     if(!scope){await record({action:'access',outcome:'denied'});return reply(403,'FORBIDDEN');}
@@ -227,6 +230,10 @@ export function createNativeOperationalService({withTransaction,record,key,push,
       return reply(403,'FORBIDDEN');
      }
      if(write==='staff_display'){
+      if(staffDisplayCapability){
+       await record({action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId});
+       return {staffDisplayActor:scope.user.id};
+      }
       const result=await appendStaffDisplayEdit(db,body,{actorId:scope.user.id,key:secret});
       await record({action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId});
       return Response.json(result);
@@ -258,7 +265,22 @@ export function createNativeOperationalService({withTransaction,record,key,push,
      });
      if(withDisplayRead){
       const eligible=profiles.filter(p=>p.status==='ativo'&&p.papel!=='admin').map(p=>p.id);
-      const names=await readStaffDisplayNames(db,body.empresaId,eligible);
+      let names=null;
+      if(staffDisplayCapability){
+       try{
+        const rows=eligible.length===0?[]:await staffDisplayCapability.read({
+         sessionHash:hash(token),companyId:body.empresaId,actorId:scope.user.id,profileIds:eligible});
+        if(!Array.isArray(rows)||rows.length>eligible.length)throw Error('invalid projection');
+        names=new Map(rows.map(row=>{
+         const normalized=normalizeStaffDisplayEdit({profileId:row.profileId,
+          displayName:row.displayName,expectedRevision:0}).displayName;
+         if(!eligible.includes(row.profileId)||!Number.isInteger(row.revision)||row.revision<1||
+            row.revision>2147483647||row.displayName!==normalized)throw Error('invalid projection');
+         return [row.profileId,row];
+        }));
+        if(names.size!==rows.length)throw Error('repeated projection');
+       }catch{names=null;}
+      }else names=await readStaffDisplayNames(db,body.empresaId,eligible);
       const eligibleSet=new Set(eligible);
       if(names!==null)profiles=profiles.map(p=>{
        if(!eligibleSet.has(p.id))return p;
@@ -375,7 +397,21 @@ export function createNativeOperationalService({withTransaction,record,key,push,
     await record(!result.ok?{action:'access',outcome:'denied'}:{action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId});
     return Response.json(payload,{status:result.status});
    });
+   if(write==='staff_display'&&staffDisplayCapability){
+    // Finish the verified canonical permission read before a separate SQL
+    // write; the typed function independently rechecks the same live scope.
+    const scope=await executeScoped(withTransaction);
+    if(!scope.staffDisplayActor)return scope;
+    const {empresaId:companyId,profileId,expectedRevision,displayName}=body,actorId=scope.staffDisplayActor;
+    const actorRef=createHmac('sha256',secret).update(JSON.stringify(['staff_display',companyId,actorId])).digest('hex');
+    const revision=await staffDisplayCapability.append({sessionHash:hash(token),companyId,actorId,profileId,expectedRevision,displayName,actorRef});
+    if(revision===-1)return reply(409,'NATIVE_DISPLAY_SCOPE_CHANGED');
+    if(revision===0)return reply(409,'NATIVE_DISPLAY_STALE');
+    if(revision!==expectedRevision+1)throw fail(503,'NATIVE_DISPLAY_AUDIT_UNCONFIRMED');
+    return Response.json({profileId,displayName,displayNameRevision:revision});
+   }
    if(write==='staff_display')return await executeScoped(withStaffDisplayTransaction);
+   if(body.operation==='list_access_profiles'&&staffDisplayCapability)return await executeScoped(withTransaction,true);
    if(body.operation==='list_access_profiles'&&withStaffDisplayTransaction){
     try{return await executeScoped(withStaffDisplayTransaction,true);}catch{/* Revalidate permission using the original roster only. */}
    }
