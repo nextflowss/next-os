@@ -71,7 +71,10 @@ async function main(){
   const {loadNativeSalesAssets}=await import('./native-sales-surface.mjs');
   salesPreview=await loadNativeSalesAssets({dist:join(dirname(fileURLToPath(import.meta.url)),'sales-ui','dist')});
  }
- const handle=await createPrivateHandler({origin,pools,keys,google,firstAccess:settings.firstAccess,googleOnly:settings.googleOnly,assets,portalPdfVersions:settings.portalPdfVersions,readPrivatePdf:pdfStore?.readPrivatePdf,sandbox,salesPreview,platformPrincipal,privatePlatform:privatePlatform?.capability,driveConsent,pushOptOutKey,companyIdentityRead:settings.companyIdentityRead,crmDuplicateMarkerAuthorization:settings.crmDuplicateMarkerAuthorization,projectTaskLifecycleAuthorization:settings.projectTaskLifecycleAuthorization,cycleReconciliationRelease:settings.cycleReconciliationRelease,staffDisplayFunctionPool:staffDisplayPool});
+ const operationalSignedPolicy=settings.operationalSignedPolicy?{
+  envelope:JSON.parse(await read('operational-policy',18000)),verifyKey:await read('operational-policy-public-key',1024)
+ }:undefined;
+ const handle=await createPrivateHandler({origin,pools,keys,google,firstAccess:settings.firstAccess,googleOnly:settings.googleOnly,assets,portalPdfVersions:settings.portalPdfVersions,readPrivatePdf:pdfStore?.readPrivatePdf,sandbox,salesPreview,platformPrincipal,privatePlatform:privatePlatform?.capability,driveConsent,pushOptOutKey,companyIdentityRead:settings.companyIdentityRead,crmDuplicateMarkerAuthorization:settings.crmDuplicateMarkerAuthorization,projectTaskLifecycleAuthorization:settings.projectTaskLifecycleAuthorization,manualAgendaAuthorization:settings.manualAgendaAuthorization,contractNoteAuthorization:settings.contractNoteAuthorization,operationalSignedPolicy,catalogDraftMetadataAuthorization:settings.catalogDraftMetadataAuthorization,cycleReconciliationRelease:settings.cycleReconciliationRelease,staffDisplayFunctionPool:staffDisplayPool});
  if(mode==='--check'){
   console.log(JSON.stringify({status:'private_configuration_checked',publicReady:false,providerVerified:false}));
   return;

@@ -4,6 +4,8 @@ import { ListToolbar } from "@/components/os/ListToolbar";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/shared/PageState";
 import { CatalogoModal } from "@/features/os/catalogo/CatalogoModal";
 import { ProdutoCatalogoModal } from "@/features/os/catalogo/ProdutoCatalogoModal";
+import { NativeCatalogDraftModal, canOpenNativeCatalogDraft } from "@/features/os/catalogo/NativeCatalogDraftModal";
+import { appParams } from "@/lib/app-params";
 import { useCatalogoPageData, useSeedCatalogoMutation, useToggleCatalogoVisibilityMutation } from "@/hooks/next-os/useNextOS";
 import { REMOVED_CATALOG_SLUGS } from "@/lib/next-os-constants";
 import { MetricGrid } from "@/components/os/MetricGrid";
@@ -13,7 +15,11 @@ import { CompactActionsMenu } from "@/components/os/CompactActionsMenu";
 import { FilterDisclosure } from "@/components/os/FilterDisclosure";
 
 export default function OSCatalogo({ mode = "servicos" }) {
-  const { isPlatformAdmin } = useAuth();
+  const { isPlatformAdmin, empresaId, nativeCapabilities, canPerform } = useAuth();
+  const native = appParams.nativeSession === true;
+  const editableDraft = (item) => isProducts && (nativeCapabilities?.catalogDraftMetadataId === item?.id ||
+    nativeCapabilities?.catalogDraftMetadataIds?.includes(item?.id)) &&
+    canPerform?.("update", "Catalogo") && canOpenNativeCatalogDraft(item);
   const isProducts = mode === "produtos";
   const [selectedItem, setSelectedItem] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -71,7 +77,7 @@ export default function OSCatalogo({ mode = "servicos" }) {
 
   const actionItems = [
     { key: "refresh", label: isFetching ? "Atualizando..." : "Atualizar", icon: RefreshCw, disabled: isFetching, onSelect: () => void refetchAll() },
-    ...(!isProducts ? [{
+    ...(!isProducts && !native ? [{
       key: "sync", label: seedCatalog.isPending ? "Sincronizando..." : "Sincronizar serviços", icon: Wand2,
       disabled: seedCatalog.isPending, onSelect: () => setSyncDialogOpen(true),
     }] : []),
@@ -90,7 +96,7 @@ export default function OSCatalogo({ mode = "servicos" }) {
         searchLabel={searchLabel}
         actions={<>
           <CompactActionsMenu items={actionItems} />
-          <button type="button" aria-label={isProducts ? "Novo Produto" : "Novo Serviço"} onClick={handleCreate} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90">
+          <button type="button" aria-label={isProducts ? "Novo Produto" : "Novo Serviço"} disabled={native} title={native ? "Cadastro ainda indisponível no catálogo independente" : undefined} onClick={native ? undefined : handleCreate} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white hover:bg-next-pink/90">
             <Plus className="h-4 w-4" /> Novo
           </button>
         </>}
@@ -123,7 +129,7 @@ export default function OSCatalogo({ mode = "servicos" }) {
                           <h3 className="truncate font-bold text-foreground">{item.nome_produto}</h3>
                           <p className="mt-1 truncate text-xs text-next-cyan">{item.linha || (isProducts ? "Produto" : "Serviço")}</p>
                         </div>
-                        {!isProducts && isPlatformAdmin ? (
+                        {!native && !isProducts && isPlatformAdmin ? (
                           <button type="button" onClick={() => void toggleVisibility.mutateAsync({ id: item.id, visivel_no_site: item.visivel_no_site })} disabled={isToggling} className={`rounded-lg p-1.5 ${item.visivel_no_site ? "bg-green-400/10 text-green-400" : "text-foreground/30 hover:text-foreground"}`} title={item.visivel_no_site ? "Visível no site" : "Oculto do site"}>
                             {item.visivel_no_site ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
                           </button>
@@ -154,7 +160,11 @@ export default function OSCatalogo({ mode = "servicos" }) {
 
                       <div className="mt-4 flex items-center justify-between border-t border-border pt-3">
                         <span className={`text-xs font-semibold ${item.status === "ativo" ? "text-green-400" : "text-muted-foreground"}`}>{item.arquivado ? "Arquivado" : item.status || "ativo"}</span>
-                        <button type="button" onClick={() => handleEdit(item)} className="text-xs font-semibold text-foreground/50 hover:text-foreground">Editar</button>
+                        <button type="button" disabled={native && !editableDraft(item)}
+                          onClick={native && !editableDraft(item) ? undefined : () => handleEdit(item)}
+                          aria-label={native ? "Editar dados de " + item.nome_produto : undefined}
+                          title={native && !editableDraft(item) ? "Item somente para consulta na versão independente" : undefined}
+                          className="text-xs font-semibold text-foreground/50 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50">Editar</button>
                       </div>
                     </div>
                   );
@@ -162,11 +172,16 @@ export default function OSCatalogo({ mode = "servicos" }) {
               </div>
             )}
 
-      {isProducts
-        ? <ProdutoCatalogoModal open={modalOpen} onOpenChange={handleModalChange} item={selectedItem} />
-        : <CatalogoModal open={modalOpen} onOpenChange={handleModalChange} item={selectedItem} canManageSite={isPlatformAdmin} />}
+      {native
+        ? modalOpen && editableDraft(selectedItem) && <NativeCatalogDraftModal
+          key={empresaId + ":" + selectedItem.id} empresaId={empresaId} itemId={selectedItem.id}
+          onClose={() => handleModalChange(false)}
+          onSaved={() => { handleModalChange(false); void refetchAll(); }} />
+        : isProducts
+          ? <ProdutoCatalogoModal open={modalOpen} onOpenChange={handleModalChange} item={selectedItem} />
+          : <CatalogoModal open={modalOpen} onOpenChange={handleModalChange} item={selectedItem} canManageSite={isPlatformAdmin} />}
 
-      {!isProducts && syncDialogOpen ? (
+      {!native && !isProducts && syncDialogOpen ? (
         <div className="os-modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" onClick={() => setSyncDialogOpen(false)}>
           <div className="os-modal-panel w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-xl" onClick={(event) => event.stopPropagation()}>
             <h3 className="text-lg font-bold text-foreground">Sincronizar serviços</h3>

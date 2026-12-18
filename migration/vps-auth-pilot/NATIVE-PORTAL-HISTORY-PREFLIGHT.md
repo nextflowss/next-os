@@ -21,3 +21,10 @@ acceptance may be preserved even when its originating link was revoked;
 it must never revive the link. Issue replacement credentials only via a
 reviewed private delivery flow. Do not manufacture a PIN, a linked PDF, an
 expiry, or evidence of acceptance to fit the target schema.
+
+Os contadores distinguem a correspondência canônica do documento da origem
+inequívoca do aceite. Conserve todos os registros históricos em arquivo seguro,
+mas retenha para revisão duplicidade no mesmo documento/versão/hash, falta de
+vínculo com o ciclo/projeto e contrato originais, e aceite registrado depois
+ou no instante de uma revogação. Mesmo um aceite com origem inequívoca não
+autoriza a entrega do PDF sem bytes imutáveis e uma permissão atual independente.

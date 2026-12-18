@@ -21,3 +21,13 @@ o download no navegador renderiza a partir desses dados. Guardar snapshots, vers
 vínculos e aceites originais imutáveis. Se um PDF separado não foi localizado ou
 verificado, registrar isso; uma reprodução posterior do snapshot não é recuperação ou
 verificação dos bytes originais. A paridade nativa exige homologação fora do inventário.
+
+Para a revisão Cliente, não trate como evidência suficiente uma flag histórica
+de aprovação, ACL pública ou um hash estrutural. Triagem requer evidência de
+que o arquivo existe e não está na lixeira, origem inequívoca, fingerprint e
+sequência coerente: PDF registrado antes ou no instante da aprovação, sem
+revisão ou ajuste posterior. Mesmo quando esses requisitos são atendidos,
+a aprovação da **versão exata**, os bytes imutáveis e a concessão no destino
+ainda precisam ser provados separadamente. Um objeto disputado por mais de uma
+geração/empresa/cliente/ciclo permanece retido, e as versões de Produção
+continuam internas. Nenhum dado real, vínculo ou ACL é alterado pela triagem.

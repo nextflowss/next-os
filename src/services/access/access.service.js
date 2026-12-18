@@ -356,6 +356,23 @@ export const authorizedDataService = {
     await reconcileOperationalCache("Cliente", record, undefined, accessScope).catch(() => undefined);
     return record;
   },
+  async nativeCatalogDraftMetadata({ id, empresaId, accessScope, command }) {
+    const confirmScope = () => {
+      if (appParams.nativeSession !== true || !empresaId || !accessScope || getOperationalAccessScope() !== accessScope) {
+        throw new Base44FunctionError("A empresa ou o acesso mudou. Reabra o rascunho.", { status: 403, code: "CATALOG_DRAFT_SCOPE_CHANGED" });
+      }
+    };
+    confirmScope();
+    const result = await invoke("nextosAuthorizedData", { operation: command ? "update_catalog_draft_metadata" : "get_catalog_draft_metadata",
+      empresaId, id, ...(command ? { commandId: command.id, expectedRevision: command.revision, data: command.data } : {}) });
+    confirmScope();
+    if (result?.record?.id !== id || typeof result.record.especificacao !== "string" ||
+        typeof result.record.resumo_comercial !== "string" || typeof result.revision !== "string" ||
+        !/^[1-9][0-9]{0,18}$/.test(result.revision) || (command && result.auditRecorded !== true)) {
+      throw new Base44FunctionError("O Next OS não confirmou o rascunho.", { status: 503, code: "CATALOG_DRAFT_UNCONFIRMED" });
+    }
+    return result;
+  },
   async getRecord(resource, id) {
     const result = await invoke("nextosAuthorizedData", { operation: "get_record", resource, id });
     if (!result?.record?.id) throw new Base44FunctionError("O registro não foi confirmado pela consulta.", {

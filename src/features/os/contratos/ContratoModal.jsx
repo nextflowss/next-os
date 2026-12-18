@@ -8,6 +8,8 @@ import { FormField, formControlClassName } from "@/components/shared/FormField";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/components/ui/alert-dialog";
 import { contratoFormSchema, getContratoDefaultValues, } from "@/features/os/contratos/contrato.schema";
+import { appParams } from "@/lib/app-params";
+import { NativeContractNote } from "@/features/os/contratos/NativeContractNote";
 import { ContractDocumentPanel } from "@/features/os/contratos/ContractDocumentPanel";
 import { CONTRACT_TITLE_SUGGESTIONS, suggestedContractTitle } from "@/features/os/contratos/contract-titles";
 import { buildContractClientOption } from "@/features/os/contratos/client-option";
@@ -59,7 +61,9 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
     const draftClientId = draftContext?.clientId || "";
     const draftProposalId = draftContext?.proposalId || "";
     const sourceProposalCode = contrato?.codigo_proposta_origem || draftContext?.proposalCode || "";
-    const { canPerform } = useAuth();
+    const { canPerform, empresaId } = useAuth();
+    const nativeNote = appParams.nativeSession === true && import.meta.env.VITE_NEXTOS_CONTRACT_NOTE_PREVIEW === "true" && Boolean(contrato?.id);
+    const noteSavingRef = useRef(false);
     const isClosed = contrato?.status_contrato === "encerrado";
     const canSave = !isClosed && canPerform(contrato?.id ? "update" : "create", "Contrato");
     const canDelete = isClosed && canPerform("delete", "Contrato");
@@ -246,7 +250,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
         }
     };
     const onSubmit = handleSubmit(async (values) => {
-        if (!canSave || savingRef.current) return;
+        if (!canSave || savingRef.current || noteSavingRef.current) return;
         savingRef.current = true;
         try {
             const saved = await saveContrato.mutateAsync({ id: contrato?.id, data: buildContractPayload(values) });
@@ -293,7 +297,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
     return (<>
       <BaseModal
         open={open}
-        onOpenChange={(nextOpen) => { if (!savingRef.current) onOpenChange(nextOpen); }}
+        onOpenChange={(nextOpen) => { if (!savingRef.current && !noteSavingRef.current) onOpenChange(nextOpen); }}
         title={!canSave ? "Visualizar contrato" : contrato?.id ? "Editar contrato" : "Novo contrato"}
         description={!canSave ? "Consulta e histórico do contrato" : undefined}
         className="max-w-3xl"
@@ -301,6 +305,12 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
       >
         <form onSubmit={onSubmit} className="flex h-full min-h-0 flex-col overflow-hidden" noValidate>
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain pr-1 pb-4">
+          {open && nativeNote && empresaId && canPerform("update", "Contrato") && !isClosed ? (
+            <NativeContractNote key={JSON.stringify([empresaId, contrato.id])} empresaId={empresaId} id={contrato.id}
+              savingRef={noteSavingRef} onSaved={(value) => {
+                setValue("observacoes", value, { shouldDirty: false });
+              }} />
+          ) : null}
           {!canSave ? <p className="rounded-xl border border-next-purple/20 bg-next-purple/5 p-3 text-xs text-muted-foreground">Modo leitura</p> : null}
           <div className="flex items-center gap-2 rounded-lg border border-border/70 bg-secondary/70 px-3 py-2">
             <Lock className="h-3.5 w-3.5 shrink-0 text-next-cyan"/>
@@ -507,7 +517,7 @@ export function ContratoModal({ open, onOpenChange, contrato, clientes, catalogo
                 />
 
                 <FormField label="Observações internas" error={errors.observacoes?.message}>
-                  <textarea id="observacoes" rows={3} {...register("observacoes")} className={`${formControlClassName} resize-none`}/>
+                  <textarea id="observacoes" readOnly={nativeNote} rows={3} {...register("observacoes")} className={`${formControlClassName} resize-none`}/>
                 </FormField>
 
                 <FormField label="Texto legado" error={errors.contrato_texto_personalizado?.message}>
