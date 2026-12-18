@@ -107,3 +107,32 @@ test('catalog draft metadata enforces revision, durable replay and atomically ro
  await h.query('UPDATE nextos_auth.membership SET enabled=false WHERE company_id=$1 AND identity_id=$2',[company,actor]);
  assert.equal((await h.call(write('1',1))).status,403);
 });
+
+test('stable catalog scope permits only actually private unlinked drafts and rechecks them on save',async t=>{
+ const h=await fixture(t), second='other-eligible-draft', linked='linked-draft', visible='visible-draft', legacy='legacy-unknown-visibility';
+ const {itemId,...scope}=h.nomination;
+ assert.equal(itemId,id);
+ const authorization={...scope,mode:'private-unlinked-product-drafts',operation:'update_catalog_draft_metadata'};
+ const settings={database:catalogDraftDatabase,port:18462,googleOnly:true,catalogDraftMetadataAuthorization:authorization};
+ assert.deepEqual(parsePrivateSettings(settings).catalogDraftMetadataAuthorization,authorization);
+ for(const unsafe of [{...authorization,operation:'*'},{...authorization,itemId:'*'},{...authorization,mode:'catalog-all'}])
+  assert.throws(()=>parsePrivateSettings({...settings,catalogDraftMetadataAuthorization:unsafe}),/CONFIG_INVALID/);
+ h.setAuthorization(authorization);
+ const put=async (key,payload)=>h.query("INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES($1,'Catalogo',$2,$3::jsonb)",[company,key,JSON.stringify({...h.draft,id:key,...payload})]);
+ const link=async key=>h.query("INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES($1,'Projeto',$2,$3::jsonb)",[company,'project-'+key,JSON.stringify({id:'project-'+key,empresa_id:company,produto_catalogo_id:key})]);
+ await put(second,{}); await put(linked,{}); await put(visible,{visivel_no_site:true}); await put(legacy,{visivel_no_site:undefined}); await link(linked);
+ const access={operation:'resolve_current_access',empresaId:company};
+ const advertised=await h.call(access);
+ assert.deepEqual(new Set(advertised.body.nativeCatalogDraftMetadataIds),new Set([id,second]));
+ assert.equal(advertised.body.nativeCatalogDraftMetadataId,undefined);
+ assert.equal((await h.call(access,financeToken)).body.nativeCatalogDraftMetadataIds,undefined);
+ for(const bad of [linked,visible,legacy]) assert.equal((await h.call({...write('1',17),id:bad})).status,409);
+ const accepted=await h.call({...write('1',22),id:second});
+ assert.equal(accepted.status,200);
+ assert.equal(accepted.body.revision,'2');
+ await link(second);
+ assert.equal((await h.call({...write('2',23),id:second})).status,409);
+ assert.deepEqual((await h.call(access)).body.nativeCatalogDraftMetadataIds,[id]);
+ assert.equal((await h.call({...write('1',24),empresaId:other})).status,403);
+ assert.equal((await h.stored(other)).payload.preco,600);
+});

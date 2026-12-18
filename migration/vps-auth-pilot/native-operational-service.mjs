@@ -10,7 +10,7 @@ import {crmDuplicateOperations,validateCrmDuplicateIntent,executeCrmDuplicateMar
 import {normalizeCrmLifecycle,prepareCrmLifecycle} from './native-crm-lifecycle.mjs';
 import {normalizeModuleLifecycle,prepareModuleLifecycle} from './native-module-lifecycle.mjs';
 import {validProjectTaskNomination} from './native-project-task-release.mjs';
-import {catalogDraftOperations,normalizeCatalogDraftMetadata,runCatalogDraftMetadata,validCatalogDraftNomination} from './native-catalog-draft-metadata.mjs';
+import {catalogDraftOperations,normalizeCatalogDraftMetadata,projectCatalogDraftMetadata,runCatalogDraftMetadata,validCatalogDraftNomination} from './native-catalog-draft-metadata.mjs';
 import {readNativeCompanyIdentity} from './native-company-identity.mjs';
 import {normalizePushRequest,createNativePushRegistry} from './native-push-registration.mjs';
 import {normalizeStaffDisplayEdit,readStaffDisplayNames,appendStaffDisplayEdit} from './native-staff-display.mjs';
@@ -359,13 +359,11 @@ export function createNativeOperationalService({withTransaction,record,key,push,
     if(body.operation==='resolve_current_access'){
      const {entities}=makeEntities({db,scope,companyId:body.empresaId,write:false,body,key:secret});
      const access=await resolveAccessProfile(scope.user,entities,{empresaId:body.empresaId,allowBootstrap:false,touchLastAccess:false});
-     let nativeCatalogDraftMetadataId;
+     let nativeCatalogDraftProjection={};
      if(access.allowed&&catalogDraftNomination?.companyId===body.empresaId&&catalogDraftNomination.identityId===scope.user.id){
       await db.query('SAVEPOINT nextos_catalog_draft_projection');
       try{
-       const confirmed=await runCatalogDraftMetadata({db,scope,key:secret,authorization:catalogDraftNomination,
-        body:{operation:'get_catalog_draft_metadata',empresaId:body.empresaId,id:catalogDraftNomination.itemId}});
-       nativeCatalogDraftMetadataId=confirmed.record.id;
+       nativeCatalogDraftProjection=await projectCatalogDraftMetadata({db,scope,key:secret,authorization:catalogDraftNomination,companyId:body.empresaId});
       }catch{await db.query('ROLLBACK TO SAVEPOINT nextos_catalog_draft_projection');}
       await db.query('RELEASE SAVEPOINT nextos_catalog_draft_projection');
      }
@@ -379,7 +377,7 @@ export function createNativeOperationalService({withTransaction,record,key,push,
      }
      await record(access.allowed?{action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId}:{action:'access',outcome:'denied'});
      return Response.json({allowed:access.allowed,reason:access.reason,accessProfile:access.profile,policy:policyMetadata(scope.company.plano),
-      nativeAdmin:false,...(nativeCatalogDraftMetadataId?{nativeCatalogDraftMetadataId}:{}),...(nativeCrmDuplicateMarker?{nativeCrmDuplicateMarker:true}:{}),nativeInviteSupported:false,nativeInviteRequiresNativeAdmin:true,nativeResendSupported:false,nativeRemovalSupported:false});
+      nativeAdmin:false,...nativeCatalogDraftProjection,...(nativeCrmDuplicateMarker?{nativeCrmDuplicateMarker:true}:{}),nativeInviteSupported:false,nativeInviteRequiresNativeAdmin:true,nativeResendSupported:false,nativeRemovalSupported:false});
     }
     if(write==='task'&&!scope.manualTaskReady)return reply(503,'NATIVE_OPERATION_NOT_READY');
     // Serialize manual commands per company in PostgreSQL. No process-local

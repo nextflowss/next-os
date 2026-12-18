@@ -44,3 +44,18 @@ rascunho elegível entre os registros migrados. Não altere flags antigas só
 para criar elegibilidade. Reverter: retirar a configuração nominal e confirmar
 que os dois comandos ficam indisponíveis; preservar registros e os recibos.
 Sem reinstalação, publicação, renomeação de itens ou efeito financeiro.
+
+## Variante estável, sem indicar um item por vez
+
+O mesmo campo de configuração, desligado por padrão, também aceita
+`companyId`, `identityId`, `profileId`, `profileDigest`,
+`mode: "private-unlinked-product-drafts"` e
+`operation: "update_catalog_draft_metadata"` (sem `itemId`).
+A autorização antiga por um único item segue funcionando e a variante não
+permite curingas nem outros comandos. Nenhuma configuração é ativada por este
+patch. O backend devolve no máximo 200 identificadores de rascunhos
+qualificados, em ordem por ID, sem expor flags ou conteúdo; o formulário e o
+salvamento continuam revalidando empresa, usuário, perfil, estado do registro e
+ausência de vínculos. Um vínculo criado depois da projeção bloqueia o
+salvamento. Não há ampliação de privilégios do banco. Reversão: retirar somente
+a configuração de catálogo, sem reverter dados ou recibos já confirmados.

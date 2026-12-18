@@ -61,7 +61,7 @@ export const AuthProvider = ({ children }) => {
   const [accessReason, setAccessReason] = useState("unauthenticated");
   const [policy, setPolicy] = useState(null);
   const [nativeAdmin, setNativeAdmin] = useState(false);
-  const [nativeCapabilities, setNativeCapabilities] = useState({ invite: false, resend: false, removal: false, crmDuplicateMarker: false, catalogDraftMetadataId: "" });
+  const [nativeCapabilities, setNativeCapabilities] = useState({ invite: false, resend: false, removal: false, crmDuplicateMarker: false, catalogDraftMetadataId: "", catalogDraftMetadataIds: [] });
   const [workspaces, setWorkspaces] = useState([]);
   const [switchingWorkspace, setSwitchingWorkspace] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -98,6 +98,9 @@ export const AuthProvider = ({ children }) => {
       crmDuplicateMarker: allowed && appParams.nativeSession === true && resolved?.nativeCrmDuplicateMarker === true,
       catalogDraftMetadataId: allowed && appParams.nativeSession === true && typeof resolved?.nativeCatalogDraftMetadataId === "string"
         ? resolved.nativeCatalogDraftMetadataId : "",
+      catalogDraftMetadataIds: allowed && appParams.nativeSession === true && Array.isArray(resolved?.nativeCatalogDraftMetadataIds)
+        ? resolved.nativeCatalogDraftMetadataIds.slice(0, 200).filter((id) => typeof id === "string" && /^[A-Za-z0-9_-]{1,120}$/.test(id))
+        : [],
     });
     setAccessResolutionStatus(allowed ? "allowed" : "denied");
     setAccessResolutionError(null);
@@ -112,7 +115,7 @@ export const AuthProvider = ({ children }) => {
     setAccessReason(failure.reason);
     setPolicy(null);
     setNativeAdmin(false);
-    setNativeCapabilities({ invite: false, resend: false, removal: false, crmDuplicateMarker: false, catalogDraftMetadataId: "" });
+    setNativeCapabilities({ invite: false, resend: false, removal: false, crmDuplicateMarker: false, catalogDraftMetadataId: "", catalogDraftMetadataIds: [] });
     setAccessResolutionStatus(failure.status);
     setAccessResolutionError(failure.error);
   }, []);
@@ -190,7 +193,7 @@ export const AuthProvider = ({ children }) => {
     setAccessReason("unauthenticated");
     setPolicy(null);
     setNativeAdmin(false);
-    setNativeCapabilities({ invite: false, resend: false, removal: false, crmDuplicateMarker: false, catalogDraftMetadataId: "" });
+    setNativeCapabilities({ invite: false, resend: false, removal: false, crmDuplicateMarker: false, catalogDraftMetadataId: "", catalogDraftMetadataIds: [] });
     setAccessResolutionStatus("idle");
     setAccessResolutionError(null);
     setAuthError(null);

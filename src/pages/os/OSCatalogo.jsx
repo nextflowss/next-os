@@ -17,7 +17,8 @@ import { FilterDisclosure } from "@/components/os/FilterDisclosure";
 export default function OSCatalogo({ mode = "servicos" }) {
   const { isPlatformAdmin, empresaId, nativeCapabilities, canPerform } = useAuth();
   const native = appParams.nativeSession === true;
-  const editableDraft = (item) => isProducts && nativeCapabilities?.catalogDraftMetadataId === item?.id &&
+  const editableDraft = (item) => isProducts && (nativeCapabilities?.catalogDraftMetadataId === item?.id ||
+    nativeCapabilities?.catalogDraftMetadataIds?.includes(item?.id)) &&
     canPerform?.("update", "Catalogo") && canOpenNativeCatalogDraft(item);
   const isProducts = mode === "produtos";
   const [selectedItem, setSelectedItem] = useState(null);
