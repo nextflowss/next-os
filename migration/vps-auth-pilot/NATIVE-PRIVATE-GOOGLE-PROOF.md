@@ -133,3 +133,29 @@ do canal de cada titular e a validação operacional. A suíte de regressão
 usa provedor local simulado com ID Tokens RSA assinados. O teste não
 realizou chamadas ao Google nem alterou a VPS. Reversão: manter a capacidade
 desmontada. Não houve migração de banco.
+
+### Armazenamento nominal (candidato somente para prova descartável)
+
+O SQL adicional recusa qualquer banco que não seja um
+`nextos_proof_nominal_…` separado do aplicativo ou se o papel da migração não for o proprietário da função-base. Não distribui credenciais nem concede
+privilégios. A extensão mantém os recibos legados sem marca nominal;
+não permite concluir uma nova cerimônia nominal pelo gravador legado.
+
+No cluster descartável, o procedimento guarda a decisão nominal positiva
+e o digest do subject na mesma atualização de uso único. O banco
+revalida o canal, a revisão exata, a janela pareada e a revogação; nunca
+recebe e-mail. O modo nominal do adaptador requer o resolvedor externo
+`resolveNominalAddress({channelRef, reviewRef})` e impede iniciar com a
+permissão `EXECUTE` do gravador antigo. Os dois novos wrappers não dão
+acesso direto às tabelas. O operador deve revogar primeiro a cerimônia
+no banco de prova quando revogar o contexto privado. Um endereço
+corrigido exige outra revisão, nunca editar a expectativa de uma revisão
+já aberta. Só prepare uma cerimônia quando o canal do titular e a
+indicação da conta forem validados por meios independentes.
+
+O launcher existente continua em modo legado, sem caminho para fornecer
+o resolvedor. Nenhuma integração, alteração de credencial ou abertura
+de listener foi realizada. A prova PostgreSQL 16 usa processo single-user
+sem rede e confirma rollback e uso único consecutivo; não mede
+concorrência entre sessões. A implantação exige um procedimento privado
+revisado, contexto protegido e confirmação real pelo titular.
