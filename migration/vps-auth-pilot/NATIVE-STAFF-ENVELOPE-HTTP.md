@@ -3,6 +3,9 @@
 O endpoint exato `POST /auth/first-access/envelope` faz apenas a entrega do
 envelope cifrado. Não inicia OAuth, não aprova acesso, não emite convites e
 não habilita contas. O código não monta a rota nem altera a prontidão.
+Configure a mesma origem HTTPS exata do bootstrap: apex ou WWW, nunca os
+dois na mesma instância. Um pedido originado no apex não retira um envelope
+WWW; a origem é configuração do servidor e nunca vem do pedido.
 Não coloque códigos, identificadores, recibos ou links de uso único em
 URLs, mensagens ou logs do proxy.
 

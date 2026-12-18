@@ -96,3 +96,29 @@ test('wrong-scope packet, extra fields and expiry during retrieval never return 
   assert.equal(denied.body,'{"error":"not_found"}');
  }
 });
+
+test('configured WWW delivery rejects apex, mixed hosts and cross-site before reading a packet',async()=>{
+ const www='https://www.nextflowss.com';
+ const {packet,recipientRef}=await sealed();
+ let queried=0,taken=0;
+ const handler=createPrivateStaffEnvelopeHttp({origin:www,now:()=>tick,authorizeRecipient(req){
+  queried++;
+  if(req.headers.cookie!=='fixture-verified-www')return null;
+  return claimFor(recipientRef,async()=>{taken++;return JSON.stringify(packet);});
+ }});
+ const headers={...request().headers,host:'www.nextflowss.com',origin:www,cookie:'fixture-verified-www'};
+ for(const change of [
+  {host:'nextflowss.com',origin},{origin},{host:'nextflowss.com'},
+  {'sec-fetch-site':'same-site'},{host:'outside.invalid',origin:'https://outside.invalid'},
+ ]){
+  assert.equal((await call(handler,request({headers:{...headers,...change}}))).status,404);
+ }
+ assert.equal(queried,0);
+ assert.equal((await call(handler,request({headers:{...headers,cookie:undefined}}))).status,404);
+ assert.equal(taken,0);
+ assert.equal((await call(handler,request({headers}))).status,200);
+ assert.equal(taken,1);
+ for(const malformed of [undefined,'http://www.nextflowss.com',www+':444',www+'/',www+'?x=1']){
+  assert.throws(()=>createPrivateStaffEnvelopeHttp({origin:malformed,authorizeRecipient(){}}),/STAFF_ENVELOPE_CHANNEL_REQUIRED/);
+ }
+});

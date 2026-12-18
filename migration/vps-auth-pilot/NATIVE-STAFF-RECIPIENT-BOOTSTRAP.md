@@ -42,8 +42,8 @@ The origin is deployment configuration, not request input: default
 Configure the server and the restricted page with the same fixed origin;
 the request host and origin and server-selected scope must match it
 exactly. Neither forwarded headers nor a cookie's mere presence proves
-identity. This change does not make the separate apex-pinned envelope
-delivery handler available on WWW.
+identity. Configure envelope delivery with the exact same origin and a
+separately verified recipient capability. Neither route is mounted by default.
 
 The restricted same-origin page calls
 `bootstrapBrowserStaffRecipientSession({origin, signal})` before generating device
