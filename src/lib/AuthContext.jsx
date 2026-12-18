@@ -61,7 +61,7 @@ export const AuthProvider = ({ children }) => {
   const [accessReason, setAccessReason] = useState("unauthenticated");
   const [policy, setPolicy] = useState(null);
   const [nativeAdmin, setNativeAdmin] = useState(false);
-  const [nativeCapabilities, setNativeCapabilities] = useState({ invite: false, resend: false, removal: false, crmDuplicateMarker: false });
+  const [nativeCapabilities, setNativeCapabilities] = useState({ invite: false, resend: false, removal: false, crmDuplicateMarker: false, catalogDraftMetadataId: "" });
   const [workspaces, setWorkspaces] = useState([]);
   const [switchingWorkspace, setSwitchingWorkspace] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -96,6 +96,8 @@ export const AuthProvider = ({ children }) => {
       resend: resolved?.nativeResendSupported === true,
       removal: resolved?.nativeRemovalSupported === true,
       crmDuplicateMarker: allowed && appParams.nativeSession === true && resolved?.nativeCrmDuplicateMarker === true,
+      catalogDraftMetadataId: allowed && appParams.nativeSession === true && typeof resolved?.nativeCatalogDraftMetadataId === "string"
+        ? resolved.nativeCatalogDraftMetadataId : "",
     });
     setAccessResolutionStatus(allowed ? "allowed" : "denied");
     setAccessResolutionError(null);
@@ -110,7 +112,7 @@ export const AuthProvider = ({ children }) => {
     setAccessReason(failure.reason);
     setPolicy(null);
     setNativeAdmin(false);
-    setNativeCapabilities({ invite: false, resend: false, removal: false, crmDuplicateMarker: false });
+    setNativeCapabilities({ invite: false, resend: false, removal: false, crmDuplicateMarker: false, catalogDraftMetadataId: "" });
     setAccessResolutionStatus(failure.status);
     setAccessResolutionError(failure.error);
   }, []);
@@ -188,7 +190,7 @@ export const AuthProvider = ({ children }) => {
     setAccessReason("unauthenticated");
     setPolicy(null);
     setNativeAdmin(false);
-    setNativeCapabilities({ invite: false, resend: false, removal: false, crmDuplicateMarker: false });
+    setNativeCapabilities({ invite: false, resend: false, removal: false, crmDuplicateMarker: false, catalogDraftMetadataId: "" });
     setAccessResolutionStatus("idle");
     setAccessResolutionError(null);
     setAuthError(null);
