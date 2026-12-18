@@ -131,7 +131,7 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
  if(operational!==undefined){
   const {createNativeOperationalService}=await import('./native-operational-service.mjs');
   const {createNativeOperationalHttp}=await import('./native-operational-http.mjs');
-  const executeOperational=createNativeOperationalService({withTransaction:operational.withTransaction,key:operational.key,push:operational.push,companyIdentityRead:operational.companyIdentityRead,crmDuplicateMarkerAuthorization:operational.crmDuplicateMarkerAuthorization,staffDisplayCapability:operational.staffDisplayCapability,
+  const executeOperational=createNativeOperationalService({withTransaction:operational.withTransaction,key:operational.key,push:operational.push,companyIdentityRead:operational.companyIdentityRead,crmDuplicateMarkerAuthorization:operational.crmDuplicateMarkerAuthorization,projectTaskLifecycleAuthorization:operational.projectTaskLifecycleAuthorization,staffDisplayCapability:operational.staffDisplayCapability,
    record:createPrivacyAudit({key:staffKeys.auditKey,append:postgresAuditAppend(pools.audit)})});
   const cycleQa=operational.cycleReconciliationQa;
   let execute=executeOperational;
