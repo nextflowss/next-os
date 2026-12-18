@@ -11,7 +11,7 @@ import {createPrivateHandler,privateRoles,checkPrivatePushOptOutRole,parsePrivat
 const scopeId='tenant-a',otherId='tenant-b',token='T'.repeat(43);
 const hash=createHash('sha256').update(token).digest('hex');
 const make=(resource,id,company,fields={})=>({resource,id,company,payload:{id,empresa_id:company,arquivado:false,...fields}});
-async function harness(t,{push,staffDisplayNameEdit}={}){
+async function harness(t,{push,staffDisplayNameEdit,crmDuplicateMarkerCompany}={}){
  const engine=new PGlite();t.after(()=>engine.close());
  const db={async query(sql,params){const result=await engine.query(sql,params);return {...result,rowCount:result.affectedRows??result.rows.length};}};
  for(const name of ['schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-crm-lifecycle-schema','native-operational-schema','native-module-lifecycle-schema','native-project-completion-schema','native-push-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-daily-scheduler-schema','native-maintenance-schema','native-agenda-schema'])
@@ -43,7 +43,7 @@ async function harness(t,{push,staffDisplayNameEdit}={}){
  const audit=[];let failAudit=false;
  const tx=async fn=>{await db.query('BEGIN');try{const value=await fn(db);await db.query('COMMIT');return value;}catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}};
  const poolsUsed=[];let displayOffline=false;
- const execute=createNativeOperationalService({withTransaction:fn=>{poolsUsed.push('operational');return tx(fn);},key:Buffer.alloc(32,7),push,
+ const execute=createNativeOperationalService({withTransaction:fn=>{poolsUsed.push('operational');return tx(fn);},key:Buffer.alloc(32,7),push,crmDuplicateMarkerCompany,
   withStaffDisplayTransaction:staffDisplayNameEdit?fn=>{poolsUsed.push('display');if(displayOffline)throw Error('offline');return tx(fn);}:undefined,record:async event=>{if(failAudit)throw Error('offline');audit.push(event);}});
  const call=async(body,raw=token)=>{const r=await execute({token:raw,body:Object.fromEntries(Object.entries({empresaId:scopeId,...body}).filter(([,v])=>v!==undefined))});return {status:r.status,body:await r.json()};};
  return {db,exec:statement=>engine.exec(statement),call,finance:t2,audit,poolsUsed,displayOffline:()=>displayOffline=true,failAudit:()=>failAudit=true,restoreAudit:()=>failAudit=false};
@@ -774,4 +774,85 @@ test('without opt-in the service does not attempt display writes', async t=>{
  const h=await harness(t);
  const reply=await h.call({operation:'set_access_display_name',profileId:'access-prod',displayName:'Never written',expectedRevision:0});
  assert.equal(reply.status,503);
+});
+
+test('CRM duplicate marker is opt-in and only an existing reviewed company admin can alter it',async t=>{
+ const h=await harness(t,{crmDuplicateMarkerCompany:scopeId});
+ const adminToken='A'.repeat(43),limitedToken='L'.repeat(43),commercialToken='C'.repeat(43);
+ for(const [actor,role,papel,modules,raw] of [['marker-admin','admin','admin',['clientes'],adminToken],
+  ['marker-limited','admin','admin',['projetos'],limitedToken],['marker-commercial','commercial','comercial',['clientes'],commercialToken]]){
+  const email=actor+'@example.invalid',profile={id:'profile-'+actor,empresa_id:scopeId,user_id:actor,email_normalizado:email,status:'ativo',arquivado:false,papel,modulos_habilitados:modules,categorias_responsabilidade:[]};
+  await h.db.query('INSERT INTO nextos_auth.identity(id,email,password_hash,enabled) VALUES($1,$2,$3,true)',[actor,email,'scrypt.v1.'+'a'.repeat(32)+'.'+'b'.repeat(64)]);
+  await h.db.query('INSERT INTO nextos_auth.membership VALUES($1,$2,$3,true)',[actor,scopeId,role]);
+  await h.db.query('INSERT INTO nextos_native.operational_profile VALUES($1,$2,$3,$4::jsonb)',[scopeId,actor,profile.id,JSON.stringify(profile)]);
+  await h.db.query("INSERT INTO nextos_auth.session(token_hash,identity_id,credential_version,expires_at) SELECT $1,id,credential_version,now()+interval '1 hour' FROM nextos_auth.identity WHERE id=$2",[createHash('sha256').update(raw).digest('hex'),actor]);
+  await h.db.query('INSERT INTO nextos_read_model.staff_client_grant VALUES($1,$2)',[scopeId,actor]);
+ }
+ const before={id:'fixture-marker',empresa_id:scopeId,tipo_pessoa:'pj',status:'ativo',nome:'Cliente fictício',email:'fixture@example.invalid',
+  driveFolderId:'fixture-drive',observacoes:'original',created_date:'2026-01-01T10:00:00Z',arquivado:false,cpf:'placeholder'};
+ await h.db.query('INSERT INTO nextos_native.crm_gate VALUES($1,false)',[scopeId]);
+ await h.db.query('INSERT INTO nextos_native.client(company_id,client_id,payload) VALUES($1,$2,$3::jsonb)',[scopeId,before.id,JSON.stringify(before)]);
+ await h.db.query('INSERT INTO nextos_read_model.client_summary VALUES($1,$2,$3,$4,$5,false)',[scopeId,before.id,before.nome,before.tipo_pessoa,before.status]);
+ const read={operation:'get_crm_duplicate_marker',id:before.id};
+ const cmd={operation:'set_crm_duplicate_marker',id:before.id,expectedRevision:'1',value:true,commandId:'11111111-1111-4111-8111-111111111111'};
+ assert.deepEqual(await h.call(read,adminToken),{status:200,body:{clientId:before.id,value:false,revision:'1'}});
+ assert.equal((await h.call({operation:'resolve_current_access'},adminToken)).body.nativeCrmDuplicateMarker,true);
+ assert.equal((await h.call({operation:'resolve_current_access'},commercialToken)).body.nativeCrmDuplicateMarker,undefined);
+ assert.equal((await h.call(cmd,limitedToken)).status,403);
+ assert.equal((await h.call(cmd,commercialToken)).status,403);
+ assert.equal((await h.call(cmd)).status,403);
+ assert.equal((await h.call({...cmd,empresaId:otherId},adminToken)).status,503);
+ assert.equal((await h.call({...cmd,status:'lead'},adminToken)).status,400);
+ assert.equal((await h.call({...cmd,value:'true'},adminToken)).status,400);
+ await h.db.query('UPDATE nextos_native.operational_company SET read_ready=false WHERE company_id=$1',[scopeId]);
+ assert.equal((await h.call(cmd,adminToken)).status,403);
+ await h.db.query('UPDATE nextos_native.operational_company SET read_ready=true WHERE company_id=$1',[scopeId]);
+ await h.db.query('UPDATE nextos_native.crm_gate SET write_ready=true WHERE company_id=$1',[scopeId]);
+ assert.equal((await h.call(cmd,adminToken)).status,403);
+ await h.db.query('UPDATE nextos_native.crm_gate SET write_ready=false WHERE company_id=$1',[scopeId]);
+ await h.db.query('DELETE FROM nextos_read_model.staff_client_grant WHERE company_id=$1 AND identity_id=$2',[scopeId,'marker-admin']);
+ assert.equal((await h.call(cmd,adminToken)).status,403);
+ await h.db.query('INSERT INTO nextos_read_model.staff_client_grant VALUES($1,$2)',[scopeId,'marker-admin']);
+ await h.db.query("UPDATE nextos_read_model.client_summary SET display_name='diverged'");
+ assert.equal((await h.call(cmd,adminToken)).status,503);
+ await h.db.query('UPDATE nextos_read_model.client_summary SET display_name=$1',[before.nome]);
+ h.failAudit();
+ assert.equal((await h.call(cmd,adminToken)).status,503);
+ h.restoreAudit();
+ assert.deepEqual((await h.call(read,adminToken)).body,{clientId:before.id,value:false,revision:'1'});
+ assert.equal((await h.db.query('SELECT count(*)::int AS n FROM nextos_native.crm_lifecycle_command')).rows[0].n,0);
+ const saved=await h.call(cmd,adminToken);
+ assert.equal(saved.status,200,JSON.stringify(saved.body));
+ assert.deepEqual(saved.body,{clientId:before.id,value:true,revision:'2',recordedRevision:'2',replayed:false});
+ const canonical=(await h.db.query('SELECT payload,revision::text FROM nextos_native.client WHERE client_id=$1',[before.id])).rows[0];
+ assert.deepEqual(canonical,{payload:{...before,duplicidade_sinalizada:true},revision:'2'});
+ const list=await h.call({operation:'list_resources',resources:['Cliente']},adminToken);
+ assert.equal(list.body.resources.Cliente.find(c=>c.id===before.id).duplicidade_sinalizada,true);
+ const retry=await h.call(cmd,adminToken);
+ assert.equal(retry.body.replayed,true);
+ assert.equal(retry.body.recordedRevision,'2');
+ assert.equal((await h.call({...cmd,commandId:'22222222-2222-4222-8222-222222222222'},adminToken)).status,409);
+ assert.equal((await h.call({...cmd,value:false,expectedRevision:'2',commandId:'33333333-3333-4333-8333-333333333333'},adminToken)).status,200);
+ const late=(await h.call(cmd,adminToken)).body;
+ assert.deepEqual(late,{clientId:before.id,value:false,revision:'3',recordedRevision:'2',replayed:true});
+ assert.equal((await h.call({operation:'command',resource:'Cliente',action:'create',commandId:'broad-crm-disabled',data:{nome:'Fixture lead',tipo_pessoa:'pf',status:'lead'}},adminToken)).status,503);
+ assert.equal((await h.call({operation:'command',resource:'Cliente',action:'update',id:before.id,commandId:'native_crm_marker:'+cmd.commandId,data:{nome:'Não deve mudar'}},adminToken)).status,400);
+ assert.deepEqual((await h.db.query('SELECT display_name,person_type,status,archived FROM nextos_read_model.client_summary')).rows,
+ [{display_name:before.nome,person_type:before.tipo_pessoa,status:before.status,archived:false}]);
+ assert.equal((await h.db.query('SELECT count(*)::int AS n FROM nextos_native.crm_lifecycle_command')).rows[0].n,2);
+ assert.equal((await h.db.query('SELECT count(*)::int AS n FROM nextos_native.crm_write_grant')).rows[0].n,0);
+ assert.deepEqual((await h.db.query('SELECT write_ready FROM nextos_native.crm_gate')).rows,[{write_ready:false}]);
+});
+
+test('CRM marker stays off by default and launcher accepts only a named migration-company in Google-only mode',async t=>{
+ const h=await harness(t);
+ assert.equal((await h.call({operation:'get_crm_duplicate_marker',id:'bounded'})).status,503);
+ assert.equal((await h.call({operation:'set_crm_duplicate_marker',id:'bounded',value:true,expectedRevision:'1',
+  commandId:'11111111-1111-4111-8111-111111111111'})).status,503);
+ assert.deepEqual(h.poolsUsed,[]);
+ const base={database:'nextos_migration_crm_marker_qa',port:18462};
+ assert.equal(parsePrivateSettings(base).crmDuplicateMarkerCompany,undefined);
+ assert.equal(parsePrivateSettings({...base,googleOnly:true,crmDuplicateMarkerCompany:scopeId}).crmDuplicateMarkerCompany,scopeId);
+ for(const extra of [{googleOnly:false},{database:'nextos'},{firstAccess:true},{salesPreview:true},{crmDuplicateMarkerCompany:'*'}])
+  assert.throws(()=>parsePrivateSettings({...base,googleOnly:true,crmDuplicateMarkerCompany:scopeId,...extra}),/PRIVATE_RUNTIME_CONFIG_INVALID/);
 });

@@ -133,6 +133,15 @@ export const accessService = {
 };
 
 export const authorizedDataService = {
+  crmDuplicateMarker(empresaId, id, change = undefined) {
+    if (appParams.nativeSession !== true) throw new Base44FunctionError("Marcação disponível apenas no servidor nativo.", {
+      status: 503, code: "CRM_MARKER_NOT_READY",
+    });
+    return invoke("nextosAuthorizedData", {
+      operation: change ? "set_crm_duplicate_marker" : "get_crm_duplicate_marker", empresaId, id,
+      ...(change ? { value: change.value, commandId: change.commandId, expectedRevision: change.expectedRevision } : {}),
+    });
+  },
   async listResponsibleDirectory(resource) {
     return accessService.listResponsibleDirectory(resource);
   },

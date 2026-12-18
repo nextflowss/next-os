@@ -6,6 +6,7 @@ import {createFinanceSettlementAdapter,normalizeNativeSettlement,normalizeNative
 import {normalizeFinanceBatch,executeNativeFinanceBatch} from './native-finance-batch.mjs';
 import {normalizeNativeAutomation,prepareNativeAutomation} from './native-automation.mjs';
 import {normalizeAgendaCommand,prepareAgendaCommand} from './native-agenda-command.mjs';
+import {crmDuplicateOperations,validateCrmDuplicateIntent,executeCrmDuplicateMarker,canUseCrmDuplicateMarker} from './native-crm-duplicate-marker.mjs';
 import {normalizeCrmLifecycle,prepareCrmLifecycle} from './native-crm-lifecycle.mjs';
 import {normalizeModuleLifecycle,prepareModuleLifecycle} from './native-module-lifecycle.mjs';
 import {readNativeCompanyIdentity} from './native-company-identity.mjs';
@@ -47,9 +48,14 @@ function validatedScope(row,companyId){
   !Array.isArray(p.categorias_responsabilidade)||typeof row.manualTaskReady!=='boolean')return null;
  return {company:c,profile:p,user:{id:row.id,email:row.email,role:'user'},manualTaskReady:row.manualTaskReady};
 }
-function checkedBody(body,{companyIdentityRead,staffDisplayNameEdit}){
+function checkedBody(body,{companyIdentityRead,staffDisplayNameEdit,crmDuplicateMarkerCompany}){
  if(body?.operation==='native_push')return 'push';
  if(!plain(body)||!validId(body.empresaId))throw fail(400,'INVALID_NATIVE_SCOPE');
+ if(crmDuplicateOperations.has(body.operation)){
+  if(crmDuplicateMarkerCompany===undefined||body.empresaId!==crmDuplicateMarkerCompany)throw fail(503,'CRM_MARKER_NOT_READY');
+  validateCrmDuplicateIntent(body);
+  return 'crm_marker';
+ }
  if(body.operation==='set_access_display_name'){if(!staffDisplayNameEdit)throw fail(503,'NATIVE_DISPLAY_UNAVAILABLE');return 'staff_display';}
  if(body.operation==='preview_cycle_progress')return 'cycle_progress_preview';
  if(['get_project_piece_metadata','update_project_piece_metadata'].includes(body.operation))return 'project_piece_metadata';
@@ -167,11 +173,12 @@ function makeEntities({db,scope,companyId,write,body,key}){
 }
 // A real PostgreSQL transaction, supplied by the existing native driver adapter.
 // The browser only talks to the same-origin service, not a generic entity API.
-export function createNativeOperationalService({withTransaction,record,key,push,companyIdentityRead=false,withStaffDisplayTransaction,staffDisplayCapability}){
+export function createNativeOperationalService({withTransaction,record,key,push,companyIdentityRead=false,withStaffDisplayTransaction,staffDisplayCapability,crmDuplicateMarkerCompany}){
  if(withStaffDisplayTransaction!==undefined&&(typeof withStaffDisplayTransaction!=='function'||withStaffDisplayTransaction===withTransaction))throw TypeError('Separate display name capability required');
  if(staffDisplayCapability!==undefined&&(withStaffDisplayTransaction!==undefined||
     typeof staffDisplayCapability?.read!=='function'||typeof staffDisplayCapability?.append!=='function'))
   throw TypeError('Separate typed display capability required');
+ if(crmDuplicateMarkerCompany!==undefined&&!validId(crmDuplicateMarkerCompany))throw TypeError('Reviewed CRM marker company required');
  if(typeof withTransaction!=='function'||typeof record!=='function'||!Buffer.isBuffer(key)||key.length!==32)throw TypeError('Dedicated storage, privacy audit and key required');
  const secret=Buffer.from(key);
  if(push&&Buffer.isBuffer(push.key)&&push.key.equals(secret))throw TypeError('Independent push key required');
@@ -211,17 +218,18 @@ export function createNativeOperationalService({withTransaction,record,key,push,
     });
    } catch { return reply(503,'NATIVE_SERVICE_UNAVAILABLE'); }
   }
-  let write,batch,automation;try{write=checkedBody(body,{companyIdentityRead,staffDisplayNameEdit:withStaffDisplayTransaction!==undefined||staffDisplayCapability!==undefined});if(write==='staff_display')body=normalizeStaffDisplayEdit(body);if(write==='finance')body=body.operation==='reverse_financial'?normalizeNativeReversal(body):normalizeNativeSettlement(body);if(write==='batch')batch=normalizeFinanceBatch(body);if(write==='automation')automation=normalizeNativeAutomation(body);if(write==='agenda')body=normalizeAgendaCommand(body);if(write==='crm')body=normalizeCrmLifecycle(body);if(write==='module')body=normalizeModuleLifecycle(body);if(write==='push')body=normalizePushRequest(body);if(write==='project_piece_metadata')body=normalizeProjectPieceMetadata(body);if(write==='cycle_progress_preview')body=normalizeCycleProgressPreview(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
+  let write,batch,automation;try{write=checkedBody(body,{companyIdentityRead,crmDuplicateMarkerCompany,staffDisplayNameEdit:withStaffDisplayTransaction!==undefined||staffDisplayCapability!==undefined});if(write==='staff_display')body=normalizeStaffDisplayEdit(body);if(write==='finance')body=body.operation==='reverse_financial'?normalizeNativeReversal(body):normalizeNativeSettlement(body);if(write==='batch')batch=normalizeFinanceBatch(body);if(write==='automation')automation=normalizeNativeAutomation(body);if(write==='agenda')body=normalizeAgendaCommand(body);if(write==='crm')body=normalizeCrmLifecycle(body);if(write==='module')body=normalizeModuleLifecycle(body);if(write==='push')body=normalizePushRequest(body);if(write==='project_piece_metadata')body=normalizeProjectPieceMetadata(body);if(write==='cycle_progress_preview')body=normalizeCycleProgressPreview(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
   try{
    const executeScoped=(transaction,withDisplayRead=false)=>transaction(async db=>{
-    if(write==='staff_display'&&!staffDisplayCapability)await db.query('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE');
+    if(write==='crm_marker'||write==='staff_display'&&!staffDisplayCapability)await db.query('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE');
     const {rows}=await db.query(nativeScopeSql,[hash(token),body.empresaId]);
     const scope=rows.length===1?validatedScope(rows[0],body.empresaId):null;
     if(!scope){await record({action:'access',outcome:'denied'});return reply(403,'FORBIDDEN');}
-    if(write==='cycle_progress_preview'||write==='project_piece_metadata'){
+    if(write==='cycle_progress_preview'||write==='project_piece_metadata'||write==='crm_marker'){
      const payload=write==='cycle_progress_preview'
       ?await runCycleProgressPreview({db,scope,body})
-      :await runProjectPieceMetadata({db,scope,body,key:secret});
+      :write==='project_piece_metadata'?await runProjectPieceMetadata({db,scope,body,key:secret})
+      :await executeCrmDuplicateMarker({db,scope,body,key:secret});
      await record({action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId});
      return Response.json(payload);
     }
@@ -324,9 +332,17 @@ export function createNativeOperationalService({withTransaction,record,key,push,
     if(body.operation==='resolve_current_access'){
      const {entities}=makeEntities({db,scope,companyId:body.empresaId,write:false,body,key:secret});
      const access=await resolveAccessProfile(scope.user,entities,{empresaId:body.empresaId,allowBootstrap:false,touchLastAccess:false});
+     let nativeCrmDuplicateMarker=false;
+     if(access.allowed&&crmDuplicateMarkerCompany===body.empresaId){
+      await db.query('SAVEPOINT nextos_marker_projection');
+      try{
+       nativeCrmDuplicateMarker=await canUseCrmDuplicateMarker(db,scope,body.empresaId);
+      }catch{await db.query('ROLLBACK TO SAVEPOINT nextos_marker_projection');}
+      await db.query('RELEASE SAVEPOINT nextos_marker_projection');
+     }
      await record(access.allowed?{action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId}:{action:'access',outcome:'denied'});
      return Response.json({allowed:access.allowed,reason:access.reason,accessProfile:access.profile,policy:policyMetadata(scope.company.plano),
-      nativeAdmin:false,nativeInviteSupported:false,nativeInviteRequiresNativeAdmin:true,nativeResendSupported:false,nativeRemovalSupported:false});
+      nativeAdmin:false,...(nativeCrmDuplicateMarker?{nativeCrmDuplicateMarker:true}:{}),nativeInviteSupported:false,nativeInviteRequiresNativeAdmin:true,nativeResendSupported:false,nativeRemovalSupported:false});
     }
     if(write==='task'&&!scope.manualTaskReady)return reply(503,'NATIVE_OPERATION_NOT_READY');
     // Serialize manual commands per company in PostgreSQL. No process-local
@@ -429,6 +445,7 @@ export function createNativeOperationalService({withTransaction,record,key,push,
    return await executeScoped(withTransaction);
   }catch(e){
    if(write==='staff_display'&&e?.code==='40001')return reply(409,'NATIVE_DISPLAY_STALE');
+   if(write==='crm_marker'&&e?.code==='40001')return reply(409,'CRM_MARKER_STALE');
    const status=[400,401,403,404,409,422].includes(e?.status)?e.status:503;
    if(status===403){try{await record({action:'access',outcome:'denied'});}catch{return reply(503,'NATIVE_SERVICE_UNAVAILABLE');}}
    return reply(status,status===503?'NATIVE_SERVICE_UNAVAILABLE':String(e?.code??'NATIVE_COMMAND_REJECTED').replace(/[^A-Z0-9_]/g,'').slice(0,80)||'NATIVE_COMMAND_REJECTED');

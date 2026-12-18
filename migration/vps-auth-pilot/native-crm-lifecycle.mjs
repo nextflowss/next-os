@@ -1,6 +1,7 @@
 // Original authorized-data Cliente lifecycle, canonical rows plus listing.
 import {createHmac,randomUUID} from 'node:crypto';
 import {canPerform} from '../../base44/shared/nextos-access.ts';
+import {crmDuplicateReceiptPrefix} from './native-crm-duplicate-marker.mjs';
 import {normalizeClientPatch,applyClientPatch} from './native-crm-editor.mjs';
 const id=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(v);
 const plain=v=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&[Object.prototype,null].includes(Object.getPrototypeOf(v));
@@ -9,7 +10,7 @@ const archiveFields=new Set(['arquivado','arquivado_em','arquivado_por','motivo_
 export function normalizeCrmLifecycle(body){
  if(!plain(body)||body.resource!=='Cliente'||body.operation!=='command'||!id(body.empresaId)||
   !['create','update','archive','restore'].includes(body.action)||
-  typeof body.commandId!=='string'||!/^[A-Za-z0-9:_-]{8,128}$/.test(body.commandId)||
+  typeof body.commandId!=='string'||body.commandId.startsWith(crmDuplicateReceiptPrefix)||!/^[A-Za-z0-9:_-]{8,128}$/.test(body.commandId)||
   (body.action==='create'?body.id!==undefined:!id(body.id))||
   Object.keys(body).some(k=>!['resource','operation','action','empresaId','commandId','id','data','reason','origin'].includes(k)))fail(400,'INVALID_CRM_COMMAND');
  const action=body.action,raw=body.data??{};let data={},reason='';
