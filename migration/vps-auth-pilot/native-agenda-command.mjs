@@ -40,7 +40,7 @@ export function validateAgenda(row){
  for(const k of ['local','observacoes'])if(row[k]!==undefined&&(typeof row[k]!=='string'||row[k].length>(k==='local'?500:1500)))fail(422,'AGENDA_DATA_INCOMPLETE');
  return row;
 }
-export async function reviewedManualAgendaProject({db,scope,company,authorization:a,readRecord,lock=false}){
+export async function reviewedManualAgendaProject({db,scope,company,authorization:a,readRecord,lock=false,signed=false}){
  const actor=scope.user.id;
  const profile={...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true};
  if(!validManualAgendaAuthorization(a)||a.companyId!==company||scope.company.id!==company||
@@ -52,6 +52,8 @@ export async function reviewedManualAgendaProject({db,scope,company,authorizatio
  const localProject=await readRecord('Projeto',a.projectId,lock);
  if(!localProject||localProject.arquivado!==false||!['planejamento','agendado','em_andamento','aprovacao'].includes(localProject.status)||
     !validId(localProject.cliente_id))fail(409,'MANUAL_AGENDA_OUT_OF_SCOPE');
+  if(signed&&(!canPerform(profile,'read','Projeto')||profile.papel!=='admin'&&localProject.responsavel_id!==profile.id))
+   fail(409,'MANUAL_AGENDA_OUT_OF_SCOPE');
   const client=await readRecord('Cliente',localProject.cliente_id);
   if(!client||client.empresa_id!==company)fail(409,'AGENDA_REFERENCE_INVALID');
   if(client.arquivado!==false){
@@ -64,7 +66,7 @@ export async function reviewedManualAgendaProject({db,scope,company,authorizatio
   }
  return localProject;
 }
-export async function prepareAgendaCommand({db,scope,body,key,entities,readRecord,manualAgendaAuthorization}){
+export async function prepareAgendaCommand({db,scope,body,key,entities,readRecord,manualAgendaAuthorization,signed=false}){
  const company=body.empresaId,actor=scope.user.id,action=body.action;
  const profile={...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true};
  if(!canPerform(profile,action,'Agenda'))fail(403,'FORBIDDEN');
@@ -77,7 +79,7 @@ export async function prepareAgendaCommand({db,scope,body,key,entities,readRecor
   !row.ciclo_mensal_id&&!row.tarefa_id&&!row.peca_conteudo_id;
  if(manual){
   if(manualAgendaAuthorization?.companyId!==company)fail(503,'NATIVE_AGENDA_NOT_READY');
-  localProject=await reviewedManualAgendaProject({db,scope,company,authorization:manualAgendaAuthorization,readRecord,lock:true});
+  localProject=await reviewedManualAgendaProject({db,scope,company,authorization:manualAgendaAuthorization,readRecord,lock:true,signed});
   if(action!=='create'||!/^agenda-local:[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(body.commandId))
    fail(403,'MANUAL_AGENDA_OUT_OF_SCOPE');
   if(!localData(body.data))fail(409,'MANUAL_AGENDA_OUT_OF_SCOPE');

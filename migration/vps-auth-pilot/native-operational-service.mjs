@@ -183,7 +183,7 @@ function makeEntities({db,scope,companyId,write,body,key}){
 }
 // A real PostgreSQL transaction, supplied by the existing native driver adapter.
 // The browser only talks to the same-origin service, not a generic entity API.
-export function createNativeOperationalService({withTransaction,record,key,push,companyIdentityRead=false,withStaffDisplayTransaction,staffDisplayCapability,crmDuplicateMarkerAuthorization,projectTaskLifecycleAuthorization,manualAgendaAuthorization,contractNoteAuthorization}){
+export function createNativeOperationalService({withTransaction,record,key,push,companyIdentityRead=false,withStaffDisplayTransaction,staffDisplayCapability,crmDuplicateMarkerAuthorization,projectTaskLifecycleAuthorization,manualAgendaAuthorization,contractNoteAuthorization,operationalPolicy}){
  if(withStaffDisplayTransaction!==undefined&&(typeof withStaffDisplayTransaction!=='function'||withStaffDisplayTransaction===withTransaction))throw TypeError('Separate display name capability required');
  if(staffDisplayCapability!==undefined&&(withStaffDisplayTransaction!==undefined||
     typeof staffDisplayCapability?.read!=='function'||typeof staffDisplayCapability?.append!=='function'))
@@ -191,6 +191,9 @@ export function createNativeOperationalService({withTransaction,record,key,push,
  if(crmDuplicateMarkerAuthorization!==undefined&&!validCrmMarkerAuthorization(crmDuplicateMarkerAuthorization))throw TypeError('Reviewed CRM marker identity required');
  if(projectTaskLifecycleAuthorization!==undefined&&!validProjectTaskNomination(projectTaskLifecycleAuthorization))throw TypeError("Reviewed project task nomination required");
  if(manualAgendaAuthorization!==undefined&&!validProjectTaskNomination(manualAgendaAuthorization))throw TypeError("Reviewed manual agenda nomination required");
+ if(operationalPolicy!==undefined&&(typeof operationalPolicy.lookup!=='function'||manualAgendaAuthorization!==undefined||contractNoteAuthorization!==undefined))throw TypeError('Exclusive signed operating policy required');
+ const grantFor=(scope,operation)=>operationalPolicy?.lookup({companyId:scope.company.id,identityId:scope.user.id,profileId:scope.profile.id,role:scope.profile.papel,operation});
+ const scoped=(grant,targetKey,targetId)=>grant===undefined||grant===null?undefined:{companyId:grant.companyId,identityId:grant.identityId,profileId:grant.profileId,profileDigest:grant.profileDigest,[targetKey]:targetId};
  const manualAgendaNomination=manualAgendaAuthorization===undefined?undefined:Object.freeze({...manualAgendaAuthorization});
  if(contractNoteAuthorization!==undefined&&!validContractNoteNomination(contractNoteAuthorization))throw TypeError('Reviewed contract note nomination required');
  const contractNoteNomination=contractNoteAuthorization===undefined?undefined:Object.freeze({...contractNoteAuthorization});
@@ -243,7 +246,8 @@ export function createNativeOperationalService({withTransaction,record,key,push,
     const scope=rows.length===1?validatedScope(rows[0],body.empresaId):null;
     if(!scope){await record({action:'access',outcome:'denied'});return reply(403,'FORBIDDEN');}
     if(write==='contract_note'){
-     const payload=await runContractNote({db,scope,body,key:secret,authorization:contractNoteNomination});
+     const grant=grantFor(scope,'contract.internal_note');
+     const payload=await runContractNote({db,scope,body,key:secret,signed:!!grant,authorization:contractNoteNomination??scoped(grant,'contractId',body.id)});
      await record({action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId});
      return Response.json(payload);
     }
@@ -363,11 +367,24 @@ export function createNativeOperationalService({withTransaction,record,key,push,
       await db.query('RELEASE SAVEPOINT nextos_marker_projection');
      }
      let nativeManualAgenda;
-     if(access.allowed&&manualAgendaNomination?.companyId===body.empresaId&&manualAgendaNomination.identityId===scope.user.id){
+     const signedAgenda=grantFor(scope,'agenda.internal.create');
+     if(access.allowed&&(signedAgenda||manualAgendaNomination?.companyId===body.empresaId&&manualAgendaNomination.identityId===scope.user.id)){
       await db.query('SAVEPOINT nextos_agenda_projection');
       try{
-       const project=await reviewedManualAgendaProject({db,scope,company:body.empresaId,authorization:manualAgendaNomination,readRecord});
-       nativeManualAgenda={projectId:project.id,profileId:scope.profile.id};
+       if(signedAgenda){
+        const {rows}=await db.query(`SELECT record_id FROM nextos_native.operational_record WHERE company_id=$1 AND resource='Projeto'
+         AND payload->'arquivado'='false'::jsonb AND payload->>'status' IN ('planejamento','agendado','em_andamento','aprovacao')
+         AND ($2::boolean OR payload->>'responsavel_id'=$3) ORDER BY record_id LIMIT 21`,[body.empresaId,scope.profile.papel==='admin',scope.profile.id]);
+        if(rows.length>20)throw fail(503,'NATIVE_SCOPE_INCOMPLETE');
+        const projectIds=[];
+        for(const row of rows){
+         try{const project=await reviewedManualAgendaProject({db,scope,company:body.empresaId,authorization:scoped(signedAgenda,'projectId',row.record_id),readRecord,signed:true});projectIds.push(project.id);}
+         catch(e){if(e.status!==409)throw e;}
+        }
+        if(projectIds.length)nativeManualAgenda={projectId:projectIds[0],projectIds,profileId:scope.profile.id};
+       }else{const project=await reviewedManualAgendaProject({db,scope,company:body.empresaId,authorization:manualAgendaNomination,readRecord});
+        nativeManualAgenda={projectId:project.id,profileId:scope.profile.id};}
+
       }catch{await db.query('ROLLBACK TO SAVEPOINT nextos_agenda_projection');}
       await db.query('RELEASE SAVEPOINT nextos_agenda_projection');
      }
@@ -434,7 +451,8 @@ export function createNativeOperationalService({withTransaction,record,key,push,
      result={status:200,ok:true,payload:await op.confirm(payload)};
     }else if(write==='agenda'){
      const {entities,readRecord}=makeEntities({db,scope,companyId:body.empresaId,write:false,body,key:secret});
-     const op=await prepareAgendaCommand({db,scope,body,key:secret,entities,readRecord,manualAgendaAuthorization:manualAgendaNomination});
+     const grant=body.commandId.startsWith('agenda-local:')?grantFor(scope,'agenda.internal.create'):null;
+    const op=await prepareAgendaCommand({db,scope,body,key:secret,entities,readRecord,signed:!!grant,manualAgendaAuthorization:manualAgendaNomination??scoped(grant,'projectId',body.data.projeto_id)});
      const response=await handleRequest(new Request('https://nextflowss.com/api/v1/native/authorized-data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),{createClient:()=>({auth:{me:async()=>scope.user},asServiceRole:{entities},functions:op.functions})});
      const payload=await response.json();
      if(!response.ok)throw op.rejection()??fail(response.status,payload.code??'NATIVE_COMMAND_REJECTED');

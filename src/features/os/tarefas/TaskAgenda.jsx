@@ -131,7 +131,11 @@ export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = 
   const isStandalone = !isInternal && !task?.id && !event?.id;
   const selectedCycle = form.contexto_tipo === "ciclo" ? ciclos.find((item) => item.id === form.contexto_id) : null;
   const selectedProject = form.contexto_tipo === "projeto" ? projetos.find((item) => item.id === form.contexto_id) : null;
-  const validInternalProject = !isInternal || Boolean(selectedProject?.cliente_id);
+  const eligibleInternalProjects = isInternal && Array.isArray(manualAgenda.projectIds)
+    ? projetos.filter(item => manualAgenda.projectIds.includes(item.id) && item.cliente_id)
+    : [];
+  const validInternalProject = !isInternal || Boolean(selectedProject?.cliente_id &&
+    (!Array.isArray(manualAgenda.projectIds) || eligibleInternalProjects.some(item => item.id === selectedProject.id)));
   const contextClient = clientes.find((item) => item.id === (selectedCycle?.cliente_id || selectedProject?.cliente_id)) || cliente;
   const linkedResponsibleNames = task
     ? taskResponsibleNames(task, responsibleDirectory)
@@ -211,6 +215,11 @@ export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = 
       <div className="mx-auto my-4 max-h-[calc(100dvh-2rem)] w-full max-w-xl overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-6 touch-pan-y" onClick={(e) => e.stopPropagation()}>
         <div className="mb-5 flex items-center justify-between"><div><h2 className="text-xl font-black text-foreground">{isInternal ? "Novo compromisso interno" : event?.id ? "Editar agendamento" : isStandalone ? "Nova tarefa agendada" : "Adicionar nova data"}</h2>{(contextClient || cliente) ? <p className="text-sm text-muted-foreground">{clientDisplayName(contextClient || cliente)}</p> : null}</div><button type="button" onClick={onClose}><X className="h-5 w-5 text-muted-foreground" /></button></div>
         <div className="space-y-3">
+          {isInternal && eligibleInternalProjects.length > 1 ? <label className="block text-xs uppercase tracking-wider text-muted-foreground">
+            Projeto<select value={form.contexto_id} onChange={(event) => set("contexto_id", event.target.value)} className={`${inputClass} mt-1`}>
+              {eligibleInternalProjects.map(item => <option key={item.id} value={item.id}>{item.nome_projeto || item.titulo || "Projeto vinculado"}</option>)}
+            </select>
+          </label> : null}
           {isInternal ? <div className="text-sm text-muted-foreground">
             {validInternalProject ? <>Projeto: {selectedProject.nome_projeto || selectedProject.titulo || "Projeto vinculado"}. Salvo somente no Next OS, sem tarefa ou sincronização externa.</> : "Projeto indisponível. Atualize a página antes de agendar."}
           </div> : null}

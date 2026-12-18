@@ -26,7 +26,7 @@ export function normalizeContractNote(body){
       !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(body.commandId))))
   fail(400,'INVALID_CONTRACT_NOTE_REQUEST');
 }
-export async function runContractNote({db,scope,body,key,authorization}){
+export async function runContractNote({db,scope,body,key,authorization,signed=false}){
  if(authorization===undefined)fail(503,'CONTRACT_NOTE_UNAVAILABLE');
  const company=body.empresaId,actor=scope.user.id,contract=body.id,write=body.operation==='update_contract_internal_note';
  const profile={...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true};
@@ -51,6 +51,13 @@ export async function runContractNote({db,scope,body,key,authorization}){
    payload.arquivado!==false||!['proposta','ativo','pausado'].includes(payload.status_contrato)||
    !revision(version)||!(payload.observacoes===null||payload.observacoes===undefined||note(payload.observacoes)))
    fail(409,'CONTRACT_NOTE_REVIEW_REQUIRED');
+ if(signed){
+  const {rows:clients}=await db.query(`SELECT 1 FROM nextos_native.client c JOIN nextos_read_model.client_summary s USING(company_id,client_id)
+   WHERE c.company_id=$1 AND c.client_id=$2 AND c.payload->>'empresa_id'=$1 AND c.payload->>'id'=$2 AND NOT s.archived
+    AND (NOT(c.payload ? 'arquivado') OR c.payload->'arquivado'='false'::jsonb)
+    AND c.payload->>'nome'=s.display_name AND c.payload->>'tipo_pessoa'=s.person_type AND c.payload->>'status'=s.status`,[company,payload.cliente_id]);
+  if(clients.length!==1)fail(409,'CONTRACT_NOTE_REVIEW_REQUIRED');
+ }
  const snapshot=(text=payload.observacoes??'',value=version,flags={})=>({record:{id:contract,observacoes:text},revision:value,...flags});
  if(!write)return snapshot();
  const commandId=prefix+body.commandId;
