@@ -7,7 +7,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 repo=$(realpath -- "$1")
 pbin=$(realpath -- "$2")
 "$pbin/postgres" --version | grep -Eq '^postgres \(PostgreSQL\) 16\.'
-ref=3eff5da59d7d7745b32d591a5c2c3a6da321ba45
+ref=312f18964fb23bf082c4cf60dd15d48e6fc588cb
 git -C "$repo" cat-file -e "$ref^{commit}"
 qa=$(mktemp -d /dev/shm/nextos-portal-parity.XXXXXX)
 cleanup() {
@@ -18,6 +18,7 @@ cleanup() {
 trap cleanup EXIT
 git -C "$repo" archive "$ref" migration/vps-auth-pilot base44/shared | tar -x -f - -C "$qa"
 cp -- "$here/portal-private-reads-pg16-qa.mjs" "$qa/migration/vps-auth-pilot/"
+cp -- "$here/../../native-portal-pdf-staging.mjs" "$here/../../native-portal-pdf-staging.sql" "$qa/migration/vps-auth-pilot/"
 cp -- "$here/pg16-single-fixture.py" "$qa/"
 export NEXTOS_QA_DIR="$qa" NEXTOS_QA_PG_BIN="$pbin" TMPDIR="$qa"
 "$pbin/initdb" -D "$qa/db" -A trust --no-locale -U agent > "$qa/init.log" 2>&1

@@ -8,6 +8,7 @@ import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {createUnifiedCandidate} from './unified-candidate.mjs';
 import {createPrivatePdfReader,derivePrivatePdfObjectId} from './native-private-portal-pdf.mjs';
+import {stageReviewedClientPdf} from './native-portal-pdf-staging.mjs';
 import * as crypto from '../../base44/shared/client-portal-security.ts';
 
 const isolate=process.env.NEXTOS_QA_DIR;
@@ -46,6 +47,7 @@ try{
   assert.match(version.version,/^16\./);
   await q(await sql('portal-schema.sql'));
   await q(await sql('portal-client-versions-schema.sql'));
+  await q(await sql('native-portal-pdf-staging.sql'));
   await q('CREATE ROLE nextos_app_portal NOLOGIN NOINHERIT');
   const roleGrants=(await sql('native-private-role-grants.sql')).split('\n').filter(line=>line.startsWith('GRANT ')&&line.endsWith(' TO nextos_app_portal;'));
   assert.ok(roleGrants.length>=4);
@@ -151,6 +153,35 @@ try{
   await deny(link(a,'receipt.pdf'),cookieA,404,'verified historic acceptance without immutable receipt bytes blocked');
   await good(a,'contract.pdf',cookieA,a.contractObject);
   await q("UPDATE nextos_portal_pilot.contract_receipt SET object_id=$2 WHERE document_id=$1",[a.documentId,a.receiptObject]);
+  const pdfBytes=Buffer.from('%PDF-1.7\nSYNTHETIC UNPUBLISHED');
+  const stagedSource={empresaId:a.empresaId,clientId:a.clientId,scopeType:a.scopeType,scopeId:a.scopeId,
+    generationId:'reviewed-g2',sourceVersion:'r2',linkHash:a.linkHash,recipientAudience:'client',
+    providerFileId:'synthetic-drive-object',sourceVersionFingerprint:h('separate source checksum'),
+    pdfSha256:h(pdfBytes),byteLength:pdfBytes.length};
+  const evidence=(source=stagedSource,overrides={})=>Buffer.from(JSON.stringify({reviewedSource:source,
+    approval:{...source,method:'verified_exact_pdf',decision:'approved',evidenceSha256:h('review artifact'),...overrides}}));
+  const submit=(proofBytes,{bytes=pdfBytes,pinned=h(proofBytes)}={})=>
+    stageReviewedClientPdf({db:{query:q},proofBytes,expectedProofSha256:pinned,pdfBytes:bytes});
+  const stage=await submit(evidence());
+  assert.equal(stage.published,false);
+  assert.deepEqual(stage.bytes,pdfBytes);
+  assert.equal((await submit(evidence())).candidateId,stage.candidateId);
+  const count=async()=>Number((await q("SELECT count(*) AS n FROM nextos_portal_pilot.client_pdf_staging")).rows[0].n);
+  assert.equal(await count(),1);
+  assert.equal(Number((await q("SELECT count(*) AS n FROM nextos_portal_pilot.approved_client_pdf_version")).rows[0].n),3);
+  await assert.rejects(q("SELECT candidate_id FROM nextos_portal_pilot.client_pdf_staging",[],true),/permission denied/i);
+  for(const [proof,opts] of [[evidence(),{pinned:h('untrusted')}],[evidence(),{bytes:Buffer.from('%PDF-1.7\nWRONG')}],
+    [evidence(stagedSource,{clientId:'different-client'})],[evidence(stagedSource,{sourceVersion:'r1'})],
+    [evidence({...stagedSource,recipientAudience:'production'})],
+    [evidence(stagedSource,{method:'legacy_approved_flag'})]]){
+    await assert.rejects(submit(proof,opts));
+  }
+  assert.equal(await count(),1);
+  const unchanged=await call('/pilot/portal/access?link='+a.link,{cookie:cookieA});
+  assert.deepEqual(JSON.parse(unchanged.body.toString()).clientPdfVersions.map(x=>x.id),[a.versionId]);
+  checks.push('staging persists exact proof only and retries once',
+    'staging role isolated from runtime, six unsafe proofs rejected, live grants unchanged');
+  await deny(link(a,'client.pdf',stage.entry.objectId),cookieA,403,'unpublished staged object is not discoverable');
   await deny(link(a,'client.pdf','qa-raw-private'),cookieA,403,'production binding invisible');
   await deny(link(a)+'&c=qa-cycle-b',cookieA,403,'wrong cycle');
   await q("UPDATE nextos_portal_pilot.approved_client_pdf_version SET revoked_at=now() WHERE version_id=$1",[a.versionId]);
