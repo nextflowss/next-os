@@ -36,9 +36,9 @@ export async function loadNativeStaffUi({dist}){
  assets.set('/nextos-ui/manifest.webmanifest',['application/manifest+json',Buffer.from(manifest)]);
  return assets;
 }
-export function createNativeStaffUi({origin,assets}){
+export function createNativeStaffUi({origin,assets,hasStaffSession}){
  const expected=new URL(origin);
- if(expected.protocol!=='https:'||expected.origin!==origin||!(assets instanceof Map))throw TypeError('HTTPS native UI artifacts required');
+ if(expected.protocol!=='https:'||expected.origin!==origin||!(assets instanceof Map)||(hasStaffSession!==undefined&&typeof hasStaffSession!=='function'))throw TypeError('HTTPS native UI artifacts required');
  const files=new Map();let total=0,hasScript=false,hasCss=false;
  for(const [path,asset] of assets){
   const type=path==='/index.html'?'text/html':staticPaths.get(path)??assetType(path);
@@ -51,11 +51,16 @@ export function createNativeStaffUi({origin,assets}){
  const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
   'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"};
  return {matches:path=>routes.has(path)||redirects.has(path)||staticPaths.has(path)||path.startsWith('/nextos-ui/assets/'),
-  handle(req,res){
+  async handle(req,res){
    const finish=(status,more={},body)=>{res.writeHead(status,{...headers,...more});res.end(req.method==='HEAD'?undefined:body);};
    if(!req.socket.encrypted||req.headers.host!==expected.host)return finish(403);
    const path=String(req.url??'').split('?')[0];
    if(!['GET','HEAD'].includes(req.method))return finish(405,{Allow:'GET, HEAD'});
+   if(hasStaffSession&&(path==='/os'||routes.has(path))){
+    try{
+     if(await hasStaffSession(req.headers.cookie)!==true)return finish(303,{Location:'/entrar'});
+    }catch{return finish(503,{'Retry-After':'5'});}
+   }
    if(redirects.has(path))return finish(308,{Location:redirects.get(path)});
    const asset=routes.has(path)?files.get('/index.html'):req.url===path?files.get(path):null;
    if(!asset||path==='/index.html')return finish(404);

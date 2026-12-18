@@ -17,6 +17,7 @@ const proofCookieAttrs='Path=/; Secure; HttpOnly; SameSite=Lax';
 const privateProofState=/^proof\.[A-Za-z0-9_-]{43}$/;
 const principalState=/^platform\.[A-Za-z0-9_-]{43}$/;
 const principalTtlSeconds=900;
+const recurringPrincipalTtlSeconds=7200;
 const stateDigest=(raw,principal,privateRef=null,platformRef=null)=>hash(platformRef!==null?'nextos-platform-private-v1\0'+platformRef+'\0'+raw:privateRef!==null?'nextos-private-proof-v1\0'+privateRef+'\0'+raw:principal?'nextos-platform-oidc-v1\0'+raw:raw);
 export const socialRoutes=new Set(['/auth/providers',startEnrollment,startCheckout,startPrincipal,platformPrivatePage,privateProofStart,privateProofPage,privateProofPair,...Array.from(known).flatMap(p=>['/auth/start/'+p,'/auth/callback/'+p])]);
 function readCookie(req,name){
@@ -236,7 +237,7 @@ export function createNativeSocialHttp({origin,protocol,state,store,revokeSessio
      if(reserved===true&&unifiedPrincipalLogin)principalSession=true;
      else if(reserved!==false)throw Error('Principal route unavailable');
     }
-    const seconds=principalSession?principalTtlSeconds:28800;
+    const seconds=principalSession?(unifiedPrincipalLogin?recurringPrincipalTtlSeconds:principalTtlSeconds):28800;
     const token=random(),tokenHash=hash(token),expires=now()+seconds*1000;
     if(principalSession){
      if(claims.issuer!=='https://accounts.google.com')throw Error('Invalid claims');

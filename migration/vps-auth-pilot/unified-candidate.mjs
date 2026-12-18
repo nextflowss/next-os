@@ -117,8 +117,9 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
  }
  const nativeLoginUi=nativeLoginAssets===undefined?null:createNativeLoginUi({origin,assets:nativeLoginAssets,googleOnly});
  if(nativeStaffAssets!==undefined&&!operational)throw TypeError('Native operational API required for original staff UI');
- const originalStaff=nativeStaffAssets===undefined?null:createNativeStaffUi({origin,assets:nativeStaffAssets});
  const readWorkspaces=createStaffWorkspaceReader(pools.projects);
+ const originalStaff=nativeStaffAssets===undefined?null:createNativeStaffUi({origin,assets:nativeStaffAssets,
+  ...(googleOnly?{hasStaffSession:async cookie=>(await readWorkspaces(cookie))!==null}:{})});
  const panel=createStaffPanel({origin,readWorkspaces,crmEnabled:clientPool!==undefined,deliveriesEnabled:deliveries!==null});
  const team=createStaffWeb({origin,runtime,panelEnabled:true,staffProjects:createStaffProjects({origin,pool:pools.projects}),
   staffWorkspaces:createStaffWorkspaces({origin,readWorkspaces})});

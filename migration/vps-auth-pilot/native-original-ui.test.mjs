@@ -17,9 +17,18 @@ test('native React facade uses same-origin cookie requests and blocks unsupporte
  await c.auth.logout();assert.equal(calls[4].path,'/pilot/staff/logout');assert.deepEqual(routes,['/entrar']);
 });
 test('native React facade never substitutes success for expired session or refused writes',async()=>{
- const c=createNativeClient({transport:async()=>Response.json({error:'UNAUTHENTICATED'},{status:401})});
+ const routes=[];
+ const c=createNativeClient({navigate:path=>routes.push(path),transport:async()=>Response.json({error:'UNAUTHENTICATED'},{status:401})});
  assert.equal(await c.auth.isAuthenticated(),false);
  await assert.rejects(c.functions.invoke('nextosAuthorizedData',{operation:'settle_financial',empresaId:'a'}),{status:401});
+ c.auth.redirectToLogin();
+ assert.deepEqual(routes,['/entrar']);
+});
+test('authorization denial and provider failure do not masquerade as an expired session',async()=>{
+ for(const status of [403,503]){
+  const c=createNativeClient({navigate:()=>assert.fail('unexpected login redirect'),transport:async()=>Response.json({code:'FORBIDDEN'},{status})});
+  await assert.rejects(c.auth.me(),{status});
+ }
 });
 
 test('native directory bridge forwards only the selected tenant and eligible resource',async()=>{

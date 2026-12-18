@@ -15,24 +15,24 @@ const fixture=()=>new Map([
  ...['next-os-n-v4-192','next-os-n-v4-180','next-os-n-v4-32','next-os-icon-192','next-os-icon-512'].map(name=>['/'+name+'.png',['image/png',Buffer.from('fixture')]]),
  ...['next-os-icon','next-logo-white','next-logo-black'].map(name=>['/'+name+'.webp',['image/webp',Buffer.from('fixture')]])
 ]);
-test('native staff UI routes are explicit, HTTPS-bound, never serve arbitrary files',()=>{
+test('native staff UI routes are explicit, HTTPS-bound, never serve arbitrary files',async()=>{
  const assets=fixture(),ui=createNativeStaffUi({origin,assets});
- const call=(url,method='GET',host='nextflowss.com',encrypted=true)=>{
-  let result={};ui.handle({url,method,headers:{host},socket:{encrypted}},{writeHead(status,headers){result={status,headers};},end(body){result.body=body;}});return result;
+ const call=async (url,method='GET',host='nextflowss.com',encrypted=true)=>{
+  let result={};await ui.handle({url,method,headers:{host},socket:{encrypted}},{writeHead(status,headers){result={status,headers};},end(body){result.body=body;}});return result;
  };
- assert.equal(call('/os').headers.Location,'/os/');
- assert.equal(call('/next-os/entrar').headers.Location,'/entrar');
- assert.equal(call('/os/tarefas?view=agenda').body.toString(),'<html>STATIC UI</html>');
- assert.equal(call('/os/tarefas','HEAD').body,undefined);
- assert.equal(call('/os/tarefas','POST').status,405);
- assert.equal(call('/os/tarefas','GET','other.invalid').status,403);
- assert.equal(call('/os/tarefas','GET','nextflowss.com',false).status,403);
- assert.equal(call('/nextos-ui/assets/unknown.js').status,404);
- assert.equal(call('/nextos-ui/assets/app.js?x=1').status,404);
- assert.equal(call('/os/push-worker.js').headers['Service-Worker-Allowed'],'/os/');
- assert.equal(call('/os/push-worker.js').headers['Cache-Control'],'no-store');
+ assert.equal((await call('/os')).headers.Location,'/os/');
+ assert.equal((await call('/next-os/entrar')).headers.Location,'/entrar');
+ assert.equal((await call('/os/tarefas?view=agenda')).body.toString(),'<html>STATIC UI</html>');
+ assert.equal((await call('/os/tarefas','HEAD')).body,undefined);
+ assert.equal((await call('/os/tarefas','POST')).status,405);
+ assert.equal((await call('/os/tarefas','GET','other.invalid')).status,403);
+ assert.equal((await call('/os/tarefas','GET','nextflowss.com',false)).status,403);
+ assert.equal((await call('/nextos-ui/assets/unknown.js')).status,404);
+ assert.equal((await call('/nextos-ui/assets/app.js?x=1')).status,404);
+ assert.equal((await call('/os/push-worker.js')).headers['Service-Worker-Allowed'],'/os/');
+ assert.equal((await call('/os/push-worker.js')).headers['Cache-Control'],'no-store');
  for(const path of ['/portal','/entrar','/os/unknown','/api/v1/native/authorized-data','/health/ready','/index.html','/service-worker.js'])assert.equal(ui.matches(path),false);
- assert.equal(call('/index.html').status,404);
+ assert.equal((await call('/index.html')).status,404);
  assets.delete('/os/push-worker.js');assert.throws(()=>createNativeStaffUi({origin,assets}),/Incomplete/);
 });
 test('native staff worker never caches data or displays provider payload, stays in staff scope',async()=>{
@@ -67,4 +67,32 @@ test('frontend package loads entirely from dist, missing or symlink assets fail 
  const {symlink}=await import('node:fs/promises');
  await symlink(join(dir,'index.html'),required);
  await assert.rejects(loadNativeStaffUi({dist:dir}),/Invalid native UI artifact/);
+});
+
+test('protected staff pages converge on one login without blocking static assets or accepting fake sessions',async()=>{
+ let checked=0;
+ const ui=createNativeStaffUi({origin,assets:fixture(),async hasStaffSession(cookie){
+  checked++;
+  if(cookie==='db-unavailable')throw Error('fixture');
+  return cookie==='valid-fixture-session';
+ }});
+ async function visit(url,cookie){
+  const result={};
+  await ui.handle({url,method:'GET',headers:{host:'nextflowss.com',cookie},socket:{encrypted:true}},
+   {writeHead(status,headers){Object.assign(result,{status,headers});},end(body){result.body=body;}});
+  return result;
+ }
+ for(const url of ['/os','/os/','/os/tarefas?view=agenda']){
+  const r=await visit(url,'expired-fixture-session');
+  assert.equal(r.status,303);
+  assert.equal(r.headers.Location,'/entrar');
+  assert.equal(r.headers['Cache-Control'],'no-store');
+  assert.equal(r.body,undefined);
+ }
+ assert.equal((await visit('/os','valid-fixture-session')).headers.Location,'/os/');
+ assert.equal((await visit('/os/','valid-fixture-session')).status,200);
+ assert.equal((await visit('/os/','db-unavailable')).status,503);
+ assert.equal((await visit('/nextos-ui/assets/app.js')).status,200);
+ assert.equal((await visit('/os/push-worker.js')).status,200);
+ assert.equal(checked,6);
 });

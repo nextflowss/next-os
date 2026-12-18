@@ -328,7 +328,7 @@ test('WWW renewal offers one Google path and the verified subject gets the owner
  assert.equal((await owner.request(cb(raw))).status,401);
  const returned=await owner.request(cb(raw),{headers:{cookie:cookie(started)}});
  assert.equal(returned.status,200);
- assert.match(returned.headers['Set-Cookie'][1],/Max-Age=900$/);
+ assert.match(returned.headers['Set-Cookie'][1],/Max-Age=7200$/);
  assert.equal(owner.events.normal.length,0);
  assert.equal(owner.events.principal.length,1);
  assert.match(owner.events.principal[0].sql,/issue_renewal_google_principal_session/);

@@ -22,7 +22,8 @@ run("postgres", [f"CREATE DATABASE {db};", "CREATE ROLE nextos_app_google_renewa
 schemas = [(base / f).read_text() for f in ("schema.sql", "staff-federated-schema.sql", "native-social-schema.sql")]
 schemas += ["CREATE SCHEMA nextos_native; REVOKE ALL ON SCHEMA nextos_native FROM PUBLIC;"]
 schemas += [(base / f).read_text() for f in ("native-operational-schema.sql", "native-platform-principal.sql",
- "native-platform-principal-activation.sql", "native-platform-principal-digest-activation.sql", "native-platform-principal-renewal.sql")]
+ "native-platform-principal-activation.sql", "native-platform-principal-digest-activation.sql", "native-platform-principal-renewal.sql",
+ "native-platform-principal-renewal-ttl.sql")]
 fixture = (base / "native-platform-principal-digest-activation.qa.sql").read_text()
 
 def before(anchor, extra):
@@ -37,13 +38,16 @@ before(" IF NOT nextos_platform.issue_google_principal_session(grant_id_param,'h
  THEN RAISE EXCEPTION 'armed but unconsumed invitation was activated by renewal'; END IF;
 """)
 before(" SELECT activated_at INTO audit_time", """
- IF NOT nextos_platform.issue_renewal_google_principal_session(grant_id_param,'https://accounts.google.com','approved-subject',repeat('9',64),now()+interval '15 minutes')
+ IF NOT nextos_platform.issue_renewal_google_principal_session(grant_id_param,'https://accounts.google.com','approved-subject',repeat('9',64),now()+interval '2 hours')
  THEN RAISE EXCEPTION 'exact active principal could not renew'; END IF;
  IF NOT nextos_platform.can_read_principal_context(repeat('9',64),'fixture-platform')
  OR nextos_platform.can_read_principal_context(repeat('9',64),'fixture-external')
  OR nextos_platform.issue_renewal_google_principal_session(grant_id_param,'https://accounts.google.com','normal-subject',repeat('8',64),now()+interval '15 minutes')
  OR nextos_platform.issue_renewal_google_principal_session(grant_id_param,'https://untrusted.invalid','approved-subject',repeat('8',64),now()+interval '15 minutes')
- OR NOT EXISTS(SELECT 1 FROM nextos_auth.session WHERE token_hash=repeat('9',64) AND expires_at<=clock_timestamp()+interval '15 minutes')
+ OR nextos_platform.issue_renewal_google_principal_session(grant_id_param,'https://accounts.google.com','approved-subject',repeat('6',64),now()+interval '3 hours')
+ OR NOT EXISTS(SELECT 1 FROM nextos_auth.session s JOIN nextos_platform.google_session_proof p USING(token_hash)
+  WHERE s.token_hash=repeat('9',64) AND s.expires_at=p.valid_until
+   AND s.expires_at<=clock_timestamp()+interval '2 hours' AND s.expires_at>clock_timestamp()+interval '119 minutes')
  THEN RAISE EXCEPTION 'renewal did not preserve issuer, identity, tenancy and expiry'; END IF;
  UPDATE nextos_platform.principal_digest_nomination
  SET staged_at=clock_timestamp()-interval '30 minutes',armed_at=clock_timestamp()-interval '25 minutes',
