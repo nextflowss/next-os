@@ -183,7 +183,9 @@ async function atualizarTarefaAuditoria(command, id, payload, auditOptions = {})
     before = await tarefaService.getById(id);
     normalizedPatch = await normalizeTaskPatch(before, payload);
     effectiveCommand = transitionCommand(before, normalizedPatch, command);
-    return tarefaService.update(id, normalizedPatch);
+    return auditOptions.nativeTaskCommand
+      ? tarefaService.update(id, normalizedPatch, auditOptions.nativeTaskCommand)
+      : tarefaService.update(id, normalizedPatch);
   }, async (_, context) => auditoriaService.appendEntityEvent({ entity: "Tarefa", action: "update", before, after: await tarefaService.getById(id), command: effectiveCommand, context: context.auditContext }));
   const mutableResult = /** @type {any} */ (result);
   if (mutableResult.meta) mutableResult.meta.command = effectiveCommand;
@@ -239,7 +241,9 @@ async function atualizarTarefaAuditoria(command, id, payload, auditOptions = {})
 
 export async function criarTarefa(payload, auditOptions = {}) {
   const normalized = await normalizeTaskPatch({}, payload);
-  const result = await executeTarefaCommand("CriarTarefa", "create", "", auditOptions, () => tarefaService.create(normalized), async (created, context) => auditoriaService.appendEntityEvent({ entity: "Tarefa", action: "create", before: null, after: await tarefaService.getById(created.id), command: context.command, context: context.auditContext }));
+  const result = await executeTarefaCommand("CriarTarefa", "create", "", auditOptions, () => auditOptions.nativeTaskCommand
+    ? tarefaService.create(normalized, auditOptions.nativeTaskCommand)
+    : tarefaService.create(normalized), async (created, context) => auditoriaService.appendEntityEvent({ entity: "Tarefa", action: "create", before: null, after: await tarefaService.getById(created.id), command: context.command, context: context.auditContext }));
   const taskId = result?.data?.id;
   const finalResult = auditOptions.deferProductionSync === true || (normalized.projeto_id && !normalized.ciclo_mensal_id)
     ? result

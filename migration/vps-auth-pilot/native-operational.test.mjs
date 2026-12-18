@@ -1,5 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {Readable} from 'node:stream';
+import {createNativeOperationalHttp} from './native-operational-http.mjs';
 import {createHash,createECDH,randomBytes} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
@@ -43,11 +45,12 @@ async function harness(t,{push,staffDisplayNameEdit}={}){
  const audit=[];let failAudit=false;
  const tx=async fn=>{await db.query('BEGIN');try{const value=await fn(db);await db.query('COMMIT');return value;}catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}};
  const poolsUsed=[];let displayOffline=false;
- const buildExecute=crmDuplicateMarkerAuthorization=>createNativeOperationalService({withTransaction:fn=>{poolsUsed.push('operational');return tx(fn);},key:Buffer.alloc(32,7),push,crmDuplicateMarkerAuthorization,
+ let markerNomination,projectTaskNomination;
+ const buildExecute=()=>createNativeOperationalService({withTransaction:fn=>{poolsUsed.push('operational');return tx(fn);},key:Buffer.alloc(32,7),push,crmDuplicateMarkerAuthorization:markerNomination,projectTaskLifecycleAuthorization:projectTaskNomination,
   withStaffDisplayTransaction:staffDisplayNameEdit?fn=>{poolsUsed.push('display');if(displayOffline)throw Error('offline');return tx(fn);}:undefined,record:async event=>{if(failAudit)throw Error('offline');audit.push(event);}});
  let execute=buildExecute();
  const call=async(body,raw=token)=>{const r=await execute({token:raw,body:Object.fromEntries(Object.entries({empresaId:scopeId,...body}).filter(([,v])=>v!==undefined))});return {status:r.status,body:await r.json()};};
- return {db,setMarkerNomination:authorization=>{execute=buildExecute(authorization);},exec:statement=>engine.exec(statement),call,finance:t2,audit,poolsUsed,displayOffline:()=>displayOffline=true,failAudit:()=>failAudit=true,restoreAudit:()=>failAudit=false};
+ return {db,executeDirect:(body,raw)=>execute({body,token:raw}),setMarkerNomination:authorization=>{markerNomination=authorization;execute=buildExecute();},setProjectTaskNomination:authorization=>{projectTaskNomination=authorization;execute=buildExecute();},exec:statement=>engine.exec(statement),call,finance:t2,audit,poolsUsed,displayOffline:()=>displayOffline=true,failAudit:()=>failAudit=true,restoreAudit:()=>failAudit=false};
 }
 test('original rules on native SQL preserve scoped tasks, cycles, contracts and finance',async t=>{
  const h=await harness(t);
@@ -393,7 +396,7 @@ test('bounded contract, project and task lifecycle uses original authorization, 
  const cmd=(resource,action,commandId,data,id)=>({operation:'command',resource,action,commandId,data,id});
  const contract=cmd('Contrato','create','module-contract-01',{nome_contrato:'Contrato QA',cliente_id:'module-client',status_contrato:'proposta',valor_mensal:100});
  assert.equal((await h.call(contract,adminToken)).status,503);
- for(const resource of ['Contrato','Projeto','Tarefa'])await h.db.query('INSERT INTO nextos_native.module_lifecycle_gate VALUES($1,$2,true)',[scopeId,resource]);
+ for(const resource of ['Contrato','Projeto'])await h.db.query('INSERT INTO nextos_native.module_lifecycle_gate VALUES($1,$2,true)',[scopeId,resource]);
  assert.equal((await h.call({...contract,empresaId:otherId},adminToken)).status,403);
  const saved=await h.call(contract,adminToken);assert.equal(saved.status,200,JSON.stringify(saved.body));
  assert.equal((await h.call(contract,adminToken)).body.idempotentReplay,true);
@@ -409,18 +412,16 @@ test('bounded contract, project and task lifecycle uses original authorization, 
  assert.equal((await h.call(pe,adminToken)).status,200);
  assert.equal((await h.call(cmd('Projeto','update','module-project-03',{status:'concluido'},projectId),adminToken)).status,409);
  const task=cmd('Tarefa','create','module-task-01',{titulo:'Tarefa QA',projeto_id:projectId,cliente_id:'module-client',tipo:'outro',status:'pendente',prioridade:'normal',prazo:'2027-01-04',responsavel_id:profileId,concluida:false});
- const ts=await h.call(task,adminToken);assert.equal(ts.status,200,JSON.stringify(ts.body));const taskId=ts.body.record.id;
- assert.equal((await h.call(cmd('Tarefa','update','module-task-02',{descricao:'Texto QA'},taskId),adminToken)).status,200);
- assert.equal((await h.call(cmd('Tarefa','update','module-task-03',{status:'concluida'},taskId),adminToken)).status,409);
- assert.equal((await h.call(cmd('Tarefa','update','module-task-04',{titulo:'Não autorizado'},taskId))).status,403);
- for(const [resource,id,tag] of [['Tarefa',taskId,'task'],['Projeto',projectId,'project'],['Contrato',contractId,'contract']]){
+ await h.db.query("INSERT INTO nextos_native.module_lifecycle_gate VALUES($1,'Tarefa',true)",[scopeId]);
+ assert.equal((await h.call(task,adminToken)).status,503);
+ for(const [resource,id,tag] of [['Projeto',projectId,'project'],['Contrato',contractId,'contract']]){
   const archived=await h.call(cmd(resource,'archive','module-'+tag+'-archive',{arquivado:true,arquivado_por:'forged'},id),adminToken);
   assert.equal(archived.status,200,JSON.stringify(archived.body));assert.equal(archived.body.record.arquivado_por,actor);
   const restored=await h.call(cmd(resource,'restore','module-'+tag+'-restore',{arquivado:false},id),adminToken);
   assert.equal(restored.status,200,JSON.stringify(restored.body));assert.equal(restored.body.record.arquivado,false);
  }
  assert.deepEqual((await h.db.query('SELECT title,archived FROM nextos_read_model.project WHERE project_id=$1',[projectId])).rows,[{title:'Projeto editado',archived:false}]);
- assert.equal((await h.db.query('SELECT count(*)::int AS n FROM nextos_native.module_lifecycle_command WHERE responsible_after=$1',[profileId])).rows[0].n,2);
+ assert.equal((await h.db.query('SELECT count(*)::int AS n FROM nextos_native.module_lifecycle_command WHERE responsible_after=$1',[profileId])).rows[0].n,1);
  // Explicit second gate: the original fixed-cost expense and project transition
  // must either both persist with their receipts or both roll back.
  const editCost=cmd('Projeto','update','module-project-cost-01',{custo_interno:0},projectId);
@@ -892,4 +893,96 @@ test('CRM marker stays off by default and launcher accepts only a nominal review
   {crmDuplicateMarkerAuthorization:'*'},{crmDuplicateMarkerAuthorization:{...authorization,profileDigest:'*'}},
   {crmDuplicateMarkerAuthorization:{...authorization,unknown:false}}])
   assert.throws(()=>parsePrivateSettings({...base,googleOnly:true,crmDuplicateMarkerAuthorization:authorization,...extra}),/PRIVATE_RUNTIME_CONFIG_INVALID/);
+});
+
+async function taskRoute(h,body,{token:cookie=token,origin='https://www.nextflowss.com',https=true,reqHost='www.nextflowss.com'}={}){
+ const handler=createNativeOperationalHttp({origin:'https://www.nextflowss.com',execute:({body:payload,token:raw})=>h.executeDirect(payload,raw)});
+ const req=Readable.from([Buffer.from(JSON.stringify({empresaId:scopeId,...body}))]);
+ Object.assign(req,{url:'/api/v1/native/authorized-data',method:'POST',socket:{encrypted:https},
+  headers:{host:reqHost,origin,'content-type':'application/json',cookie:cookie?'__Host-nextos_staff='+cookie:''}});
+ const reply={};
+ const res={writeHead(status,headers){Object.assign(reply,{status,headers});this.headersSent=true;},end(value){reply.body=JSON.parse(value);}};
+ await handler(req,res,()=>assert.fail('Task route did not match'));
+ return reply;
+}
+
+test('nominal pending project task authorization keeps generic gates off, persists once and rolls back',async t=>{
+ const h=await harness(t);
+ const client={id:'c1',empresa_id:scopeId,nome:'Cliente teste',tipo_pessoa:'pf',status:'ativo',arquivado:false};
+ await h.db.query('INSERT INTO nextos_native.client(company_id,client_id,payload) VALUES($1,$2,$3::jsonb)',[scopeId,client.id,JSON.stringify(client)]);
+ for(const projectId of ['project','other-project']){
+  const project=make('Projeto',projectId,scopeId,{nome_projeto:'Projeto teste',cliente_id:'c1',status:'planejamento',tipo_projeto:'servico_avulso'});
+  await h.db.query('INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES($1,$2,$3,$4::jsonb)',[project.company,project.resource,project.id,JSON.stringify(project.payload)]);
+ }
+ const idFor=n=>`12345678-0000-4000-8000-${String(n).padStart(12,'0')}`;
+ const data={titulo:'Projeto / pendente QA',ciclo_mensal_id:'',projeto_id:'project',cliente_id:'c1',peca_conteudo_id:'',template_tarefa_id:'',
+   link_arquivo:'',ordem:0,prazo:'2026-12-22',prioridade:'normal',produto:'',responsavel:'',responsavel_id:'access-prod',
+   responsaveis_ids:['access-prod'],status:'pendente',tipo:'outro',checklist:'',dependencias:[],descricao:'Notas QA',concluida:false};
+ const cmd={resource:'Tarefa',operation:'command',action:'create',commandId:idFor(1),data};
+ await h.db.query("INSERT INTO nextos_native.module_lifecycle_gate VALUES($1,'Tarefa',true)",[scopeId]);
+ assert.equal((await h.call(cmd)).status,503);
+ const digestSql="SELECT encode(sha256(convert_to(payload::text,'UTF8')),'hex') AS digest FROM nextos_native.operational_profile WHERE company_id=$1 AND identity_id='prod'";
+ const profileDigest=(await h.db.query(digestSql,[scopeId])).rows[0].digest;
+ const nominal={companyId:scopeId,identityId:'prod',profileId:'access-prod',projectId:'project',profileDigest};
+ h.setProjectTaskNomination(nominal);
+ assert.equal((await h.call(cmd)).status,503);
+ await h.db.query("UPDATE nextos_native.module_lifecycle_gate SET write_ready=false WHERE company_id=$1 AND resource='Tarefa'",[scopeId]);
+ for(const denied of [{comentario_ia:''},{tipo:'gravacao'},{status:'concluida'},{projeto_id:'other-project'},{ciclo_mensal_id:'cycle'},
+   {responsavel_id:'other'},{orcamento:10},{link_arquivo:'https://example.invalid'},{dependencias:['x']}])
+  assert.ok([400,403].includes((await h.call({...cmd,data:{...data,...denied}})).status),JSON.stringify(denied));
+ assert.equal((await h.call({...cmd,empresaId:otherId})).status,403);
+ assert.equal((await h.call(cmd,h.finance)).status,403);
+ h.setProjectTaskNomination({...nominal,identityId:'other'});
+ assert.equal((await h.call(cmd)).status,403);
+ h.setProjectTaskNomination({...nominal,profileDigest:'c'.repeat(64)});
+ assert.equal((await h.call(cmd)).status,503);
+ h.setProjectTaskNomination(nominal);
+
+ const denials=async()=>assert.equal((await h.call(cmd)).body.code,'PROJECT_TASK_PROJECT_UNAVAILABLE');
+ const canonical=state=>h.db.query('UPDATE nextos_native.client SET payload=$3::jsonb WHERE company_id=$1 AND client_id=$2',
+   [scopeId,client.id,JSON.stringify(state)]);
+ const {arquivado:_,...legacy}=client;
+ await canonical(legacy);await denials(); // Absent field and no projection.
+ const projection=(company,name,archived)=>h.db.query(
+   `INSERT INTO nextos_read_model.client_summary VALUES($1,$2,$3,$4,$5,$6)
+      ON CONFLICT(company_id,client_id) DO UPDATE SET display_name=excluded.display_name,archived=excluded.archived`,
+   [company,client.id,name,client.tipo_pessoa,client.status,archived]);
+ await projection(otherId,client.nome,false);await denials(); // Another tenant is never evidence.
+ await projection(scopeId,client.nome,true);await denials();
+ await projection(scopeId,'Nome divergente',false);await denials();
+ await projection(scopeId,client.nome,false);
+ await assert.rejects(canonical({...legacy,arquivado:null}),error=>error.code==='23514');
+ await canonical({...legacy,arquivado:true});await denials();
+ await canonical(legacy);
+ assert.equal((await h.db.query("SELECT count(*)::int AS n FROM nextos_native.module_lifecycle_command WHERE resource='Tarefa'")).rows[0].n,0);
+
+ assert.equal((await taskRoute(h,cmd,{token:null})).status,401);
+ assert.equal((await taskRoute(h,cmd,{origin:'https://nextflowss.com'})).status,403);
+ assert.equal((await taskRoute(h,cmd,{https:false})).status,403);
+ const first=await taskRoute(h,cmd); assert.equal(first.status,200,JSON.stringify(first.body));
+ assert.equal(first.headers['Cache-Control'],'private, no-store');
+ assert.equal(first.body.auditRecorded,true);
+ const id=first.body.record.id;
+ const replay=await h.call(cmd); assert.equal(replay.status,200,JSON.stringify(replay.body)); assert.equal(replay.body.record.id,id); assert.equal(replay.body.idempotentReplay,true);
+ assert.equal((await h.call({...cmd,data:{...data,descricao:'Intent different'}})).status,409);
+ const edit={...cmd,id,action:'update',commandId:idFor(2),data:{descricao:'Persistiu em PG16'}};
+ const result=await h.call(edit); assert.equal(result.status,200,JSON.stringify(result.body));
+ assert.equal((await h.call(edit)).body.idempotentReplay,true);
+ assert.equal((await h.call({...edit,action:'archive',commandId:idFor(3),data:{arquivado:true}})).status,403);
+ assert.equal((await h.call({...edit,action:'restore',commandId:idFor(4),data:{arquivado:false}})).status,403);
+ assert.equal((await h.call({...edit,commandId:idFor(5),data:{status:'concluida'}})).status,403);
+ // An imported, pending row that matches the visible fields is still not a
+ // task created inside this release: its scoped create receipt is missing.
+ const imported=make('Tarefa','imported',scopeId,{...data,created_by:'prod'});
+ await h.db.query('INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES($1,$2,$3,$4::jsonb)',[imported.company,imported.resource,imported.id,JSON.stringify(imported.payload)]);
+ assert.equal((await h.call({...edit,id:imported.id,commandId:idFor(6)})).status,409);
+ h.failAudit();
+ assert.equal((await h.call({...edit,commandId:idFor(7),data:{descricao:'Nao pode persistir'}})).status,503);
+ h.restoreAudit();
+ const {rows}=await h.db.query("SELECT payload,revision::int FROM nextos_native.operational_record WHERE company_id=$1 AND resource='Tarefa' AND payload->>'projeto_id'='project' AND record_id<>'imported'",[scopeId]);
+ assert.equal(rows.length,1); assert.equal(rows[0].payload.descricao,'Persistiu em PG16'); assert.equal(rows[0].payload.status,'pendente'); assert.equal(rows[0].revision,2);
+ assert.equal((await h.db.query("SELECT count(*)::int AS n FROM nextos_native.module_lifecycle_command WHERE resource='Tarefa'")).rows[0].n,2);
+ assert.deepEqual((await h.db.query('SELECT payload FROM nextos_native.client WHERE company_id=$1 AND client_id=$2',[scopeId,client.id])).rows,[{payload:legacy}]);
+ await h.db.query("UPDATE nextos_auth.membership SET enabled=false WHERE company_id=$1 AND identity_id='prod'",[scopeId]);
+ assert.equal((await h.call(edit)).status,403);
 });

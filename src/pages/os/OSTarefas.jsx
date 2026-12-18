@@ -23,6 +23,7 @@ import { getLatestProductionScriptLink, getTaskDriveShortcuts, resolveDriveFolde
 import { getEffectiveTaskStatus, getTaskBlockers } from "@/services/producao/production-state";
 import { productionStateService, resumePendingProductionTaskSync } from "@/services/producao/production-state.service";
 import { useAuth } from "@/lib/AuthContext";
+import { appParams } from "@/lib/app-params";
 import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
 import { useResponsibleDirectory } from "@/hooks/next-os/useNextOS";
 import { recommendedCategoryForTaskType, responsibleIdentity } from "@/lib/responsible-users";
@@ -35,7 +36,7 @@ import { FilterDisclosure } from "@/components/os/FilterDisclosure";
 import { daysBefore, localDateKey, recordMatchesDateRange } from "@/features/os/shared/operational-date-range";
 import { areTaskCompletionReferencesReady, getTaskCompletionRequirements, isAutoCompletableOperationalTask } from "@/services/producao/task-completion-rules";
 import { clientDisplayName } from "@/lib/client-display";
-import { changedTaskFields, taskEditablePayload, rowsAfterRead } from "@/features/os/tarefas/task-state-consistency";
+import { changedTaskFields, nativeProjectTaskIntent, taskEditablePayload, rowsAfterRead } from "@/features/os/tarefas/task-state-consistency";
 import { confirmTaskWrite, mayHaveCommittedTaskWrite } from "@/services/producao/task-write-confirmation";
 import { authorizedDataService, getAuthorizedDeliveryGeneration } from "@/services/access/access.service";
 import { canQuickStartTask, inProgressTaskPatch, startTaskFast } from "@/services/producao/quick-task-status.service";
@@ -1289,7 +1290,7 @@ export default function OSTarefas() {
 }
 
 function TarefaModal({ tarefa, clientes, ciclos, contratos, projetos, pecas, tarefas, ensureDrive, onClose, onSave, onFailure, onMutationStateChange, onManualStatus }) {
-  const { canPerform, isAdmin } = useAuth();
+  const { canPerform, isAdmin, empresaId, user, accessProfile } = useAuth();
   const canSave = canPerform(tarefa?.id ? "update" : "create", "Tarefa");
   const canArchive = canPerform("archive", "Tarefa");
   const [form, setForm] = useState(() => {
@@ -1320,6 +1321,7 @@ function TarefaModal({ tarefa, clientes, ciclos, contratos, projetos, pecas, tar
     };
   });
   const initialFormRef = useRef(form);
+  const nativeIntentRef = useRef(null);
   const savingRef = useRef(false);
   const [saving, setSaving] = useState(false);
   const [briefingModalOpen, setBriefingModalOpen] = useState(false);
@@ -1388,11 +1390,24 @@ function TarefaModal({ tarefa, clientes, ciclos, contratos, projetos, pecas, tar
         && Object.keys(changedFields).every((field) =>
           ["responsavel", "responsavel_id", "responsaveis_ids", "status", "concluida", "prazo", "prioridade"].includes(field));
       // Send only dirty fields for every edit, not just the simple branch.
-      const operationPayload = form.id ? changedFields : payload;
+      const operationPayload = { ...(form.id ? changedFields : payload) };
+      const native = appParams.nativeSession === true;
+      // The native closed contract has no IA comment field. The ordinary
+      // create form injects an unused blank default; don't drop explicit edits.
+      if (native && !form.id && operationPayload.comentario_ia === "") delete operationPayload.comentario_ia;
+      const intent = native ? nativeProjectTaskIntent(nativeIntentRef.current, {
+        userId: user?.id, empresaId, profileId: accessProfile?.id, id: form.id,
+        task: form.id ? tarefa : operationPayload, data: operationPayload,
+      }) : null;
+      nativeIntentRef.current = intent;
       const result = form.id
-        ? await atualizarTarefa(form.id, operationPayload, simplePatch ? { deferProductionSync: true } : {})
-        : await criarTarefa(payload);
+        ? await atualizarTarefa(form.id, operationPayload, {
+            ...(simplePatch ? { deferProductionSync: true } : {}),
+            ...(intent ? { nativeTaskCommand: intent.command } : {}),
+          })
+        : intent ? await criarTarefa(operationPayload, { nativeTaskCommand: intent.command }) : await criarTarefa(operationPayload);
       const savedTask = unwrapCommandResult(result);
+      nativeIntentRef.current = null;
       primarySavedTask = savedTask;
       if (!form.id) setForm((current) => ({ ...current, id: savedTask.id }));
       onSave?.({ task: savedTask });
