@@ -42,9 +42,11 @@ async function harness(t,{push,staffDisplayNameEdit}={}){
  ])await db.query('INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES($1,$2,$3,$4::jsonb)',[item.company,item.resource,item.id,JSON.stringify(item.payload)]);
  const audit=[];let failAudit=false;
  const tx=async fn=>{await db.query('BEGIN');try{const value=await fn(db);await db.query('COMMIT');return value;}catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}};
- const execute=createNativeOperationalService({withTransaction:tx,key:Buffer.alloc(32,7),push,staffDisplayNameEdit,record:async event=>{if(failAudit)throw Error('offline');audit.push(event);}});
+ const poolsUsed=[];let displayOffline=false;
+ const execute=createNativeOperationalService({withTransaction:fn=>{poolsUsed.push('operational');return tx(fn);},key:Buffer.alloc(32,7),push,
+  withStaffDisplayTransaction:staffDisplayNameEdit?fn=>{poolsUsed.push('display');if(displayOffline)throw Error('offline');return tx(fn);}:undefined,record:async event=>{if(failAudit)throw Error('offline');audit.push(event);}});
  const call=async(body,raw=token)=>{const r=await execute({token:raw,body:Object.fromEntries(Object.entries({empresaId:scopeId,...body}).filter(([,v])=>v!==undefined))});return {status:r.status,body:await r.json()};};
- return {db,exec:statement=>engine.exec(statement),call,finance:t2,audit,failAudit:()=>failAudit=true,restoreAudit:()=>failAudit=false};
+ return {db,exec:statement=>engine.exec(statement),call,finance:t2,audit,poolsUsed,displayOffline:()=>displayOffline=true,failAudit:()=>failAudit=true,restoreAudit:()=>failAudit=false};
 }
 test('original rules on native SQL preserve scoped tasks, cycles, contracts and finance',async t=>{
  const h=await harness(t);
@@ -725,6 +727,7 @@ test('opt-in name projection never changes the signed roster and rejects stale, 
    ON nextos_native.staff_display_event TO fixture_staff_display;
  SET ROLE fixture_staff_display;`);
  const initial=await h.call(roster,adminToken);
+ assert.equal(h.poolsUsed.at(-1),'display');
  assert.equal(initial.body.profiles.find(p=>p.id==='access-prod').displayNameRevision,0);
  assert.ok(!Object.hasOwn(initial.body.profiles.find(p=>p.id==='access-held'),'displayNameRevision'));
  assert.equal((await h.call(operation)).status,403);
@@ -734,6 +737,7 @@ test('opt-in name projection never changes the signed roster and rejects stale, 
  assert.equal((await h.call({...operation,displayName:'Bad\u202E name'},adminToken)).status,400);
  assert.equal((await h.call({...operation,papel:'admin'},adminToken)).status,400);
  const applied=await h.call(operation,adminToken);
+ assert.equal(h.poolsUsed.at(-1),'display');
  assert.equal(applied.status,200,JSON.stringify(applied.body));
  assert.deepEqual(applied.body,{profileId:'access-prod',displayName:'Produção Revisada',displayNameRevision:1});
  const reloaded=(await h.call(roster,adminToken)).body.profiles.find(p=>p.id==='access-prod');
@@ -755,6 +759,15 @@ test('opt-in name projection never changes the signed roster and rejects stale, 
  const counts=(await sql('SELECT count(*)::int AS c FROM nextos_native.staff_display_revision')).rows;
  assert.equal(counts[0].c,1);
  assert.equal((await sql("SELECT enabled FROM nextos_auth.membership WHERE identity_id='held'")).rows[0].enabled,false);
+ h.displayOffline();
+ const fallbackAfter=(await h.call(roster,adminToken)).body.profiles.find(p=>p.id==='access-prod');
+ assert.deepEqual(h.poolsUsed.slice(-2),['display','operational']);
+ assert.equal(fallbackAfter.nome,original.nome??'');
+ assert.equal(Object.hasOwn(fallbackAfter,'displayNameRevision'),false);
+ const attempts=h.poolsUsed.length;
+ assert.equal((await h.call({...operation,expectedRevision:1},adminToken)).status,503);
+ assert.deepEqual(h.poolsUsed.slice(attempts),['display']);
+
 });
 
 test('without opt-in the service does not attempt display writes', async t=>{

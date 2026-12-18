@@ -12,8 +12,9 @@ import {createNativePublicReadiness,serveNativePublicReadiness} from './native-p
 import {createPrivatePlatformMtls} from './native-private-platform-mtls.mjs';
 import {openPrivateDriveConsent} from './native-private-drive-consent.mjs';
 import {openPrivatePortalPdfStore} from './native-private-portal-pdf.mjs';
+import {openPrivateStaffDisplay} from './native-private-staff-display.mjs';
 
-let server,pools,pdfStore,sandbox,platformPrincipal,driveConsent;
+let server,pools,pdfStore,sandbox,platformPrincipal,driveConsent,staffDisplayPool;
 async function main(){
  const [mode,...rest]=process.argv.slice(2);
  const dir=process.env.CREDENTIALS_DIRECTORY;
@@ -53,6 +54,11 @@ async function main(){
   pushOptOutKey=Buffer.from(value,'hex');
   excluded.push(value);
  }
+ if(settings.staffDisplayNameEdit){
+  const credential=(await read('db-staff_display',256)).trim();
+  staffDisplayPool=await openPrivateStaffDisplay({Pool:pg.Pool,database:settings.database,password:credential,excluded:[...excluded,google.clientSecret]});
+  excluded.push(credential);
+ }
  if(settings.driveConsent)driveConsent=await openPrivateDriveConsent({Pool:pg.Pool,database:settings.database,read,staffGoogle:google,excluded});
  if(settings.portalPdfs)pdfStore=await openPrivatePortalPdfStore('/var/lib/nextos/private-pdfs');
  if(settings.salesSandbox){
@@ -65,7 +71,7 @@ async function main(){
   const {loadNativeSalesAssets}=await import('./native-sales-surface.mjs');
   salesPreview=await loadNativeSalesAssets({dist:join(dirname(fileURLToPath(import.meta.url)),'sales-ui','dist')});
  }
- const handle=await createPrivateHandler({origin,pools,keys,google,firstAccess:settings.firstAccess,googleOnly:settings.googleOnly,assets,portalPdfVersions:settings.portalPdfVersions,readPrivatePdf:pdfStore?.readPrivatePdf,sandbox,salesPreview,platformPrincipal,privatePlatform:privatePlatform?.capability,driveConsent,pushOptOutKey,companyIdentityRead:settings.companyIdentityRead});
+ const handle=await createPrivateHandler({origin,pools,keys,google,firstAccess:settings.firstAccess,googleOnly:settings.googleOnly,assets,portalPdfVersions:settings.portalPdfVersions,readPrivatePdf:pdfStore?.readPrivatePdf,sandbox,salesPreview,platformPrincipal,privatePlatform:privatePlatform?.capability,driveConsent,pushOptOutKey,companyIdentityRead:settings.companyIdentityRead,staffDisplayPool});
  if(mode==='--check'){
   console.log(JSON.stringify({status:'private_configuration_checked',publicReady:false,providerVerified:false}));
   return;
@@ -114,7 +120,7 @@ finally{
   try{if(pdfStore)await pdfStore.close();}
   finally{
    try{if(driveConsent)await driveConsent.close();}
-   finally{if(pools)await closePrivatePools({...pools,...(platformPrincipal?{platformPrincipal:platformPrincipal.issuerPool}:{})});}
+   finally{if(pools)await closePrivatePools({...pools,...(platformPrincipal?{platformPrincipal:platformPrincipal.issuerPool}:{}),...(staffDisplayPool?{staffDisplayPool}:{})});}
   }
  }
 }

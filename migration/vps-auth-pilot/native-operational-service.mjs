@@ -163,8 +163,8 @@ function makeEntities({db,scope,companyId,write,body,key}){
 }
 // A real PostgreSQL transaction, supplied by the existing native driver adapter.
 // The browser only talks to the same-origin service, not a generic entity API.
-export function createNativeOperationalService({withTransaction,record,key,push,companyIdentityRead=false,staffDisplayNameEdit=false}){
- if(typeof staffDisplayNameEdit!=='boolean')throw TypeError('Invalid display name capability');
+export function createNativeOperationalService({withTransaction,record,key,push,companyIdentityRead=false,withStaffDisplayTransaction}){
+ if(withStaffDisplayTransaction!==undefined&&(typeof withStaffDisplayTransaction!=='function'||withStaffDisplayTransaction===withTransaction))throw TypeError('Separate display name capability required');
  if(typeof withTransaction!=='function'||typeof record!=='function'||!Buffer.isBuffer(key)||key.length!==32)throw TypeError('Dedicated storage, privacy audit and key required');
  const secret=Buffer.from(key);
  if(push&&Buffer.isBuffer(push.key)&&push.key.equals(secret))throw TypeError('Independent push key required');
@@ -204,9 +204,9 @@ export function createNativeOperationalService({withTransaction,record,key,push,
     });
    } catch { return reply(503,'NATIVE_SERVICE_UNAVAILABLE'); }
   }
-  let write,batch,automation;try{write=checkedBody(body,{companyIdentityRead,staffDisplayNameEdit});if(write==='staff_display')body=normalizeStaffDisplayEdit(body);if(write==='finance')body=body.operation==='reverse_financial'?normalizeNativeReversal(body):normalizeNativeSettlement(body);if(write==='batch')batch=normalizeFinanceBatch(body);if(write==='automation')automation=normalizeNativeAutomation(body);if(write==='agenda')body=normalizeAgendaCommand(body);if(write==='crm')body=normalizeCrmLifecycle(body);if(write==='module')body=normalizeModuleLifecycle(body);if(write==='push')body=normalizePushRequest(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
+  let write,batch,automation;try{write=checkedBody(body,{companyIdentityRead,staffDisplayNameEdit:withStaffDisplayTransaction!==undefined});if(write==='staff_display')body=normalizeStaffDisplayEdit(body);if(write==='finance')body=body.operation==='reverse_financial'?normalizeNativeReversal(body):normalizeNativeSettlement(body);if(write==='batch')batch=normalizeFinanceBatch(body);if(write==='automation')automation=normalizeNativeAutomation(body);if(write==='agenda')body=normalizeAgendaCommand(body);if(write==='crm')body=normalizeCrmLifecycle(body);if(write==='module')body=normalizeModuleLifecycle(body);if(write==='push')body=normalizePushRequest(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
   try{
-   return await withTransaction(async db=>{
+   const executeScoped=(transaction,withDisplayRead=false)=>transaction(async db=>{
     if(write==='staff_display')await db.query('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE');
     const {rows}=await db.query(nativeScopeSql,[hash(token),body.empresaId]);
     const scope=rows.length===1?validatedScope(rows[0],body.empresaId):null;
@@ -256,7 +256,7 @@ export function createNativeOperationalService({withTransaction,record,key,push,
         ?normalizeStringList(p.categorias_responsabilidade.filter(value=>typeof value==='string'),RESPONSIBILITY_CATEGORIES):null,
        effectiveModules:enabled?getEffectiveModules({...p,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true}):[]};
      });
-     if(staffDisplayNameEdit){
+     if(withDisplayRead){
       const eligible=profiles.filter(p=>p.status==='ativo'&&p.papel!=='admin').map(p=>p.id);
       const names=await readStaffDisplayNames(db,body.empresaId,eligible);
       const eligibleSet=new Set(eligible);
@@ -375,6 +375,11 @@ export function createNativeOperationalService({withTransaction,record,key,push,
     await record(!result.ok?{action:'access',outcome:'denied'}:{action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId});
     return Response.json(payload,{status:result.status});
    });
+   if(write==='staff_display')return await executeScoped(withStaffDisplayTransaction);
+   if(body.operation==='list_access_profiles'&&withStaffDisplayTransaction){
+    try{return await executeScoped(withStaffDisplayTransaction,true);}catch{/* Revalidate permission using the original roster only. */}
+   }
+   return await executeScoped(withTransaction);
   }catch(e){
    if(write==='staff_display'&&e?.code==='40001')return reply(409,'NATIVE_DISPLAY_STALE');
    const status=[400,401,403,404,409,422].includes(e?.status)?e.status:503;
