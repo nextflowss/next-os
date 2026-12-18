@@ -10,6 +10,7 @@ import {normalizeCrmLifecycle,prepareCrmLifecycle} from './native-crm-lifecycle.
 import {normalizeModuleLifecycle,prepareModuleLifecycle} from './native-module-lifecycle.mjs';
 import {readNativeCompanyIdentity} from './native-company-identity.mjs';
 import {normalizePushRequest,createNativePushRegistry} from './native-push-registration.mjs';
+import {normalizeStaffDisplayEdit,readStaffDisplayNames,appendStaffDisplayEdit} from './native-staff-display.mjs';
 
 const scopePattern=/^[A-Za-z0-9_-]{1,120}$/;
 const tokenPattern=/^[A-Za-z0-9_-]{43}$/;
@@ -44,9 +45,10 @@ function validatedScope(row,companyId){
   !Array.isArray(p.categorias_responsabilidade)||typeof row.manualTaskReady!=='boolean')return null;
  return {company:c,profile:p,user:{id:row.id,email:row.email,role:'user'},manualTaskReady:row.manualTaskReady};
 }
-function checkedBody(body,{companyIdentityRead}){
+function checkedBody(body,{companyIdentityRead,staffDisplayNameEdit}){
  if(body?.operation==='native_push')return 'push';
  if(!plain(body)||!validId(body.empresaId))throw fail(400,'INVALID_NATIVE_SCOPE');
+ if(body.operation==='set_access_display_name'){if(!staffDisplayNameEdit)throw fail(503,'NATIVE_DISPLAY_UNAVAILABLE');return 'staff_display';}
  if(['resolve_current_access','list_access_profiles'].includes(body.operation)&&Object.keys(body).every(k=>['operation','empresaId'].includes(k)))return false;
  if(body.operation==='list_responsible_directory'){
   if(!responsibleResources.has(body.resource)||Object.keys(body).some(k=>!['operation','empresaId','resource'].includes(k)))throw fail(400,'INVALID_RESPONSIBLE_RESOURCE');
@@ -161,7 +163,8 @@ function makeEntities({db,scope,companyId,write,body,key}){
 }
 // A real PostgreSQL transaction, supplied by the existing native driver adapter.
 // The browser only talks to the same-origin service, not a generic entity API.
-export function createNativeOperationalService({withTransaction,record,key,push,companyIdentityRead=false}){
+export function createNativeOperationalService({withTransaction,record,key,push,companyIdentityRead=false,staffDisplayNameEdit=false}){
+ if(typeof staffDisplayNameEdit!=='boolean')throw TypeError('Invalid display name capability');
  if(typeof withTransaction!=='function'||typeof record!=='function'||!Buffer.isBuffer(key)||key.length!==32)throw TypeError('Dedicated storage, privacy audit and key required');
  const secret=Buffer.from(key);
  if(push&&Buffer.isBuffer(push.key)&&push.key.equals(secret))throw TypeError('Independent push key required');
@@ -201,9 +204,10 @@ export function createNativeOperationalService({withTransaction,record,key,push,
     });
    } catch { return reply(503,'NATIVE_SERVICE_UNAVAILABLE'); }
   }
-  let write,batch,automation;try{write=checkedBody(body,{companyIdentityRead});if(write==='finance')body=body.operation==='reverse_financial'?normalizeNativeReversal(body):normalizeNativeSettlement(body);if(write==='batch')batch=normalizeFinanceBatch(body);if(write==='automation')automation=normalizeNativeAutomation(body);if(write==='agenda')body=normalizeAgendaCommand(body);if(write==='crm')body=normalizeCrmLifecycle(body);if(write==='module')body=normalizeModuleLifecycle(body);if(write==='push')body=normalizePushRequest(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
+  let write,batch,automation;try{write=checkedBody(body,{companyIdentityRead,staffDisplayNameEdit});if(write==='staff_display')body=normalizeStaffDisplayEdit(body);if(write==='finance')body=body.operation==='reverse_financial'?normalizeNativeReversal(body):normalizeNativeSettlement(body);if(write==='batch')batch=normalizeFinanceBatch(body);if(write==='automation')automation=normalizeNativeAutomation(body);if(write==='agenda')body=normalizeAgendaCommand(body);if(write==='crm')body=normalizeCrmLifecycle(body);if(write==='module')body=normalizeModuleLifecycle(body);if(write==='push')body=normalizePushRequest(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
   try{
    return await withTransaction(async db=>{
+    if(write==='staff_display')await db.query('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE');
     const {rows}=await db.query(nativeScopeSql,[hash(token),body.empresaId]);
     const scope=rows.length===1?validatedScope(rows[0],body.empresaId):null;
     if(!scope){await record({action:'access',outcome:'denied'});return reply(403,'FORBIDDEN');}
@@ -216,11 +220,16 @@ export function createNativeOperationalService({withTransaction,record,key,push,
      await record({action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId});
      return Response.json(proposal?{companyIdentity}:{companyBranding:companyIdentity});
     }
-    if(body.operation==='list_access_profiles'){
+    if(body.operation==='list_access_profiles'||write==='staff_display'){
      const actor={...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true};
      if(!canPerform(actor,'manage_users','UsuarioAcesso')){
       await record({action:'access',outcome:'denied'});
       return reply(403,'FORBIDDEN');
+     }
+     if(write==='staff_display'){
+      const result=await appendStaffDisplayEdit(db,body,{actorId:scope.user.id,key:secret});
+      await record({action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId});
+      return Response.json(result);
      }
      // This is the selected company's administrative directory, not the
      // responsible-user picker. Do not expose credentials or other companies.
@@ -232,7 +241,7 @@ export function createNativeOperationalService({withTransaction,record,key,push,
       WHERE p.company_id=$1 AND p.payload->'arquivado'='false'::jsonb
       ORDER BY p.profile_id LIMIT 501`,[body.empresaId]);
      if(listed.length>500)throw fail(503,'NATIVE_SCOPE_INCOMPLETE');
-     const profiles=listed.map(row=>{
+     let profiles=listed.map(row=>{
       const p=row.profile;
       if(!plain(p)||!validId(row.id)||!validId(row.identity)||p.id!==row.id||p.user_id!==row.identity||
         p.empresa_id!==body.empresaId||p.arquivado!==false||!Object.hasOwn(roles,row.role)||p.papel!==roles[row.role]||
@@ -246,7 +255,18 @@ export function createNativeOperationalService({withTransaction,record,key,push,
        responsibilityCategories:Array.isArray(p.categorias_responsabilidade)
         ?normalizeStringList(p.categorias_responsabilidade.filter(value=>typeof value==='string'),RESPONSIBILITY_CATEGORIES):null,
        effectiveModules:enabled?getEffectiveModules({...p,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true}):[]};
-     }).sort((a,b)=>(a.nome||a.email_normalizado).localeCompare(b.nome||b.email_normalizado,'pt-BR'));
+     });
+     if(staffDisplayNameEdit){
+      const eligible=profiles.filter(p=>p.status==='ativo'&&p.papel!=='admin').map(p=>p.id);
+      const names=await readStaffDisplayNames(db,body.empresaId,eligible);
+      const eligibleSet=new Set(eligible);
+      if(names!==null)profiles=profiles.map(p=>{
+       if(!eligibleSet.has(p.id))return p;
+       const name=names.get(p.id);
+       return {...p,nome:name?.displayName??p.nome,displayNameRevision:name?.revision??0};
+      });
+     }
+     profiles.sort((a,b)=>(a.nome||a.email_normalizado).localeCompare(b.nome||b.email_normalizado,'pt-BR'));
      await record({action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId});
      return Response.json({profiles,readOnly:true});
     }
@@ -356,6 +376,7 @@ export function createNativeOperationalService({withTransaction,record,key,push,
     return Response.json(payload,{status:result.status});
    });
   }catch(e){
+   if(write==='staff_display'&&e?.code==='40001')return reply(409,'NATIVE_DISPLAY_STALE');
    const status=[400,401,403,404,409,422].includes(e?.status)?e.status:503;
    if(status===403){try{await record({action:'access',outcome:'denied'});}catch{return reply(503,'NATIVE_SERVICE_UNAVAILABLE');}}
    return reply(status,status===503?'NATIVE_SERVICE_UNAVAILABLE':String(e?.code??'NATIVE_COMMAND_REJECTED').replace(/[^A-Z0-9_]/g,'').slice(0,80)||'NATIVE_COMMAND_REJECTED');

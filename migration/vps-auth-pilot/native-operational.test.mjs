@@ -11,7 +11,7 @@ import {createPrivateHandler,privateRoles,checkPrivatePushOptOutRole,parsePrivat
 const scopeId='tenant-a',otherId='tenant-b',token='T'.repeat(43);
 const hash=createHash('sha256').update(token).digest('hex');
 const make=(resource,id,company,fields={})=>({resource,id,company,payload:{id,empresa_id:company,arquivado:false,...fields}});
-async function harness(t,{push}={}){
+async function harness(t,{push,staffDisplayNameEdit}={}){
  const engine=new PGlite();t.after(()=>engine.close());
  const db={async query(sql,params){const result=await engine.query(sql,params);return {...result,rowCount:result.affectedRows??result.rows.length};}};
  for(const name of ['schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-crm-lifecycle-schema','native-operational-schema','native-module-lifecycle-schema','native-project-completion-schema','native-push-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-daily-scheduler-schema','native-maintenance-schema','native-agenda-schema'])
@@ -42,7 +42,7 @@ async function harness(t,{push}={}){
  ])await db.query('INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES($1,$2,$3,$4::jsonb)',[item.company,item.resource,item.id,JSON.stringify(item.payload)]);
  const audit=[];let failAudit=false;
  const tx=async fn=>{await db.query('BEGIN');try{const value=await fn(db);await db.query('COMMIT');return value;}catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}};
- const execute=createNativeOperationalService({withTransaction:tx,key:Buffer.alloc(32,7),push,record:async event=>{if(failAudit)throw Error('offline');audit.push(event);}});
+ const execute=createNativeOperationalService({withTransaction:tx,key:Buffer.alloc(32,7),push,staffDisplayNameEdit,record:async event=>{if(failAudit)throw Error('offline');audit.push(event);}});
  const call=async(body,raw=token)=>{const r=await execute({token:raw,body:Object.fromEntries(Object.entries({empresaId:scopeId,...body}).filter(([,v])=>v!==undefined))});return {status:r.status,body:await r.json()};};
  return {db,exec:statement=>engine.exec(statement),call,finance:t2,audit,failAudit:()=>failAudit=true,restoreAudit:()=>failAudit=false};
 }
@@ -682,4 +682,83 @@ test('admin roster lists active staff and staged profiles only in the selected c
  h.failAudit();assert.equal((await h.call(op,adminToken)).status,503);h.restoreAudit();
  await h.db.query("UPDATE nextos_auth.session SET expires_at=now() WHERE identity_id='manager'");
  assert.equal((await h.call(op,adminToken)).status,403);
+});
+test('opt-in name projection never changes the signed roster and rejects stale, foreign or ineligible edits',async t=>{
+ const h=await harness(t,{staffDisplayNameEdit:true}), adminToken='A'.repeat(43);
+ const roster={operation:'list_access_profiles'};
+ const operation={operation:'set_access_display_name',profileId:'access-prod',displayName:' Produção Revisada ',expectedRevision:0};
+ const sql=statement=>h.db.query(statement);
+ const seeded=async()=>((await sql("SELECT payload FROM nextos_native.operational_profile WHERE profile_id='access-prod'")).rows[0].payload);
+ for(const {id,company,role,enabled} of [
+  {id:'manager',company:scopeId,role:'admin',enabled:true}, {id:'held',company:scopeId,role:'operations',enabled:false},
+  {id:'outside',company:otherId,role:'operations',enabled:true}
+ ]){
+  const email=id+'@example.invalid',profileId='access-'+id;
+  const profile={id:profileId,user_id:id,empresa_id:company,nome:id,email_normalizado:email,papel:role==='admin'?'admin':'producao',
+   status:'ativo',arquivado:false,modulos_habilitados:role==='admin'?['usuarios']:['tarefas'],categorias_responsabilidade:[]};
+  await h.db.query('INSERT INTO nextos_auth.identity(id,email,password_hash,enabled) VALUES($1,$2,$3,$4)',[id,email,'scrypt.v1.'+'a'.repeat(32)+'.'+'b'.repeat(64),enabled]);
+  await h.db.query('INSERT INTO nextos_auth.membership VALUES($1,$2,$3,$4)',[id,company,role,enabled]);
+  await h.db.query('INSERT INTO nextos_native.operational_profile VALUES($1,$2,$3,$4::jsonb)',[company,id,profileId,JSON.stringify(profile)]);
+ }
+ await h.db.query("INSERT INTO nextos_auth.session SELECT $1,id,credential_version,now()+interval '1 hour' FROM nextos_auth.identity WHERE id='manager'",[createHash('sha256').update(adminToken).digest('hex')]);
+ const signedScope=async()=>((await sql(`SELECT p.profile_id,encode(sha256(convert_to(p.payload::text,'UTF8')),'hex') AS digest,
+  i.credential_version,i.email,i.enabled AS identity_enabled,m.role,m.enabled AS member_enabled
+  FROM nextos_native.operational_profile p
+  JOIN nextos_auth.identity i ON i.id=p.identity_id
+  JOIN nextos_auth.membership m ON m.company_id=p.company_id AND m.identity_id=p.identity_id
+  WHERE p.company_id='tenant-a' AND p.profile_id IN ('access-prod','access-held') ORDER BY p.profile_id`)).rows);
+ const original=await seeded();
+ const approvalsBefore=await signedScope();
+ assert.equal(approvalsBefore.length,2);
+ assert.equal(approvalsBefore.find(p=>p.profile_id==='access-held').identity_enabled,false);
+ const fallback=await h.call(roster,adminToken);
+ assert.equal(fallback.status,200);
+ assert.ok(fallback.body.profiles.every(p=>!Object.hasOwn(p,'displayNameRevision')));
+ await h.exec(await readFile(new URL('./native-staff-display-schema.sql',import.meta.url),'utf8'));
+ await h.exec(`CREATE ROLE fixture_staff_display;
+ GRANT USAGE ON SCHEMA nextos_auth,nextos_native TO fixture_staff_display;
+ GRANT SELECT ON nextos_auth.session,nextos_auth.membership,nextos_native.operational_company,nextos_native.operational_profile TO fixture_staff_display;
+ GRANT SELECT(id,email,enabled,credential_version) ON nextos_auth.identity TO fixture_staff_display;
+ GRANT SELECT(company_id,profile_id,revision,display_name),INSERT(company_id,profile_id,revision,display_name)
+   ON nextos_native.staff_display_revision TO fixture_staff_display;
+ GRANT SELECT(company_id,profile_id,revision),INSERT(company_id,profile_id,revision,actor_ref)
+   ON nextos_native.staff_display_event TO fixture_staff_display;
+ SET ROLE fixture_staff_display;`);
+ const initial=await h.call(roster,adminToken);
+ assert.equal(initial.body.profiles.find(p=>p.id==='access-prod').displayNameRevision,0);
+ assert.ok(!Object.hasOwn(initial.body.profiles.find(p=>p.id==='access-held'),'displayNameRevision'));
+ assert.equal((await h.call(operation)).status,403);
+ assert.equal((await h.call({...operation,empresaId:otherId},adminToken)).status,403);
+ for(const profileId of ['access-outside','access-manager','access-held'])
+  assert.equal((await h.call({...operation,profileId},adminToken)).status,404);
+ assert.equal((await h.call({...operation,displayName:'Bad\u202E name'},adminToken)).status,400);
+ assert.equal((await h.call({...operation,papel:'admin'},adminToken)).status,400);
+ const applied=await h.call(operation,adminToken);
+ assert.equal(applied.status,200,JSON.stringify(applied.body));
+ assert.deepEqual(applied.body,{profileId:'access-prod',displayName:'Produção Revisada',displayNameRevision:1});
+ const reloaded=(await h.call(roster,adminToken)).body.profiles.find(p=>p.id==='access-prod');
+ assert.equal(reloaded.nome,'Produção Revisada');
+ assert.equal(reloaded.displayNameRevision,1);
+ assert.equal((await h.call({...operation,displayName:'Obsoleto'},adminToken)).status,409);
+ h.failAudit();
+ assert.equal((await h.call({...operation,displayName:'Rejeitado',expectedRevision:1},adminToken)).status,503);
+ h.restoreAudit();
+ await assert.rejects(sql("INSERT INTO nextos_native.staff_display_revision VALUES('tenant-a','access-prod',2,'Not audited')"),{code:'23503'});
+ await assert.rejects(sql("UPDATE nextos_native.staff_display_revision SET display_name='bypass' WHERE revision=1"),{code:'42501'});
+ await assert.rejects(sql("UPDATE nextos_native.operational_profile SET payload='{}' WHERE profile_id='access-prod'"),{code:'42501'});
+ await assert.rejects(sql("UPDATE nextos_auth.membership SET enabled=true WHERE identity_id='held'"),{code:'42501'});
+ await sql('RESET ROLE');
+ const event=(await sql('SELECT actor_ref,revision FROM nextos_native.staff_display_event')).rows;
+ assert.equal(event.length,1);assert.equal(event[0].revision,1);assert.match(event[0].actor_ref,/^[a-f0-9]{64}$/);
+ assert.deepEqual(await seeded(),original);
+ assert.deepEqual(await signedScope(),approvalsBefore);
+ const counts=(await sql('SELECT count(*)::int AS c FROM nextos_native.staff_display_revision')).rows;
+ assert.equal(counts[0].c,1);
+ assert.equal((await sql("SELECT enabled FROM nextos_auth.membership WHERE identity_id='held'")).rows[0].enabled,false);
+});
+
+test('without opt-in the service does not attempt display writes', async t=>{
+ const h=await harness(t);
+ const reply=await h.call({operation:'set_access_display_name',profileId:'access-prod',displayName:'Never written',expectedRevision:0});
+ assert.equal(reply.status,503);
 });

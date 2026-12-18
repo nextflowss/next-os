@@ -187,6 +187,7 @@ function CompanyUsers() {
   const [editing, setEditing] = useState(null);
   const [pendingAction, setPendingAction] = useState(null);
   const [confirmationText, setConfirmationText] = useState("");
+  const [displayEdit, setDisplayEdit] = useState(null);
 
   const load = async () => {
     if (!profiles.length) setLoading(true);
@@ -249,6 +250,31 @@ function CompanyUsers() {
     await accessService.updateProfile(editing.id, draft);
     setEditing(null);
   }, "Perfil atualizado.");
+
+  const saveDisplayName = async (event) => {
+    event.preventDefault();
+    if (!displayEdit || saving || !displayEdit.displayName.trim()) return;
+    setSaving(true);
+    try {
+      const result = await accessService.setDisplayName(displayEdit.id, displayEdit.displayName, displayEdit.revision);
+      if (result?.profileId !== displayEdit.id || result?.displayNameRevision !== displayEdit.revision + 1) {
+        throw new Error("A alteração não foi confirmada.");
+      }
+      setDisplayEdit(null);
+      await load();
+      toast.success("Nome de exibição atualizado.");
+    } catch (error) {
+      if (error?.status === 409) {
+        setDisplayEdit(null);
+        await load();
+        toast.error("O perfil mudou. Abra novamente a edição.");
+      } else {
+        toast.error(error?.message || "Não foi possível salvar o nome de exibição.");
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const changeStatus = (operation, id, message) => run(() => accessService.changeStatus(operation, id), message);
   const requestAction = (type, profile) => {
@@ -319,7 +345,7 @@ function CompanyUsers() {
         {!readOnly && <button type="button" disabled={loading || saving || !policy} onClick={() => setCreating(true)} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"><Plus className="h-4 w-4" /> Nova autorização</button>}
       </div>
 
-      {readOnly ? <p className="rounded-xl border border-border bg-card p-3 text-sm text-muted-foreground">Você está vendo os acessos da empresa selecionada. A edição e o envio de convites por esta tela ainda não estão disponíveis.</p> : <details className="rounded-xl border border-border bg-card p-3 text-sm">
+      {readOnly ? <p className="rounded-xl border border-border bg-card p-3 text-sm text-muted-foreground">Você está vendo os acessos da empresa selecionada. Alterar o nome de exibição, quando disponível, não muda permissões nem envia convites.</p> : <details className="rounded-xl border border-border bg-card p-3 text-sm">
         <summary className="min-h-9 cursor-pointer font-semibold text-foreground">Regras de acesso e reativação</summary>
         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Cada e-mail tem um perfil de acesso por empresa. Para perfis revogados, use Reativar; não crie um segundo cadastro. Perfis históricos arquivados não aparecem na lista e não podem ser reativados. A remoção definitiva da conta Base44 continua reservada ao administrador nativo autorizado.</p>
       </details>}
@@ -364,6 +390,11 @@ function CompanyUsers() {
                 <div className="min-w-0"><p className="break-words font-semibold">{profile.nome}</p><p className="break-all text-xs text-muted-foreground">{profile.email_normalizado}</p>{profile.whatsapp_numero_autorizado ? <p className="mt-1 text-xs text-muted-foreground">WhatsApp: {profile.whatsapp_numero_autorizado} · {profile.whatsapp_agente_habilitado ? "Nex autorizado" : "Nex bloqueado"} · {profile.whatsapp_notificacoes_habilitadas ? "notificações ativas" : "notificações desativadas"}{profile.whatsapp_supervisor_geral ? " · supervisor geral" : ""}</p> : null}<p className="mt-2 text-xs"><span className="rounded-full bg-secondary px-2 py-1">{ROLE_LABELS[profile.papel]}</span> <span className="rounded-full bg-secondary px-2 py-1">{profile.status === "pendente_ativacao" ? "Aguardando ativação" : profile.status}</span></p></div>
                 <div className="flex flex-wrap justify-end gap-2">
                   <button type="button" onClick={() => navigator.clipboard.writeText(profile.email_normalizado).then(() => toast.success("E-mail copiado."))} className="rounded-lg border border-border p-2" title="Copiar e-mail"><Clipboard className="h-4 w-4" /></button>
+                  {readOnly && Number.isInteger(profile.displayNameRevision) && profile.displayNameRevision >= 0 && profile.displayNameRevision < 2147483647 && profile.status === "ativo" && profile.papel !== "admin" && (
+                    <button type="button" disabled={saving} onClick={() => setDisplayEdit({ id: profile.id, displayName: profile.nome || "", revision: profile.displayNameRevision })} className="rounded-lg border border-border p-2 text-xs">
+                      Editar nome de exibição
+                    </button>
+                  )}
                   {!readOnly && <><button type="button" onClick={() => setEditing(profile)} className="rounded-lg border border-border p-2" title="Editar"><Pencil className="h-4 w-4" /></button>
                   {profile.status === "convidado" && !profile.nativeAccount && nativeCapabilities.invite && !profile.convite_nativo_enviado_em ? <button type="button" onClick={() => invite(profile)} className="flex items-center gap-1 rounded-lg border border-next-pink/30 px-3 py-2 text-xs text-next-pink"><Mail className="h-4 w-4" /> Convidar</button> : null}
                   {profile.status === "convidado" && !profile.nativeAccount && profile.convite_nativo_enviado_em ? <span className="flex items-center gap-1 rounded-lg border border-green-500/20 bg-green-500/5 px-3 py-2 text-xs font-medium text-green-400" title={`Convite solicitado em ${new Date(profile.convite_nativo_enviado_em).toLocaleString("pt-BR")}. O Next OS registra a solicitação aceita pela Base44; isso não confirma a entrega na caixa de entrada.`}><Check className="h-4 w-4" /> Convite enviado</span> : null}
@@ -380,6 +411,20 @@ function CompanyUsers() {
               {profile.nativeAccount?.role === "admin" && ["suspenso", "revogado"].includes(profile.status) ? <p className="mt-3 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs text-amber-300">{"A conta ainda \u00e9 administradora nativa da Base44, embora o acesso ao Next OS esteja "}{profile.status}.</p> : null}
               <p className="mt-3 text-xs text-muted-foreground">Módulos efetivos: {(profile.effectiveModules || []).map((item) => MODULE_LABELS[item] || item).join(", ") || "nenhum"}</p>
               {readOnly && <ResponsibilityDetails profile={profile} />}
+              {readOnly && displayEdit?.id === profile.id && (
+                <form onSubmit={saveDisplayName} className="mt-3 flex flex-wrap items-end gap-2">
+                  <label className="min-w-0 flex-1 text-xs font-semibold">
+                    Nome de exibição
+                    <input required maxLength={120} disabled={saving} value={displayEdit.displayName}
+                      onChange={(event) => setDisplayEdit({ ...displayEdit, displayName: event.target.value })}
+                      className="mt-1 w-full rounded-lg border border-border bg-background p-2 text-sm" />
+                  </label>
+                  <button type="button" disabled={saving} onClick={() => setDisplayEdit(null)} className="rounded-lg border border-border px-3 py-2 text-sm">Cancelar</button>
+                  <button type="submit" disabled={saving || !displayEdit.displayName.trim()} className="rounded-lg bg-next-pink px-3 py-2 text-sm font-semibold text-white">
+                    {saving ? "Confirmando..." : "Salvar nome"}
+                  </button>
+                </form>
+              )}
               {!readOnly && <p className="mt-1 text-xs text-muted-foreground">Último acesso: {profile.ultimo_acesso_em ? new Date(profile.ultimo_acesso_em).toLocaleString("pt-BR") : "ainda não acessou"}</p>}
             </div>
           ))}

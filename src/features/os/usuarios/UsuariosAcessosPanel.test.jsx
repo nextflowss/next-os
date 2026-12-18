@@ -4,6 +4,7 @@ import UsuariosAcessosPanel from "./UsuariosAcessosPanel";
 
 const mocks = vi.hoisted(() => ({
   listProfiles: vi.fn(),
+  setDisplayName: vi.fn(),
   createProfile: vi.fn(),
   updateProfile: vi.fn(),
   changeStatus: vi.fn(),
@@ -21,6 +22,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/services/access/access.service", () => ({
   accessService: {
     listProfiles: mocks.listProfiles,
+    setDisplayName: mocks.setDisplayName,
     createProfile: mocks.createProfile,
     updateProfile: mocks.updateProfile,
     changeStatus: mocks.changeStatus,
@@ -338,6 +340,35 @@ describe("UsuariosAcessosPanel isolado da Base44", () => {
     expect(screen.queryByTitle("Editar")).toBeNull();
     expect(mocks.changeStatus).not.toHaveBeenCalled();
     expect(mocks.inviteNativeUser).not.toHaveBeenCalled();
+  });
+
+  it("edita unicamente o nome disponibilizado, exige confirmação e relê o perfil", async () => {
+    mocks.nativeSession = true;
+    await renderLoaded([profile({ displayNameRevision: 2 })]);
+    fireEvent.click(screen.getByRole("button", { name: "Editar nome de exibição" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Nome de exibição" }), { target: { value: "Nome atualizado" } });
+    const next = profile({ nome: "Nome atualizado", displayNameRevision: 3 });
+    mocks.listProfiles.mockResolvedValueOnce(loaded([next]));
+    mocks.setDisplayName.mockResolvedValueOnce({ profileId: "access-2", displayNameRevision: 3 });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar nome" }));
+    expect(await screen.findByText("Nome atualizado")).toBeTruthy();
+    expect(mocks.setDisplayName).toHaveBeenCalledExactlyOnceWith("access-2", "Nome atualizado", 2);
+    expect(mocks.updateProfile).not.toHaveBeenCalled();
+    expect(mocks.toastSuccess).toHaveBeenCalledWith("Nome de exibição atualizado.");
+  });
+
+  it("relê sem sobrescrever após revisão concorrente recusar o nome", async () => {
+    mocks.nativeSession = true;
+    await renderLoaded([profile({ displayNameRevision: 2 })]);
+    fireEvent.click(screen.getByRole("button", { name: "Editar nome de exibição" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Nome de exibição" }), { target: { value: "Outro nome" } });
+    mocks.listProfiles.mockResolvedValueOnce(loaded([profile({ nome: "Nome de outra sessão", displayNameRevision: 3 })]));
+    mocks.setDisplayName.mockRejectedValueOnce(Object.assign(new Error("conflict"), { status: 409 }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar nome" }));
+    expect(await screen.findByText("Nome de outra sessão")).toBeTruthy();
+    expect(mocks.toastError).toHaveBeenCalledWith("O perfil mudou. Abra novamente a edição.");
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
+    expect(screen.queryByRole("textbox", { name: "Nome de exibição" })).toBeNull();
   });
 
   it("mantem controles essenciais no viewport mobile basico", async () => {

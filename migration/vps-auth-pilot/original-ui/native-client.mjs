@@ -47,6 +47,7 @@ export function createNativeClient({transport=globalThis.fetch?.bind(globalThis)
      if(payload.operation==='list_my_workspaces')return {data:await post(api,{operation:'native_workspaces'})};
      if(payload.operation==='resolve_current_access')return {data:await post(api,{operation:'resolve_current_access',empresaId:payload.empresaId})};
      if(payload.operation==='list_access_profiles')return {data:await post(api,{operation:'list_access_profiles',empresaId:payload.empresaId})};
+     if(payload.operation==='set_access_display_name')return {data:await post(api,payload)};
     if(payload.operation==='list_responsible_directory')return {data:await post(api,{operation:'list_responsible_directory',empresaId:payload.empresaId,resource:payload.resource})};
      throw denied();
     }

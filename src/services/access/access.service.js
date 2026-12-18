@@ -102,6 +102,12 @@ export const accessService = {
   listProfiles() {
     return invoke("manageNextOSAccess", { operation: "list_access_profiles" });
   },
+  async setDisplayName(profileId, displayName, expectedRevision) {
+    if (appParams.nativeSession !== true) throw new Base44FunctionError("A edição de nome de exibição depende do runtime nativo.", {
+      status: 503, code: "NATIVE_DISPLAY_UNAVAILABLE",
+    });
+    return invoke("manageNextOSAccess", { operation: "set_access_display_name", profileId, displayName, expectedRevision });
+  },
   async listResponsibleDirectory(resource) {
     const result = await invoke("manageNextOSAccess", { operation: "list_responsible_directory", resource });
     return result?.profiles || [];
