@@ -2,12 +2,13 @@ import {createHash,randomBytes} from 'node:crypto';
 
 const role='nextos_app_private_proof';
 const dbName=/^nextos_proof_[a-z0-9_]{1,42}$/;
+const nominalDbName=/^nextos_proof_nominal_[a-z0-9_]{1,34}$/;
 const fingerprint=/^[0-9a-f]{64}$/;
 const opaque=/^[A-Za-z0-9_-]{43}$/;
 const match=(v,rx)=>typeof v==='string'&&rx.test(v);
 const digest=v=>createHash('sha256').update(v).digest('hex');
 const oneTrue=result=>result?.rows?.length===1&&result.rows[0]?.accepted===true;
-const stateQuery=`SELECT current_database() AS database, r.rolname AS role,
+const stateQuery=nominal=>`SELECT current_database() AS database, r.rolname AS role,
  current_user=session_user AND r.rolcanlogin
  AND NOT (r.rolsuper OR r.rolinherit OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication OR r.rolbypassrls)
  AND NOT EXISTS(SELECT 1 FROM pg_auth_members WHERE member=r.oid)
@@ -15,7 +16,10 @@ const stateQuery=`SELECT current_database() AS database, r.rolname AS role,
  AND has_schema_privilege(r.oid,'nextos_private_proof','USAGE')
  AND has_function_privilege(r.oid,'nextos_private_proof.claim_pair(text,text)','EXECUTE')
  AND has_function_privilege(r.oid,'nextos_private_proof.resolve_session(text)','EXECUTE')
- AND has_function_privilege(r.oid,'nextos_private_proof.record_subject_once(text,text)','EXECUTE')
+ ${nominal?`AND NOT has_function_privilege(r.oid,'nextos_private_proof.record_subject_once(text,text)','EXECUTE')
+ AND has_function_privilege(r.oid,'nextos_private_proof.resolve_nominal_review(text)','EXECUTE')
+ AND has_function_privilege(r.oid,'nextos_private_proof.record_nominal_subject_once(text,text,text,boolean)','EXECUTE')`:
+ `AND has_function_privilege(r.oid,'nextos_private_proof.record_subject_once(text,text)','EXECUTE')`}
  AND has_function_privilege(r.oid,'nextos_private_proof.start_oauth(text,text,text,text)','EXECUTE')
  AND has_function_privilege(r.oid,'nextos_private_proof.consume_oauth(text,text)','EXECUTE')
  AND NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
@@ -24,11 +28,13 @@ const stateQuery=`SELECT current_database() AS database, r.rolname AS role,
     OR has_table_privilege(r.oid,c.oid,'DELETE,TRUNCATE,TRIGGER'))) AS allowed
  FROM pg_roles r WHERE r.rolname=current_user`;
 
-export async function openPrivateGoogleProofStore({pool,database}={}){
- if(typeof pool?.connect!=='function'||!match(database,dbName))throw Error('PRIVATE_PROOF_STORE_UNAVAILABLE');
+export async function openPrivateGoogleProofStore({pool,database,resolveNominalAddress}={}){
+ const nominal=resolveNominalAddress!==undefined;
+ if(typeof pool?.connect!=='function'||!match(database,dbName)||match(database,nominalDbName)!==nominal||
+  (nominal&&typeof resolveNominalAddress!=='function'))throw Error('PRIVATE_PROOF_STORE_UNAVAILABLE');
  const checked=await pool.connect();
  try{
-  const {rows}=await checked.query(stateQuery);
+  const {rows}=await checked.query(stateQuery(nominal));
   if(rows?.length!==1||rows[0]?.database!==database||rows[0]?.role!==role||rows[0]?.allowed!==true)
    throw Error('PRIVATE_PROOF_STORE_ROLE_REJECTED');
  }finally{checked.release();}
@@ -79,15 +85,36 @@ export async function openPrivateGoogleProofStore({pool,database}={}){
     issuedAtMs:Number(rows[0].issued_at_ms),expiresAtMs:Number(rows[0].expires_at_ms)};
   }}),
   receiptWriter:Object.freeze({async recordOnce({channelRef,issuer,subjectDigest}={}){
-   if(issuer!=='https://accounts.google.com'||!match(channelRef,opaque)||!match(subjectDigest,fingerprint))return false;
+   if(nominal||issuer!=='https://accounts.google.com'||!match(channelRef,opaque)||!match(subjectDigest,fingerprint))return false;
    return oneTrue(await run('SELECT nextos_private_proof.record_subject_once($1,$2) AS accepted',[channelRef,subjectDigest],true));
   }}),
+  ...(nominal?{privateNominalGoogleProof:Object.freeze({
+   async resolveReviewedAddress({channelRef}={}){
+    if(!match(channelRef,opaque))return null;
+    const {rows}=await run('SELECT * FROM nextos_private_proof.resolve_nominal_review($1)',[channelRef],false);
+    const reviewRef=rows?.length===1?rows[0]?.review_ref:null;
+    if(!match(reviewRef,opaque))return null;
+    // Confidential expected address comes from the separately authorized
+    // private operator context. It never enters the SQL statement or receipt.
+    const context=await resolveNominalAddress({channelRef,reviewRef});
+    if(context?.channelRef!==channelRef||context?.reviewRef!==reviewRef||
+     typeof context?.expectedAddress!=='string'||context.expectedAddress.length>254)return null;
+    return {channelRef,reviewRef,purpose:'google_nominal_identity_only',expectedAddress:context.expectedAddress};
+   },
+   async recordMatchedSubjectOnce({channelRef,reviewRef,issuer,subjectDigest,expectedAddressMatched}={}){
+    if(issuer!=='https://accounts.google.com'||!match(channelRef,opaque)||!match(reviewRef,opaque)||
+     !match(subjectDigest,fingerprint)||expectedAddressMatched!==true)return false;
+    return oneTrue(await run('SELECT nextos_private_proof.record_nominal_subject_once($1,$2,$3,$4) AS accepted',
+     [channelRef,reviewRef,subjectDigest,true],true));
+   },
+  })}:{}),
  });
 }
 
-export async function setupReviewedPrivateGoogleProof({pool,database}={}){
- const store=await openPrivateGoogleProofStore({pool,database});
+export async function setupReviewedPrivateGoogleProof(options={}){
+ const store=await openPrivateGoogleProofStore(options);
  const {createPrivateGoogleProofChannel}=await import('./native-private-google-proof-channel.mjs');
  return Object.freeze({privateGoogleProof:Object.freeze({...createPrivateGoogleProofChannel(store),
-  claimReviewedPair:store.claimReviewedPair}),state:store.oauthState});
+  claimReviewedPair:store.claimReviewedPair}),state:store.oauthState,
+  ...(store.privateNominalGoogleProof?{privateNominalGoogleProof:store.privateNominalGoogleProof}:{})});
 }
