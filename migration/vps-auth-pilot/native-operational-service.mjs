@@ -1,6 +1,6 @@
 import {createHash,createHmac} from 'node:crypto';
 import {handleRequest} from '../../base44/shared/function-handlers/nextosAuthorizedDataCore.ts';
-import {NEXTOS_MODULES,PLAN_MAX_MODULES,resolveAccessProfile,policyMetadata,canPerform,getEffectiveModules} from '../../base44/shared/nextos-access.ts';
+import {NEXTOS_MODULES,PLAN_MAX_MODULES,RESPONSIBILITY_CATEGORIES,resolveAccessProfile,policyMetadata,canPerform,getEffectiveModules,normalizeStringList} from '../../base44/shared/nextos-access.ts';
 import {publicResponsibleProfile} from '../../base44/shared/responsible-users.ts';
 import {createFinanceSettlementAdapter,normalizeNativeSettlement,normalizeNativeReversal} from './native-finance-settlement.mjs';
 import {normalizeFinanceBatch,executeNativeFinanceBatch} from './native-finance-batch.mjs';
@@ -242,6 +242,9 @@ export function createNativeOperationalService({withTransaction,record,key,push,
       const enabled=p.status==='ativo'&&row.memberEnabled&&row.identityEnabled;
       return {id:row.id,nome:String(p.nome||'').trim().slice(0,160),email_normalizado:row.email,papel:p.papel,
        status:enabled?'ativo':['revogado','suspenso'].includes(p.status)?p.status:'pendente_ativacao',
+       // Registered assignment metadata; showing it never implies active access.
+       responsibilityCategories:Array.isArray(p.categorias_responsabilidade)
+        ?normalizeStringList(p.categorias_responsabilidade.filter(value=>typeof value==='string'),RESPONSIBILITY_CATEGORIES):null,
        effectiveModules:enabled?getEffectiveModules({...p,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true}):[]};
      }).sort((a,b)=>(a.nome||a.email_normalizado).localeCompare(b.nome||b.email_normalizado,'pt-BR'));
      await record({action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId});

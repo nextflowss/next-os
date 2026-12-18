@@ -21,6 +21,16 @@ const CATEGORY_LABELS = {
   gravacao: "Gravação", edicao: "Edição", trafego_pago: "Tráfego Pago", investidor: "Investidor",
   programacao: "Programação", estrategia_marketing: "Estratégia de Marketing",
 };
+function ResponsibilityDetails({ profile }) {
+  const categories = profile.responsibilityCategories;
+  const labels = Array.isArray(categories)
+    ? [...new Set(categories)].filter((category) => typeof category === "string" && Object.hasOwn(CATEGORY_LABELS, category)).map((category) => CATEGORY_LABELS[category])
+    : null;
+  return <p className="mt-1 break-words text-xs text-muted-foreground">
+    Responsabilidades cadastradas: {labels === null ? "não confirmadas" : labels.join(", ") || "nenhuma"}.
+    {profile.status !== "ativo" && " Sem acesso ativo nesta empresa."}
+  </p>;
+}
 const WHATSAPP_NOTIFICATION_LABELS = {
   tarefas: "Minhas tarefas",
   agenda: "Agenda e gravações",
@@ -369,6 +379,7 @@ function CompanyUsers() {
               </div>
               {profile.nativeAccount?.role === "admin" && ["suspenso", "revogado"].includes(profile.status) ? <p className="mt-3 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs text-amber-300">{"A conta ainda \u00e9 administradora nativa da Base44, embora o acesso ao Next OS esteja "}{profile.status}.</p> : null}
               <p className="mt-3 text-xs text-muted-foreground">Módulos efetivos: {(profile.effectiveModules || []).map((item) => MODULE_LABELS[item] || item).join(", ") || "nenhum"}</p>
+              {readOnly && <ResponsibilityDetails profile={profile} />}
               {!readOnly && <p className="mt-1 text-xs text-muted-foreground">Último acesso: {profile.ultimo_acesso_em ? new Date(profile.ultimo_acesso_em).toLocaleString("pt-BR") : "ainda não acessou"}</p>}
             </div>
           ))}

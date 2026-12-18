@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
   nativeAdmin: true,
+  nativeSession: false,
   nativeCapabilities: { invite: true, resend: false, removal: true },
 }));
 
@@ -35,6 +36,7 @@ vi.mock("@/lib/AuthContext", () => ({
     refreshAccess: mocks.refreshAccess,
   }),
 }));
+vi.mock("@/lib/app-params", () => ({ appParams: { get nativeSession() { return mocks.nativeSession; } } }));
 vi.mock("sonner", () => ({ toast: { success: mocks.toastSuccess, error: mocks.toastError } }));
 
 const policy = {
@@ -71,6 +73,7 @@ function loaded(profiles = [profile()]) {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.nativeAdmin = true;
+  mocks.nativeSession = false;
   mocks.nativeCapabilities = { invite: true, resend: true, removal: true };
   mocks.listProfiles.mockResolvedValue(loaded());
   mocks.createProfile.mockResolvedValue({});
@@ -317,6 +320,24 @@ describe("UsuariosAcessosPanel isolado da Base44", () => {
     rejectLoad(new Error("Falha segura de listagem."));
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith("Falha segura de listagem."));
     expect(screen.queryByText("Carregando acessos...")).toBeNull();
+  });
+
+  it("exibe categorias cadastradas dos perfis nativos sem ativar contas nem oferecer mutações", async () => {
+    mocks.nativeSession = true;
+    await renderLoaded([
+      profile({ responsibilityCategories: ["gravacao", "edicao", "unknown", "edicao"] }),
+      profile({ id: "p-1", nome: "Pendente 1", email_normalizado: "pendente1@next.test", status: "pendente_ativacao", effectiveModules: [], responsibilityCategories: ["trafego_pago"] }),
+      profile({ id: "p-2", nome: "Pendente 2", email_normalizado: "pendente2@next.test", status: "pendente_ativacao", effectiveModules: [], responsibilityCategories: null }),
+    ]);
+    expect(screen.getByText("Responsabilidades cadastradas: Gravação, Edição.")).toBeTruthy();
+    expect(screen.getByText("Responsabilidades cadastradas: Tráfego Pago. Sem acesso ativo nesta empresa.")).toBeTruthy();
+    expect(screen.getByText("Responsabilidades cadastradas: não confirmadas. Sem acesso ativo nesta empresa.")).toBeTruthy();
+    expect(screen.getByText("2 aguardando ativação")).toBeTruthy();
+    expect(screen.queryByText("unknown")).toBeNull();
+    expect(screen.queryByRole("button", { name: /nova autoriza|convidar|reativar/i })).toBeNull();
+    expect(screen.queryByTitle("Editar")).toBeNull();
+    expect(mocks.changeStatus).not.toHaveBeenCalled();
+    expect(mocks.inviteNativeUser).not.toHaveBeenCalled();
   });
 
   it("mantem controles essenciais no viewport mobile basico", async () => {
