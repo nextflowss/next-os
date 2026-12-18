@@ -5,7 +5,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {canPerform} from '../../base44/shared/nextos-access.ts';
 import {planNativeCycleReconciliation,reconciliationError} from './native-cycle-reconciliation-plan.mjs';
 import {loadNativeCycleLockedScope} from './native-cycle-locked-scope.mjs';
-import {validCycleReleaseScope} from './native-cycle-release-policy.mjs';
+import {validCycleReleaseScope,copyCycleReleaseScope} from './native-cycle-release-policy.mjs';
 import {isCurrentCycleReconciliationWindow} from './native-cycle-current-window.mjs';
 
 const id=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(v);
@@ -29,12 +29,13 @@ export function createNativeManualCycleReconciliation({withTransaction,key,clock
  // Authentication, profile, gate and company locks are not injectable.
  if(typeof withTransaction!=='function'||!Buffer.isBuffer(key)||key.length!==32)
   throw TypeError('Transactional runtime capability is required');
- const release=releaseScope===undefined?null:Object.freeze({...releaseScope});
  if(releaseScope!==undefined&&!validCycleReleaseScope(releaseScope))throw TypeError('Nominal cycle permission required');
+ const release=releaseScope===undefined?null:copyCycleReleaseScope(releaseScope);
+ const releaseCycleIds=release?.cycleIds??[release?.cycleId];
  return async({token,body,review=false}={})=>{
   if(typeof token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(token))fail('UNAUTHENTICATED',401);
   if(!validBody(body,review))fail('INVALID_CYCLE_RECONCILIATION',400);
-  if(release&&(body.empresaId!==release.companyId||body.cycleId!==release.cycleId))fail('FORBIDDEN',403);
+  if(release&&(body.empresaId!==release.companyId||!releaseCycleIds.includes(body.cycleId)))fail('FORBIDDEN',403);
   if(release&&!review&&!body.confirmedPlan)fail('INVALID_CYCLE_RECONCILIATION',400);
   try{
    return await withTransaction(async db=>{

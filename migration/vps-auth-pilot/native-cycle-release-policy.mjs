@@ -1,9 +1,20 @@
-const ids=['companyId','cycleId','actorId','profileId'];
+const ids=['companyId','actorId','profileId'];
+const validId=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(value);
+export const maxCycleReleaseIds=3;
 export const cycleReleaseDatabase='nextos_migration_p0_20261216';
 export const cycleReleaseOrigin='https://www.nextflowss.com';
 export function validCycleReleaseScope(value){
- return value!==null&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===ids.length&&
-  ids.every(k=>Object.hasOwn(value,k)&&typeof value[k]==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(value[k]));
+ if(value===null||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length!==ids.length+1||
+    !ids.every(k=>Object.hasOwn(value,k)&&validId(value[k])))return false;
+ if(Object.hasOwn(value,'cycleId'))return !Object.hasOwn(value,'cycleIds')&&validId(value.cycleId);
+ if(!Object.hasOwn(value,'cycleIds')||!Array.isArray(value.cycleIds))return false;
+ const cycles=value.cycleIds;
+ return cycles.length>=2&&cycles.length<=maxCycleReleaseIds&&Array.from(cycles).every(validId)
+    &&new Set(cycles).size===cycles.length;
+}
+export function copyCycleReleaseScope(value){
+ return Object.freeze(Object.hasOwn(value,'cycleIds')
+  ?{...value,cycleIds:Object.freeze([...value.cycleIds])}:{...value});
 }
 export const cycleReleaseRoleCheck=`
 SELECT current_database() AS database,

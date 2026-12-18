@@ -12,6 +12,8 @@ setup = (BASE / 'native-cycle-lock-capability-pg16.py').read_text()
 setup = setup[:setup.index('        other=connect')]
 setup = setup.replace('Path(__file__).resolve().parent', 'BASE')
 release = __import__('os').environ.get('NEXTOS_QA_RELEASE') == '1'
+multi_scope = __import__('os').environ.get('NEXTOS_QA_CYCLE_LIST') == '1'
+assert release or not multi_scope
 if release:
     setup = setup.replace(',"native-cycle-reconciliation-schema"', '')
     setup = setup.replace("INSERT INTO nextos_native.cycle_reconciliation_gate(company_id,cycle_id)\n VALUES ('A','cy'),('B','cy');", '')
@@ -36,6 +38,17 @@ run_code = r"""
         production=hashlib.sha256(b'p'*43).hexdigest()
         admin.query("INSERT INTO nextos_auth.session SELECT '"+production+"',id,credential_version,clock_timestamp()+interval '20 minutes' FROM nextos_auth.identity WHERE id='idp'")
         admin.query("INSERT INTO nextos_native.operational_profile(company_id,identity_id,profile_id,payload) VALUES('A','idp','pfp','{\"id\":\"pfp\",\"empresa_id\":\"A\",\"user_id\":\"idp\",\"status\":\"ativo\",\"arquivado\":false,\"papel\":\"producao\",\"email_normalizado\":\"qa-p@example.invalid\"}')")
+        if multi_scope:
+            for cycle in ('cy2','cy3'):
+                admin.query(f'''INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload)
+                    SELECT company_id,resource,'{cycle}',payload||jsonb_build_object('id','{cycle}')
+                    FROM nextos_native.operational_record WHERE company_id='A' AND resource='CicloMensal' AND record_id='cy' ''')
+                admin.query(f'''INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload)
+                    SELECT company_id,resource,record_id||'-{cycle}',
+                    payload||jsonb_build_object('id',record_id||'-{cycle}','ciclo_mensal_id','{cycle}')
+                    FROM nextos_native.operational_record WHERE company_id='A' AND resource='Tarefa' AND record_id IN ('ta','tb')''')
+            admin.query('''INSERT INTO nextos_native.cycle_reconciliation_gate(company_id,cycle_id,actor_id,profile_id,enabled)
+               VALUES ('A','cy2','ida','pfa',false),('A','cy3','ida','pfa',true)''')
         def q(db, sql, args):
             arrays = (c.c_char_p * len(args))(*[str(v).encode() if v is not None else None for v in args])
             ptr = lib.PQexecParams(db.conn, sql.encode(),len(args),None,arrays,None,None,0)
@@ -80,6 +93,9 @@ run_code = r"""
                         if msg.get('inspect') == 'disable-nominal-gate':
                             assert sql == 'QA OPERATOR DISABLE' and args == []
                             sql = "UPDATE nextos_native.cycle_reconciliation_gate SET enabled=false WHERE company_id='A' AND cycle_id='cy' AND enabled RETURNING enabled"
+                        elif msg.get('inspect') == 'enable-second-nominal-fixture-gate':
+                            assert multi_scope and sql == 'QA OPERATOR ENABLE SECOND' and args == []
+                            sql = "UPDATE nextos_native.cycle_reconciliation_gate SET enabled=true WHERE company_id='A' AND cycle_id='cy2' AND NOT enabled RETURNING enabled"
                         elif msg.get('inspect'):
                             assert sql.startswith('SELECT ') and ';' not in sql
                         response=q(admin if msg.get('inspect') else runtime,sql,args)

@@ -17,3 +17,9 @@ were denied; manual status and the other tenant's value were unchanged.
 The save and review controls are the original React modal with its QA
 flag enabled; the preview read scope is a synthetic fixture. No claim is
 made about production, or the combined candidate against a real restore.
+
+Escopo múltiplo nominal: executar o mesmo comando com
+`NEXTOS_QA_RELEASE=1 NEXTOS_QA_CYCLE_LIST=1`. A fixture testa dois ciclos
+permitidos com gates separados, um terceiro com gate no banco mas sem
+nominação no runtime, rejeição de confirmação de outro ciclo e preservação
+de revisão/recibos distintos. Nenhuma configuração ou dado real é utilizado.

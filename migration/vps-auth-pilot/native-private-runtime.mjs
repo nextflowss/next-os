@@ -1,5 +1,5 @@
 // Private, persistent candidate runtime. No fixture/seed, DDL, public proxy or gate activation.
-import {validCycleReleaseScope,cycleReleaseDatabase,cycleReleaseOrigin,cycleReleaseRoleCheck} from './native-cycle-release-policy.mjs';
+import {validCycleReleaseScope,copyCycleReleaseScope,cycleReleaseDatabase,cycleReleaseOrigin,cycleReleaseRoleCheck} from './native-cycle-release-policy.mjs';
 import {validProjectTaskNomination,projectTaskReleaseDatabase,projectTaskReleaseOrigin} from './native-project-task-release.mjs';
 import {createUnifiedCandidate} from './unified-candidate.mjs';
 import * as portalCrypto from '../../base44/shared/client-portal-security.ts';
@@ -64,7 +64,7 @@ export function parsePrivateSettings(value){
  ||(value.staffDisplayNameEdit===true&&(!value.database.startsWith('nextos_migration_')||value.privatePlatformActivation===true||value.salesSandbox===true||value.salesPreview===true||value.firstAccess===true))
  ||(value.salesSandbox!==undefined&&typeof value.salesSandbox!=='boolean')
  ||(value.salesSandbox===true&&!/^nextos_migration_sales_[a-z0-9_]{3,48}$/.test(value.database)))throw invalid();
- return {database:value.database,port:value.port,...(value.projectTaskLifecycleAuthorization===undefined?{}:{projectTaskLifecycleAuthorization:{...value.projectTaskLifecycleAuthorization}}),...(value.cycleReconciliationRelease===undefined?{}:{cycleReconciliationRelease:{...value.cycleReconciliationRelease}}),...(value.crmDuplicateMarkerAuthorization===undefined?{}:{crmDuplicateMarkerAuthorization:{...value.crmDuplicateMarkerAuthorization}}),...(value.staffDisplayNameEdit===true?{staffDisplayNameEdit:true}:{}),...(value.publicPrincipalRenewal===true?{publicPrincipalRenewal:true}:{}),...(value.privatePlatformOrigin===undefined?{}:{privatePlatformOrigin:value.privatePlatformOrigin}),...(value.privatePlatformActivation===true?{privatePlatformActivation:true}:{}),firstAccess:value.firstAccess===true,portalPdfs:value.portalPdfs===true,...(value.googleOnly===true?{googleOnly:true}:{}),...(value.portalPdfVersions===true?{portalPdfVersions:true}:{}),...(value.salesPreview===true?{salesPreview:true}:{}),...(value.salesSandbox===true?{salesSandbox:true}:{}),...(value.platformPrincipal===true?{platformPrincipal:true}:{}),...(value.driveConsent===true?{driveConsent:true}:{}),...(value.pushOptOut===true?{pushOptOut:true}:{}),...(value.companyIdentityRead===true?{companyIdentityRead:true}:{})};
+ return {database:value.database,port:value.port,...(value.projectTaskLifecycleAuthorization===undefined?{}:{projectTaskLifecycleAuthorization:{...value.projectTaskLifecycleAuthorization}}),...(value.cycleReconciliationRelease===undefined?{}:{cycleReconciliationRelease:copyCycleReleaseScope(value.cycleReconciliationRelease)}),...(value.crmDuplicateMarkerAuthorization===undefined?{}:{crmDuplicateMarkerAuthorization:{...value.crmDuplicateMarkerAuthorization}}),...(value.staffDisplayNameEdit===true?{staffDisplayNameEdit:true}:{}),...(value.publicPrincipalRenewal===true?{publicPrincipalRenewal:true}:{}),...(value.privatePlatformOrigin===undefined?{}:{privatePlatformOrigin:value.privatePlatformOrigin}),...(value.privatePlatformActivation===true?{privatePlatformActivation:true}:{}),firstAccess:value.firstAccess===true,portalPdfs:value.portalPdfs===true,...(value.googleOnly===true?{googleOnly:true}:{}),...(value.portalPdfVersions===true?{portalPdfVersions:true}:{}),...(value.salesPreview===true?{salesPreview:true}:{}),...(value.salesSandbox===true?{salesSandbox:true}:{}),...(value.platformPrincipal===true?{platformPrincipal:true}:{}),...(value.driveConsent===true?{driveConsent:true}:{}),...(value.pushOptOut===true?{pushOptOut:true}:{}),...(value.companyIdentityRead===true?{companyIdentityRead:true}:{})};
 }
 export function privateDbConfig(database,kind,password){
  if(!Object.hasOwn(privateRoles,kind)||!/^nextos(?:_migration_[a-z0-9_]{3,60})?$/.test(database)
@@ -300,7 +300,7 @@ export async function createPrivateHandler({origin,pools,keys,google,firstAccess
   if(rows.length!==1||rows[0].database!==cycleReleaseDatabase||rows[0].allowed!==true)throw Error('CYCLE_RELEASE_ROLE_INVALID');
   cycleRelease={withTransaction:privateTransaction(pools.operational),
    key:createHmac('sha256',keys.operational).update('nextos:manual-cycle-confirmation:v1').digest(),
-   releaseScope:{...cycleReconciliationRelease}};
+   releaseScope:copyCycleReleaseScope(cycleReconciliationRelease)};
  }
  if(privateGoogleProof!==undefined&&(sandbox!==undefined||!googleOnly))throw invalid();
  if(privatePlatform!==undefined&&(!platformPrincipal||privateGoogleProof!==undefined||sandbox!==undefined||
