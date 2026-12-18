@@ -1,0 +1,88 @@
+name: Next OS - navegador do portal piloto
+on:
+  push:
+    branches: [evida7/vps-auth-pilot-20261214]
+    paths:
+      - 'migration/vps-auth-pilot/**'
+      - '.github/workflows/nextos-portal-pilot.yml'
+permissions:
+  contents: read
+jobs:
+  portal-browser:
+    runs-on: ubuntu-latest
+    container: mcr.microsoft.com/playwright:v1.57.0-noble
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run isolated browser smoke
+        run: |
+          mkdir -p "$RUNNER_TEMP/nextos-browser"
+          npm install --prefix "$RUNNER_TEMP/nextos-browser" --no-save --package-lock=false --ignore-scripts playwright@1.57.0
+          PLAYWRIGHT_MODULE="$RUNNER_TEMP/nextos-browser/node_modules/playwright/index.mjs" node migration/vps-auth-pilot/portal-browser-smoke.mjs
+  portal-browser-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Browser, PostgreSQL and private PDFs in the same QA instance
+        shell: bash
+        run: |
+          set -euo pipefail
+          w="$RUNNER_TEMP/nextos-playwright"
+          p="nextos-portal-https-qa-$GITHUB_RUN_ID"
+          b="nextos-chromium-qa-$GITHUB_RUN_ID"
+          trap 'docker rm -f "$p" "$b" "nextos-portal-proxy-qa-$GITHUB_RUN_ID" >/dev/null 2>&1 || true' EXIT
+          npm ci --ignore-scripts
+          ./node_modules/.bin/vite build --config migration/vps-auth-pilot/react/vite.config.mjs
+          mkdir -p "$w"
+          npm install --prefix "$w" --no-save --package-lock=false --ignore-scripts playwright@1.57.0
+          docker run -d --rm --name "$b" --network host -v "$w:/qa:ro" \
+            mcr.microsoft.com/playwright:v1.57.0-noble node /qa/node_modules/playwright/cli.js run-server --host 127.0.0.1 --port 8769
+          docker run -d --rm --name "$p" --network none --log-driver none \
+            --tmpfs /var/lib/postgresql/data:size=200m --entrypoint sh \
+            postgres@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6 \
+            -c 'export PGDATA=/var/lib/postgresql/data; chown postgres "$PGDATA"; gosu postgres initdb -D "$PGDATA" -U nextos_qa_owner -A trust >/dev/null && exec gosu postgres postgres -D "$PGDATA" -c listen_addresses= -k /tmp'
+          for i in $(seq 1 30); do
+            if docker exec "$p" pg_isready -h /tmp -U nextos_qa_owner >/dev/null 2>&1 && curl -sS --max-time 1 http://127.0.0.1:8769/ >/dev/null; then break; fi
+            sleep 1
+          done
+          docker exec "$p" pg_isready -h /tmp -U nextos_qa_owner
+          PLAYWRIGHT_MODULE="$w/node_modules/playwright/index.mjs" NEXTOS_QA_CONTAINER="$p" \
+            NEXTOS_QA_REACT_DIST="$PWD/migration/vps-auth-pilot/react/dist" NEXTOS_QA_TRAEFIK=1 NEXTOS_QA_BROWSER_WS=ws://127.0.0.1:8769/ node migration/vps-auth-pilot/pg-https-smoke.mjs
+  portal-identifier-api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test migration/vps-auth-pilot/*.test.mjs
+      - name: Identifiers and scoped PDF through HTTPS and isolated PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          p="nextos-portal-https-qa-$GITHUB_RUN_ID"
+          trap 'docker rm -f "$p" >/dev/null 2>&1 || true' EXIT
+          docker run -d --rm --name "$p" --network none --log-driver none \
+            --tmpfs /var/lib/postgresql/data:size=200m --entrypoint sh \
+            postgres@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6 \
+            -c 'export PGDATA=/var/lib/postgresql/data; chown postgres "$PGDATA"; gosu postgres initdb -D "$PGDATA" -U nextos_qa_owner -A trust >/dev/null && exec gosu postgres postgres -D "$PGDATA" -c listen_addresses= -k /tmp'
+          for i in $(seq 1 25); do
+            if docker exec "$p" pg_isready -h /tmp -U nextos_qa_owner >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          docker exec "$p" pg_isready -h /tmp -U nextos_qa_owner
+          NEXTOS_QA_CONTAINER="$p" timeout 60 node migration/vps-auth-pilot/pg-https-smoke.mjs
