@@ -32,3 +32,20 @@ test('private production settings are off by default and require an exact nomina
   {cycleReconciliationRelease:{...nominated,actorId:'*'}}])
   assert.throws(()=>parsePrivateSettings({...settings,cycleReconciliationRelease:nominated,...settingsEdit}),/PRIVATE_RUNTIME_CONFIG_INVALID/);
 });
+
+test('multiple named cycle IDs preserve a single actor, profile and company with a frozen copied list',async()=>{
+ const {parsePrivateSettings}=await import('./native-private-runtime.mjs');
+ const settings={database:'nextos_migration_p0_20261216',port:18443,googleOnly:true};
+ const release={companyId:'tenant',cycleIds:['one','two'],actorId:'actor',profileId:'profile'};
+ const parsed=parsePrivateSettings({...settings,cycleReconciliationRelease:release}).cycleReconciliationRelease;
+ assert.deepEqual(parsed,release);
+ release.cycleIds[0]='unexpected';
+ assert.deepEqual(parsed.cycleIds,['one','two']);
+ assert.throws(()=>parsed.cycleIds.push('three'),TypeError);
+ for(const broken of [
+  {...release,cycleIds:[]},{...release,cycleIds:['one']},{...release,cycleIds:['one','one']},
+  {...release,cycleIds:['one','*']},{...release,cycleIds:['one',null]},{...release,cycleIds:Array(2)},
+  {...release,cycleIds:['one','two','three','four']},{...release,cycleIds:[{cycleId:'one'},'two']},
+  {...release,cycleId:'one'},{...release,companyId:'*'}])
+  assert.throws(()=>parsePrivateSettings({...settings,cycleReconciliationRelease:broken}),/PRIVATE_RUNTIME_CONFIG_INVALID/);
+});

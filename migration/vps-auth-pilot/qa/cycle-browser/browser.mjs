@@ -36,12 +36,13 @@ const executeOperational=async({token,body})=>{
  }catch(e){return Response.json({code:e.code??'UNEXPECTED'}, {status:e.status??503});}
 };
 const release=process.env.NEXTOS_QA_RELEASE==='1';
+const multiScope=process.env.NEXTOS_QA_CYCLE_LIST==='1';
 if(release){
  const role=await query(cycleReleaseRoleCheck);
  assert.deepEqual(role.rows,[{database:'nextos_migration_cycle_qa_disposable',allowed:true}]);
 }
 const accept=createCycleConfirmationQaDispatch({executeOperational,
- ...(release?{releaseScope:{companyId:'A',cycleId:'cy',actorId:'ida',profileId:'pfa'}}:{}),key:randomBytes(32),clock:()=>new Date(clockInstant),
+ ...(release?{releaseScope:{companyId:'A',...(multiScope?{cycleIds:['cy','cy2']}:{cycleId:'cy'}),actorId:'ida',profileId:'pfa'}}:{}),key:randomBytes(32),clock:()=>new Date(clockInstant),
  withTransaction:async fn=>{
   await query('BEGIN');
   try{const result=await fn(db);await query('COMMIT');return result;}
@@ -139,7 +140,7 @@ try{
  assert.equal((await command({...payload,expectedRevision:'2',commandId:'production-denied'})).status,403);
  await session('a'.repeat(43));
  assert.equal((await command({...payload,empresaId:'B',commandId:'other-company-denied'})).status,403);
- const {rows}=await query("SELECT company_id,revision::text,payload->>'percentual_do_ciclo' AS pct,payload->>'status_do_ciclo' AS status FROM nextos_native.operational_record WHERE resource='CicloMensal' ORDER BY company_id",[],true);
+ const {rows}=await query("SELECT company_id,revision::text,payload->>'percentual_do_ciclo' AS pct,payload->>'status_do_ciclo' AS status FROM nextos_native.operational_record WHERE resource='CicloMensal' AND record_id='cy' ORDER BY company_id",[],true);
  assert.deepEqual(rows,[{company_id:'A',revision:'2',pct:'50',status:'planejamento'},{company_id:'B',revision:'1',pct:'21',status:'planejamento'}]);
  assert.equal((await query('SELECT count(*) AS count FROM nextos_native.cycle_reconciliation_receipt',[],true)).rows[0].count,1);
  // Feature rollback: pending and replayed writes close while the preview
@@ -149,7 +150,29 @@ try{
  assert.equal((await command(payload)).status,403);
  assert.equal((await command({operation:'review_cycle_reconciliation',empresaId:'A',cycleId:'cy'})).status,403);
  await page.locator('#open').click();await cycle.getByText('50%').waitFor();
- assert.deepEqual((await query("SELECT company_id,revision::text,payload->>'percentual_do_ciclo' AS pct,payload->>'status_do_ciclo' AS status FROM nextos_native.operational_record WHERE resource='CicloMensal' ORDER BY company_id",[],true)).rows,rows);
+ assert.deepEqual((await query("SELECT company_id,revision::text,payload->>'percentual_do_ciclo' AS pct,payload->>'status_do_ciclo' AS status FROM nextos_native.operational_record WHERE resource='CicloMensal' AND record_id='cy' ORDER BY company_id",[],true)).rows,rows);
  assert.equal((await query('SELECT count(*) AS count FROM nextos_native.cycle_reconciliation_receipt',[],true)).rows[0].count,1);
+ if(multiScope){
+  const review=cycleId=>command({operation:'review_cycle_reconciliation',empresaId:'A',cycleId});
+  // SQL gate is insufficient without explicit runtime nomination and vice versa.
+  assert.equal((await review('cy3')).status,403);
+  assert.equal((await review('cy2')).status,403);
+  const enabled=await query('QA OPERATOR ENABLE SECOND',[],'enable-second-nominal-fixture-gate');
+  assert.deepEqual(enabled.rows,[{enabled:true}]);
+  const second=await review('cy2');
+  assert.equal(second.status,200,JSON.stringify(second));
+  assert.equal(second.result.toPercent,50);
+  const secondCommand={...payload,cycleId:'cy2',expectedRevision:second.result.expectedRevision,commandId:'second-cycle-command'};
+  assert.equal((await command(secondCommand)).result.code,'CYCLE_REVIEW_CHANGED');
+  const saved=await command({...secondCommand,confirmedPlan:second.result.confirmedPlan});
+  assert.equal(saved.status,200,JSON.stringify(saved));
+  assert.equal((await command({...secondCommand,confirmedPlan:second.result.confirmedPlan})).result.idempotentReplay,true);
+  assert.equal((await review('cy')).status,403);
+  assert.deepEqual((await query("SELECT record_id,payload->>'percentual_do_ciclo' AS pct FROM nextos_native.operational_record WHERE company_id='A' AND resource='CicloMensal' ORDER BY record_id",[],true)).rows,
+   [{record_id:'cy',pct:'50'},{record_id:'cy2',pct:'50'},{record_id:'cy3',pct:'21'}]);
+  assert.deepEqual((await query("SELECT cycle_id FROM nextos_native.cycle_reconciliation_receipt WHERE company_id='A' ORDER BY cycle_id",[],true)).rows,
+   [{cycle_id:'cy'},{cycle_id:'cy2'}]);
+  console.log(JSON.stringify({pass:'CHROMIUM_PG16_TWO_CYCLE_NOMINATIONS_INDEPENDENT_DB_GATES_DIGESTS_RECEIPTS_OK'}));
+ }
  console.log(JSON.stringify({pass:'CHROMIUM_PG16_CYCLE_21_TO_50_REOPEN_REPLAY_STALE_ROLE_TENANT_EXPIRY_ROLLBACK_OK'}));
 }finally{await browser?.close();server.closeAllConnections();server.close();replies.return();process.stdin.pause();process.stdin.unref();}

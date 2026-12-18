@@ -40,3 +40,25 @@ admin, and the server always checks both current date windows before a new
 review or write, independent of the frontend. The Chromium/PostgreSQL smoke
 exercises a stale review, expiry crossing, idempotency and operator gate
 rollback with real PostgreSQL, without production writes.
+
+## Candidato QA: ampliação nominal dentro da mesma empresa
+
+O formato nominal de ciclo único permanece compatível. O formato alternativo
+`cycleReconciliationRelease: {companyId, cycleIds: ["id1", "id2"], actorId, profileId}`
+aceita dois ou três IDs distintos, exclusivamente para a mesma empresa,
+operador e perfil. Não admite curingas, grupos, descoberta automática ou
+operações em lote. Nenhum SQL, privilégio, autorização de perfil ou formato
+do recibo muda. Cada ciclo ainda precisa de seu próprio registro habilitado
+na tabela de gate; a existência da entrada em somente uma das camadas não
+habilita gravação. O recurso permanece desligado sem configuração nominal.
+
+Antes de promover: restaurar uma cópia atual, identificar as discrepâncias
+por comparação com a origem, revisar o vínculo de cada ciclo ao cliente e
+contrato vigente, conferir se não é terminal e validar o plano de recálculo
+sem efeitos de aprovação, publicação, financeiro ou agenda. Não habilitar
+ciclos indefinidos ou históricos. Homologar um segundo ciclo na cópia primeiro,
+comparando efeitos com a versão publicada e confirmando isolamento, recibos
+e concorrência. Aplicar a mesma verificação de imagem/backup/rollback do
+primeiro gate. O operador escolhe revisar e confirmar cada ciclo; o deploy
+não recalcula registros automaticamente. É possível desabilitar somente o
+novo gate sem perder o acesso ao primeiro ou apagar seu histórico.
