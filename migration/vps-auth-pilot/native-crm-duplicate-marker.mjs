@@ -19,19 +19,28 @@ export function validateCrmDuplicateIntent(body){
  return body;
 }
 
-export async function canUseCrmDuplicateMarker(db,scope,companyId){
- const actorId=scope.user.id;
- const profile={...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true};
- if(profile.papel!=='admin'||!canAccessModule(profile,'clientes')||!canPerform(profile,'update','Cliente'))return false;
- const gate=await db.query(`SELECT g.write_ready
-  FROM nextos_native.crm_gate g JOIN nextos_read_model.staff_client_grant p USING(company_id)
-  WHERE g.company_id=$1 AND p.identity_id=$2`,[companyId,actorId]);
- return gate.rows.length===1&&gate.rows[0].write_ready===false;
+export function validCrmMarkerAuthorization(value){
+ return value!==null&&typeof value==='object'&&!Array.isArray(value)&&Object.getPrototypeOf(value)===Object.prototype&&
+  Object.keys(value).length===4&&id(value.companyId)&&id(value.identityId)&&id(value.profileId)&&
+  typeof value.profileDigest==='string'&&/^[a-f0-9]{64}$/.test(value.profileDigest)&&
+  Object.keys(value).every(key=>['companyId','identityId','profileId','profileDigest'].includes(key));
 }
 
-export async function executeCrmDuplicateMarker({db,scope,body,key}){
+export async function canUseCrmDuplicateMarker(db,scope,companyId,authorization){
+ const actorId=scope.user.id;
+ if(!authorization||authorization.companyId!==companyId||scope.company.id!==companyId||
+    authorization.identityId!==actorId||authorization.profileId!==scope.profile.id)return false;
+ const profile={...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true};
+ if(profile.papel!=='admin'||!canAccessModule(profile,'clientes')||!canPerform(profile,'update','Cliente'))return false;
+ const gate=await db.query(`SELECT g.write_ready,encode(sha256(convert_to(p.payload::text,'UTF8')),'hex') AS digest
+  FROM nextos_native.crm_gate g JOIN nextos_native.operational_profile p USING(company_id)
+  WHERE g.company_id=$1 AND p.identity_id=$2 AND p.profile_id=$3`,[companyId,actorId,authorization.profileId]);
+ return gate.rows.length===1&&gate.rows[0].write_ready===false&&gate.rows[0].digest===authorization.profileDigest;
+}
+
+export async function executeCrmDuplicateMarker({db,scope,body,key,authorization}){
  const companyId=body.empresaId,clientId=body.id,actorId=scope.user.id,write=body.operation==='set_crm_duplicate_marker';
- if(!await canUseCrmDuplicateMarker(db,scope,companyId))fail(403,'FORBIDDEN');
+ if(!await canUseCrmDuplicateMarker(db,scope,companyId,authorization))fail(403,'FORBIDDEN');
  const row=(await db.query(`SELECT payload,revision::text AS revision FROM nextos_native.client
    WHERE company_id=$1 AND client_id=$2`+(write?' FOR UPDATE':''),[companyId,clientId])).rows[0];
  if(!row)fail(404,'RECORD_NOT_FOUND');

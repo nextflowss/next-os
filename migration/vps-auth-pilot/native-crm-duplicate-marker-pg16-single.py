@@ -20,7 +20,7 @@ def stmt(pattern, args):
 values = ["'company-fixture'", "'client-fixture'"]
 canonical = stmt("SELECT payload,revision::text",values)+" FOR UPDATE"
 listing = stmt("SELECT display_name,person_type,status,archived",values)+" FOR SHARE"
-gate = stmt("SELECT g.write_ready",["'company-fixture'","'admin-fixture'"])
+gate = stmt("SELECT g.write_ready",["'company-fixture'","'admin-fixture'","'admin-profile'"])
 edit = stmt("UPDATE nextos_native.client",values+["true", "1"])
 receipt = stmt("INSERT INTO nextos_native.crm_lifecycle_command",
                ["'company-fixture'","'native_crm_marker:11111111-1111-4111-8111-111111111111'",
@@ -36,13 +36,17 @@ for line in grant_ref.splitlines():
         or "INSERT(company_id,client_id,payload)" in line or "INSERT(company_id,client_id,display_name," in line
         or "ON nextos_native.crm_lifecycle_command " in line):
         role_grants.append(line)
-role_grants.append("GRANT SELECT ON nextos_native.client TO nextos_app_operational;")
+role_grants.append("GRANT SELECT ON nextos_native.client,nextos_native.operational_profile TO nextos_app_operational;")
 fixture = """
 INSERT INTO nextos_auth.identity(id,email,password_hash,enabled)
 VALUES('admin-fixture','admin-fixture@example.test','scrypt.v1.'||repeat('0',32)||'.'||repeat('1',64),true);
 INSERT INTO nextos_auth.membership VALUES('admin-fixture','company-fixture','admin',true);
 INSERT INTO nextos_native.crm_gate VALUES('company-fixture',false);
-INSERT INTO nextos_read_model.staff_client_grant VALUES('company-fixture','admin-fixture');
+INSERT INTO nextos_native.operational_company(company_id,payload,read_ready)
+VALUES('company-fixture','{"id":"company-fixture","status":"ativa","arquivado":false,"plano":"start"}',true);
+INSERT INTO nextos_native.operational_profile VALUES('company-fixture','admin-fixture','admin-profile',
+ '{"id":"admin-profile","empresa_id":"company-fixture","user_id":"admin-fixture","email_normalizado":"admin-fixture@example.test",
+ "status":"ativo","arquivado":false,"papel":"admin","modulos_habilitados":["clientes"],"categorias_responsabilidade":[]}');
 INSERT INTO nextos_native.client(company_id,client_id,payload) VALUES('company-fixture','client-fixture',
  '{"empresa_id":"company-fixture","id":"client-fixture","nome":"Original","tipo_pessoa":"pf","status":"ativo","archived_hint":"keep","driveFolderId":"original","observacoes":"Original"}');
 INSERT INTO nextos_read_model.client_summary VALUES('company-fixture','client-fixture','Original','pf','ativo',false);
@@ -54,7 +58,7 @@ SET LOCAL ROLE nextos_app_operational;
 DO $test$
 DECLARE r record;
 BEGIN
- IF (SELECT write_ready FROM ({gate}) q) IS DISTINCT FROM false THEN RAISE EXCEPTION 'expected gate OFF'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM ({gate}) q WHERE write_ready=false AND digest ~ '^[0-9a-f]{{64}}$') THEN RAISE EXCEPTION 'expected gate OFF'; END IF;
  SELECT * INTO r FROM ({canonical}) q;
  IF r.revision<>'1' THEN RAISE EXCEPTION 'expected canonical row lock'; END IF;
  SELECT * INTO r FROM ({listing}) q;
@@ -89,6 +93,7 @@ DO $test$
 BEGIN
  IF (SELECT count(*) FROM nextos_native.crm_lifecycle_command)<>1
  OR (SELECT count(*) FROM nextos_native.crm_write_grant)<>0
+ OR (SELECT count(*) FROM nextos_read_model.staff_client_grant)<>0
  OR NOT EXISTS(
   SELECT 1 FROM nextos_native.client c CROSS JOIN nextos_native.baseline_fixture b
   JOIN nextos_read_model.client_summary s ON s.company_id='company-fixture' AND s.client_id='client-fixture'
@@ -98,6 +103,7 @@ BEGIN
 END;
 $test$;
 """
+schema_names=["schema.sql","staff-projects-schema.sql","staff-clients-schema.sql","native-crm-schema.sql","native-crm-lifecycle-schema.sql","native-operational-schema.sql"]
 with TemporaryDirectory(prefix="nextos-crm-marker-pg16.",dir="/tmp") as directory:
     data = Path(directory)/"pg"
     subprocess.run([initdb, "-D", data, "--no-locale", "--encoding=UTF8", "--auth-local=trust", "--auth-host=reject"],
@@ -110,7 +116,7 @@ with TemporaryDirectory(prefix="nextos-crm-marker-pg16.",dir="/tmp") as director
             raise RuntimeError(proc.stderr)
     run("postgres",f"CREATE DATABASE {database};")
     run(database,*[(base/name).read_text() for name in
-     ["schema.sql","staff-projects-schema.sql","staff-clients-schema.sql","native-crm-schema.sql","native-crm-lifecycle-schema.sql"]],
+     schema_names],
      "\n".join(role_grants),fixture)
     run(database,proof,revoke_audit,audit_failure)
     run(database,verify)

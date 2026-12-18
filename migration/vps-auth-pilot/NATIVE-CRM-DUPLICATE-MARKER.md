@@ -9,17 +9,24 @@ O campo observacoes não é elegível porque pode alimentar prompts de IA.
 
 ## Escopo e expectativas
 
-- O runtime mantém o comportamento atual se crmDuplicateMarkerCompany é
-  omitido. O valor opcional deve ser o ID de uma única empresa revisada,
-  em banco de migração e modo Google-only, sem primeiro acesso, efeitos
-  privados de ativação, sandbox ou páginas comerciais auxiliares.
-- As duas operações nativas conferem sessão e versão da credencial,
-  identidade/membership habilitados, perfil canônico ativo, empresa ativa
-  e read_ready=true. Exigem Admin em sua empresa, módulo efetivo Clientes
-  e concessão de leitura staff_client_grant. Não reutilizam poder do
-  superadministrador em outra empresa. Não requerem crm_write_grant e
-  recusam executar se a flag ampla dessa empresa não estiver explicitamente
-  desativada. Nenhuma ACL, tabela nova, papel ou origem Base44 foi alterada.
+- Omita crmDuplicateMarkerAuthorization para manter OFF. O parâmetro
+  opcional fica somente no JSON settings existente, contém exatamente
+  {companyId,identityId,profileId,profileDigest} e só é aceito em banco
+  de migração, Google-only, sem primeiro acesso/ativação privada/sandbox/
+  preview comercial. Os IDs canônicos devem ser reconciliados e autorizados
+  nominalmente antes de provisionar. O digest é SHA-256 hex minúsculo de
+  convert_to(p.payload::text,'UTF8') no PostgreSQL da revisão conferida;
+  não derive de e-mail, nome ou subject. Nunca publique valores reais.
+- Leitura e gravação revalidam os três IDs e o digest, sessão/versão de
+  credencial, identidade/membership habilitados, perfil Admin ativo com
+  módulo Clientes, empresa ativa read_ready, e flag CRM ampla OFF, na
+  mesma transação, inclusive para retry. Ser dono da plataforma ou ter
+  feito OAuth não basta. Revogar sessão, conta, vínculo ou perfil, ou
+  mudar digest, fecha o acesso no próximo pedido; retirar a configuração
+  revoga só o marcador sem modificar permissões da conta.
+- Não usa nem distribui staff_client_grant ou crm_write_grant, não cria
+  ACL, tabela, papel ou rotina SQL, não amplia o editor legado e não
+  escreve em Base44.
 - Alvo já existe e não está arquivado. Snapshot canônico e projeção da lista
   precisam concordar antes de gravar. A projeção minimizada não contém o
   marcador e permanece intacta; a lista CRM original lê o campo canônico.
@@ -39,9 +46,13 @@ Este commit não substitui o reconcile da origem com o PostgreSQL nem habilita
 o gate global. Antes de ativar, o operador deve confirmar o artefato exato,
 reconciliar a empresa selecionada e os perfis existentes, executar testes
 com os privilégios reais restritos e confirmar o usuário legítimo e o
-comportamento da saída/retorno no navegador. O teste PG16 single-user prova
-a ACL atual de locking/UPDATE/receipts e o rollback sem auditoria, não uma
-corrida de dois clientes nem homologação da VPS. Não habilitar o CRM amplo:
+comportamento da saída/retorno no navegador. O teste PG16 single-user prova a ACL de locking/UPDATE/recibos e o rollback
+sem auditoria. A prova PG16 concorrente usa duas conexões TCP locais reais
+no cluster descartável: uma revisão, um recibo, segundo cliente aguardando
+o lock e SQLSTATE 40001, zero grants legados. O teste do app confirma escopo
+nominal, revogação, isolamento e replay UUID em sessão sintética. Não houve
+autenticação de produção nem escrita na VPS.
+Não habilitar o CRM amplo:
 ativação dependente de pasta do Drive, notificações quando aplicáveis,
 revogação do portal ao arquivar e retry de novo cadastro são etapas separadas.
 Para reverter, remover somente o parâmetro candidato/artefato e manter
