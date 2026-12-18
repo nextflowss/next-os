@@ -35,7 +35,7 @@ function mondayOf(date = new Date()) {
   return d;
 }
 
-export function WeeklyTaskAgenda({ agenda = [], tarefas = [], clientes = [], ciclos = [], projetos = [], responsibleDirectory = [], onEdit, onCreate }) {
+export function WeeklyTaskAgenda({ agenda = [], tarefas = [], clientes = [], ciclos = [], projetos = [], responsibleDirectory = [], onEdit, onCreate, createLabel = "Nova tarefa agendada" }) {
   const [weekOffset, setWeekOffset] = useState(0);
   const days = useMemo(() => {
     const start = mondayOf();
@@ -56,7 +56,7 @@ export function WeeklyTaskAgenda({ agenda = [], tarefas = [], clientes = [], cic
           <p className="mt-1 text-xs text-muted-foreground">Gravações, reuniões, visitas e outros compromissos operacionais.</p>
         </div>
         <div className="flex items-center gap-2">
-          {onCreate ? <button type="button" onClick={onCreate} className="inline-flex items-center gap-1.5 rounded-lg bg-next-pink px-3 py-2 text-xs font-semibold text-white"><Plus className="h-3.5 w-3.5" /> Nova tarefa agendada</button> : null}
+          {onCreate ? <button type="button" onClick={onCreate} className="inline-flex items-center gap-1.5 rounded-lg bg-next-pink px-3 py-2 text-xs font-semibold text-white"><Plus className="h-3.5 w-3.5" /> {createLabel}</button> : null}
           <button type="button" onClick={() => setWeekOffset((value) => value - 1)} className="rounded-lg border border-border p-2 text-muted-foreground hover:text-foreground"><ChevronLeft className="h-4 w-4" /></button>
           <button type="button" onClick={() => setWeekOffset(0)} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-foreground">Hoje</button>
           <button type="button" onClick={() => setWeekOffset((value) => value + 1)} className="rounded-lg border border-border p-2 text-muted-foreground hover:text-foreground"><ChevronRight className="h-4 w-4" /></button>
@@ -104,17 +104,18 @@ export function WeeklyTaskAgenda({ agenda = [], tarefas = [], clientes = [], cic
   );
 }
 
-export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = [], clientes = [], responsibleDirectory = [], open, onClose, onSaved }) {
+export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = [], clientes = [], responsibleDirectory = [], open, onClose, onSaved, manualAgenda }) {
+  const isInternal = !task?.id && !event?.id && Boolean(manualAgenda?.projectId && manualAgenda?.profileId);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const createdTaskRef = useRef(null);
   const saveIntentRef = useRef(null);
   const [form, setForm] = useState(() => ({
-    titulo: event?.titulo || task?.titulo || `Gravação · ${clientDisplayName(cliente)}`,
-    tipo: event?.tipo || task?.tipo || "gravacao",
-    contexto_tipo: event?.ciclo_mensal_id || task?.ciclo_mensal_id ? "ciclo" : event?.projeto_id || task?.projeto_id ? "projeto" : "ciclo",
-    contexto_id: event?.ciclo_mensal_id || task?.ciclo_mensal_id || event?.projeto_id || task?.projeto_id || "",
-    responsavel_id: task?.responsavel_id || event?.responsavel_id || "",
+    titulo: isInternal ? "" : event?.titulo || task?.titulo || `Gravação · ${clientDisplayName(cliente)}`,
+    tipo: isInternal ? "reuniao" : event?.tipo || task?.tipo || "gravacao",
+    contexto_tipo: isInternal ? "projeto" : event?.ciclo_mensal_id || task?.ciclo_mensal_id ? "ciclo" : event?.projeto_id || task?.projeto_id ? "projeto" : "ciclo",
+    contexto_id: isInternal ? manualAgenda.projectId : event?.ciclo_mensal_id || task?.ciclo_mensal_id || event?.projeto_id || task?.projeto_id || "",
+    responsavel_id: isInternal ? manualAgenda.profileId : task?.responsavel_id || event?.responsavel_id || "",
     prioridade: task?.prioridade || "normal",
     data: event?.data || task?.prazo || "",
     hora_inicio: event?.hora_inicio || "09:00",
@@ -127,9 +128,10 @@ export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = 
   if (!open) return null;
 
   const set = (key, value) => setForm((current) => ({ ...current, [key]: value }));
-  const isStandalone = !task?.id && !event?.id;
+  const isStandalone = !isInternal && !task?.id && !event?.id;
   const selectedCycle = form.contexto_tipo === "ciclo" ? ciclos.find((item) => item.id === form.contexto_id) : null;
   const selectedProject = form.contexto_tipo === "projeto" ? projetos.find((item) => item.id === form.contexto_id) : null;
+  const validInternalProject = !isInternal || Boolean(selectedProject?.cliente_id);
   const contextClient = clientes.find((item) => item.id === (selectedCycle?.cliente_id || selectedProject?.cliente_id)) || cliente;
   const linkedResponsibleNames = task
     ? taskResponsibleNames(task, responsibleDirectory)
@@ -137,7 +139,7 @@ export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = 
       ? [responsibleDirectory.find((profile) => profile.id === event.responsavel_id)?.nome || event.responsavel_id]
       : [];
   const save = async () => {
-    if (savingRef.current || !form.titulo || !form.data || !form.hora_inicio || (isStandalone && (!form.contexto_id || !form.responsavel_id))) return;
+    if (savingRef.current || !validInternalProject || !form.titulo || !form.data || !form.hora_inicio || (isStandalone && (!form.contexto_id || !form.responsavel_id))) return;
     savingRef.current = true;
     setSaving(true);
     try {
@@ -165,9 +167,9 @@ export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = 
       const data = {
         ...agendaForm,
         ...(rescheduledToFuture ? { status: "agendado" } : {}),
-        cliente_id: linkedTask?.cliente_id || contextClient?.id || event?.cliente_id || "",
+        cliente_id: isInternal ? selectedProject.cliente_id : linkedTask?.cliente_id || contextClient?.id || event?.cliente_id || "",
         ciclo_mensal_id: linkedTask?.ciclo_mensal_id || event?.ciclo_mensal_id || "",
-        projeto_id: linkedTask?.projeto_id || event?.projeto_id || "",
+        projeto_id: isInternal ? selectedProject.id : linkedTask?.projeto_id || event?.projeto_id || "",
         tarefa_id: event?.tarefa_id || linkedTask?.id || "",
         responsavel_id: linkedTask?.responsavel_id || form.responsavel_id || event?.responsavel_id || "",
       };
@@ -178,7 +180,7 @@ export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = 
       if (event?.id && !Object.keys(operationData).length) { onClose(); return; }
       const intent = JSON.stringify([event?.id || "new", operationData]);
       if (saveIntentRef.current?.intent !== intent) saveIntentRef.current = {
-        intent, commandId: `agenda:${globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2)}`,
+        intent, commandId: `${isInternal ? 'agenda-local' : 'agenda'}:${globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2)}`,
       };
       const savedAgenda = await authorizedDataService.command("Agenda", event?.id ? "update" : "create", {
         ...(event?.id ? { id: event.id } : {}), data: operationData, commandId: saveIntentRef.current.commandId,
@@ -194,7 +196,7 @@ export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = 
       // Atualize apenas o evento recém-salvo, sem buscar sete entidades.
       // Recarregamentos globais simultâneos podem restaurar dados antigos na tela.
       onSaved?.({ agenda: savedAgenda, task: isStandalone ? linkedTask : null, previousId: event?.id || "" });
-      toast.success(event?.id ? "Agendamento atualizado." : isStandalone ? "Tarefa e agendamento criados." : "Nova data adicionada à agenda.");
+      toast.success(isInternal ? "Compromisso salvo no Next OS." : event?.id ? "Agendamento atualizado." : isStandalone ? "Tarefa e agendamento criados." : "Nova data adicionada à agenda.");
       onClose();
     } catch (error) {
       toast.error(error?.message || "Não foi possível salvar o agendamento.");
@@ -207,8 +209,11 @@ export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = 
   return (
     <div className="os-modal-overlay fixed inset-0 z-50 overflow-y-auto bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}>
       <div className="mx-auto my-4 max-h-[calc(100dvh-2rem)] w-full max-w-xl overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-6 touch-pan-y" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-5 flex items-center justify-between"><div><h2 className="text-xl font-black text-foreground">{event?.id ? "Editar agendamento" : isStandalone ? "Nova tarefa agendada" : "Adicionar nova data"}</h2>{(contextClient || cliente) ? <p className="text-sm text-muted-foreground">{clientDisplayName(contextClient || cliente)}</p> : null}</div><button type="button" onClick={onClose}><X className="h-5 w-5 text-muted-foreground" /></button></div>
+        <div className="mb-5 flex items-center justify-between"><div><h2 className="text-xl font-black text-foreground">{isInternal ? "Novo compromisso interno" : event?.id ? "Editar agendamento" : isStandalone ? "Nova tarefa agendada" : "Adicionar nova data"}</h2>{(contextClient || cliente) ? <p className="text-sm text-muted-foreground">{clientDisplayName(contextClient || cliente)}</p> : null}</div><button type="button" onClick={onClose}><X className="h-5 w-5 text-muted-foreground" /></button></div>
         <div className="space-y-3">
+          {isInternal ? <div className="text-sm text-muted-foreground">
+            {validInternalProject ? <>Projeto: {selectedProject.nome_projeto || selectedProject.titulo || "Projeto vinculado"}. Salvo somente no Next OS, sem tarefa ou sincronização externa.</> : "Projeto indisponível. Atualize a página antes de agendar."}
+          </div> : null}
           {isStandalone ? <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="block text-xs uppercase tracking-wider text-muted-foreground">Vincular a<select value={form.contexto_tipo} onChange={(e) => setForm((current) => ({ ...current, contexto_tipo: e.target.value, contexto_id: "" }))} className={`${inputClass} mt-1`}><option value="ciclo">Ciclo mensal</option><option value="projeto">Projeto</option></select></label>
             <label className="block text-xs uppercase tracking-wider text-muted-foreground">{form.contexto_tipo === "ciclo" ? "Ciclo" : "Projeto"}<select value={form.contexto_id} onChange={(e) => set("contexto_id", e.target.value)} className={`${inputClass} mt-1`}><option value="">Selecionar...</option>{form.contexto_tipo === "ciclo" ? ciclos.map((item) => <option key={item.id} value={item.id}>{item.nome_ciclo}</option>) : projetos.map((item) => <option key={item.id} value={item.id}>{item.nome_projeto}</option>)}</select></label>
@@ -225,7 +230,7 @@ export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = 
           <label className="block text-xs uppercase tracking-wider text-muted-foreground">Observações<textarea rows={3} value={form.observacoes} onChange={(e) => set("observacoes", e.target.value)} className={`${inputClass} mt-1 resize-none`} /></label>
           {event?.id ? <label className="block text-xs uppercase tracking-wider text-muted-foreground">Status<select value={form.status} onChange={(e) => set("status", e.target.value)} className={`${inputClass} mt-1`}><option value="agendado">Agendado</option><option value="realizado">Realizado</option><option value="cancelado">Cancelado</option></select></label> : null}
         </div>
-        <div className="mt-6 flex justify-end gap-3"><button type="button" onClick={onClose} className="rounded-xl border border-border px-4 py-2.5 text-sm text-muted-foreground">Cancelar</button><button type="button" onClick={save} disabled={saving || !form.titulo || !form.data || !form.hora_inicio || (isStandalone && (!form.contexto_id || !form.responsavel_id))} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Salvando..." : event?.id ? "Salvar alterações" : isStandalone ? "Criar tarefa e agendar" : "Adicionar nova data"}</button></div>
+        <div className="mt-6 flex justify-end gap-3"><button type="button" onClick={onClose} className="rounded-xl border border-border px-4 py-2.5 text-sm text-muted-foreground">Cancelar</button><button type="button" onClick={save} disabled={saving || !validInternalProject || !form.titulo || !form.data || !form.hora_inicio || (isStandalone && (!form.contexto_id || !form.responsavel_id))} className="rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Salvando..." : isInternal ? "Salvar compromisso" : event?.id ? "Salvar alterações" : isStandalone ? "Criar tarefa e agendar" : "Adicionar nova data"}</button></div>
       </div>
     </div>
   );

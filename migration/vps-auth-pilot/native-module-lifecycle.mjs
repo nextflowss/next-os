@@ -27,7 +27,7 @@ const strictDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+
 export function normalizeModuleLifecycle(body){
  if(!plain(body)||body.operation!=='command'||!Object.hasOwn(fields,body.resource)||!validId(body.empresaId)||
   !['create','update','archive','restore'].includes(body.action)||
-  typeof body.commandId!=='string'||!/^[A-Za-z0-9:_-]{8,128}$/.test(body.commandId)||
+  typeof body.commandId!=='string'||!/^[A-Za-z0-9:_-]{8,128}$/.test(body.commandId)||body.commandId.startsWith('native_contract_note:')||
   (body.action==='create'?body.id!==undefined:!validId(body.id))||
   Object.keys(body).some(k=>!['resource','operation','action','empresaId','commandId','id','data','reason','origin','expectedRevision'].includes(k)))fail(400,'INVALID_MODULE_COMMAND');
  const raw=body.data??{},resource=body.resource,action=body.action;let data={},reason='';
