@@ -18,7 +18,8 @@ const jwk={...publicKey.export({format:'jwk'}),kid:'fixture-key',alg:'RS256',use
 const b64=obj=>Buffer.from(JSON.stringify(obj)).toString('base64url');
 const hash=x=>createHash('sha256').update(x).digest('hex');
 
-function fixture({configured=true,grant=true,validSignature=true,rows=new Map(),auditFail=false,subject='fixture-principal-sub',reservationUnavailable=false,privateGoogleProof,proofOnly=false,privatePlatform}={}){
+function fixture({configured=true,grant=true,validSignature=true,rows=new Map(),auditFail=false,subject='fixture-principal-sub',reservationUnavailable=false,privateGoogleProof,proofOnly=false,privatePlatform,unifiedPrincipalLogin=false}={}){
+ const origin=unifiedPrincipalLogin?'https://www.nextflowss.com':'https://nextflowss.com';
  const events={signed:0,provider:[],principal:[],reservation:[],normal:[],enrollment:[],revoked:[]};
  let nonce,providerState;
  const json=obj=>new Response(JSON.stringify(obj),{headers:{'Content-Type':'application/json'}});
@@ -34,10 +35,10 @@ function fixture({configured=true,grant=true,validSignature=true,rows=new Map(),
   events.signed++;
   return json({id_token:data+'.'+sig.toString('base64url')});
  }});
- const principalIssue=createGooglePrincipalSessionIssuer({grantId,pool:{async query(sql,params){
+ const principalIssue=createGooglePrincipalSessionIssuer({grantId,renewalOnly:unifiedPrincipalLogin,pool:{async query(sql,params){
   events.principal.push({sql,params});return {rows:[{granted:grant}]};
  }}});
- const principalCheck=createGooglePrincipalReservationCheck({grantId,pool:{async query(sql,params){
+ const principalCheck=createGooglePrincipalReservationCheck({grantId,renewalOnly:unifiedPrincipalLogin,pool:{async query(sql,params){
   events.reservation.push({sql,params});
   return {rows:[{reserved:reservationUnavailable?null:params[2]==='fixture-principal-sub'}]};
  }}});
@@ -51,7 +52,8 @@ function fixture({configured=true,grant=true,validSignature=true,rows=new Map(),
   store:{async grantFederatedSession(data){events.normal.push(data);return true;}},
   async revokeSessionHash(tokenHash){events.revoked.push(tokenHash);},
   async record(event){if(auditFail&&event.outcome==='ok')throw Error('fixture unavailable');},
-  ...(proofOnly?{}:{async redeemGoogleInvitation(data){events.enrollment.push(data);return true;}}),
+  ...((proofOnly||unifiedPrincipalLogin)?{}:{async redeemGoogleInvitation(data){events.enrollment.push(data);return true;}}),
+  unifiedPrincipalLogin,
   proofOnly,
   ...(privateGoogleProof===undefined?{}:{privateGoogleProof}),
   ...(privatePlatform===undefined?{}:{privatePlatform}),
@@ -60,7 +62,7 @@ function fixture({configured=true,grant=true,validSignature=true,rows=new Map(),
  async function request(path,{method='GET',headers={},body}={}){
   const raw=body?Buffer.from(JSON.stringify(body)):Buffer.alloc(0);
   const req=Object.assign(Readable.from(raw.length?[raw]:[]),{url:path,method,socket:{encrypted:true},
-   headers:{host:'nextflowss.com',origin,'content-length':String(raw.length),...(body?{'content-type':'application/json'}:{}),...headers}});
+   headers:{host:new URL(origin).host,origin,'content-length':String(raw.length),...(body?{'content-type':'application/json'}:{}),...headers}});
   const result={};
   await http(req,{writeHead(status,h){result.status=status;result.headers=h;},end(data){result.body=data;}});
   if(method==='POST'&&result.status===200&&JSON.parse(result.body).authorizeUrl){
@@ -312,4 +314,44 @@ test('reviewed platform screen and callback require the same private browser and
  assert.equal(f.events.principal.length,1);
  assert.equal(f.events.normal.length,0);
  assert.equal((await f.request(cb(state),{headers})).status,401);
+});
+
+test('WWW renewal offers one Google path and the verified subject gets the owner session',async()=>{
+ const owner=fixture({unifiedPrincipalLogin:true});
+ assert.deepEqual(JSON.parse((await owner.request('/auth/providers')).body),{providers:['google']});
+ assert.equal((await owner.request(principal,post)).status,404);
+ assert.equal((await owner.request('/auth/platform/verify')).status,404);
+ const started=await owner.request('/auth/start/google',post), raw=owner.state();
+ assert.doesNotMatch(raw,/^platform\./);
+ assert.equal(started.authorize.searchParams.get('prompt'),'select_account');
+ assert.equal(started.authorize.searchParams.get('redirect_uri'),'https://www.nextflowss.com/auth/callback/google');
+ assert.equal((await owner.request(cb(raw))).status,401);
+ const returned=await owner.request(cb(raw),{headers:{cookie:cookie(started)}});
+ assert.equal(returned.status,200);
+ assert.match(returned.headers['Set-Cookie'][1],/Max-Age=900$/);
+ assert.equal(owner.events.normal.length,0);
+ assert.equal(owner.events.principal.length,1);
+ assert.match(owner.events.principal[0].sql,/issue_renewal_google_principal_session/);
+ assert.match(owner.events.reservation[0].sql,/is_renewal_google_principal/);
+ assert.equal((await owner.request(cb(raw),{headers:{cookie:cookie(started)}})).status,401);
+
+ // The signed e-mail is identical to that in the owner's stub token: only
+ // the exact identity's Google subject changes the server-side decision.
+ const other=fixture({unifiedPrincipalLogin:true,subject:'fixture-staff-sub'});
+ const ordinary=await other.request('/auth/start/google',post);
+ const accepted=await other.request(cb(other.state()),{headers:{cookie:cookie(ordinary)}});
+ assert.equal(accepted.status,200);
+ assert.match(accepted.headers['Set-Cookie'][1],/Max-Age=28800$/);
+ assert.equal(other.events.principal.length,0);
+ assert.equal(other.events.normal.length,1);
+});
+
+test('one-button flow never downgrades a denied owner or unknown reservation into a staff session',async()=>{
+ for(const options of [{grant:false},{reservationUnavailable:true},{validSignature:false},{auditFail:true}]){
+  const f=fixture({unifiedPrincipalLogin:true,...options});
+  const start=await f.request('/auth/start/google',post);
+  assert.equal((await f.request(cb(f.state()),{headers:{cookie:cookie(start)}})).status,401);
+  assert.equal(f.events.normal.length,0);
+  if(options.auditFail||options.grant===false)assert.equal(f.events.revoked.length,1);
+ }
 });

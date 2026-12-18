@@ -287,8 +287,9 @@ test('public renewal is isolated from private activation and enrollment, and exp
    end(body){result.body=body?.toString();}});
   return result;
  }
- assert.deepEqual(JSON.parse((await call('/auth/providers')).body),{providers:['google'],platformPrincipal:true});
+ assert.deepEqual(JSON.parse((await call('/auth/providers')).body),{providers:['google']});
  assert.equal((await call('/auth/platform/verify')).status,404);
- assert.equal((await call('/auth/platform/start/google','POST','https://untrusted.example')).status,403);
+ assert.equal((await call('/auth/platform/start/google','POST')).status,404);
+ assert.equal((await call('/auth/start/google','POST','https://untrusted.example')).status,403);
  assert.equal((await call('/health/ready')).status,503);
 });

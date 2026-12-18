@@ -96,6 +96,7 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
    checkoutActivation:social.checkoutActivation,
    privateGoogleProof:social.privateGoogleProof,
    privatePlatform:social.privatePlatform,
+   unifiedPrincipalLogin:platformPrincipal?.renewalOnly===true,
    ...(platformPrincipal===undefined?{}:{issueGooglePrincipalSession:createGooglePrincipalSessionIssuer({
      pool:platformPrincipal.issuerPool,grantId:platformPrincipal.grantId,renewalOnly:platformPrincipal.renewalOnly}),
       isReservedGooglePrincipal:createGooglePrincipalReservationCheck({

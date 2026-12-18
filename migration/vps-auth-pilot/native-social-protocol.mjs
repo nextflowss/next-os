@@ -103,15 +103,15 @@ export function createSocialProtocol({origin,providers,fetcher=fetch,now=Date.no
  function redirectUri(provider){return origin+'/auth/callback/'+provider;}
  return {
   availableProviders:Object.freeze([...configs.keys()]),
-  authorize(provider,{state,nonce,verifier,enrollment=false,principal=false,privateProof=false}){
+  authorize(provider,{state,nonce,verifier,enrollment=false,principal=false,privateProof=false,chooseGoogleAccount=false}){
    const config=configs.get(provider);
-   if(!config||typeof principal!=='boolean'||typeof privateProof!=='boolean'||(principal&&privateProof)||typeof state!=='string'||
+   if(!config||typeof principal!=='boolean'||typeof privateProof!=='boolean'||typeof chooseGoogleAccount!=='boolean'||(chooseGoogleAccount&&(provider!=='google'||enrollment||principal||privateProof))||(principal&&privateProof)||typeof state!=='string'||
     (principal?(provider!=='google'||enrollment||!/^platform\.[A-Za-z0-9_-]{43}$/.test(state)):privateProof?(provider!=='google'||enrollment||!/^proof\.[A-Za-z0-9_-]{43}$/.test(state)):!flowValue.test(state))||
     !flowValue.test(nonce)||!flowValue.test(verifier))invalid();
    const dest=new URL(config.authorize),params={client_id:config.clientId,redirect_uri:redirectUri(provider),response_type:'code',response_mode:config.mode,state,nonce};
    if(enrollment&&provider!=='google')invalid();
    if(provider!=='apple')params.scope=enrollment?'openid email':'openid';
-   if(enrollment||principal||privateProof)params.prompt='select_account';
+   if(enrollment||principal||privateProof||chooseGoogleAccount)params.prompt='select_account';
    if(config.pkce){params.code_challenge=createHash('sha256').update(verifier).digest('base64url');params.code_challenge_method='S256';}
    for(const [k,v] of Object.entries(params))dest.searchParams.set(k,v);
    return dest.href;
