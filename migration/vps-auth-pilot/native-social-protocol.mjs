@@ -73,7 +73,7 @@ function matchingKeys(config,keys,header,issuer){
   (!k.key_ops||(Array.isArray(k.key_ops)&&k.key_ops.includes('verify')))&&text(k.n,1500)&&text(k.e,20)&&
   (config.name!=='microsoft'||k.issuer===issuer||k.issuer==='https://login.microsoftonline.com/{tenantid}/v2.0'));
 }
-async function verifyIdToken({config,token,flow,fetcher,now}){
+async function verifyIdToken({config,token,flow,fetcher,now,privateProofEmail}){
  const p=tokenParts(token),c=p.claims,issuer=validIssuer(config,c),sec=Math.floor(now/1000);
  const audiences=typeof c.aud==='string'?[c.aud]:c.aud;
  if(!Array.isArray(audiences)||!audiences.length||audiences.length>5||audiences.some(x=>!text(x,255))||!audiences.includes(config.clientId)||
@@ -88,7 +88,7 @@ async function verifyIdToken({config,token,flow,fetcher,now}){
  let key;try{key=createPublicKey({key:candidates[0],format:'jwk'});}catch{invalid();}
  const length=key.asymmetricKeyDetails?.modulusLength;
  if(key.asymmetricKeyType!=='rsa'||!Number.isInteger(length)||length<2048||length>4096||!verify('RSA-SHA256',p.signed,key,p.signature))invalid();
- if(flow.enrollment||flow.checkout){
+ if(flow.enrollment||flow.checkout||privateProofEmail){
   if(config.name!=='google'||c.email_verified!==true||!text(c.email,254)||!(/^[^\s@]+@[^\s@]+\.[^\s@]+$/).test(c.email))invalid();
   return {issuer,subject:c.sub,verifiedEmail:c.email};
  }
@@ -103,29 +103,31 @@ export function createSocialProtocol({origin,providers,fetcher=fetch,now=Date.no
  function redirectUri(provider){return origin+'/auth/callback/'+provider;}
  return {
   availableProviders:Object.freeze([...configs.keys()]),
-  authorize(provider,{state,nonce,verifier,enrollment=false,principal=false,privateProof=false,chooseGoogleAccount=false}){
+  authorize(provider,{state,nonce,verifier,enrollment=false,principal=false,privateProof=false,privateProofEmail=false,chooseGoogleAccount=false}){
    const config=configs.get(provider);
-   if(!config||typeof principal!=='boolean'||typeof privateProof!=='boolean'||typeof chooseGoogleAccount!=='boolean'||(chooseGoogleAccount&&(provider!=='google'||enrollment||principal||privateProof))||(principal&&privateProof)||typeof state!=='string'||
+   if(!config||typeof principal!=='boolean'||typeof privateProof!=='boolean'||typeof privateProofEmail!=='boolean'||
+    (privateProofEmail&&!privateProof)||typeof chooseGoogleAccount!=='boolean'||(chooseGoogleAccount&&(provider!=='google'||enrollment||principal||privateProof))||(principal&&privateProof)||typeof state!=='string'||
     (principal?(provider!=='google'||enrollment||!/^platform\.[A-Za-z0-9_-]{43}$/.test(state)):privateProof?(provider!=='google'||enrollment||!/^proof\.[A-Za-z0-9_-]{43}$/.test(state)):!flowValue.test(state))||
     !flowValue.test(nonce)||!flowValue.test(verifier))invalid();
    const dest=new URL(config.authorize),params={client_id:config.clientId,redirect_uri:redirectUri(provider),response_type:'code',response_mode:config.mode,state,nonce};
    if(enrollment&&provider!=='google')invalid();
-   if(provider!=='apple')params.scope=enrollment?'openid email':'openid';
+   if(provider!=='apple')params.scope=enrollment||privateProofEmail?'openid email':'openid';
    if(enrollment||principal||privateProof||chooseGoogleAccount)params.prompt='select_account';
    if(config.pkce){params.code_challenge=createHash('sha256').update(verifier).digest('base64url');params.code_challenge_method='S256';}
    for(const [k,v] of Object.entries(params))dest.searchParams.set(k,v);
    return dest.href;
   },
-  async exchange(provider,{code,flow}){
+  async exchange(provider,{code,flow,privateProofEmail=false}){
    const config=configs.get(provider);
-   if(!config||!text(code,4096)||!plain(flow)||flow.provider!==provider||!flowValue.test(flow.verifier)||!Number.isFinite(flow.createdAt)||now()-flow.createdAt>300000||flow.createdAt>now()+1000)invalid();
+   if(!config||typeof privateProofEmail!=='boolean'||
+      (privateProofEmail&&(provider!=='google'||flow?.enrollment||flow?.checkout))||!text(code,4096)||!plain(flow)||flow.provider!==provider||!flowValue.test(flow.verifier)||!Number.isFinite(flow.createdAt)||now()-flow.createdAt>300000||flow.createdAt>now()+1000)invalid();
    const secret=provider==='apple'?appleSecret(config,now()):config.clientSecret;
    const form=new URLSearchParams({grant_type:'authorization_code',client_id:config.clientId,client_secret:secret,code,redirect_uri:redirectUri(provider)});
    if(config.pkce)form.set('code_verifier',flow.verifier);
    const data=await boundedJson(fetcher,config.token,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:form});
    if(Object.hasOwn(data,'error'))invalid();
    // Access and refresh tokens are never persisted, logged or sent to the UI.
-   return verifyIdToken({config,token:data.id_token,flow,fetcher,now:now()});
+   return verifyIdToken({config,token:data.id_token,flow,fetcher,now:now(),privateProofEmail});
   }
  };
 }
