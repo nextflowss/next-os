@@ -21,7 +21,7 @@ export function reconcilePortalHistory(source, expected, day) {
   }
   const counts2={documentsSameTenant:0,documentsIssued:0,documentsSuperseded:0,
     enabledShares:0,revokedShares:0,sharesSameTenant:0,sharesPastContractEnd:0,
-    sharesInconsistent:0,receiptsMatch:0,receiptsOriginRevoked:0,
+    sharesInconsistent:0,receiptsMatch:0,receiptsOriginRevoked:0,receiptsUniqueExactOrigin:0,receiptsAmbiguousDocumentTuple:0,
     documentsWithMultipleMatchingShares:0,shareWithMultipleIssuedDocuments:0,
     sharesHistoricalProjectionOnly:0,activationCandidates:0};
   const company = k=>id(k)&&index.Empresa.has(k);
@@ -71,6 +71,7 @@ export function reconcilePortalHistory(source, expected, day) {
     if(ss.length>1)counts2.documentsWithMultipleMatchingShares+=docs.length;
     if(docs.filter(x=>x.status_documento==='emitido').length>1)counts2.shareWithMultipleIssuedDocuments+=ss.length;
   }
+  const receiptsByDocument=new Map();
   for(const a of index.ContratoAceiteEletronico.values()){
     const doc=index.ContratoDocumento.get(a.contrato_documento_id);
     const s=index.CycleShare.get(a.cycle_share_id);
@@ -83,9 +84,22 @@ export function reconcilePortalHistory(source, expected, day) {
     counts2.receiptsMatch++;
     // A historical receipt may reference a revoked link. It is never authority.
     if(s&&s.enabled===false&&s.revoked_at)counts2.receiptsOriginRevoked++;
-    if(!s||s.empresa_id!==a.empresa_id||s.client_id!==a.cliente_id||
-      (a.ciclo_mensal_id&&s.cycle_id!==a.ciclo_mensal_id)||(a.projeto_id&&s.project_id!==a.projeto_id))
-      add('receipt_origin_scope_unresolved');
+    const anchorContract=s&&validHistoricalShare(s);
+    const anchored=Boolean(anchorContract?.id===a.contrato_id&&
+      ((id(s.cycle_id)&&s.cycle_id===a.ciclo_mensal_id&&!a.projeto_id)||(id(s.project_id)&&s.project_id===a.projeto_id&&!a.ciclo_mensal_id)));
+    if(!anchored)add('receipt_origin_scope_unresolved');
+    const afterRevocation=Boolean(s?.revoked_at&&(!Number.isFinite(Date.parse(s.revoked_at))||
+      Date.parse(a.aceito_em)>=Date.parse(s.revoked_at)));
+    if(afterRevocation)add('receipt_after_or_unresolved_revocation');
+    const candidates=receiptsByDocument.get(doc.id)??[];
+    candidates.push(anchored&&!afterRevocation);
+    receiptsByDocument.set(doc.id,candidates);
+  }
+  for(const candidates of receiptsByDocument.values()){
+    if(candidates.length>1){
+      counts2.receiptsAmbiguousDocumentTuple+=candidates.length;
+      add('receipt_duplicate_document_version_hash');
+    }else if(candidates[0])counts2.receiptsUniqueExactOrigin++;
   }
   return {outcome:'historical_metadata_only',counts,verified:counts2,issues,
     blockers:['verified_immutable_document_and_receipt_objects','entitlement_window_and_expiry',
