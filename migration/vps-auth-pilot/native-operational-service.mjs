@@ -4,6 +4,7 @@ import {NEXTOS_MODULES,PLAN_MAX_MODULES,RESPONSIBILITY_CATEGORIES,resolveAccessP
 import {publicResponsibleProfile} from '../../base44/shared/responsible-users.ts';
 import {createFinanceSettlementAdapter,normalizeNativeSettlement,normalizeNativeReversal} from './native-finance-settlement.mjs';
 import {normalizeFinanceBatch,executeNativeFinanceBatch} from './native-finance-batch.mjs';
+import {copyFinanceReleaseQaMode,checkFinanceReleaseQaMode} from './native-finance-release.mjs';
 import {normalizeNativeAutomation,prepareNativeAutomation} from './native-automation.mjs';
 import {normalizeAgendaCommand,prepareAgendaCommand} from './native-agenda-command.mjs';
 import {crmDuplicateOperations,validateCrmDuplicateIntent,executeCrmDuplicateMarker,canUseCrmDuplicateMarker,validCrmMarkerAuthorization} from './native-crm-duplicate-marker.mjs';
@@ -181,7 +182,7 @@ function makeEntities({db,scope,companyId,write,body,key}){
 }
 // A real PostgreSQL transaction, supplied by the existing native driver adapter.
 // The browser only talks to the same-origin service, not a generic entity API.
-export function createNativeOperationalService({withTransaction,record,key,push,companyIdentityRead=false,withStaffDisplayTransaction,staffDisplayCapability,crmDuplicateMarkerAuthorization,projectTaskLifecycleAuthorization}){
+export function createNativeOperationalService({withTransaction,record,key,push,companyIdentityRead=false,withStaffDisplayTransaction,staffDisplayCapability,crmDuplicateMarkerAuthorization,projectTaskLifecycleAuthorization,financeReleaseQaMode}){
  if(withStaffDisplayTransaction!==undefined&&(typeof withStaffDisplayTransaction!=='function'||withStaffDisplayTransaction===withTransaction))throw TypeError('Separate display name capability required');
  if(staffDisplayCapability!==undefined&&(withStaffDisplayTransaction!==undefined||
     typeof staffDisplayCapability?.read!=='function'||typeof staffDisplayCapability?.append!=='function'))
@@ -189,6 +190,7 @@ export function createNativeOperationalService({withTransaction,record,key,push,
  if(crmDuplicateMarkerAuthorization!==undefined&&!validCrmMarkerAuthorization(crmDuplicateMarkerAuthorization))throw TypeError('Reviewed CRM marker identity required');
  if(projectTaskLifecycleAuthorization!==undefined&&!validProjectTaskNomination(projectTaskLifecycleAuthorization))throw TypeError("Reviewed project task nomination required");
  const projectTaskNomination=projectTaskLifecycleAuthorization===undefined?undefined:Object.freeze({...projectTaskLifecycleAuthorization});
+ const financeQa=copyFinanceReleaseQaMode(financeReleaseQaMode);
  const crmMarkerNomination=crmDuplicateMarkerAuthorization===undefined?undefined:Object.freeze({...crmDuplicateMarkerAuthorization});
  if(typeof withTransaction!=='function'||typeof record!=='function'||!Buffer.isBuffer(key)||key.length!==32)throw TypeError('Dedicated storage, privacy audit and key required');
  const secret=Buffer.from(key);
@@ -369,6 +371,17 @@ export function createNativeOperationalService({withTransaction,record,key,push,
       if(previous.rows.length&&previous.rows[0].fingerprint!==fingerprint)throw fail(409,'COMMAND_REPLAY_CONFLICT');
       if((await db.query('SELECT 1 FROM nextos_native.operational_finance_command WHERE company_id=$1 AND command_id=$2',[body.empresaId,body.commandId])).rows.length)throw fail(409,'COMMAND_REPLAY_CONFLICT');
      }
+    }
+    // This hook exists solely for the isolated QA constructor; no production
+    // runtime setting maps to it. It always exits before mutation adapters.
+    if(financeQa&&(write==='finance'||write==='batch')){
+     try{await checkFinanceReleaseQaMode({db,scope,body,mode:financeQa});}
+     catch(error){
+      if(error?.status===503&&['NATIVE_FINANCE_RELEASE_UNAVAILABLE','NATIVE_FINANCE_QA_WRONG_DATABASE','NATIVE_FINANCE_QA_GATE_OPEN'].includes(error.code))
+       return reply(503,error.code);
+      throw error;
+     }
+     return reply(503,'NATIVE_FINANCE_QA_DRY_RUN');
     }
     const runCore=async(operationBody,kind)=>{
      const {entities,readRecord,clientRevision,confirmed}=makeEntities({db,scope,companyId:operationBody.empresaId,write:kind==='task',body:operationBody,key:secret});
