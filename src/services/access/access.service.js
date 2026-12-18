@@ -3,6 +3,17 @@ import { reconcileOperationalCache, getOperationalAccessScope } from "./operatio
 import { appParams } from "@/lib/app-params";
 import { makeBatchPlan, confirmAtomicBatch, moneyCents } from "@/features/os/financeiro/batchSettlement";
 
+const clientArchiveId = value => typeof value === "string" && /^[A-Za-z0-9_-]{1,120}$/.test(value);
+
+function requireClientArchiveScope(empresaId, accessScope) {
+  if (appParams.nativeSession !== true || !clientArchiveId(empresaId) ||
+      !accessScope || accessScope !== getOperationalAccessScope()) {
+    throw new Base44FunctionError("O acesso mudou. Selecione novamente a empresa e o cliente.", {
+      status: 403, code: "CRM_ARCHIVE_SCOPE_CHANGED",
+    });
+  }
+}
+
 function requireRecords(value) {
   if (!Array.isArray(value)) {
     throw new Base44FunctionError("A consulta não retornou uma lista válida. Tente novamente.", {
@@ -287,6 +298,43 @@ export const authorizedDataService = {
   async getCompanyBranding() {
     const result = await invoke("nextosAuthorizedData", { operation: "get_company_branding" });
     return result?.companyBranding || {};
+  },
+  async listNativeArchivedClients({ empresaId, accessScope }) {
+    requireClientArchiveScope(empresaId, accessScope);
+    const result = await invoke("nextosAuthorizedData", {
+      operation: "list_resources", empresaId, resources: ["Cliente"], sort: { Cliente: "-arquivado_em" },
+    });
+    requireClientArchiveScope(empresaId, accessScope);
+    const rows = requireRecords(result?.resources?.Cliente);
+    if (rows.some(row => !clientArchiveId(row?.id) || row.empresa_id !== empresaId)) {
+      throw new Base44FunctionError("A consulta de clientes não confirmou a empresa selecionada.", {
+        status: 503, code: "CRM_ARCHIVE_SCOPE_MISMATCH",
+      });
+    }
+    // A visão de recuperação não precisa de CPF, endereço ou dados de contato.
+    return rows.filter(row => row.arquivado === true).map(
+      ({ id, nome, nome_fantasia, razao_social, arquivado_em }) => ({ id, nome, nome_fantasia, razao_social, arquivado_em })
+    );
+  },
+  async restoreNativeClient({ id, empresaId, commandId, accessScope }) {
+    requireClientArchiveScope(empresaId, accessScope);
+    if (!clientArchiveId(id) || typeof commandId !== "string" ||
+        !/^crm-restore:[A-Za-z0-9_-]{8,80}$/.test(commandId)) {
+      throw new Base44FunctionError("Referência inválida de restauração.", { status: 400, code: "CRM_RESTORE_INVALID" });
+    }
+    const result = await invoke("nextosAuthorizedData", {
+      operation: "command", resource: "Cliente", action: "restore", id, empresaId, commandId,
+      data: { arquivado: false },
+    });
+    const record = result?.record;
+    if (result?.auditRecorded !== true || record?.id !== id || record?.empresa_id !== empresaId || record?.arquivado !== false) {
+      throw new Base44FunctionError("O servidor não confirmou a restauração. Tente novamente nesta janela.", {
+        status: 503, code: "MUTATION_UNCONFIRMED",
+      });
+    }
+    backendAuditedRecords.add(record);
+    await reconcileOperationalCache("Cliente", record, undefined, accessScope).catch(() => undefined);
+    return record;
   },
   async getRecord(resource, id) {
     const result = await invoke("nextosAuthorizedData", { operation: "get_record", resource, id });

@@ -4,6 +4,9 @@ import { Link, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { AlertTriangle, Plus, RefreshCw } from "lucide-react";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/shared/PageState";
+import { ArchivedClients } from "@/features/os/clientes/ArchivedClients";
+import { appParams } from "@/lib/app-params";
+import { getOperationalAccessScope } from "@/services/access/operational-cache";
 import { ClienteModal } from "@/features/os/clientes/ClienteModal";
 import { useClientesPageData } from "@/hooks/next-os/useNextOS";
 import { CLIENT_ORIGIN_OPTIONS } from "@/lib/next-os-constants";
@@ -26,12 +29,17 @@ const VIEW_PRESETS = [
     { id: "cadastro_manual", label: "Manual" },
 ];
 export default function OSClientes() {
-    const { canPerform, canAccessModule } = useAuth();
+    const { canPerform, canAccessModule, empresaId, switchingWorkspace } = useAuth();
+    const archiveScope = appParams.nativeSession === true && !switchingWorkspace && empresaId &&
+        canPerform("restore", "Cliente") ? getOperationalAccessScope() : "";
+    const filterOptions = archiveScope ? [...VIEW_PRESETS, { id: "arquivados", label: "Arquivados" }] : VIEW_PRESETS;
     const [params, setParams] = useSearchParams();
     const focusedClient = params.get("cliente") || "";
     const clearFocus = () => { const next = new URLSearchParams(params); next.delete("cliente"); setParams(next); };
     const [search, setSearch] = useState("");
-    const [view, setView] = useState("ativo");
+    const [selectedView, setView] = useState("ativo");
+    const view = selectedView === "arquivados" && !archiveScope ? "ativo" : selectedView;
+    const archiveView = !focusedClient && view === "arquivados" && Boolean(archiveScope);
     const [selectedCliente, setSelectedCliente] = useState(null);
     const [modalOpen, setModalOpen] = useState(false);
     const { clientes, stats, isLoading, isFetching, error, refetchAll, getContractCount } = useClientesPageData();
@@ -73,13 +81,14 @@ export default function OSClientes() {
     return (<div className="os-page">
       <ListToolbar title="CRM" search={search} onSearchChange={setSearch} searchLabel="Buscar clientes por nome, e-mail, telefone ou cidade"
         actions={<>
-          <button type="button" aria-label="Atualizar clientes" title="Atualizar" onClick={() => void refetchAll()} disabled={isFetching} className="os-toolbar-icon"><RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} /></button>
-          {canPerform("create", "Cliente") ? <button type="button" aria-label="Novo cliente" onClick={handleCreate} className="os-toolbar-primary"><Plus className="h-4 w-4" /> Novo</button> : null}
+          {!archiveView ? <button type="button" aria-label="Atualizar clientes" title="Atualizar" onClick={() => void refetchAll()} disabled={isFetching} className="os-toolbar-icon"><RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} /></button> : null}
+          {!archiveView && canPerform("create", "Cliente") ? <button type="button" aria-label="Novo cliente" onClick={handleCreate} className="os-toolbar-primary"><Plus className="h-4 w-4" /> Novo</button> : null}
         </>}
-        controls={<CompactFilterSelect label="Filtrar clientes" value={view} onChange={setView} options={VIEW_PRESETS} />}
+        controls={<CompactFilterSelect label="Filtrar clientes" value={view} onChange={setView} options={filterOptions} />}
       />
 
       {focusedClient ? <div className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-border bg-card p-3 text-sm"><span>Cliente solicitado</span><button type="button" onClick={clearFocus} className="font-semibold text-next-pink">Ver todos os clientes</button></div> : null}
+      {archiveView ? <ArchivedClients key={archiveScope} empresaId={empresaId} accessScope={archiveScope} search={search} /> : <>
       <MetricGrid className="sm:grid-cols-3" items={[
             { label: "Total", value: stats.total },
             { label: "Leads", value: stats.leads },
@@ -167,5 +176,6 @@ export default function OSClientes() {
         cliente={selectedCliente}
         onClienteUpdated={(driveData) => setSelectedCliente((current) => current ? { ...current, ...driveData } : current)}
       />
+      </>}
     </div>);
 }
