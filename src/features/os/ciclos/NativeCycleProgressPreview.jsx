@@ -54,8 +54,10 @@ export function NativeCycleProgressPreview({ empresaId, cycleId, onClose, onSave
         return;
       }
       setIntent({ plan, commandId: crypto.randomUUID() });
-    } catch {
-      setFeedback({ ok: false, text: "Este ciclo não pode ser salvo automaticamente. A prévia continua disponível." });
+    } catch (error) {
+      setFeedback({ ok: false, text: error?.code === "CYCLE_CURRENT_WINDOW_REQUIRED"
+        ? "O recálculo só pode ser salvo durante a vigência do ciclo e do contrato."
+        : "Este ciclo não pode ser salvo automaticamente. A prévia continua disponível." });
     } finally {
       setBusy(false);
       inFlight.current = false;
@@ -87,7 +89,10 @@ export function NativeCycleProgressPreview({ empresaId, cycleId, onClose, onSave
       }
       if (onSaved) void Promise.resolve().then(onSaved).catch(() => {});
     } catch (error) {
-      if (["CYCLE_REVISION_CHANGED", "CYCLE_REVIEW_CHANGED"].includes(error?.code)) {
+      if (error?.code === "CYCLE_CURRENT_WINDOW_REQUIRED") {
+        setIntent(null);
+        setFeedback({ ok: false, text: "O ciclo ou contrato saiu da vigência. Nenhuma alteração foi gravada." });
+      } else if (["CYCLE_REVISION_CHANGED", "CYCLE_REVIEW_CHANGED"].includes(error?.code)) {
         setIntent(null);
         setFeedback({ ok: false, text: "O ciclo mudou. Confira um novo recálculo antes de salvar." });
       } else {

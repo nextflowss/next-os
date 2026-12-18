@@ -5,6 +5,8 @@ import {isDeepStrictEqual} from 'node:util';
 import {canPerform} from '../../base44/shared/nextos-access.ts';
 import {planNativeCycleReconciliation,reconciliationError} from './native-cycle-reconciliation-plan.mjs';
 import {loadNativeCycleLockedScope} from './native-cycle-locked-scope.mjs';
+import {validCycleReleaseScope} from './native-cycle-release-policy.mjs';
+import {isCurrentCycleReconciliationWindow} from './native-cycle-current-window.mjs';
 
 const id=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(v);
 const rev=v=>typeof v==='string'&&/^[1-9][0-9]{0,18}$/.test(v)&&BigInt(v)<=9223372036854775807n;
@@ -23,13 +25,17 @@ const fail=(code,status)=>{throw reconciliationError(code,status);};
 const exactRow=(result,code)=>{if(result.rows.length!==1)fail(code);return result.rows[0];};
 const safeNumber=v=>Number.isInteger(v)&&v>=0&&v<=100;
 
-export function createNativeManualCycleReconciliation({withTransaction,key,clock=()=>new Date()}){
+export function createNativeManualCycleReconciliation({withTransaction,key,clock=()=>new Date(),releaseScope}){
  // Authentication, profile, gate and company locks are not injectable.
  if(typeof withTransaction!=='function'||!Buffer.isBuffer(key)||key.length!==32)
   throw TypeError('Transactional runtime capability is required');
+ const release=releaseScope===undefined?null:Object.freeze({...releaseScope});
+ if(releaseScope!==undefined&&!validCycleReleaseScope(releaseScope))throw TypeError('Nominal cycle permission required');
  return async({token,body,review=false}={})=>{
   if(typeof token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(token))fail('UNAUTHENTICATED',401);
   if(!validBody(body,review))fail('INVALID_CYCLE_RECONCILIATION',400);
+  if(release&&(body.empresaId!==release.companyId||body.cycleId!==release.cycleId))fail('FORBIDDEN',403);
+  if(release&&!review&&!body.confirmedPlan)fail('INVALID_CYCLE_RECONCILIATION',400);
   try{
    return await withTransaction(async db=>{
     // READ COMMITTED is intentional. Each read after the NOWAIT fences sees
@@ -37,12 +43,12 @@ export function createNativeManualCycleReconciliation({withTransaction,key,clock
     await db.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
     await db.query("SET LOCAL lock_timeout='250ms'");
     await db.query("SET LOCAL statement_timeout='10s'");
-    const scope=await loadNativeCycleLockedScope({db,token,companyId:body.empresaId,cycleId:body.cycleId});
+    const scope=await loadNativeCycleLockedScope({db,token,companyId:body.empresaId,cycleId:body.cycleId,release:release!==null});
     const actor=scope?.user?.id;
     const profile={...scope?.profile,empresa_plano:scope?.company?.plano,empresa_is_plataforma:scope?.company?.is_plataforma===true};
     // Conservatively keep this one-graph action for authenticated internal
     // administrators only. Production ownership is not inferred.
-    if(!id(actor)||scope?.company?.id!==body.empresaId||profile.empresa_id!==body.empresaId||profile.user_id!==actor||
+    if((release&&(release.actorId!==actor||release.profileId!==profile.id))||!id(actor)||scope?.company?.id!==body.empresaId||profile.empresa_id!==body.empresaId||profile.user_id!==actor||
       profile.status!=='ativo'||profile.arquivado!==false||profile.papel!=='admin'||
       !['CicloMensal','PecaConteudo','Tarefa'].every(resource=>canPerform(profile,'update',resource)))fail('FORBIDDEN',403);
     const {empresaId:company,cycleId,expectedRevision,commandId,confirmedPlan}=body;
@@ -75,7 +81,11 @@ export function createNativeManualCycleReconciliation({withTransaction,key,clock
     const tasks=(await read('Tarefa','ordem')).rows;
     const pieces=(await read('PecaConteudo','ordem_da_peca')).rows;
     const agenda=(await read('Agenda','data')).rows;
-    const now=clock(),plan=planNativeCycleReconciliation({company,cycle,tasks:tasks.map(x=>x.payload),pieces:pieces.map(x=>x.payload),agenda:agenda.map(x=>x.payload),client,contract,now});
+    const now=clock();
+    // Interactive commands always require both current civil periods. Historical
+    // offline reconciliation has no HTTP entry point and cannot use this path.
+    if((review||confirmedPlan)&&!isCurrentCycleReconciliationWindow({cycle,contract,now}))fail('CYCLE_CURRENT_WINDOW_REQUIRED');
+    const plan=planNativeCycleReconciliation({company,cycle,tasks:tasks.map(x=>x.payload),pieces:pieces.map(x=>x.payload),agenda:agenda.map(x=>x.payload),client,contract,now});
     if(!safeNumber(plan.report.fromPercent)||!safeNumber(plan.report.toPercent))fail('CYCLE_PROGRESS_UNCONFIRMED');
     const planDigest=createHmac('sha256',key).update(JSON.stringify(['cycle-plan-v1',company,cycleId,actor,
       revision,cycle,client,contract,tasks,pieces,agenda,plan.report,semanticFields(plan.cycleEdit),

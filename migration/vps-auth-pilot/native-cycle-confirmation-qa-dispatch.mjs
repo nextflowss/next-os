@@ -1,13 +1,13 @@
-// Injected only by a QA harness. The typed lock capability can only be installed
-// in a disposable database; neither main launcher configures it by default.
+// Only wired when a reviewed nominal capability is supplied. The normal
+// runtime and the sales sandbox do not admit either operation by default.
 import {createNativeManualCycleReconciliation} from './native-cycle-reconciliation.mjs';
 
 const reviewOperation='review_cycle_reconciliation';
 const saveOperation='save_cycle_reconciliation';
 const reply=(status,code)=>Response.json({error:code,code},{status});
 
-export function createCycleConfirmationQaDispatch({executeOperational,withTransaction,key,clock}){
- const reconcile=createNativeManualCycleReconciliation({withTransaction,key,clock});
+export function createCycleConfirmationQaDispatch({executeOperational,withTransaction,key,clock,releaseScope}){
+ const reconcile=createNativeManualCycleReconciliation({withTransaction,key,clock,releaseScope});
  if(typeof executeOperational!=='function')throw TypeError('Existing operational service required');
  return async request=>{
   const body=request?.body;

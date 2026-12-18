@@ -11,14 +11,22 @@ BASE = HERE.parent.parent
 setup = (BASE / 'native-cycle-lock-capability-pg16.py').read_text()
 setup = setup[:setup.index('        other=connect')]
 setup = setup.replace('Path(__file__).resolve().parent', 'BASE')
+release = __import__('os').environ.get('NEXTOS_QA_RELEASE') == '1'
+if release:
+    setup = setup.replace(',"native-cycle-reconciliation-schema"', '')
+    setup = setup.replace("INSERT INTO nextos_native.cycle_reconciliation_gate(company_id,cycle_id)\n VALUES ('A','cy'),('B','cy');", '')
+    setup = setup.replace('"native-cycle-lock-capability.sql"', '"native-cycle-release-schema.sql"')
+    setup = setup.replace('        admin.query(migration)', """        admin.query(migration)
+        admin.query("INSERT INTO nextos_native.cycle_reconciliation_gate(company_id,cycle_id,actor_id,profile_id) VALUES ('A','cy','ida','pfa'),('B','cy','ida','pfa')")""")
+
 run_code = r"""
         admin.query((base / 'native-cycle-progress-preview-schema.sql').read_text())
         admin.query("INSERT INTO nextos_native.cycle_progress_preview_gate VALUES ('A',true)")
         admin.query("GRANT SELECT ON nextos_native.cycle_progress_preview_gate,nextos_native.operational_company TO nextos_app_operational")
         admin.query("UPDATE nextos_native.cycle_reconciliation_gate SET enabled=true WHERE company_id='A'")
         admin.query("UPDATE nextos_native.client SET payload=payload-'arquivado' WHERE company_id='A'")
-        admin.query("INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES ('A','Contrato','cot','{\"id\":\"cot\",\"empresa_id\":\"A\",\"cliente_id\":\"ca\",\"arquivado\":false}')")
-        admin.query("UPDATE nextos_native.operational_record SET payload=payload||'{\"contrato_id\":\"cot\"}' WHERE company_id='A' AND resource='CicloMensal'")
+        admin.query("INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES ('A','Contrato','cot','{\"id\":\"cot\",\"empresa_id\":\"A\",\"cliente_id\":\"ca\",\"arquivado\":false,\"status_contrato\":\"ativo\",\"data_inicio\":\"2026-12-01\",\"data_fim\":\"2027-01-02\"}')")
+        admin.query("UPDATE nextos_native.operational_record SET payload=payload||'{\"contrato_id\":\"cot\",\"periodo_inicio\":\"2026-12-05\",\"periodo_fim\":\"2027-01-02\"}' WHERE company_id='A' AND resource='CicloMensal'")
 
         admin.query("UPDATE nextos_native.operational_record SET payload=payload||'{\"arquivado\":false,\"percentual_do_ciclo\":21,\"status_do_ciclo\":\"planejamento\",\"status_override_ativo\":true}' WHERE resource='CicloMensal'")
         admin.query("UPDATE nextos_native.operational_record SET payload=payload||'{\"arquivado\":false,\"status\":\"concluida\",\"tipo\":\"planejamento\"}' WHERE record_id='ta'")
@@ -69,7 +77,10 @@ run_code = r"""
                         continue
                     sql,args=msg['sql'],msg['args']
                     try:
-                        if msg.get('inspect'):
+                        if msg.get('inspect') == 'disable-nominal-gate':
+                            assert sql == 'QA OPERATOR DISABLE' and args == []
+                            sql = "UPDATE nextos_native.cycle_reconciliation_gate SET enabled=false WHERE company_id='A' AND cycle_id='cy' AND enabled RETURNING enabled"
+                        elif msg.get('inspect'):
                             assert sql.startswith('SELECT ') and ';' not in sql
                         response=q(admin if msg.get('inspect') else runtime,sql,args)
                     except DatabaseFailure as error:

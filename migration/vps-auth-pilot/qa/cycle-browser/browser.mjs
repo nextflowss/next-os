@@ -8,6 +8,7 @@ import {build} from 'esbuild';
 import {pathToFileURL} from 'node:url';
 import {createNativeOperationalHttp} from '../../native-operational-http.mjs';
 import {runCycleProgressPreview} from '../../native-cycle-progress-preview.mjs';
+import {cycleReleaseRoleCheck} from '../../native-cycle-release-policy.mjs';
 import {createCycleConfirmationQaDispatch} from '../../native-cycle-confirmation-qa-dispatch.mjs';
 
 const [, ,dir, chromiumPath, playwrightEntry]=process.argv;
@@ -25,6 +26,7 @@ const query=(sql,args=[],inspect=false)=>{
  return call;
 };
 const db={query};
+let clockInstant='2026-12-18T12:00:00Z';
 const executeOperational=async({token,body})=>{
  try{
   if(body?.operation!=='preview_cycle_progress')return Response.json({}, {status:404});
@@ -33,7 +35,13 @@ const executeOperational=async({token,body})=>{
   return Response.json(result);
  }catch(e){return Response.json({code:e.code??'UNEXPECTED'}, {status:e.status??503});}
 };
-const accept=createCycleConfirmationQaDispatch({executeOperational,key:randomBytes(32),clock:()=>new Date('2026-12-18T12:00:00Z'),
+const release=process.env.NEXTOS_QA_RELEASE==='1';
+if(release){
+ const role=await query(cycleReleaseRoleCheck);
+ assert.deepEqual(role.rows,[{database:'nextos_migration_cycle_qa_disposable',allowed:true}]);
+}
+const accept=createCycleConfirmationQaDispatch({executeOperational,
+ ...(release?{releaseScope:{companyId:'A',cycleId:'cy',actorId:'ida',profileId:'pfa'}}:{}),key:randomBytes(32),clock:()=>new Date(clockInstant),
  withTransaction:async fn=>{
   await query('BEGIN');
   try{const result=await fn(db);await query('COMMIT');return result;}
@@ -97,6 +105,13 @@ try{
  assert.equal(await page.getByRole('button',{name:'Confirmar e salvar'}).count(),0);
  await page.getByRole('button',{name:'Revisar recálculo'}).click();
  await page.getByText('Progresso a salvar: 21% → 50%.').waitFor();
+ clockInstant='2027-01-03T03:00:00Z';
+ await page.getByRole('button',{name:'Confirmar e salvar'}).click();
+ await page.getByText('O ciclo ou contrato saiu da vigência. Nenhuma alteração foi gravada.').waitFor();
+ assert.equal((await query('SELECT count(*) AS count FROM nextos_native.cycle_reconciliation_receipt',[],true)).rows[0].count,0);
+ clockInstant='2026-12-18T12:00:00Z';
+ await page.getByRole('button',{name:'Revisar recálculo'}).click();
+ await page.getByText('Progresso a salvar: 21% → 50%.').waitFor();
  // Revision of a related task changes without changing its visible result.
  await query("UPDATE nextos_native.operational_record SET revision=revision+1 WHERE record_id='ta'",[]);
  await page.getByRole('button',{name:'Confirmar e salvar'}).click();
@@ -127,5 +142,14 @@ try{
  const {rows}=await query("SELECT company_id,revision::text,payload->>'percentual_do_ciclo' AS pct,payload->>'status_do_ciclo' AS status FROM nextos_native.operational_record WHERE resource='CicloMensal' ORDER BY company_id",[],true);
  assert.deepEqual(rows,[{company_id:'A',revision:'2',pct:'50',status:'planejamento'},{company_id:'B',revision:'1',pct:'21',status:'planejamento'}]);
  assert.equal((await query('SELECT count(*) AS count FROM nextos_native.cycle_reconciliation_receipt',[],true)).rows[0].count,1);
- console.log(JSON.stringify({pass:'CHROMIUM_PG16_CYCLE_21_TO_50_REOPEN_REPLAY_STALE_ROLE_TENANT_OK'}));
+ // Feature rollback: pending and replayed writes close while the preview
+ // and already committed custody receipt remain intact.
+ const rollback=await query('QA OPERATOR DISABLE',[],'disable-nominal-gate');
+ assert.deepEqual(rollback.rows,[{enabled:false}]);
+ assert.equal((await command(payload)).status,403);
+ assert.equal((await command({operation:'review_cycle_reconciliation',empresaId:'A',cycleId:'cy'})).status,403);
+ await page.locator('#open').click();await cycle.getByText('50%').waitFor();
+ assert.deepEqual((await query("SELECT company_id,revision::text,payload->>'percentual_do_ciclo' AS pct,payload->>'status_do_ciclo' AS status FROM nextos_native.operational_record WHERE resource='CicloMensal' ORDER BY company_id",[],true)).rows,rows);
+ assert.equal((await query('SELECT count(*) AS count FROM nextos_native.cycle_reconciliation_receipt',[],true)).rows[0].count,1);
+ console.log(JSON.stringify({pass:'CHROMIUM_PG16_CYCLE_21_TO_50_REOPEN_REPLAY_STALE_ROLE_TENANT_EXPIRY_ROLLBACK_OK'}));
 }finally{await browser?.close();server.closeAllConnections();server.close();replies.return();process.stdin.pause();process.stdin.unref();}
