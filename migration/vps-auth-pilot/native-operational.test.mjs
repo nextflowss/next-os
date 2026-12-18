@@ -45,12 +45,12 @@ async function harness(t,{push,staffDisplayNameEdit}={}){
  const audit=[];let failAudit=false;
  const tx=async fn=>{await db.query('BEGIN');try{const value=await fn(db);await db.query('COMMIT');return value;}catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}};
  const poolsUsed=[];let displayOffline=false;
- let markerNomination,projectTaskNomination;
- const buildExecute=()=>createNativeOperationalService({withTransaction:fn=>{poolsUsed.push('operational');return tx(fn);},key:Buffer.alloc(32,7),push,crmDuplicateMarkerAuthorization:markerNomination,projectTaskLifecycleAuthorization:projectTaskNomination,
+ let markerNomination,projectTaskNomination,manualAgendaNomination;
+ const buildExecute=()=>createNativeOperationalService({withTransaction:fn=>{poolsUsed.push('operational');return tx(fn);},key:Buffer.alloc(32,7),push,crmDuplicateMarkerAuthorization:markerNomination,projectTaskLifecycleAuthorization:projectTaskNomination,manualAgendaAuthorization:manualAgendaNomination,
   withStaffDisplayTransaction:staffDisplayNameEdit?fn=>{poolsUsed.push('display');if(displayOffline)throw Error('offline');return tx(fn);}:undefined,record:async event=>{if(failAudit)throw Error('offline');audit.push(event);}});
  let execute=buildExecute();
  const call=async(body,raw=token)=>{const r=await execute({token:raw,body:Object.fromEntries(Object.entries({empresaId:scopeId,...body}).filter(([,v])=>v!==undefined))});return {status:r.status,body:await r.json()};};
- return {db,executeDirect:(body,raw)=>execute({body,token:raw}),setMarkerNomination:authorization=>{markerNomination=authorization;execute=buildExecute();},setProjectTaskNomination:authorization=>{projectTaskNomination=authorization;execute=buildExecute();},exec:statement=>engine.exec(statement),call,finance:t2,audit,poolsUsed,displayOffline:()=>displayOffline=true,failAudit:()=>failAudit=true,restoreAudit:()=>failAudit=false};
+ return {db,executeDirect:(body,raw)=>execute({body,token:raw}),setMarkerNomination:authorization=>{markerNomination=authorization;execute=buildExecute();},setProjectTaskNomination:authorization=>{projectTaskNomination=authorization;execute=buildExecute();},setManualAgendaNomination:authorization=>{manualAgendaNomination=authorization;execute=buildExecute();},exec:statement=>engine.exec(statement),call,finance:t2,audit,poolsUsed,displayOffline:()=>displayOffline=true,failAudit:()=>failAudit=true,restoreAudit:()=>failAudit=false};
 }
 test('original rules on native SQL preserve scoped tasks, cycles, contracts and finance',async t=>{
  const h=await harness(t);
@@ -986,4 +986,53 @@ test('nominal pending project task authorization keeps generic gates off, persis
  assert.deepEqual((await h.db.query('SELECT payload FROM nextos_native.client WHERE company_id=$1 AND client_id=$2',[scopeId,client.id])).rows,[{payload:legacy}]);
  await h.db.query("UPDATE nextos_auth.membership SET enabled=false WHERE company_id=$1 AND identity_id='prod'",[scopeId]);
  assert.equal((await h.call(edit)).status,403);
+});
+
+
+test('nominal local Agenda persists once without opening its Calendar gate',async t=>{
+ const h=await harness(t);
+ const profileDigest=(await h.db.query("SELECT encode(sha256(convert_to(payload::text,'UTF8')),'hex') AS digest FROM nextos_native.operational_profile WHERE identity_id='prod'")).rows[0].digest;
+ const nomination={companyId:scopeId,identityId:'prod',profileId:'access-prod',projectId:'agenda-project',profileDigest};
+ await h.db.query('INSERT INTO nextos_native.agenda_gate VALUES($1,false)',[scopeId]);
+ const client=make('Cliente','agenda-client',scopeId,{nome:'Cliente QA',tipo_pessoa:'pf',status:'ativo'});
+ await h.db.query('INSERT INTO nextos_native.client(company_id,client_id,payload) VALUES($1,$2,$3::jsonb)',[scopeId,client.id,JSON.stringify(client.payload)]);
+ const project=make('Projeto','agenda-project',scopeId,{titulo:'Projeto QA',status:'em_andamento',cliente_id:client.id});
+ await h.db.query("INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES($1,'Projeto',$2,$3::jsonb)",[scopeId,project.id,JSON.stringify(project.payload)]);
+ const data={titulo:'Reunião interna QA',tipo:'reuniao',cliente_id:client.id,projeto_id:project.id,responsavel_id:'access-prod',data:'2026-12-28',hora_inicio:'09:00',hora_fim:'10:00',status:'agendado'};
+ const body={operation:'command',resource:'Agenda',action:'create',commandId:'agenda-local:4b103e31-97d8-421c-8d35-3e6c0a5584de',data};
+ assert.equal((await h.call(body)).status,503);
+ assert.equal((await h.call({operation:'resolve_current_access'})).body.nativeManualAgenda,undefined);
+ h.setManualAgendaNomination({...nomination,profileDigest:'0'.repeat(64)});
+ assert.equal((await h.call(body)).status,503);
+ h.setManualAgendaNomination(nomination);
+ assert.deepEqual((await h.call({operation:'resolve_current_access'})).body.nativeManualAgenda,{projectId:project.id,profileId:'access-prod'});
+ assert.equal((await h.call({operation:'resolve_current_access'},h.finance)).body.nativeManualAgenda,undefined);
+ await h.db.query('UPDATE nextos_native.agenda_gate SET write_ready=true');
+ assert.equal((await h.call({operation:'resolve_current_access'})).body.nativeManualAgenda,undefined);
+ assert.equal((await h.call(body)).status,503);
+ await h.db.query('UPDATE nextos_native.agenda_gate SET write_ready=false');
+ assert.equal((await h.call(body,h.finance)).status,403);
+ assert.equal((await h.call({...body,empresaId:otherId})).status,403);
+ assert.equal((await h.call({...body,data:{...data,responsavel_id:'access-fin'}})).status,409);
+ assert.equal((await h.call({...body,data:{...data,projeto_id:'another-project'}})).status,409);
+ assert.equal((await h.call({...body,data:{...data,tarefa_id:'task'}})).status,409);
+ assert.equal((await h.call({...body,data:{...data,hora_fim:'08:00'}})).status,422);
+ h.failAudit();assert.equal((await h.call(body)).status,503);h.restoreAudit();
+ assert.equal((await h.db.query("SELECT count(*)::int AS n FROM nextos_native.operational_record WHERE resource='Agenda'")).rows[0].n,0);
+ const first=await h.call(body);
+ assert.equal(first.status,200,JSON.stringify(first.body));
+ assert.deepEqual(first.body.googleSync,{attempted:false,synced:false,queued:false,status:'local_only'});
+ const id=first.body.record.id;
+ assert.equal((await h.call({operation:'get_record',resource:'Agenda',id})).body.record.titulo,data.titulo);
+ const replay=await h.call(body);assert.equal(replay.status,200,JSON.stringify(replay.body));assert.equal(replay.body.record.id,id);
+ assert.equal(replay.body.idempotentReplay,true);
+ assert.equal((await h.call({...body,data:{...data,titulo:'different'}})).status,409);
+ assert.equal((await h.call({...body,action:'update',id,commandId:'agenda-local:bb103e31-97d8-421c-8d35-3e6c0a5584de',data:{titulo:'different'}})).status,403);
+ assert.equal((await h.db.query('SELECT count(*)::int AS n FROM nextos_native.calendar_sync_job')).rows[0].n,0);
+ assert.equal((await h.db.query('SELECT count(*)::int AS n FROM nextos_native.agenda_command')).rows[0].n,1);
+ h.setManualAgendaNomination(undefined);
+ await h.db.query('UPDATE nextos_native.agenda_gate SET write_ready=true');
+ // A stale local-only request is never eligible for reclassification as an external write.
+ assert.equal((await h.call(body)).status,503);
+ assert.equal((await h.db.query('SELECT count(*)::int AS n FROM nextos_native.calendar_sync_job')).rows[0].n,0);
 });
