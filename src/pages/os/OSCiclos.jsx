@@ -756,7 +756,7 @@ export default function OSCiclos() {
 
       {previewedCycle ? (
         <NativeCycleProgressPreview key={JSON.stringify([empresaId, previewedCycle.id])}
-          empresaId={empresaId} cycleId={previewedCycle.id} onClose={() => setProgressPreviewTarget(null)} />
+          empresaId={empresaId} cycleId={previewedCycle.id} onSaved={load} onClose={() => setProgressPreviewTarget(null)} />
       ) : null}
 
       {modal ? <CicloModal modal={modal} contratos={contratos} clientes={clientes} catalogo={catalogo} papel={papel} onClose={() => setModal(null)} onSave={load} /> : null}

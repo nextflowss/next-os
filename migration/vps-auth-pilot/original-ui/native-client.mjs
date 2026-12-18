@@ -3,7 +3,7 @@ const denied=()=>Object.assign(new Error('Operação ainda não integrada ao Nex
 const unavailable=()=>Promise.reject(denied());
 const validObject=v=>v&&typeof v==='object'&&!Array.isArray(v);
 const api='/api/v1/native/authorized-data';
-const operations=new Set(['list_resources','list_related_records','get_record','get_crm_duplicate_marker','set_crm_duplicate_marker','list_financial_settlements','list_time_entries','get_company_branding','get_proposal_company_identity','settle_financial','reverse_financial','settle_financial_batch','generate_contract_financial','create_recurring_tasks','preview_cycle_progress','get_project_piece_metadata','update_project_piece_metadata','command']);
+const operations=new Set(['list_resources','list_related_records','get_record','get_crm_duplicate_marker','set_crm_duplicate_marker','list_financial_settlements','list_time_entries','get_company_branding','get_proposal_company_identity','settle_financial','reverse_financial','settle_financial_batch','generate_contract_financial','create_recurring_tasks','preview_cycle_progress','review_cycle_reconciliation','save_cycle_reconciliation','get_project_piece_metadata','update_project_piece_metadata','command']);
 export function createNativeClient({transport=globalThis.fetch?.bind(globalThis),navigate=path=>globalThis.window?.location.replace(path)}={}){
  let loginRequested=false;
  function requireLogin(){
