@@ -16,7 +16,11 @@ status and automation paths remain separate.
 
 This slice creates only a pending, unlinked-to-cycle/dependency/deliverable
 task of type Outro, with the named operator as sole responsible profile, under
-one active reviewed project and its reconciled customer. It updates only
+one active reviewed project and its reconciled customer. If the canonical
+legacy client lacks the archived property, require a matching same-company
+listing row (identity, name, person type and status) explicitly not archived.
+Absent or divergent projections and explicit null/true are rejected without
+changing the canonical data. It updates only
 title, due date, priority, description, checklist or estimate on a task created
 under this release, still pending and matching that scope. Imported rows are
 not implicitly elected because they resemble new tasks. No edits to files,

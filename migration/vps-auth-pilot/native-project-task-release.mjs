@@ -38,7 +38,21 @@ export async function prepareNominatedProjectTask({db,scope,body,authorization,r
  if(!project||project.arquivado!==false||!activeProjectStates.has(project.status)||!id(project.cliente_id))
   fail(409,'PROJECT_TASK_PROJECT_UNAVAILABLE');
  const client=await readRecord('Cliente',project.cliente_id);
- if(!client||client.arquivado!==false)fail(409,'PROJECT_TASK_PROJECT_UNAVAILABLE');
+ if(!client||client.id!==project.cliente_id||client.empresa_id!==company)
+  fail(409,'PROJECT_TASK_PROJECT_UNAVAILABLE');
+ if(Object.hasOwn(client,'arquivado')){
+  if(client.arquivado!==false)fail(409,'PROJECT_TASK_PROJECT_UNAVAILABLE');
+ }else{
+  // Imported legacy clients can lack the property. Missing is not false:
+  // require the independent reconciled listing to match the canonical tuple,
+  // state and business fields. Never backfill or overwrite the source payload.
+  const {rows:projections}=await db.query(`SELECT company_id,client_id,display_name,person_type,status,archived
+    FROM nextos_read_model.client_summary WHERE company_id=$1 AND client_id=$2`,[company,client.id]);
+  const summary=projections.length===1?projections[0]:null;
+  if(!summary||summary.company_id!==company||summary.client_id!==client.id||summary.archived!==false||
+     summary.display_name!==client.nome||summary.person_type!==client.tipo_pessoa||summary.status!==client.status)
+   fail(409,'PROJECT_TASK_PROJECT_UNAVAILABLE');
+ }
  const assigned=task=>task.responsavel_id===profile.id&&(task.responsaveis_ids===undefined||
   Array.isArray(task.responsaveis_ids)&&task.responsaveis_ids.length===1&&task.responsaveis_ids[0]===profile.id);
  const bound=task=>task.projeto_id===project.id&&task.cliente_id===project.cliente_id&&assigned(task)&&

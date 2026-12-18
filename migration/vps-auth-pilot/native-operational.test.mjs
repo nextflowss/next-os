@@ -926,6 +926,24 @@ test('nominal pending project task authorization keeps generic gates off, persis
  assert.equal((await h.call(cmd)).status,503);
  h.setProjectTaskNomination(nominal);
 
+ const denials=async()=>assert.equal((await h.call(cmd)).body.code,'PROJECT_TASK_PROJECT_UNAVAILABLE');
+ const canonical=state=>h.db.query('UPDATE nextos_native.client SET payload=$3::jsonb WHERE company_id=$1 AND client_id=$2',
+   [scopeId,client.id,JSON.stringify(state)]);
+ const {arquivado:_,...legacy}=client;
+ await canonical(legacy);await denials(); // Absent field and no projection.
+ const projection=(company,name,archived)=>h.db.query(
+   `INSERT INTO nextos_read_model.client_summary VALUES($1,$2,$3,$4,$5,$6)
+      ON CONFLICT(company_id,client_id) DO UPDATE SET display_name=excluded.display_name,archived=excluded.archived`,
+   [company,client.id,name,client.tipo_pessoa,client.status,archived]);
+ await projection(otherId,client.nome,false);await denials(); // Another tenant is never evidence.
+ await projection(scopeId,client.nome,true);await denials();
+ await projection(scopeId,'Nome divergente',false);await denials();
+ await projection(scopeId,client.nome,false);
+ await assert.rejects(canonical({...legacy,arquivado:null}),error=>error.code==='23514');
+ await canonical({...legacy,arquivado:true});await denials();
+ await canonical(legacy);
+ assert.equal((await h.db.query("SELECT count(*)::int AS n FROM nextos_native.module_lifecycle_command WHERE resource='Tarefa'")).rows[0].n,0);
+
  assert.equal((await taskRoute(h,cmd,{token:null})).status,401);
  assert.equal((await taskRoute(h,cmd,{origin:'https://nextflowss.com'})).status,403);
  assert.equal((await taskRoute(h,cmd,{https:false})).status,403);
@@ -952,6 +970,7 @@ test('nominal pending project task authorization keeps generic gates off, persis
  const {rows}=await h.db.query("SELECT payload,revision::int FROM nextos_native.operational_record WHERE company_id=$1 AND resource='Tarefa' AND payload->>'projeto_id'='project' AND record_id<>'imported'",[scopeId]);
  assert.equal(rows.length,1); assert.equal(rows[0].payload.descricao,'Persistiu em PG16'); assert.equal(rows[0].payload.status,'pendente'); assert.equal(rows[0].revision,2);
  assert.equal((await h.db.query("SELECT count(*)::int AS n FROM nextos_native.module_lifecycle_command WHERE resource='Tarefa'")).rows[0].n,2);
+ assert.deepEqual((await h.db.query('SELECT payload FROM nextos_native.client WHERE company_id=$1 AND client_id=$2',[scopeId,client.id])).rows,[{payload:legacy}]);
  await h.db.query("UPDATE nextos_auth.membership SET enabled=false WHERE company_id=$1 AND identity_id='prod'",[scopeId]);
  assert.equal((await h.call(edit)).status,403);
 });
