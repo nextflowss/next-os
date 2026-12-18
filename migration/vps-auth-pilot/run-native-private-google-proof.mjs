@@ -5,11 +5,7 @@ import {constants} from 'node:fs';
 import {lstat,open} from 'node:fs/promises';
 import {join} from 'node:path';
 import {parsePrivateGoogle,verifyPrivateTls} from './native-private-runtime.mjs';
-import {createNativeSocialHttp} from './native-social-http.mjs';
-import {createSocialProtocol} from './native-social-protocol.mjs';
-import {setupReviewedPrivateGoogleProof} from './native-private-google-proof-store.mjs';
-
-const origin='https://nextflowss.com';
+import {parseStandaloneProofSettings,createStandaloneProofHandler} from './native-private-google-proof-launcher.mjs';
 const directory='/run/credentials/nextos-private-proof.service';
 const invalid=()=>Error('PRIVATE_PROOF_SERVICE_INVALID');
 async function read(name,max){
@@ -31,9 +27,8 @@ try{
   const stat=await lstat(folder);
   if(!stat.isDirectory()||stat.uid!==0||(stat.mode&0o022)!==0)throw invalid();
  }
- const settings=JSON.parse(await read('settings',2048));
- if(!settings||Object.keys(settings).length!==2||!/^nextos_proof_[a-z0-9_]{1,42}$/.test(settings.database)||
-  !Number.isInteger(settings.port)||settings.port<1024||settings.port>65535)throw invalid();
+ const settings=parseStandaloneProofSettings(JSON.parse(await read('settings',2048)));
+ const reviewedNominalContext=settings.nominalProof?JSON.parse(await read('reviewed-nominal-context',2048)):undefined;
  const google=parsePrivateGoogle(JSON.parse(await read('google',8192)));
  const password=(await read('database-password',128)).trim();
  if(!/^[a-f0-9]{64}$/.test(password)||password===google.clientSecret)throw invalid();
@@ -41,10 +36,7 @@ try{
  const {default:pg}=await import('pg');
  pool=new pg.Pool({host:'/run/nextos/postgres',port:5432,database:settings.database,user:'nextos_app_private_proof',
   password,max:2,ssl:false,statement_timeout:8000,connectionTimeoutMillis:3000,idleTimeoutMillis:10000});
- const capabilities=await setupReviewedPrivateGoogleProof({pool,database:settings.database});
- const refuse=async()=>{throw invalid();};
- const handler=createNativeSocialHttp({origin,protocol:createSocialProtocol({origin,providers:{google}}),
-  ...capabilities,proofOnly:true,store:{grantFederatedSession:refuse},revokeSessionHash:refuse,record:async()=>{}});
+ const handler=await createStandaloneProofHandler({settings,pool,google,reviewedNominalContext});
  if(mode==='--check')console.log('PRIVATE_GOOGLE_PROOF_CONFIG_OK_NO_LIVE_AUTH');
  else{
   server=createServer({...tls,requestTimeout:20000,headersTimeout:5000,maxHeaderSize:12000},(req,res)=>{

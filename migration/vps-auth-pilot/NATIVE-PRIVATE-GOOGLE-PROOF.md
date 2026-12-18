@@ -153,9 +153,30 @@ corrigido exige outra revisão, nunca editar a expectativa de uma revisão
 já aberta. Só prepare uma cerimônia quando o canal do titular e a
 indicação da conta forem validados por meios independentes.
 
-O launcher existente continua em modo legado, sem caminho para fornecer
-o resolvedor. Nenhuma integração, alteração de credencial ou abertura
-de listener foi realizada. A prova PostgreSQL 16 usa processo single-user
-sem rede e confirma rollback e uso único consecutivo; não mede
-concorrência entre sessões. A implantação exige um procedimento privado
-revisado, contexto protegido e confirmação real pelo titular.
+O launcher principal e o login público continuam inalterados. Apenas o
+launcher separado de prova, em TLS loopback direto, aceita a opção
+`nominalProof: true` no arquivo de credencial `settings`, exigindo um banco
+nominal dedicado. Sem a opção, a configuração legada mantém os dois
+campos originais e não lê a credencial adicional. Não exponha esse
+listener em proxy, DNS ou ingressos públicos.
+
+O operador deve prover nominalmente a credencial `reviewed-nominal-context`
+pelo mecanismo protegido já usado pelo serviço (arquivo regular de
+propriedade root:root, modo 0400/0440, sem symlink). É uma revisão
+imutável de um único titular, confirmada fora da aplicação, com apenas
+`channelRef`, `reviewRef`, `expectedAddress`, `reviewedAtMs` e `expiresAtMs`.
+O id de canal e de revisão precisam corresponder às referências opacas
+revisadas do banco exclusivo. O intervalo de revisão é de até 20 minutos;
+o prazo do canal pareado, revogação do SQL e o state OAuth continuam
+aplicáveis e podem ser menores. Uma nova pessoa exige uma nova revisão
+e credencial separadas, e o titular autentica com a própria conta em seu
+canal privado. Não use o e-mail como prova única, não use contas de
+terceiros e não deixe endereço/credencial em terminal, URL, Git ou logs.
+
+O armazenamento e o launcher podem ser verificados juntos com retorno
+OAuth sintético assinado e provas reais em PostgreSQL descartável.
+Nenhuma montagem, mudança de credencial ou listener de produção foi
+realizada. A prova PostgreSQL 16 usa processo single-user sem rede e
+confirma rollback e uso único consecutivo; não mede concorrência entre
+sessões. Homologação real requer um procedimento privado revisado,
+um contexto protegido verdadeiro e a presença de cada titular.
