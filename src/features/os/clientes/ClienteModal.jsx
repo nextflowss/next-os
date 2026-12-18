@@ -9,11 +9,12 @@ import { clienteFormSchema, getClienteDefaultValues } from "@/features/os/client
 import { useDeleteClienteMutation, useEnsureDriveStructureMutation, useSaveClienteMutation } from "@/hooks/next-os/useNextOS";
 import { BRAZIL_STATES, CLIENT_ORIGIN_OPTIONS } from "@/lib/next-os-constants";
 import { useAuth } from "@/lib/AuthContext";
+import { ClienteDuplicateMarker } from './ClienteDuplicateMarker';
 import { ClientSocialChannelsPanel } from "@/features/os/clientes/ClientSocialChannelsPanel";
 import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 
 export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) {
-    const { canPerform } = useAuth();
+    const { canPerform, empresaId, nativeCapabilities } = useAuth();
     const canSave = canPerform(cliente?.id ? "update" : "create", "Cliente");
     const canArchive = canPerform("archive", "Cliente");
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -315,6 +316,9 @@ export function ClienteModal({ open, onOpenChange, cliente, onClienteUpdated }) 
               </div>
             ) : null}
 
+            {open && cliente?.id && empresaId && nativeCapabilities?.crmDuplicateMarker === true ? (
+              <ClienteDuplicateMarker key={empresaId + ":" + cliente.id} empresaId={empresaId} clientId={cliente.id} />
+            ) : null}
             <FormField label="Observações" error={errors.observacoes?.message}>
               <textarea rows={3} {...register("observacoes")} className={`${formControlClassName} resize-none`}/>
             </FormField>

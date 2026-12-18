@@ -71,7 +71,7 @@ async function main(){
   const {loadNativeSalesAssets}=await import('./native-sales-surface.mjs');
   salesPreview=await loadNativeSalesAssets({dist:join(dirname(fileURLToPath(import.meta.url)),'sales-ui','dist')});
  }
- const handle=await createPrivateHandler({origin,pools,keys,google,firstAccess:settings.firstAccess,googleOnly:settings.googleOnly,assets,portalPdfVersions:settings.portalPdfVersions,readPrivatePdf:pdfStore?.readPrivatePdf,sandbox,salesPreview,platformPrincipal,privatePlatform:privatePlatform?.capability,driveConsent,pushOptOutKey,companyIdentityRead:settings.companyIdentityRead,staffDisplayFunctionPool:staffDisplayPool});
+ const handle=await createPrivateHandler({origin,pools,keys,google,firstAccess:settings.firstAccess,googleOnly:settings.googleOnly,assets,portalPdfVersions:settings.portalPdfVersions,readPrivatePdf:pdfStore?.readPrivatePdf,sandbox,salesPreview,platformPrincipal,privatePlatform:privatePlatform?.capability,driveConsent,pushOptOutKey,companyIdentityRead:settings.companyIdentityRead,crmDuplicateMarkerCompany:settings.crmDuplicateMarkerCompany,staffDisplayFunctionPool:staffDisplayPool});
  if(mode==='--check'){
   console.log(JSON.stringify({status:'private_configuration_checked',publicReady:false,providerVerified:false}));
   return;
