@@ -1954,7 +1954,7 @@ export async function handleRequest(req: Request, deps: AuthorizedDataDependenci
         .map((item: any) => pick(item, [
           "id", "financeiro_origem_id", "baixa_id", "baixa_tipo", "baixa_estorno_de_id",
           "total_previsto", "data_pagamento", "metodo_pagamento", "comprovante_url",
-          "observacoes", "status_pagamento", "created_date", "updated_date",
+          "observacoes", "status_pagamento", "arquivado", "created_date", "updated_date",
         ]));
       return Response.json({ settlements });
     }
