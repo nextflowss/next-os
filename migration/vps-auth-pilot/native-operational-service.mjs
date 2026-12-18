@@ -10,6 +10,7 @@ import {normalizeCrmLifecycle,prepareCrmLifecycle} from './native-crm-lifecycle.
 import {normalizeModuleLifecycle,prepareModuleLifecycle} from './native-module-lifecycle.mjs';
 import {readNativeCompanyIdentity} from './native-company-identity.mjs';
 import {normalizePushRequest,createNativePushRegistry} from './native-push-registration.mjs';
+import {normalizeProjectPieceMetadata,runProjectPieceMetadata} from './native-project-piece-metadata.mjs';
 
 const scopePattern=/^[A-Za-z0-9_-]{1,120}$/;
 const tokenPattern=/^[A-Za-z0-9_-]{43}$/;
@@ -46,6 +47,7 @@ function validatedScope(row,companyId){
 }
 function checkedBody(body,{companyIdentityRead}){
  if(body?.operation==='native_push')return 'push';
+ if(['get_project_piece_metadata','update_project_piece_metadata'].includes(body?.operation))return 'project_piece_metadata';
  if(!plain(body)||!validId(body.empresaId))throw fail(400,'INVALID_NATIVE_SCOPE');
  if(['resolve_current_access','list_access_profiles'].includes(body.operation)&&Object.keys(body).every(k=>['operation','empresaId'].includes(k)))return false;
  if(body.operation==='list_responsible_directory'){
@@ -201,7 +203,7 @@ export function createNativeOperationalService({withTransaction,record,key,push,
     });
    } catch { return reply(503,'NATIVE_SERVICE_UNAVAILABLE'); }
   }
-  let write,batch,automation;try{write=checkedBody(body,{companyIdentityRead});if(write==='finance')body=body.operation==='reverse_financial'?normalizeNativeReversal(body):normalizeNativeSettlement(body);if(write==='batch')batch=normalizeFinanceBatch(body);if(write==='automation')automation=normalizeNativeAutomation(body);if(write==='agenda')body=normalizeAgendaCommand(body);if(write==='crm')body=normalizeCrmLifecycle(body);if(write==='module')body=normalizeModuleLifecycle(body);if(write==='push')body=normalizePushRequest(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
+  let write,batch,automation;try{write=checkedBody(body,{companyIdentityRead});if(write==='finance')body=body.operation==='reverse_financial'?normalizeNativeReversal(body):normalizeNativeSettlement(body);if(write==='batch')batch=normalizeFinanceBatch(body);if(write==='automation')automation=normalizeNativeAutomation(body);if(write==='agenda')body=normalizeAgendaCommand(body);if(write==='crm')body=normalizeCrmLifecycle(body);if(write==='module')body=normalizeModuleLifecycle(body);if(write==='push')body=normalizePushRequest(body);if(write==='project_piece_metadata')body=normalizeProjectPieceMetadata(body);}catch(e){return reply(e.status??400,e.code??'INVALID_NATIVE_REQUEST');}
   try{
    return await withTransaction(async db=>{
     const {rows}=await db.query(nativeScopeSql,[hash(token),body.empresaId]);
@@ -215,6 +217,11 @@ export function createNativeOperationalService({withTransaction,record,key,push,
      const companyIdentity=await readNativeCompanyIdentity(db,body.empresaId,{includeLegal});
      await record({action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId});
      return Response.json(proposal?{companyIdentity}:{companyBranding:companyIdentity});
+    }
+    if(write==='project_piece_metadata'){
+     const payload=await runProjectPieceMetadata({db,scope,body,key:secret});
+     await record({action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId});
+     return Response.json(payload);
     }
     if(body.operation==='list_access_profiles'){
      const actor={...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true};
