@@ -4,7 +4,7 @@ const unavailable=()=>Promise.reject(denied());
 const validObject=v=>v&&typeof v==='object'&&!Array.isArray(v);
 const api='/api/v1/native/authorized-data';
 const operations=new Set(['list_resources','list_related_records','get_record','list_financial_settlements','list_time_entries','get_company_branding','get_proposal_company_identity','settle_financial','reverse_financial','settle_financial_batch','generate_contract_financial','create_recurring_tasks','command']);
-export function createNativeClient({transport=globalThis.fetch?.bind(globalThis),navigate=path=>window.location.assign(path)}={}){
+export function createNativeClient({transport=globalThis.fetch?.bind(globalThis),navigate=path=>globalThis.window?.location.assign(path)}={}){
  let loginRequested=false;
  function requireLogin(){
   if(!loginRequested){loginRequested=true;navigate('/entrar');}
