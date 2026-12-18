@@ -78,3 +78,30 @@ describe("salvamento real do modal de agenda", () => {
     expect(mocks.command.mock.calls[1][2].commandId).toBe(mocks.command.mock.calls[0][2].commandId);
   });
 });
+
+it("salva somente um compromisso interno, sem tarefa ou efeitos externos", async () => {
+  mocks.command.mockRejectedValueOnce(new Error("Sem resposta"));
+  const onClose = vi.fn(), onSaved = vi.fn();
+  render(<AgendaTaskModal open onClose={onClose} onSaved={onSaved}
+    manualAgenda={{ projectId: "project", profileId: "owner" }}
+    projetos={[{ id: "project", cliente_id: "client", nome_projeto: "Projeto QA" }]} />);
+  expect(screen.queryByRole("button", { name: "Criar tarefa e agendar" })).toBeNull();
+  fireEvent.change(screen.getByLabelText("Título"), { target: { value: "Reunião de equipe" } });
+  fireEvent.change(screen.getByLabelText("Data"), { target: { value: "2026-12-28" } });
+  const submit=screen.getByRole("button", { name: "Salvar compromisso" });
+  fireEvent.click(submit);
+  await waitFor(() => expect(mocks.error).toHaveBeenCalled());
+  expect(onClose).not.toHaveBeenCalled();
+  fireEvent.click(submit);
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(mocks.create).not.toHaveBeenCalled();
+  expect(mocks.recalc).not.toHaveBeenCalled();
+  expect(mocks.command).toHaveBeenCalledTimes(2);
+  expect(mocks.command.mock.calls[1]).toEqual(mocks.command.mock.calls[0]);
+  expect(mocks.command.mock.calls[0]).toEqual(["Agenda", "create", {
+    commandId: expect.stringMatching(/^agenda:/),
+    data: expect.objectContaining({ titulo: "Reunião de equipe", cliente_id: "client", responsavel_id: "owner",
+      projeto_id: "project", ciclo_mensal_id: "", tarefa_id: "", status: "agendado", tipo: "reuniao" }),
+  }]);
+  expect(onSaved.mock.calls[0][0].task).toBeNull();
+});

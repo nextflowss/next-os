@@ -1,5 +1,6 @@
 import {createHmac,randomUUID} from 'node:crypto';
 import {canPerform} from '../../base44/shared/nextos-access.ts';
+import {validProjectTaskNomination as validManualAgendaAuthorization} from './native-project-task-release.mjs';
 const validId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(v);
 const plain=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const fail=(status,code)=>{throw Object.assign(Error(code),{status,code});};
@@ -10,7 +11,7 @@ const date=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinit
 const time=v=>typeof v==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 export function normalizeAgendaCommand(body){
  if(!plain(body)||body.resource!=='Agenda'||body.operation!=='command'||!actions.has(body.action)||!validId(body.empresaId)||
-  typeof body.commandId!=='string'||!/^[A-Za-z0-9:_-]{8,128}$/.test(body.commandId)||
+  typeof body.commandId!=='string'||!/^[A-Za-z0-9:_-]{8,128}$/.test(body.commandId)||body.commandId.startsWith('native_manual_agenda:')||
   (body.action==='create'?body.id!==undefined:!validId(body.id))||
   Object.keys(body).some(k=>!['resource','operation','action','empresaId','commandId','id','data','reason','origin'].includes(k)))fail(400,'INVALID_AGENDA_COMMAND');
  const action=body.action,data=body.data??{};
@@ -39,14 +40,50 @@ export function validateAgenda(row){
  for(const k of ['local','observacoes'])if(row[k]!==undefined&&(typeof row[k]!=='string'||row[k].length>(k==='local'?500:1500)))fail(422,'AGENDA_DATA_INCOMPLETE');
  return row;
 }
-export async function prepareAgendaCommand({db,scope,body,key,entities,readRecord}){
+export async function reviewedManualAgendaProject({db,scope,company,authorization:a,readRecord,lock=false}){
+ const actor=scope.user.id;
+ const profile={...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true};
+ if(!validManualAgendaAuthorization(a)||a.companyId!==company||scope.company.id!==company||
+    a.identityId!==actor||a.profileId!==profile.id||!canPerform(profile,'create','Agenda'))fail(403,'FORBIDDEN');
+ const {rows}=await db.query(`SELECT g.write_ready,encode(sha256(convert_to(p.payload::text,'UTF8')),'hex') AS digest
+  FROM nextos_native.agenda_gate g JOIN nextos_native.operational_profile p USING(company_id)
+  WHERE g.company_id=$1 AND p.identity_id=$2 AND p.profile_id=$3`,[company,actor,profile.id]);
+ if(rows.length!==1||rows[0].write_ready!==false||rows[0].digest!==a.profileDigest)fail(503,'NATIVE_AGENDA_NOT_READY');
+ const localProject=await readRecord('Projeto',a.projectId,lock);
+ if(!localProject||localProject.arquivado!==false||!['planejamento','agendado','em_andamento','aprovacao'].includes(localProject.status)||
+    !validId(localProject.cliente_id))fail(409,'MANUAL_AGENDA_OUT_OF_SCOPE');
+  const client=await readRecord('Cliente',localProject.cliente_id);
+  if(!client||client.empresa_id!==company)fail(409,'AGENDA_REFERENCE_INVALID');
+  if(client.arquivado!==false){
+   if(Object.hasOwn(client,'arquivado'))fail(409,'AGENDA_REFERENCE_INVALID');
+   const {rows:projections}=await db.query(`SELECT display_name,person_type,status,archived FROM nextos_read_model.client_summary
+    WHERE company_id=$1 AND client_id=$2`,[company,client.id]);
+   const summary=projections.length===1?projections[0]:null;
+   if(!summary||summary.archived!==false||summary.display_name!==client.nome||summary.person_type!==client.tipo_pessoa||summary.status!==client.status)
+    fail(409,'AGENDA_REFERENCE_INVALID');
+  }
+ return localProject;
+}
+export async function prepareAgendaCommand({db,scope,body,key,entities,readRecord,manualAgendaAuthorization}){
  const company=body.empresaId,actor=scope.user.id,action=body.action;
  const profile={...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true};
  if(!canPerform(profile,action,'Agenda'))fail(403,'FORBIDDEN');
  const gate=await db.query('SELECT write_ready FROM nextos_native.agenda_gate WHERE company_id=$1',[company]);
- if(gate.rows[0]?.write_ready!==true)fail(503,'NATIVE_AGENDA_NOT_READY');
+ const manual=manualAgendaAuthorization?.companyId===company;
+ let localProject;
+ const localData=row=>['outro','reuniao'].includes(row.tipo)&&row.status==='agendado'&&
+  row.projeto_id===localProject.id&&row.cliente_id===localProject.cliente_id&&row.responsavel_id===scope.profile.id&&
+  !row.ciclo_mensal_id&&!row.tarefa_id&&!row.peca_conteudo_id;
+ if(manual){
+  localProject=await reviewedManualAgendaProject({db,scope,company,authorization:manualAgendaAuthorization,readRecord,lock:true});
+  if(action!=='create'||!/^agenda:[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(body.commandId))
+   fail(403,'MANUAL_AGENDA_OUT_OF_SCOPE');
+  if(!localData(body.data))fail(409,'MANUAL_AGENDA_OUT_OF_SCOPE');
+ }else if(gate.rows[0]?.write_ready!==true)fail(503,'NATIVE_AGENDA_NOT_READY');
+ const receiptId=manual?'native_manual_agenda:'+body.commandId:body.commandId;
+ const localSync={attempted:false,synced:false,queued:false,status:'local_only'};
  const fingerprint=createHmac('sha256',key).update('agenda\0'+JSON.stringify([company,actor,action,body.id??'',body.data,body.reason??''])).digest('hex');
- const prior=(await db.query('SELECT actor_id,action,agenda_id,fingerprint,revision::text FROM nextos_native.agenda_command WHERE company_id=$1 AND command_id=$2',[company,body.commandId])).rows[0];
+ const prior=(await db.query('SELECT actor_id,action,agenda_id,fingerprint,revision::text FROM nextos_native.agenda_command WHERE company_id=$1 AND command_id=$2',[company,receiptId])).rows[0];
  if(prior&&(prior.actor_id!==actor||prior.action!==action||prior.fingerprint!==fingerprint||action!=='create'&&prior.agenda_id!==body.id))fail(409,'COMMAND_REPLAY_CONFLICT');
  let written=null,event=false,rejection=null;
  const save=async(id,patch,creating)=>{
@@ -63,6 +100,7 @@ export async function prepareAgendaCommand({db,scope,body,key,entities,readRecor
   // restoring must be valid. Never infer an active record from a missing link.
   if(action!=='archive'){
    validateAgenda(row);
+   if(manual&&(!creating||!localData(row)))fail(403,'MANUAL_AGENDA_OUT_OF_SCOPE');
    for(const [field,resource] of Object.entries(refs))if(row[field]){
     const ref=await readRecord(resource,row[field]);
     if(!ref||ref.arquivado===true)fail(409,'AGENDA_REFERENCE_INVALID');
@@ -88,22 +126,25 @@ export async function prepareAgendaCommand({db,scope,body,key,entities,readRecor
  entities.EventoSistema.create=async e=>{
   if(!written||event||e.empresa_id!==company||e.entidade!=='Agenda'||e.registro_id!==written.payload.id||e.usuario_id!==actor||
      e.comando!=='nextos_'+action+'_Agenda'||e.correlation_id!==body.commandId)fail(403,'AGENDA_EVENT_SCOPE');
-  const r=await db.query('INSERT INTO nextos_native.agenda_command(company_id,command_id,actor_id,action,agenda_id,fingerprint,revision) VALUES($1,$2,$3,$4,$5,$6,$7::bigint)',[company,body.commandId,actor,action,written.payload.id,fingerprint,written.revision]);
+  const r=await db.query('INSERT INTO nextos_native.agenda_command(company_id,command_id,actor_id,action,agenda_id,fingerprint,revision) VALUES($1,$2,$3,$4,$5,$6,$7::bigint)',[company,receiptId,actor,action,written.payload.id,fingerprint,written.revision]);
   if(r.rowCount!==1)fail(503,'AGENDA_UNCONFIRMED');event=true;return {id:body.commandId};
  };
  // Core invokes syncGoogleAgenda after write. Queue atomically in confirm,
  // never pretend that the provider already synchronized the commitment.
- const functions={invoke:async()=>{throw Object.assign(Error('Sincronização será processada pela fila.'),{code:'CALENDAR_QUEUED'});}};
+ const functions={invoke:async()=>{throw manual?Object.assign(Error('Compromisso salvo apenas no Next OS.'),{code:'GOOGLE_SERVICE_DISABLED'}):
+  Object.assign(Error('Sincronização será processada pela fila.'),{code:'CALENDAR_QUEUED'});}};
  async function confirm(payload){
   if(!payload?.record?.id||payload.auditRecorded!==true||(payload.idempotentReplay===true)!==Boolean(prior))fail(503,'AGENDA_UNCONFIRMED');
   const id=payload.record.id;
   if(prior){
    if(id!==prior.agenda_id)fail(503,'AGENDA_UNCONFIRMED');
+   if(manual){if(!localData(payload.record))fail(503,'AGENDA_UNCONFIRMED');return {...payload,googleSync:localSync};}
    const queued=await db.query('SELECT revision::text,status,last_confirmed_revision::text FROM nextos_native.calendar_sync_job WHERE company_id=$1 AND agenda_id=$2',[company,id]);
    if(queued.rows.length!==1||BigInt(queued.rows[0].revision)<BigInt(prior.revision))fail(503,'AGENDA_QUEUE_UNCONFIRMED');
    return {...payload,googleSync:{attempted:false,synced:queued.rows[0].status==='delivered',queued:queued.rows[0].status==='pending',status:queued.rows[0].status}};
   }
   if(!written||!event||id!==written.payload.id)fail(503,'AGENDA_UNCONFIRMED');
+  if(manual)return {...payload,googleSync:localSync};
   const q=await db.query(`INSERT INTO nextos_native.calendar_sync_job(company_id,agenda_id,revision) VALUES($1,$2,$3::bigint)
    ON CONFLICT(company_id,agenda_id) DO UPDATE SET revision=excluded.revision,status='pending',attempts=0,next_attempt_at=now(),failure_code=NULL
    WHERE nextos_native.calendar_sync_job.revision<excluded.revision`,[company,id,written.revision]);

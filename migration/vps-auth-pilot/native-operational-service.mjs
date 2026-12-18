@@ -5,7 +5,7 @@ import {publicResponsibleProfile} from '../../base44/shared/responsible-users.ts
 import {createFinanceSettlementAdapter,normalizeNativeSettlement,normalizeNativeReversal} from './native-finance-settlement.mjs';
 import {normalizeFinanceBatch,executeNativeFinanceBatch} from './native-finance-batch.mjs';
 import {normalizeNativeAutomation,prepareNativeAutomation} from './native-automation.mjs';
-import {normalizeAgendaCommand,prepareAgendaCommand} from './native-agenda-command.mjs';
+import {normalizeAgendaCommand,prepareAgendaCommand,reviewedManualAgendaProject} from './native-agenda-command.mjs';
 import {crmDuplicateOperations,validateCrmDuplicateIntent,executeCrmDuplicateMarker,canUseCrmDuplicateMarker,validCrmMarkerAuthorization} from './native-crm-duplicate-marker.mjs';
 import {normalizeCrmLifecycle,prepareCrmLifecycle} from './native-crm-lifecycle.mjs';
 import {normalizeModuleLifecycle,prepareModuleLifecycle} from './native-module-lifecycle.mjs';
@@ -181,13 +181,15 @@ function makeEntities({db,scope,companyId,write,body,key}){
 }
 // A real PostgreSQL transaction, supplied by the existing native driver adapter.
 // The browser only talks to the same-origin service, not a generic entity API.
-export function createNativeOperationalService({withTransaction,record,key,push,companyIdentityRead=false,withStaffDisplayTransaction,staffDisplayCapability,crmDuplicateMarkerAuthorization,projectTaskLifecycleAuthorization}){
+export function createNativeOperationalService({withTransaction,record,key,push,companyIdentityRead=false,withStaffDisplayTransaction,staffDisplayCapability,crmDuplicateMarkerAuthorization,projectTaskLifecycleAuthorization,manualAgendaAuthorization}){
  if(withStaffDisplayTransaction!==undefined&&(typeof withStaffDisplayTransaction!=='function'||withStaffDisplayTransaction===withTransaction))throw TypeError('Separate display name capability required');
  if(staffDisplayCapability!==undefined&&(withStaffDisplayTransaction!==undefined||
     typeof staffDisplayCapability?.read!=='function'||typeof staffDisplayCapability?.append!=='function'))
   throw TypeError('Separate typed display capability required');
  if(crmDuplicateMarkerAuthorization!==undefined&&!validCrmMarkerAuthorization(crmDuplicateMarkerAuthorization))throw TypeError('Reviewed CRM marker identity required');
  if(projectTaskLifecycleAuthorization!==undefined&&!validProjectTaskNomination(projectTaskLifecycleAuthorization))throw TypeError("Reviewed project task nomination required");
+ if(manualAgendaAuthorization!==undefined&&!validProjectTaskNomination(manualAgendaAuthorization))throw TypeError("Reviewed manual agenda nomination required");
+ const manualAgendaNomination=manualAgendaAuthorization===undefined?undefined:Object.freeze({...manualAgendaAuthorization});
  const projectTaskNomination=projectTaskLifecycleAuthorization===undefined?undefined:Object.freeze({...projectTaskLifecycleAuthorization});
  const crmMarkerNomination=crmDuplicateMarkerAuthorization===undefined?undefined:Object.freeze({...crmDuplicateMarkerAuthorization});
  if(typeof withTransaction!=='function'||typeof record!=='function'||!Buffer.isBuffer(key)||key.length!==32)throw TypeError('Dedicated storage, privacy audit and key required');
@@ -341,7 +343,7 @@ export function createNativeOperationalService({withTransaction,record,key,push,
      return Response.json({profiles,policy:policyMetadata(scope.company.plano)});
     }
     if(body.operation==='resolve_current_access'){
-     const {entities}=makeEntities({db,scope,companyId:body.empresaId,write:false,body,key:secret});
+     const {entities,readRecord}=makeEntities({db,scope,companyId:body.empresaId,write:false,body,key:secret});
      const access=await resolveAccessProfile(scope.user,entities,{empresaId:body.empresaId,allowBootstrap:false,touchLastAccess:false});
      let nativeCrmDuplicateMarker=false;
      if(access.allowed&&crmMarkerNomination?.companyId===body.empresaId){
@@ -351,9 +353,18 @@ export function createNativeOperationalService({withTransaction,record,key,push,
       }catch{await db.query('ROLLBACK TO SAVEPOINT nextos_marker_projection');}
       await db.query('RELEASE SAVEPOINT nextos_marker_projection');
      }
+     let nativeManualAgenda;
+     if(access.allowed&&manualAgendaNomination?.companyId===body.empresaId&&manualAgendaNomination.identityId===scope.user.id){
+      await db.query('SAVEPOINT nextos_agenda_projection');
+      try{
+       const project=await reviewedManualAgendaProject({db,scope,company:body.empresaId,authorization:manualAgendaNomination,readRecord});
+       nativeManualAgenda={projectId:project.id,profileId:scope.profile.id};
+      }catch{await db.query('ROLLBACK TO SAVEPOINT nextos_agenda_projection');}
+      await db.query('RELEASE SAVEPOINT nextos_agenda_projection');
+     }
      await record(access.allowed?{action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId}:{action:'access',outcome:'denied'});
      return Response.json({allowed:access.allowed,reason:access.reason,accessProfile:access.profile,policy:policyMetadata(scope.company.plano),
-      nativeAdmin:false,...(nativeCrmDuplicateMarker?{nativeCrmDuplicateMarker:true}:{}),nativeInviteSupported:false,nativeInviteRequiresNativeAdmin:true,nativeResendSupported:false,nativeRemovalSupported:false});
+      nativeAdmin:false,...(nativeManualAgenda?{nativeManualAgenda}:{}),...(nativeCrmDuplicateMarker?{nativeCrmDuplicateMarker:true}:{}),nativeInviteSupported:false,nativeInviteRequiresNativeAdmin:true,nativeResendSupported:false,nativeRemovalSupported:false});
     }
     if(write==='task'&&!scope.manualTaskReady)return reply(503,'NATIVE_OPERATION_NOT_READY');
     // Serialize manual commands per company in PostgreSQL. No process-local
@@ -414,7 +425,7 @@ export function createNativeOperationalService({withTransaction,record,key,push,
      result={status:200,ok:true,payload:await op.confirm(payload)};
     }else if(write==='agenda'){
      const {entities,readRecord}=makeEntities({db,scope,companyId:body.empresaId,write:false,body,key:secret});
-     const op=await prepareAgendaCommand({db,scope,body,key:secret,entities,readRecord});
+     const op=await prepareAgendaCommand({db,scope,body,key:secret,entities,readRecord,manualAgendaAuthorization:manualAgendaNomination});
      const response=await handleRequest(new Request('https://nextflowss.com/api/v1/native/authorized-data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),{createClient:()=>({auth:{me:async()=>scope.user},asServiceRole:{entities},functions:op.functions})});
      const payload=await response.json();
      if(!response.ok)throw op.rejection()??fail(response.status,payload.code??'NATIVE_COMMAND_REJECTED');
