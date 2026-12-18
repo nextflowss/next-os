@@ -169,8 +169,12 @@ export default function OSCiclos() {
         const resources = ["Cliente", "Catalogo", "Contrato", "Tarefa", "PecaConteudo", "RoteiroGeracao"];
         const results = await Promise.allSettled([
           ...resources.map((resource) => readOperationalResource(queryClient, resource)),
+          // O runtime nativo pode rejeitar todo o lote antes de aplicar allow_partial
+          // quando uma entidade de IA ainda não tem adaptador. Separar só essa
+          // consulta mantém sua falha visível sem afetar as leituras confirmadas.
           canPerform("read", "ConversaIA")
-            ? readOperationalResource(queryClient, "ConversaIA") : Promise.resolve([]),
+            ? readOperationalResource(queryClient, "ConversaIA", { isolated: appParams.nativeSession === true })
+            : Promise.resolve([]),
         ]);
         if (version !== loadVersionRef.current) return;
         const data = {};

@@ -82,9 +82,9 @@ function scheduleListResourceFlush() {
   });
 }
 
-function batchedListResource(resource, sort, cycleId = "") {
+function batchedListResource(resource, sort, cycleId = "", isolated = false) {
   return new Promise((resolve, reject) => {
-    const scopeKey = cycleId ? `cycle:${cycleId}` : "all";
+    const scopeKey = cycleId ? `cycle:${cycleId}` : isolated ? `resource:${resource}` : "all";
     pendingListResourceReads.push({ resource, sort, cycleId, scopeKey, resolve, reject });
     scheduleListResourceFlush();
   });
@@ -184,8 +184,8 @@ export const authorizedDataService = {
     });
     return { resources: confirmed, errors };
   },
-  async listResource(resource, sort = "-created_date") {
-    return batchedListResource(resource, sort);
+  async listResource(resource, sort = "-created_date", { isolated = false } = {}) {
+    return batchedListResource(resource, sort, "", isolated);
   },
   async listResourceForCycle(resource, cycleId, sort = "-created_date") {
     if (!["Tarefa", "PecaConteudo", "Agenda", "RoteiroGeracao"].includes(resource)

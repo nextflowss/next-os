@@ -16,11 +16,11 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/services/access/operational-reads", () => ({
   OPERATIONAL_STALE_MS: 600_000,
   operationalKey: (resource) => ["next-os", resource],
-  readOperationalResource: async (_client, resource) => {
+  readOperationalResource: async (_client, resource, options) => {
     if (resource === "CicloMensal" || !mocks.batchPromise) {
       mocks.batchPromise = mocks.listResourcesPartial();
     }
-    if (resource === "ConversaIA") return mocks.listResource();
+    if (resource === "ConversaIA") return mocks.listResource(options);
     const batch = await mocks.batchPromise;
     if (Array.isArray(batch?.resources?.[resource])) return batch.resources[resource];
     throw batch?.errors?.[resource] || Object.assign(new Error("Recurso indisponivel"), { status: 503 });
@@ -141,6 +141,20 @@ describe("Ciclos: recuperação de falhas de leitura", () => {
     expect(await screen.findByText("Cliente Teste")).toBeTruthy();
     expect(await screen.findByText(/dados auxiliares indisponíveis: Tarefas/)).toBeTruthy();
     expect(screen.queryByText("Nenhum ciclo encontrado.")).toBeNull();
+  });
+
+  it("no runtime nativo separa a conversa sem esconder seu erro nem atribuí-lo aos recursos confirmados", async () => {
+    mocks.nativeSession = true;
+    try {
+      mocks.listResourcesPartial.mockResolvedValueOnce(sample);
+      mocks.listResource.mockRejectedValueOnce(Object.assign(new Error("Recurso nativo indisponível"), {
+        status: 400, code: "NATIVE_RESOURCE_NOT_AVAILABLE",
+      }));
+      renderPage();
+      expect(await screen.findByText("Cliente Teste")).toBeTruthy();
+      expect(await screen.findByText("Ciclos carregados; dados auxiliares indisponíveis: Conversas IA.")).toBeTruthy();
+      expect(mocks.listResource).toHaveBeenCalledExactlyOnceWith({ isolated: true });
+    } finally { mocks.nativeSession = false; }
   });
 
   it("remove Iniciar produção imediatamente quando o servidor confirma as tarefas, sem esperar o cache expirar", async () => {

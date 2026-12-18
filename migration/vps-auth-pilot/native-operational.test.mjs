@@ -70,6 +70,32 @@ test('original rules on native SQL preserve scoped tasks, cycles, contracts and 
  assert.equal(fin.body.resources.Contrato[0].custo_interno,undefined);
  assert.equal((await h.call({operation:'command',resource:'Financeiro',action:'update',id:'invoice',data:{total_previsto:1}},h.finance)).status,503);
 });
+test('cycle auxiliary native reads succeed without unsupported AI while permissions and tenant boundaries remain intact',async t=>{
+ const h=await harness(t);
+ for(const [resource,id,company] of [['Catalogo','native-service',scopeId],['Catalogo','foreign-service',otherId],
+  ['PecaConteudo','native-delivery',scopeId]]){
+  const item=make(resource,id,company);
+  await h.db.query('INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES($1,$2,$3,$4::jsonb)',
+   [company,resource,id,JSON.stringify(item.payload)]);
+ }
+ const list=(resources,overrides={})=>h.call({operation:'list_resources',allow_partial:true,resources,...overrides});
+ const allowed=['Catalogo','Contrato','PecaConteudo'];
+ for(const names of [[...allowed,'ConversaIA'],['ConversaIA']]){
+  const denied=await list(names);
+  assert.equal(denied.status,400);
+  assert.equal(denied.body.code,'NATIVE_RESOURCE_NOT_AVAILABLE');
+  assert.equal(denied.body.resources,undefined);
+ }
+ const result=await list([...allowed,'Financeiro']);
+ assert.equal(result.status,200);
+ assert.deepEqual(result.body.resources.Catalogo.map(row=>row.id),['native-service']);
+ assert.deepEqual(result.body.resources.Contrato.map(row=>row.id),['contract']);
+ assert.deepEqual(result.body.resources.PecaConteudo.map(row=>row.id),['native-delivery']);
+ assert.equal(result.body.resources.Contrato[0].custo_interno,undefined);
+ assert.equal(result.body.errors.Financeiro.status,403);
+ assert.equal((await list(allowed,{empresaId:otherId})).status,403);
+});
+
 test('manual task status uses original responsibility and status rules with SQL persistence and receipt',async t=>{
  const h=await harness(t);
  const command={operation:'command',resource:'Tarefa',action:'update',id:'task',commandId:'task-command-001',data:{status_manual_ativo:true,status:'concluida'}};
