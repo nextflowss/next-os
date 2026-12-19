@@ -4,6 +4,8 @@ import { toast } from "sonner";
 import { previewContractDocument } from "@/features/os/contratos/contractPdfTemplate";
 import { contractDocumentService } from "@/services/contratos/contract-document.service";
 import { useAuth } from "@/lib/AuthContext";
+import { appParams } from "@/lib/app-params";
+import { NativeContractVersionHistory } from "./NativeContractVersionHistory";
 
 function formatDateTime(value) {
   if (!value) return "—";
@@ -47,7 +49,13 @@ function friendlyContractError(error, fallback) {
   return error?.message || fallback;
 }
 
-export function ContractDocumentPanel({ contractId, closed = false, hasUnsavedChanges = false, beforeDocumentAction }) {
+export function ContractDocumentPanel(props) {
+  return appParams.nativeSession === true
+    ? <NativeContractVersionHistory contractId={props.contractId} />
+    : <LegacyContractDocumentPanel {...props} />;
+}
+
+function LegacyContractDocumentPanel({ contractId, closed = false, hasUnsavedChanges = false, beforeDocumentAction }) {
   const { canPerform, isAdmin } = useAuth();
   const canRead = canPerform("read", "ContratoDocumento");
   const canIssue = !closed && isAdmin && canPerform("create", "ContratoDocumento");

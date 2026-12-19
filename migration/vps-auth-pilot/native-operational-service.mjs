@@ -14,6 +14,7 @@ import {normalizeModuleLifecycle,prepareModuleLifecycle} from './native-module-l
 import {validProjectTaskNomination} from './native-project-task-release.mjs';
 import {catalogDraftOperations,normalizeCatalogDraftMetadata,projectCatalogDraftMetadata,runCatalogDraftMetadata,validCatalogDraftNomination} from './native-catalog-draft-metadata.mjs';
 import {readNativeCompanyIdentity} from './native-company-identity.mjs';
+import {nativeContractVersionResponse} from './native-contract-version-metadata.mjs';
 import {normalizePushRequest,createNativePushRegistry} from './native-push-registration.mjs';
 import {normalizeStaffDisplayEdit,readStaffDisplayNames,appendStaffDisplayEdit} from './native-staff-display.mjs';
 import {normalizeProjectPieceMetadata,runProjectPieceMetadata} from './native-project-piece-metadata.mjs';
@@ -72,6 +73,10 @@ function checkedBody(body,{companyIdentityRead,staffDisplayNameEdit,crmDuplicate
  if(catalogDraftOperations.has(body.operation))return 'catalog_draft_metadata';
  if(['get_project_piece_metadata','update_project_piece_metadata'].includes(body.operation))return 'project_piece_metadata';
  if(['resolve_current_access','list_access_profiles'].includes(body.operation)&&Object.keys(body).every(k=>['operation','empresaId'].includes(k)))return false;
+ if(body.operation==='list_contract_version_metadata'){
+  if(!validId(body.contractId)||Object.keys(body).some(k=>!['operation','empresaId','contractId'].includes(k)))throw fail(400,'INVALID_NATIVE_REQUEST');
+  return 'contract_version_metadata';
+ }
  if(body.operation==='list_responsible_directory'){
   if(!responsibleResources.has(body.resource)||Object.keys(body).some(k=>!['operation','empresaId','resource'].includes(k)))throw fail(400,'INVALID_RESPONSIBLE_RESOURCE');
   return false;
@@ -192,7 +197,8 @@ function makeEntities({db,scope,companyId,write,body,key}){
 }
 // A real PostgreSQL transaction, supplied by the existing native driver adapter.
 // The browser only talks to the same-origin service, not a generic entity API.
-export function createNativeOperationalService({withTransaction,record,key,push,companyIdentityRead=false,withStaffDisplayTransaction,staffDisplayCapability,crmDuplicateMarkerAuthorization,projectTaskLifecycleAuthorization,manualAgendaAuthorization,contractNoteAuthorization,catalogDraftMetadataAuthorization,financeReleaseQaMode,requireFinanceNomination=false,operationalPolicy}){
+export function createNativeOperationalService({withTransaction,record,key,push,companyIdentityRead=false,withStaffDisplayTransaction,staffDisplayCapability,crmDuplicateMarkerAuthorization,projectTaskLifecycleAuthorization,manualAgendaAuthorization,contractNoteAuthorization,catalogDraftMetadataAuthorization,financeReleaseQaMode,requireFinanceNomination=false,operationalPolicy,contractVersionMetadata}){
+ if(contractVersionMetadata!==undefined&&typeof contractVersionMetadata?.list!=='function')throw TypeError('Dedicated contract metadata capability required');
  if(typeof requireFinanceNomination!=='boolean'||requireFinanceNomination&&financeReleaseQaMode!==undefined)throw TypeError('Exclusive finance runtime mode required');
  if(withStaffDisplayTransaction!==undefined&&(typeof withStaffDisplayTransaction!=='function'||withStaffDisplayTransaction===withTransaction))throw TypeError('Separate display name capability required');
  if(staffDisplayCapability!==undefined&&(withStaffDisplayTransaction!==undefined||
@@ -258,6 +264,17 @@ export function createNativeOperationalService({withTransaction,record,key,push,
     const {rows}=await db.query(nativeScopeSql,[hash(token),body.empresaId]);
     const scope=rows.length===1?validatedScope(rows[0],body.empresaId):null;
     if(!scope){await record({action:'access',outcome:'denied'});return reply(403,'FORBIDDEN');}
+    if(write==='contract_version_metadata'){
+     const profile={...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true};
+     if(scope.profile.papel!=='admin'||!canPerform(profile,'read','ContratoDocumento'))throw fail(403,'FORBIDDEN');
+     if(!contractVersionMetadata)throw fail(503,'NATIVE_CONTRACT_VERSIONS_UNAVAILABLE');
+     const {rows}=await db.query(`SELECT 1 AS present FROM nextos_native.operational_record
+      WHERE company_id=$1 AND resource='Contrato' AND record_id=$2 AND payload->>'empresa_id'=$1 AND payload->>'id'=$2`,[body.empresaId,body.contractId]);
+     if(rows.length!==1)throw fail(404,'CONTRACT_NOT_FOUND');
+     const versions=nativeContractVersionResponse(await contractVersionMetadata.list({sessionHash:hash(token),companyId:body.empresaId,contractId:body.contractId}));
+     await record({action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId});
+     return Response.json({documents:versions,metadataOnly:true});
+    }
     if(write==='contract_note'){
      if(body.operation==='update_contract_internal_note'){
       // Serialize with CRM archiving before reading the linked client. The
