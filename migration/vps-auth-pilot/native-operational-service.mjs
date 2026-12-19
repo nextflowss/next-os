@@ -186,7 +186,8 @@ function makeEntities({db,scope,companyId,write,body,key}){
 }
 // A real PostgreSQL transaction, supplied by the existing native driver adapter.
 // The browser only talks to the same-origin service, not a generic entity API.
-export function createNativeOperationalService({withTransaction,record,key,push,companyIdentityRead=false,withStaffDisplayTransaction,staffDisplayCapability,crmDuplicateMarkerAuthorization,projectTaskLifecycleAuthorization,manualAgendaAuthorization,contractNoteAuthorization,catalogDraftMetadataAuthorization,financeReleaseQaMode,operationalPolicy}){
+export function createNativeOperationalService({withTransaction,record,key,push,companyIdentityRead=false,withStaffDisplayTransaction,staffDisplayCapability,crmDuplicateMarkerAuthorization,projectTaskLifecycleAuthorization,manualAgendaAuthorization,contractNoteAuthorization,catalogDraftMetadataAuthorization,financeReleaseQaMode,requireFinanceNomination=false,operationalPolicy}){
+ if(typeof requireFinanceNomination!=='boolean'||requireFinanceNomination&&financeReleaseQaMode!==undefined)throw TypeError('Exclusive finance runtime mode required');
  if(withStaffDisplayTransaction!==undefined&&(typeof withStaffDisplayTransaction!=='function'||withStaffDisplayTransaction===withTransaction))throw TypeError('Separate display name capability required');
  if(staffDisplayCapability!==undefined&&(withStaffDisplayTransaction!==undefined||
     typeof staffDisplayCapability?.read!=='function'||typeof staffDisplayCapability?.append!=='function'))
@@ -433,6 +434,7 @@ export function createNativeOperationalService({withTransaction,record,key,push,
       if((await db.query('SELECT 1 FROM nextos_native.operational_finance_command WHERE company_id=$1 AND command_id=$2',[body.empresaId,body.commandId])).rows.length)throw fail(409,'COMMAND_REPLAY_CONFLICT');
      }
     }
+    if(requireFinanceNomination&&(write==='finance'||write==='batch'))return reply(503,'NATIVE_FINANCE_RELEASE_UNAVAILABLE');
     // This hook exists solely for the isolated QA constructor; no production
     // runtime setting maps to it. Only the dedicated transactional fixture
     // with an exact nomination may reach the existing adapters.
