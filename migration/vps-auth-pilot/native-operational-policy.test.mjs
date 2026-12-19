@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {generateKeyPairSync,sign} from 'node:crypto';
+import {generateKeyPairSync,sign,createHash} from 'node:crypto';
 import {openNativeOperationalPolicy} from './native-operational-policy.mjs';
 const {publicKey,privateKey}=generateKeyPairSync('ed25519');
 const domain=Buffer.from('nextos.native-operational-policy.v1\0');
@@ -39,4 +39,27 @@ test('unsigned, tampered, misbound, excessive, ambiguous and overbroad policies 
   assert.throws(()=>openNativeOperationalPolicy({envelope:bad,verifyKey,origin,database}),invalid);
  const otherKey=generateKeyPairSync('ed25519').publicKey.export({format:'pem',type:'spki'}).toString();
  assert.throws(()=>openNativeOperationalPolicy({envelope:orig,verifyKey:otherKey,origin,database}),invalid);
+});
+
+test('standing approval requires both the new signature and exact deployment pin',()=>{
+ const v2={...policy,version:2,expiresAt:null};
+ const prefix=Buffer.from('nextos.native-operational-policy.v2\0');
+ const pin=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+ let clock=startsAt-1;
+ const args={envelope:envelope(v2,prefix),verifyKey,origin,database,approvedDigest:pin(v2),now:()=>clock*1000};
+ const enabled=openNativeOperationalPolicy(args);
+ assert.equal(enabled.lookup(grant),null);
+ clock+=366*86400;
+ assert.deepEqual(enabled.lookup(grant),grant);
+ assert.deepEqual(enabled.lookup(second),second);
+ for(const patch of [{role:'admin'},{companyId:'b'},{identityId:'other'},{profileId:'b'},{operation:'contract.internal_note'}])
+  assert.equal(enabled.lookup({...grant,...patch}),null);
+ const reject=patch=>assert.throws(()=>openNativeOperationalPolicy({...args,...patch}),/POLICY_INVALID/);
+ reject({approvedDigest:undefined});
+ reject({approvedDigest:pin(policy)});
+ reject({envelope:envelope(v2)});
+ reject({envelope:envelope(policy),approvedDigest:pin(policy)});
+ reject({envelope:envelope({...v2,grants:[second]},prefix)});
+ for(const value of [policy,{...v2,expiresAt:startsAt+10},{...v2,grants:[{...second,role:'producao'}]}])
+  reject({envelope:envelope(value,prefix),approvedDigest:pin(value)});
 });
