@@ -1,5 +1,39 @@
 # Next OS independente: mapa, roadmap e EAP de publicação
 
+## Painel de execução vigente — 19/12/2026 (São Luís)
+
+**Publicado parcialmente:** [Next OS na VPS](https://www.nextflowss.com/entrar), revisão `9728f8e`, imagem `6614c1c6234d`, contêiner dedicado `nextos-www-staff-google`, PostgreSQL 16. [PR #37](https://github.com/nextflowss/next-os/pull/37), merge `651d74b`, mesma árvore da imagem publicada. HTTPS e arquivos servidos verificados; backup restaurado em PostgreSQL isolado e reversão preparada. A publicação deste lote não comprova prontidão global.
+
+### MAP: entregas, dependências e aceites
+
+| Frente | Ponto de partida verificável | Entrega e limite de publicação |
+|---|---|---|
+| P0 · Núcleo | Entregáveis homologado em leitura com a sessão Google; Projetos → Nova tarefa publicado, persistência confirmada apenas em PostgreSQL isolado. Agenda interna e observações contratuais com autorizações nominais assinadas. | CRM, contratos, projetos, tarefas, ciclos e agenda por operação; evidência de vínculos, permissões, auditoria, concorrência, efeitos automáticos e reversão. Não abrir permissões globais. |
+| P1-A · Operacional/comercial | Propostas, catálogo, trabalhos, mensuração e documentação com cobertura parcial. | Concluir operação, interface, backend, PostgreSQL e histórico em conjunto. |
+| P1-B · Financeiro | A colisão de papéis de QA já foi corrigida; pré-verificação financeira de leitura aprovada em cluster descartável. | Baixas, estornos, recibos e recorrências com transação, concorrência, idempotência e rollback. Liberação nominal separada dos ensaios. Não movimentar valores reais para testar. |
+| P1-C · Produção | Consulta nativa de Entregáveis publicada e homologada; detalhes não permitem edição, agendamento ou descoberta de arquivos. | Operações de Roteiros, peças e entregas; separar edição de publicação; preservar automatizações e arquivos por empresa. |
+| P1-D · Portal | Promoção de versão em QA isolado; nenhum PDF ou novo acesso real liberado. | Verificar original, versão aprovada, vínculo e acesso vigente; rejeitar revogados e vencidos; garantir aceite, ajustes e auditoria. |
+| P1-E · Infraestrutura | HTTPS público conferido e backup restaurado em ambiente separado dentro da VPS. Prontidão integral não certificada. | Rotas e página comercial, renovação, monitoramento, recuperação fora da VPS e workers só após homologação. Stripe em sandbox; autorizações externas separadas da publicação interna. |
+| P2 · Permissões | Duas contas Google confirmadas; não solicitar novo login enquanto a sessão estiver válida. Política definitiva testada em escopo reduzido, ainda não ativa no runtime. | Empresa + identidade Google + perfil + plano + módulo + operação. Preservar assinaturas e revogações; novos papéis e vagas exigem prova de concorrência e isolamento. |
+
+### Roadmap por dependência
+
+1. Fechar as operações internas do P0 em lotes pequenos, com teste real em PostgreSQL isolado antes da troca do contêiner.
+2. Em paralelo, atender P1-A a P1-E; cada lote tem aceite e rollback próprios. Não condicionar módulos internos à validação de provedores.
+3. Integrar P2 sem revogar autorizações assinadas vigentes ou usar e-mail como prova de identidade. Testar com perfis elegíveis e decisões negativas na mesma versão.
+4. Reconciliar delta, anexos privados e aceites; comprovar recuperação fora da VPS e funcionamento dos serviços permanentes; certificar independência de Base44 por fluxo.
+5. Registrar os 45 comportamentos, com equivalência comprovada ou substituição expressamente aprovada. Não concluir com base só em telas, CI ou health check.
+
+### EAP: controle das entregas
+
+- **1.1–1.6:** CRM, Contratos, Projetos, Tarefas, Ciclos e Agenda: separar leitura, escrita, automações e vínculos nas evidências.
+- **2.1–2.5:** Operacional/Comercial, Financeiro, Produção, Portal e Infraestrutura: manter pacotes independentes e documentação por frente.
+- **3.1–3.3:** autorização efetiva, administração SaaS e paridade: provar isolamento, revogação e vagas por empresa. Start **R$ 127/3**, Business **R$ 297/10**, Pro **R$ 597/20**, Pro Max **R$ 997/40**; clientes do portal não ocupam vagas internas.
+- **4.1–4.4:** candidato integrado; testes necessários no Chromium e PostgreSQL 16; backup restaurável e rollback; VPS/HTTPS/sessão existente e painel pós-publicação.
+- **Indicador de paridade:** 45 originais inventariadas; 3 parciais em produção, 14 com equivalentes em QA, 11 com código parcial, 17 pendentes. **0 equivalências integrais certificadas.** Sem porcentagem de implantação estimada.
+
+> Os registros datados a seguir são históricos. Estados anteriores de DNS, autenticação, imagem ou prontidão não substituem este checkpoint.
+
 Referência funcional: `ba78ca7` ([CI nativo](https://github.com/nextflowss/next-os/actions/runs/49450280039)). A validação isolada não equivale a uso real ou produção. O domínio definitivo continua sendo `nextflowss.com`; nenhum subdomínio é requisito para a migração.
 
 | MAP / pacote da EAP | Evidência confirmada | Critério de fechamento |

@@ -47,6 +47,26 @@ disponibilização pelo domínio e a entrega ao cliente permanecem separadas.
 
 ## Contagem de bloqueios, sem alterações
 
+Para conferir um candidato específico sem promover a versão, um operador
+privado pode chamar `preflightReviewedClientPdfPromotion` no mesmo módulo
+da promoção. Passe as mesmas entradas da promoção e também o nome exato
+do banco autorizado em `expectedDatabase`; use um papel segregado de
+somente leitura, com acesso restrito às projeções e evidências necessárias.
+A validação do arquivo usa o mesmo leitor do cofre privado, mas roda
+sem locks de linha e em uma transação somente leitura, sempre encerrada
+com rollback.
+
+O resultado contém apenas um estado: `candidate_matches` (candidato
+correspondente neste instante), `already_recorded` (mesma aprovação
+vigente já registrada) ou `blocked` (registro, escopo ou janela não
+coincidem, ou existe conflito). Nenhum desses estados concede autorização;
+o retorno sempre inclui `authorizesPromotion: false`. Erros de prova,
+cofre ou ambiente devem ser tratados como bloqueio. Mudanças posteriores
+no PIN, no link ou no documento exigem nova conferência e não dispensam
+a revalidação atômica no momento de uma eventual promoção autorizada.
+
+### Inventário agregado
+
 Use `run-native-portal-pdf-readiness.mjs` com o Node e o pacote `pg`
 já disponíveis no runtime nativo, um socket PostgreSQL local e um papel
 de leitura explicitamente aprovado para as projeções. Defina

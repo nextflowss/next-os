@@ -13,7 +13,17 @@ const connectionSql=`SELECT current_database() AS database,current_user AS role,
  current_setting('transaction_isolation')='repeatable read' AS repeatable_read
  FROM pg_catalog.pg_roles r WHERE r.rolname=current_user`;
 
-const scopeSql=`WITH required(table_name, column_name, privilege) AS (VALUES
+// These columns are read by the settlement/batch adapters, including the
+// command predicates used for idempotency and the row returned by the write.
+const scopeSql=`WITH required_reads(table_name,column_names) AS (VALUES
+ ('operational_record',ARRAY['company_id','resource','record_id','payload','revision']),
+ ('operational_finance_gate',ARRAY['company_id','settlement_ready']),
+ ('operational_finance_command',ARRAY['company_id','command_id','actor_id','source_id','movement_id','fingerprint']),
+ ('operational_finance_batch',ARRAY['company_id','batch_id','actor_id','fingerprint','line_count']),
+ ('operational_task_command',ARRAY['company_id','command_id'])
+), append_only(table_name) AS (VALUES
+ ('operational_finance_command'),('operational_finance_batch')
+), required(table_name, column_name, privilege) AS (VALUES
  ('operational_record','company_id','INSERT'),('operational_record','resource','INSERT'),
  ('operational_record','record_id','INSERT'),('operational_record','payload','INSERT'),
  ('operational_record','payload','UPDATE'),('operational_record','revision','UPDATE'),
@@ -34,6 +44,14 @@ SELECT c.read_ready,g.settlement_ready,
  AND NOT pg_has_role(current_user,gates.relowner,'USAGE') AS cannot_modify_gate,
  NOT EXISTS(SELECT FROM required WHERE NOT has_column_privilege(current_user,
     'nextos_native.'||table_name,column_name,privilege)) AS required_columns_granted,
+ NOT EXISTS(SELECT FROM required_reads r CROSS JOIN LATERAL unnest(r.column_names) AS col(name)
+    WHERE NOT has_column_privilege(current_user,'nextos_native.'||r.table_name,col.name,'SELECT'))
+    AS required_read_columns_granted,
+ NOT EXISTS(SELECT FROM append_only a LEFT JOIN pg_catalog.pg_class ledger
+    ON ledger.oid=to_regclass('nextos_native.'||a.table_name)
+    WHERE ledger.oid IS NULL OR pg_has_role(current_user,ledger.relowner,'USAGE')
+    OR has_any_column_privilege(current_user,ledger.oid,'UPDATE')
+    OR has_table_privilege(current_user,ledger.oid,'DELETE,TRUNCATE,TRIGGER')) AS append_only_ledgers,
  NOT EXISTS(SELECT FROM fences f WHERE NOT EXISTS(
     SELECT FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class ix ON ix.oid=i.indexrelid
     WHERE i.indrelid=to_regclass('nextos_native.'||f.table_name)
@@ -92,7 +110,7 @@ export async function inspectNativeFinance({pool,expectedDatabase,companyId}){
   const s=await db.query(scopeSql,[companyId]), scope=s.rows[0];
   if(s.rows.length!==1||scope.read_ready!==true)throw failure('FINANCE_PREFLIGHT_COMPANY_NOT_READY');
   if(![true,false,null].includes(scope.settlement_ready)||
-   ['cannot_modify_gate','required_columns_granted','unique_fences_present'].some(k=>typeof scope[k]!=='boolean'))
+   ['cannot_modify_gate','required_columns_granted','required_read_columns_granted','append_only_ledgers','unique_fences_present'].some(k=>typeof scope[k]!=='boolean'))
    throw failure('FINANCE_PREFLIGHT_RESULT_UNVERIFIED');
   const rows=(await db.query(reconcileSql,[companyId])).rows;
   if(rows.length!==1||metrics.some(k=>!Number.isSafeInteger(rows[0][k])||rows[0][k]<0))
@@ -102,7 +120,8 @@ export async function inspectNativeFinance({pool,expectedDatabase,companyId}){
    readOnly:true,authorizationGranted:false,
    settlementGate:scope.settlement_ready===true?'unexpectedly_open':scope.settlement_ready===false?'closed':'missing',
    technicalChecks:{applicationCannotModifyGate:scope.cannot_modify_gate,
-    requiredColumnsGranted:scope.required_columns_granted,uniqueFencesPresent:scope.unique_fences_present},
+    requiredColumnsGranted:scope.required_columns_granted,requiredReadColumnsGranted:scope.required_read_columns_granted,
+    appendOnlyLedgers:scope.append_only_ledgers,uniqueFencesPresent:scope.unique_fences_present},
    reconciliation,
   };
  }catch(e){

@@ -3,7 +3,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {createPrivatePdfReader,derivePrivatePdfObjectId} from '../../native-private-portal-pdf.mjs';
 import {stageReviewedClientPdf} from '../../native-portal-pdf-staging.mjs';
-import {promoteReviewedClientPdf} from '../../native-portal-pdf-promotion.mjs';
+import {preflightReviewedClientPdfPromotion,promoteReviewedClientPdf} from '../../native-portal-pdf-promotion.mjs';
 import {postgresPortal} from '../../portal-postgres.mjs';
 import {summarizePortalPdfReadiness} from '../../native-portal-pdf-readiness.mjs';
 
@@ -40,12 +40,15 @@ const createLink=(token,expires,enabled)=>pool.query(`INSERT INTO nextos_portal_
  VALUES($1,$2,$3,'cycle',$4,$5,now()+$6::interval,current_date-2,current_date+2,'ativo',$7) RETURNING pin_version::text`,
  [h(token),company,client,scope,'x'.repeat(43),expires,enabled]).then(r=>r.rows[0].pin_version);
 
-function run(staged,pinVersion,{versionId=randomUUID(),approvedAt='2026-01-01T00:00:00.000Z',override={}}={}){
+function promotion(staged,pinVersion,{versionId=randomUUID(),approvedAt='2026-01-01T00:00:00.000Z',override={}}={}){
  const {candidateId,proofSha256,entry}=staged;
  const promotionBytes=Buffer.from(JSON.stringify({candidateId,proofSha256,objectId:entry.objectId,versionId,pinVersion,approvedAt,...override}));
- return promoteReviewedClientPdf({pool,promotionBytes,expectedPromotionSha256:h(promotionBytes),entry,
-  readVaultPdf:createPrivatePdfReader(entries,id=>objects.get(id))});
+ return {pool,promotionBytes,expectedPromotionSha256:h(promotionBytes),entry,expectedDatabase:name,
+  readVaultPdf:createPrivatePdfReader(entries,id=>objects.get(id))};
 }
+const run=(...args)=>promoteReviewedClientPdf(promotion(...args));
+const inspect=(...args)=>preflightReviewedClientPdfPromotion(promotion(...args));
+const status=result=>({status:result,authorizesPromotion:false});
 
 try{
  const identity=(await pool.query("SELECT current_database() AS db,current_setting('server_version_num')::int AS version,current_user AS owner")).rows[0];
@@ -59,8 +62,13 @@ try{
  assert.deepEqual(role,{staging:false,can_publish:false});
 
  const normal=await stage({label:'approved-one'}),pinVersion=await createLink(link,'1 hour',true),versionId=randomUUID();
+ assert.deepEqual(await inspect(normal,pinVersion,{versionId}),status('candidate_matches'));
+ assert.equal((await pool.query('SELECT count(*)::int n FROM nextos_portal_pilot.approved_client_pdf_version')).rows[0].n,0);
  const outcomes=await Promise.all([run(normal,pinVersion,{versionId}),run(normal,pinVersion,{versionId})]);
  assert.deepEqual(outcomes.map(x=>x.created).sort(),[false,true]);
+ assert.deepEqual(await inspect(normal,pinVersion,{versionId}),status('already_recorded'));
+ assert.deepEqual(await inspect(normal,pinVersion),status('blocked'));
+ assert.deepEqual(await inspect(normal,pinVersion,{versionId,approvedAt:'2999-01-01T00:00:00.000Z'}),status('blocked'));
  const portal=postgresPortal(pool,createPrivatePdfReader(entries,id=>objects.get(id)),{approvedVersions:true});
  const ps=await portal.repository.activeScope(link);
  assert.deepEqual((await portal.repository.listApprovedClientPdfVersions(ps)).map(x=>x.id),[versionId]);
@@ -86,9 +94,11 @@ try{
  await pool.query("UPDATE nextos_portal_pilot.access_link SET pin_hash=$1 WHERE link_hash=$2",['y'.repeat(43),h(link)]);
  const current=(await pool.query("SELECT pin_version::text FROM nextos_portal_pilot.access_link WHERE link_hash=$1",[h(link)])).rows[0].pin_version;
  assert.notEqual(current,pinVersion);
+ assert.deepEqual(await inspect(normal,pinVersion,{versionId}),status('blocked'));
  await deny(run(await stage({label:'stale-pin'}),pinVersion));
  await deny(run(normal,pinVersion,{versionId}));
  await pool.query('UPDATE nextos_portal_pilot.approved_client_pdf_version SET revoked_at=now() WHERE version_id=$1',[versionId]);
+ assert.deepEqual(await inspect(normal,current,{versionId}),status('blocked'));
  await deny(run(normal,current,{versionId}));
  assert.deepEqual(await portal.repository.listApprovedClientPdfVersions(await portal.repository.activeScope(link)),[]);
  assert.equal((await pool.query('SELECT count(*)::int n FROM nextos_portal_pilot.approved_client_pdf_version')).rows[0].n,1);

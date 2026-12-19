@@ -1,7 +1,7 @@
 // Release only the separately reviewed internal note on one existing contract.
 import {createHmac} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
-import {canPerform} from '../../base44/shared/nextos-access.ts';
+import {PLAN_MAX_MODULES,canPerform} from '../../base44/shared/nextos-access.ts';
 import {cycleReleaseDatabase,cycleReleaseOrigin} from './native-cycle-release-policy.mjs';
 export const contractNoteDatabase=cycleReleaseDatabase;
 export const contractNoteOrigin=cycleReleaseOrigin;
@@ -29,10 +29,13 @@ export function normalizeContractNote(body){
 export async function runContractNote({db,scope,body,key,authorization,signed=false}){
  if(authorization===undefined)fail(503,'CONTRACT_NOTE_UNAVAILABLE');
  const company=body.empresaId,actor=scope.user.id,contract=body.id,write=body.operation==='update_contract_internal_note';
- const profile={...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true};
+ // Only the authoritative workspace row may supply the plan. Bind that
+ // decision to every SQL fence, not only the preceding staff-session lookup.
+ const plan=scope.company.plano;
+ const profile={...scope.profile,empresa_plano:plan,empresa_is_plataforma:scope.company.is_plataforma===true};
  if(!validContractNoteNomination(authorization)||authorization.companyId!==company||scope.company.id!==company||
   authorization.identityId!==actor||authorization.profileId!==profile.id||authorization.contractId!==contract||
-  profile.papel!=='admin'||!canPerform(profile,'update','Contrato'))fail(403,'FORBIDDEN');
+  typeof plan!=='string'||!Object.hasOwn(PLAN_MAX_MODULES,plan)||profile.papel!=='admin'||!canPerform(profile,'update','Contrato'))fail(403,'FORBIDDEN');
  const fence=`SELECT 1 FROM nextos_native.module_lifecycle_gate g JOIN nextos_native.operational_profile p USING(company_id)
    JOIN nextos_native.operational_company c USING(company_id)
    JOIN nextos_auth.membership m ON m.company_id=p.company_id AND m.identity_id=p.identity_id
@@ -40,8 +43,9 @@ export async function runContractNote({db,scope,body,key,authorization,signed=fa
    WHERE c.read_ready AND c.payload->>'status'='ativa' AND c.payload->'arquivado'='false'::jsonb
      AND m.enabled AND i.enabled AND m.role='admin' AND i.email=p.payload->>'email_normalizado'
      AND g.company_id=$1 AND g.resource='Contrato' AND NOT g.write_ready
-     AND p.identity_id=$2 AND p.profile_id=$3 AND encode(sha256(convert_to(p.payload::text,'UTF8')),'hex')=$4`;
- const args=[company,actor,profile.id,authorization.profileDigest];
+     AND p.identity_id=$2 AND p.profile_id=$3 AND encode(sha256(convert_to(p.payload::text,'UTF8')),'hex')=$4
+     AND c.payload->>'plano'=$5`;
+ const args=[company,actor,profile.id,authorization.profileDigest,plan];
  if((await db.query(fence,args)).rows.length!==1)fail(503,'CONTRACT_NOTE_UNAVAILABLE');
  const {rows}=await db.query(`SELECT payload,revision::text AS revision FROM nextos_native.operational_record
    WHERE company_id=$1 AND resource='Contrato' AND record_id=$2${write?' FOR UPDATE':''}`,[company,contract]);
@@ -74,13 +78,13 @@ export async function runContractNote({db,scope,body,key,authorization,signed=fa
  if(!revision(nextVersion))fail(409,'CONTRACT_NOTE_REVIEW_REQUIRED');
  const event=await db.query(`INSERT INTO nextos_native.module_lifecycle_command
  (company_id,resource,record_id,command_id,actor_id,action,fingerprint,revision)
- SELECT $1,'Contrato',$5,$6,$2,'update',$7,$8::bigint WHERE EXISTS (${fence})
+ SELECT $1,'Contrato',$6,$7,$2,'update',$8,$9::bigint WHERE EXISTS (${fence})
  ON CONFLICT (company_id,command_id) DO NOTHING`,[...args,contract,commandId,fingerprint,nextVersion]);
  if(event.rowCount!==1)fail(409,'CONTRACT_NOTE_AUTHORIZATION_CHANGED');
  if(changed){
   const delta={observacoes:body.note,updated_date:new Date().toISOString()};
-  const updated=await db.query(`UPDATE nextos_native.operational_record SET payload=payload||$7::jsonb,revision=revision+1
-     WHERE company_id=$1 AND resource='Contrato' AND record_id=$5 AND revision=$6::bigint AND EXISTS (${fence})
+  const updated=await db.query(`UPDATE nextos_native.operational_record SET payload=payload||$8::jsonb,revision=revision+1
+     WHERE company_id=$1 AND resource='Contrato' AND record_id=$6 AND revision=$7::bigint AND EXISTS (${fence})
      RETURNING payload,revision::text AS revision`,[...args,contract,version,JSON.stringify(delta)]);
   if(updated.rowCount!==1||updated.rows[0].revision!==nextVersion||
    !isDeepStrictEqual(updated.rows[0].payload,{...payload,...delta}))fail(503,'CONTRACT_NOTE_UNCONFIRMED');

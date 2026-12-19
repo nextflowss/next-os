@@ -105,3 +105,63 @@ it("salva somente um compromisso interno, sem tarefa ou efeitos externos", async
   }]);
   expect(onSaved.mock.calls[0][0].task).toBeNull();
 });
+
+const internalProject = (id, client, name) => ({ id, cliente_id: client, nome_projeto: name });
+const visibleInternal = internalProject("visible", "linked-client", "Projeto visível");
+const internalPrimary = internalProject("primary", "primary-client", "Projeto inicial");
+const internalAuthorization = { projectId: "primary", projectIds: ["primary", "visible"], profileId: "owner" };
+
+function fillInternalAgenda() {
+  fireEvent.change(screen.getByLabelText("Título"), { target: { value: "Reunião interna QA" } });
+  fireEvent.change(screen.getByLabelText("Data"), { target: { value: "2026-12-28" } });
+  return screen.getByRole("button", { name: "Salvar compromisso" });
+}
+
+it("usa o único projeto autorizado que chegou após a leitura, sem habilitar outros", async () => {
+  const props = { open: true, internalOnly: true, manualAgenda: internalAuthorization, onClose: vi.fn(), onSaved: vi.fn() };
+  const { rerender } = render(<AgendaTaskModal {...props} />);
+  const submit = fillInternalAgenda();
+  expect(submit.disabled).toBe(true);
+  rerender(<AgendaTaskModal {...props} projetos={[visibleInternal, internalProject("other", "other-client", "Não autorizado")]} />);
+  expect(screen.queryByText(/Não autorizado/)).toBeNull();
+  expect(submit.disabled).toBe(false);
+  fireEvent.click(submit);
+  await waitFor(() => expect(props.onSaved).toHaveBeenCalledTimes(1));
+  expect(mocks.command).toHaveBeenCalledExactlyOnceWith("Agenda", "create", {
+    commandId: expect.stringMatching(/^agenda-local:/),
+    data: expect.objectContaining({ projeto_id: "visible", cliente_id: "linked-client", responsavel_id: "owner" }),
+  });
+  expect(mocks.create).not.toHaveBeenCalled();
+});
+
+it("não muda silenciosamente o destino escolhido quando a autorização muda", async () => {
+  const props = { open: true, internalOnly: true, manualAgenda: internalAuthorization, projetos: [internalPrimary, visibleInternal], onClose: vi.fn(), onSaved: vi.fn() };
+  const { rerender } = render(<AgendaTaskModal {...props} />);
+  const submit = fillInternalAgenda();
+  // Select a project explicitly; the refreshed grant keeps only the default.
+  fireEvent.change(screen.getByLabelText("Projeto"), { target: { value: "visible" } });
+  rerender(<AgendaTaskModal {...props} manualAgenda={{ projectId: "primary", profileId: "owner" }} />);
+  expect(submit.disabled).toBe(true);
+  fireEvent.click(submit);
+  expect(mocks.command).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Projeto"), { target: { value: "primary" } });
+  fireEvent.click(submit);
+  await waitFor(() => expect(props.onSaved).toHaveBeenCalledTimes(1));
+  expect(mocks.command.mock.calls[0][2].data).toMatchObject({ projeto_id: "primary", cliente_id: "primary-client" });
+  expect(mocks.create).not.toHaveBeenCalled();
+});
+
+it("não cai na criação de tarefa após revogação nem troca o titular do formulário", async () => {
+  const props = { open: true, internalOnly: true, manualAgenda: internalAuthorization, projetos: [internalPrimary], onClose: vi.fn() };
+  const { rerender } = render(<AgendaTaskModal {...props} />);
+  const submit = fillInternalAgenda();
+  expect(submit.disabled).toBe(false);
+  rerender(<AgendaTaskModal {...props} manualAgenda={null} />);
+  expect(submit.disabled).toBe(true);
+  expect(screen.queryByRole("button", { name: "Criar tarefa e agendar" })).toBeNull();
+  rerender(<AgendaTaskModal {...props} manualAgenda={{ ...internalAuthorization, profileId: "another-owner" }} />);
+  expect(submit.disabled).toBe(true);
+  fireEvent.click(submit);
+  expect(mocks.command).not.toHaveBeenCalled();
+  expect(mocks.create).not.toHaveBeenCalled();
+});
