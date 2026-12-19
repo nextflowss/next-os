@@ -10,6 +10,16 @@ on:
       - 'src/lib/financial-display.js'
       - 'src/lib/client-display.js'
       - '.github/workflows/nextos-native-candidate.yml'
+  pull_request:
+    branches: [deploy/nextos-prod-isolado]
+    paths:
+      - 'migration/vps-auth-pilot/**'
+      - 'base44/shared/**'
+      - 'src/**'
+      - 'src/services/contratos/contract-*.js'
+      - 'src/lib/financial-display.js'
+      - 'src/lib/client-display.js'
+      - '.github/workflows/nextos-native-candidate.yml'
 permissions:
   contents: read
 jobs:
@@ -57,8 +67,9 @@ jobs:
           work=$(mktemp -d /tmp/nextos-staff-pg16-XXXXXX)
           p="nextos-native-qa-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           q="nextos-staged-qa-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          r="nextos-portal-qa-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           cleanup() {
-            docker rm -f "$p" "$q" >/dev/null 2>&1 || true
+            docker rm -f "$p" "$q" "$r" >/dev/null 2>&1 || true
             case "$work" in /tmp/nextos-staff-pg16-??????) rm -rf -- "$work";; esac
           }
           trap cleanup EXIT
@@ -112,6 +123,30 @@ jobs:
           docker exec "$p" createdb -U nextos_qa_owner nextos_migration_sales_lastseat
           NEXTOS_QA_PASSWORD_FILE="$work/pgpass" NEXTOS_QA_PORT="${bind##*:}" \
             timeout 100 node "$work/migration/vps-auth-pilot/native-sales-seat-pg16-qa.mjs"
+          docker exec "$p" createdb -U nextos_qa_owner nextos_finance_preflight_qa
+          NEXTOS_QA_PASSWORD_FILE="$work/pgpass" NEXTOS_QA_PORT="${bind##*:}" \
+            timeout 60 node "$work/migration/vps-auth-pilot/native-finance-preflight-pg16-qa.mjs"
+          # Exercise portal reconciliation and promotion on a fresh separate cluster.
+          openssl rand -hex 24 > "$work/portal-pgpass"
+          marker=$(openssl rand -hex 24)
+          docker run -d --pull=never --name "$r" --publish 127.0.0.1::5432 --log-driver none \
+            --tmpfs /var/lib/postgresql/data:rw,nosuid,nodev,size=192m \
+            -e POSTGRES_DB=nextos_portal_promotion_disposable_qa -e POSTGRES_USER=nextos_portal_qa_owner \
+            -e POSTGRES_PASSWORD_FILE=/run/nextos-portal-qa-pgpass \
+            --mount "type=bind,src=$work/portal-pgpass,dst=/run/nextos-portal-qa-pgpass,readonly" \
+            "$image" -c listen_addresses='*' >/dev/null
+          for i in $(seq 1 30); do
+            if docker exec "$r" pg_isready -q -h 127.0.0.1; then break; fi
+            sleep 1
+          done
+          docker exec "$r" pg_isready -q -h 127.0.0.1
+          portal_bind=$(docker port "$r" 5432/tcp)
+          [[ "$portal_bind" =~ ^127\.0\.0\.1:[0-9]+$ && "$marker" =~ ^[a-f0-9]{48}$ ]]
+          printf "CREATE TABLE public.nextos_portal_disposable_marker(marker text); INSERT INTO public.nextos_portal_disposable_marker VALUES ('%s');\n" "$marker" |
+            docker exec -i "$r" psql -Xq -v ON_ERROR_STOP=1 -U nextos_portal_qa_owner -d nextos_portal_promotion_disposable_qa
+          PGHOST=127.0.0.1 PGPORT="${portal_bind##*:}" PGDATABASE=nextos_portal_promotion_disposable_qa \
+            PGUSER=nextos_portal_qa_owner PGPASSWORD="$(< "$work/portal-pgpass")" NEXTOS_QA_MARKER="$marker" \
+            timeout 75 node "$work/migration/vps-auth-pilot/qa/portal-pdf-promotion/pg16.mjs"
           # Role names are cluster-wide. Use a separate disposable instance for staged enrollment.
           docker run -d --pull=never --name "$q" --publish 127.0.0.1::5432 --log-driver none \
             --tmpfs /var/lib/postgresql/data:rw,nosuid,nodev,size=192m \

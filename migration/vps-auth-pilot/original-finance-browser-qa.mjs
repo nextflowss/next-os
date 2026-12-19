@@ -205,6 +205,49 @@ export async function checkOriginalOperationalReadsInChromium({origin,cert,chrom
  }});
 }
 
+// The shared chromium runner restricts traffic to the disposable HTTPS origin.
+export async function checkOriginalProjectTaskLinkInChromium({origin,cert,chrome,cookie,projectId,clientId,otherProjectId,closedProjectId,assigneeName,titles}){
+ await chromium({origin,cert,chrome,cookie,run:async({send,evaluate,viewport,wait,click,setField,byText})=>{
+  const button='document.querySelector(\'button[aria-label="Nova tarefa"]\')';
+  const modal='document.querySelector(".os-modal-panel")';
+  const field=(label,tag)=>`Array.from((${modal})?.querySelectorAll('label')||[]).find(e=>e.querySelector('span')?.textContent.trim()===${JSON.stringify(label)})?.querySelector(${JSON.stringify(tag)})`;
+  const contexts=[['Projeto One-Demand',projectId],['Ciclo / período',''],['Cliente',clientId]];
+  const projectUrl=id=>origin+'/os/tarefas?projeto='+encodeURIComponent(id);
+  const navigate=async id=>{
+   const url=projectUrl(id);
+   await send('Page.navigate',{url});
+   await wait(`location.href===${JSON.stringify(url)}&&document.readyState==="complete"`,'project task view');
+  };
+  for(const [index,width] of [390,1366].entries()){
+   await viewport(width,width===390?844:768);
+   await navigate(projectId);
+   await wait(`(${button})?.disabled===false`,'task create waits for project and client');
+   await click(button);
+   for(const [label,value] of contexts){
+    const select=field(label,'select');
+    await wait(`(${select})?.value===${JSON.stringify(value)}&&(${select})?.disabled===true`,'locked '+label);
+   }
+   await setField(field('Título *','input'),titles[index]);
+   await setField(field('Prazo *','input'),'2026-12-30');
+   const assignee=`Array.from((${modal})?.querySelectorAll('button')||[]).find(e=>Array.from(e.querySelectorAll('p')).some(p=>p.textContent.trim()===${JSON.stringify(assigneeName)}))`;
+   await wait(`Boolean(${assignee})`,'responsible directory actor');
+   await click(assignee);
+   const save=byText('Salvar tarefa',`(${modal})`);
+   await wait(`(${save})?.disabled===false`,'linked task draft ready to save');
+   await click(save);
+   const contains=`document.body?.innerText?.includes(${JSON.stringify(titles[index])})`;
+   await wait(`!(${modal})&&Boolean(${contains})`,'task confirmed in project filter');
+   await send('Page.reload',{ignoreCache:true});
+   await wait(`Boolean(${contains})`,'linked task persists in same project after reload');
+  }
+  for(const unexpected of [otherProjectId,closedProjectId]){
+   await navigate(unexpected);
+   await wait(`(${button})?.disabled===true&&document.body?.innerText?.includes('Não foi possível confirmar um projeto ativo e seu cliente nesta empresa')`,'closed or out-of-tenant project must not offer creation');
+   assert.equal(await evaluate(`Boolean(${modal})`),false);
+  }
+ }});
+}
+
 export async function checkOriginalProjectCompletionInChromium({origin,cert,chrome,cookie,projectId,concurrentUpdate,verifyRejected}){
  await chromium({origin,cert,chrome,cookie,run:async({send,evaluate,viewport,wait,click,setField})=>{
   const url=origin+'/os/projetos?projeto='+encodeURIComponent(projectId);

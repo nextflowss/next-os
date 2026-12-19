@@ -619,7 +619,7 @@ try {
  }
  if(process.env.NEXTOS_QA_ORIGINAL_CHROME||process.env.NEXTOS_QA_ORIGINAL_UI_DIR){
   if(!process.env.NEXTOS_QA_ORIGINAL_CHROME||!process.env.NEXTOS_QA_ORIGINAL_UI_DIR)throw Error('Both original-browser QA settings required');
-  const {checkOriginalFinanceInChromium,checkOriginalDeliveriesInChromium,checkOriginalOperationalReadsInChromium}=await import('./original-finance-browser-qa.mjs');
+  const {checkOriginalFinanceInChromium,checkOriginalDeliveriesInChromium,checkOriginalOperationalReadsInChromium,checkOriginalProjectTaskLinkInChromium}=await import('./original-finance-browser-qa.mjs');
   const {loadNativeStaffUi}=await import('./native-staff-ui.mjs');
   for(const [id,title,nature,direction,value,due] of [
    ['ui-account-a','UI Conta A','conta_receber','entrada',100,'2026-12-01'],
@@ -702,6 +702,39 @@ try {
   assert.equal(opUiLogin.status,200);
   const opUiCookie=opUiLogin.headers['set-cookie'][0].split(';')[0];
   await checkOriginalOperationalReadsInChromium({origin,cert,chrome:process.env.NEXTOS_QA_ORIGINAL_CHROME,cookie:opUiCookie});
+  // Exercise only the nominal project-task link on the throwaway database. Do
+  // not loosen the generic Tarefa gate or reuse a real user against a fake API.
+  const taskProjectId='ui-project-check',taskClientId='ui-crm-check',closedProjectId='ui-project-closed',otherProjectId='ui-project-other';
+  const titles=['Vínculo Projeto Tarefa QA mobile','Vínculo Projeto Tarefa QA desktop'];
+  const projectTaskLifecycleAuthorization={
+   companyId:'QA-A',identityId:'qa-original-ui-admin',profileId:uiProfile.id,projectId:taskProjectId,
+   profileDigest:(await q("SELECT encode(sha256(convert_to(payload::text,'UTF8')),'hex') AS digest FROM nextos_native.operational_profile WHERE company_id=$1 AND identity_id=$2",['QA-A','qa-original-ui-admin'])).rows[0].digest,
+  };
+  await q("INSERT INTO nextos_native.module_lifecycle_gate VALUES('QA-A','Tarefa',false)");
+  await q("INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES('QA-A','Projeto',$1,$2::jsonb)",[closedProjectId,JSON.stringify({
+   id:closedProjectId,empresa_id:'QA-A',arquivado:false,nome_projeto:'UI Projeto encerrado',cliente_id:taskClientId,status:'concluido',
+  })]);
+  const standardHandler=handler;
+  try{
+   handler=await createUnifiedCandidate({...config,
+    nativeStaffAssets:await loadNativeStaffUi({dist:process.env.NEXTOS_QA_ORIGINAL_UI_DIR}),
+    operational:{...config.operational,projectTaskLifecycleAuthorization},
+   });
+   await checkOriginalProjectTaskLinkInChromium({origin,cert,chrome:process.env.NEXTOS_QA_ORIGINAL_CHROME,cookie:opUiCookie,
+    projectId:taskProjectId,clientId:taskClientId,otherProjectId,closedProjectId,assigneeName:uiProfile.nome,titles,
+   });
+  }finally{handler=standardHandler;}
+  const linked=(await q("SELECT record_id,company_id,payload FROM nextos_native.operational_record WHERE resource='Tarefa' AND payload->>'titulo'=ANY($1::text[])",[titles])).rows;
+  assert.equal(linked.length,2);
+  assert.deepEqual(linked.map(({payload})=>payload.titulo).sort(),[...titles].sort());
+  for(const {company_id,payload} of linked){
+   assert.equal(company_id,'QA-A');assert.equal(payload.projeto_id,taskProjectId);assert.equal(payload.cliente_id,taskClientId);
+   assert.equal(payload.status,'pendente');assert.equal(payload.responsavel_id,uiProfile.id);
+   assert.ok(!payload.ciclo_mensal_id);assert.ok(!payload.peca_conteudo_id);assert.ok(!payload.dependencias?.length);
+  }
+  assert.equal((await q("SELECT count(*)::int AS n FROM nextos_native.module_lifecycle_command WHERE company_id='QA-A' AND resource='Tarefa' AND action='create' AND actor_id='qa-original-ui-admin' AND record_id=ANY($1::text[]) AND command_id LIKE 'native_project_task:%'",[linked.map(r=>r.record_id)])).rows[0].n,2);
+  assert.equal((await q("SELECT write_ready FROM nextos_native.module_lifecycle_gate WHERE company_id='QA-A' AND resource='Tarefa'")).rows[0].write_ready,false);
+  console.log('NEXTOS_ORIGINAL_PROJECT_TASK_LINK_CHROMIUM_PG16_OK');
   assert.equal((await call('/pilot/staff/logout',{method:'POST',cookie:opUiCookie})).status,200);
  }
  // Exercise the workers under separate nonlogin, nonowner roles in the

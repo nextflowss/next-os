@@ -36,7 +36,7 @@ import { FilterDisclosure } from "@/components/os/FilterDisclosure";
 import { daysBefore, localDateKey, recordMatchesDateRange } from "@/features/os/shared/operational-date-range";
 import { areTaskCompletionReferencesReady, getTaskCompletionRequirements, isAutoCompletableOperationalTask } from "@/services/producao/task-completion-rules";
 import { clientDisplayName } from "@/lib/client-display";
-import { changedTaskFields, nativeProjectTaskIntent, taskEditablePayload, rowsAfterRead } from "@/features/os/tarefas/task-state-consistency";
+import { changedTaskFields, nativeProjectTaskIntent, taskEditablePayload, rowsAfterRead, taskProjectCreationContext } from "@/features/os/tarefas/task-state-consistency";
 import { confirmTaskWrite, mayHaveCommittedTaskWrite } from "@/services/producao/task-write-confirmation";
 import { authorizedDataService, getAuthorizedDeliveryGeneration } from "@/services/access/access.service";
 import { canQuickStartTask, inProgressTaskPatch, startTaskFast } from "@/services/producao/quick-task-status.service";
@@ -192,7 +192,7 @@ function taskDriveIsUseful(task = {}) {
 }
 
 export default function OSTarefas() {
-  const { canPerform, nativeCapabilities } = useAuth();
+  const { canPerform, nativeCapabilities, empresaId, switchingWorkspace } = useAuth();
   const manualAgenda = nativeCapabilities?.manualAgenda || null;
   const responsibleDirectoryQuery = useResponsibleDirectory("Tarefa");
   const responsibleDirectory = responsibleDirectoryQuery.data || [];
@@ -786,6 +786,13 @@ export default function OSTarefas() {
     }
   };
 
+  const creatingFromProject = appParams.nativeSession === true && viewMode === "tarefas" &&
+    cycleFilter === "todos" && projectFilter !== "todos";
+  const projectCreationReady = !switchingWorkspace && resourceReadiness.Projeto && resourceReadiness.Cliente;
+  const projectCreationContext = creatingFromProject && projectCreationReady
+    ? taskProjectCreationContext(projectFilter, empresaId, projetos, clientes) : null;
+  const canCreateTask = canPerform("create", "Tarefa");
+
   if (loadError && !hasLoadedRef.current) return <LoadingIssueNotice message={loadError} loading={loading} onRetry={() => void load()} />;
   if (loading && !hasLoadedRef.current) return <div className="os-page" role="status"><h1 className="text-2xl font-black">Tarefas</h1><p className="mt-3 flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando tarefas confirmadas...</p></div>;
 
@@ -795,8 +802,16 @@ export default function OSTarefas() {
       {partialLoadErrors.length > 0 && <LoadingIssueNotice message={`As tarefas carregaram, mas estes dados estão indisponíveis: ${partialLoadErrors.join(", ")}.`} loading={loading} onRetry={() => void load()} />}
       {detailsLoading && !loadError && <p role="status" className="mb-3 flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Tarefas disponíveis. Sincronizando dados complementares em segundo plano...</p>}
       {!detailsLoading && !referenceReady && !loadError && partialLoadErrors.length === 0 && <p role="status" className="mb-3 text-xs text-muted-foreground">Validando as dependências do ciclo. As tarefas continuam visíveis; conclusões aguardam confirmação.</p>}
+      {creatingFromProject && canCreateTask && !projectCreationContext && !detailsLoading && (
+        <p role="status" className="mb-3 text-xs text-muted-foreground">Não foi possível confirmar um projeto ativo e seu cliente nesta empresa. Limpe o filtro para continuar.</p>
+      )}
       <ListToolbar title="Tarefas" search={search} onSearchChange={viewMode === "tarefas" ? setSearch : undefined} searchLabel="Buscar tarefas por titulo, produto ou responsavel"
-        actions={<>{canPerform("create", "Tarefa") ? <button aria-label="Nova tarefa" title="Nova tarefa" onClick={() => setModal({ concluida: false, status: "pendente", prioridade: "normal" })} className="os-mobile-compact-action flex items-center gap-2 bg-next-pink hover:bg-next-pink/90 text-white font-semibold px-4 py-2.5 rounded-xl text-sm">
+        actions={<>{canCreateTask ? <button aria-label="Nova tarefa" title="Nova tarefa"
+          disabled={creatingFromProject && !projectCreationContext}
+          onClick={() => {
+            if (creatingFromProject && !projectCreationContext) return;
+            setModal({ initialProject: projectCreationContext });
+          }} className="disabled:opacity-50 os-mobile-compact-action flex items-center gap-2 bg-next-pink hover:bg-next-pink/90 text-white font-semibold px-4 py-2.5 rounded-xl text-sm">
           <Plus className="w-4 h-4" /> Nova
         </button> : null}</>}
         controls={viewMode === "tarefas" ? (<FilterDisclosure
@@ -1255,6 +1270,7 @@ export default function OSTarefas() {
         ) : (
           <TarefaModal
             tarefa={modal.id ? modal : null}
+            initialProject={modal.initialProject}
             onManualStatus={modal.id && modal.arquivado !== true && canPerform("update", "Tarefa") ? () => { setManualStatus({ task: modal, status: modal.status === "concluida" ? "pendente" : "concluida" }); setModal(null); } : undefined}
             clientes={clientes}
             ciclos={ciclos}
@@ -1291,8 +1307,8 @@ export default function OSTarefas() {
   );
 }
 
-function TarefaModal({ tarefa, clientes, ciclos, contratos, projetos, pecas, tarefas, ensureDrive, onClose, onSave, onFailure, onMutationStateChange, onManualStatus }) {
-  const { canPerform, isAdmin, empresaId, user, accessProfile } = useAuth();
+function TarefaModal({ tarefa, initialProject, clientes, ciclos, contratos, projetos, pecas, tarefas, ensureDrive, onClose, onSave, onFailure, onMutationStateChange, onManualStatus }) {
+  const { canPerform, isAdmin, empresaId, user, accessProfile, switchingWorkspace } = useAuth();
   const canSave = canPerform(tarefa?.id ? "update" : "create", "Tarefa");
   const canArchive = canPerform("archive", "Tarefa");
   const [form, setForm] = useState(() => {
@@ -1307,9 +1323,9 @@ function TarefaModal({ tarefa, clientes, ciclos, contratos, projetos, pecas, tar
     }
     return {
       titulo: "",
-      cliente_id: "",
+      cliente_id: initialProject?.cliente_id || "",
       ciclo_mensal_id: "",
-      projeto_id: "",
+      projeto_id: initialProject?.projeto_id || "",
       status: "pendente",
       prioridade: "normal",
       concluida: false,
@@ -1338,6 +1354,12 @@ function TarefaModal({ tarefa, clientes, ciclos, contratos, projetos, pecas, tar
   const driveShortcuts = getTaskDriveShortcuts(form, selectedCycle || {}, selectedCliente || {}, selectedPiece || {}, selectedProject || {});
   const driveUploadTarget = resolveDriveUploadTarget(driveFolder.folderId, selectedCycle || {}, selectedCliente || {}, selectedProject || {});
   const structuralContextLocked = Boolean(form.id && (tarefa?.ciclo_mensal_id || tarefa?.projeto_id || tarefa?.peca_conteudo_id || tarefa?.template_tarefa_id));
+  const contextLocked = structuralContextLocked || Boolean(initialProject);
+  const verifiedProject = initialProject && !switchingWorkspace && initialProject.empresaId === empresaId
+    ? taskProjectCreationContext(initialProject.projeto_id, empresaId, projetos, clientes) : null;
+  const projectContextValid = !initialProject || Boolean(verifiedProject && !form.ciclo_mensal_id &&
+    verifiedProject.projeto_id === form.projeto_id && verifiedProject.cliente_id === form.cliente_id &&
+    verifiedProject.cliente_id === initialProject.cliente_id);
   const structuralOriginLabel = tarefa?.peca_conteudo_id
     ? "entregável"
     : tarefa?.ciclo_mensal_id
@@ -1370,7 +1392,7 @@ function TarefaModal({ tarefa, clientes, ciclos, contratos, projetos, pecas, tar
   }, [selectedCycle?.id, selectedProject?.id, selectedCliente?.id, driveFolder.url, form.tipo, form.titulo, autoDriveSyncAttempted, ensureDrive.isPending]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleSave = async () => {
-    if (savingRef.current) return;
+    if (savingRef.current || !projectContextValid) return;
     savingRef.current = true;
     setSaving(true);
     onMutationStateChange?.(form.id, true);
@@ -1534,19 +1556,19 @@ function TarefaModal({ tarefa, clientes, ciclos, contratos, projetos, pecas, tar
             <input readOnly={structuralContextLocked} value={form.titulo || ""} onChange={(event) => setForm((current) => ({ ...current, titulo: event.target.value }))} className={structuralContextLocked ? lockedInputClass : editableInputClass} />
           </Field>
           <Field label="Ciclo / período">
-            <select disabled={structuralContextLocked} value={form.ciclo_mensal_id || ""} onChange={(event) => {
+            <select disabled={contextLocked} value={form.ciclo_mensal_id || ""} onChange={(event) => {
               const cycle = ciclos.find((item) => item.id === event.target.value);
               setForm((current) => ({ ...current, ciclo_mensal_id: event.target.value, projeto_id: event.target.value ? "" : current.projeto_id, cliente_id: cycle?.cliente_id || current.cliente_id }));
-            }} className={structuralContextLocked ? lockedInputClass : editableInputClass}>
+            }} className={contextLocked ? lockedInputClass : editableInputClass}>
               <option value="">Sem ciclo</option>
               {ciclos.map((ciclo) => <option key={ciclo.id} value={ciclo.id}>{compactCycleLabel(ciclo, contratos.find((item) => item.id === ciclo.contrato_id))}</option>)}
             </select>
           </Field>
           <Field label="Projeto One-Demand">
-            <select disabled={structuralContextLocked} value={form.projeto_id || ""} onChange={(event) => {
+            <select disabled={contextLocked} value={form.projeto_id || ""} onChange={(event) => {
               const project = projetos.find((item) => item.id === event.target.value);
               setForm((current) => ({ ...current, projeto_id: event.target.value, ciclo_mensal_id: event.target.value ? "" : current.ciclo_mensal_id, cliente_id: project?.cliente_id || current.cliente_id }));
-            }} className={structuralContextLocked ? lockedInputClass : editableInputClass}>
+            }} className={contextLocked ? lockedInputClass : editableInputClass}>
               <option value="">Sem projeto</option>
               {projetos.map((projeto) => <option key={projeto.id} value={projeto.id}>{projeto.nome_projeto}</option>)}
             </select>
@@ -1559,7 +1581,7 @@ function TarefaModal({ tarefa, clientes, ciclos, contratos, projetos, pecas, tar
             />
           </Field> : null}
           <Field label="Cliente">
-            <select disabled={structuralContextLocked} value={form.cliente_id || ""} onChange={(event) => setForm((current) => ({ ...current, cliente_id: event.target.value }))} className={structuralContextLocked ? lockedInputClass : editableInputClass}>
+            <select disabled={contextLocked} value={form.cliente_id || ""} onChange={(event) => setForm((current) => ({ ...current, cliente_id: event.target.value }))} className={contextLocked ? lockedInputClass : editableInputClass}>
               <option value="">Selecionar...</option>
               {clientes.map((cliente) => <option key={cliente.id} value={cliente.id}>{clientDisplayName(cliente)}</option>)}
             </select>
@@ -1694,13 +1716,14 @@ function TarefaModal({ tarefa, clientes, ciclos, contratos, projetos, pecas, tar
           <p className="mt-4 rounded-xl border border-border bg-secondary/30 px-3 py-2 text-xs text-muted-foreground">Salve a tarefa primeiro para registrar horas reais.</p>
         )}
 
+        {!projectContextValid ? <p role="alert" className="mt-3 text-xs text-red-400">O vínculo com o projeto mudou. Abra a tarefa novamente na empresa correta.</p> : null}
         <div className="os-modal-footer flex items-center justify-between gap-3 mt-6">
           <div>
             {form.id && canArchive ? <button onClick={handleDelete} className="text-sm text-red-400 hover:text-red-300 transition-colors">Arquivar tarefa</button> : null}
           </div>
           <div className="flex gap-3">
             <button onClick={onClose} className="bg-secondary border border-border text-foreground/60 px-4 py-2.5 rounded-xl text-sm">Cancelar</button>
-            {canSave ? <button onClick={handleSave} disabled={saving || !form.titulo || (!form.ciclo_mensal_id && !form.projeto_id) || !form.tipo || !form.status || !form.prioridade || !form.prazo || !form.responsavel_id} className="bg-next-pink text-white font-semibold px-4 py-2.5 rounded-xl text-sm disabled:opacity-50">
+            {canSave ? <button onClick={handleSave} disabled={saving || !projectContextValid || !form.titulo || (!form.ciclo_mensal_id && !form.projeto_id) || !form.tipo || !form.status || !form.prioridade || !form.prazo || !form.responsavel_id} className="bg-next-pink text-white font-semibold px-4 py-2.5 rounded-xl text-sm disabled:opacity-50">
               {saving ? "Salvando..." : "Salvar tarefa"}
             </button> : null}
           </div>
