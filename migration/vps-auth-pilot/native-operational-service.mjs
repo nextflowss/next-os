@@ -1,4 +1,5 @@
 import {createHash,createHmac} from 'node:crypto';
+import {validateThreeStageIntent,initializeNativeThreeStageCycle} from './native-three-stage-cycle.mjs';
 import {handleRequest} from '../../base44/shared/function-handlers/nextosAuthorizedDataCore.ts';
 import {NEXTOS_MODULES,PLAN_MAX_MODULES,RESPONSIBILITY_CATEGORIES,resolveAccessProfile,policyMetadata,canPerform,getEffectiveModules,normalizeStringList} from '../../base44/shared/nextos-access.ts';
 import {publicResponsibleProfile} from '../../base44/shared/responsible-users.ts';
@@ -67,6 +68,7 @@ function checkedBody(body,{companyIdentityRead,staffDisplayNameEdit,crmDuplicate
   validateCrmDuplicateIntent(body);
   return 'crm_marker';
  }
+ if(body.operation==='initialize_three_stage_cycle'){validateThreeStageIntent(body);return 'three_stage';}
  if(body.operation==='set_access_display_name'){if(!staffDisplayNameEdit)throw fail(503,'NATIVE_DISPLAY_UNAVAILABLE');return 'staff_display';}
  if(contractNoteOperations.has(body.operation))return 'contract_note';
  if(body.operation==='preview_cycle_progress')return 'cycle_progress_preview';
@@ -197,7 +199,8 @@ function makeEntities({db,scope,companyId,write,body,key}){
 }
 // A real PostgreSQL transaction, supplied by the existing native driver adapter.
 // The browser only talks to the same-origin service, not a generic entity API.
-export function createNativeOperationalService({withTransaction,record,key,push,companyIdentityRead=false,withStaffDisplayTransaction,staffDisplayCapability,crmDuplicateMarkerAuthorization,projectTaskLifecycleAuthorization,manualAgendaAuthorization,contractNoteAuthorization,catalogDraftMetadataAuthorization,financeReleaseQaMode,requireFinanceNomination=false,operationalPolicy,contractVersionMetadata}){
+export function createNativeOperationalService({withTransaction,record,key,push,companyIdentityRead=false,withStaffDisplayTransaction,staffDisplayCapability,crmDuplicateMarkerAuthorization,projectTaskLifecycleAuthorization,manualAgendaAuthorization,contractNoteAuthorization,catalogDraftMetadataAuthorization,financeReleaseQaMode,requireFinanceNomination=false,operationalPolicy,contractVersionMetadata,threeStageEnabled=false}){
+ if(typeof threeStageEnabled!=='boolean')throw TypeError('Boolean three-stage feature flag required');
  if(contractVersionMetadata!==undefined&&typeof contractVersionMetadata?.list!=='function')throw TypeError('Dedicated contract metadata capability required');
  if(typeof requireFinanceNomination!=='boolean'||requireFinanceNomination&&financeReleaseQaMode!==undefined)throw TypeError('Exclusive finance runtime mode required');
  if(withStaffDisplayTransaction!==undefined&&(typeof withStaffDisplayTransaction!=='function'||withStaffDisplayTransaction===withTransaction))throw TypeError('Separate display name capability required');
@@ -264,6 +267,11 @@ export function createNativeOperationalService({withTransaction,record,key,push,
     const {rows}=await db.query(nativeScopeSql,[hash(token),body.empresaId]);
     const scope=rows.length===1?validatedScope(rows[0],body.empresaId):null;
     if(!scope){await record({action:'access',outcome:'denied'});return reply(403,'FORBIDDEN');}
+    if(write==='three_stage'){
+     const payload=await initializeNativeThreeStageCycle({db,scope,body,enabled:threeStageEnabled});
+     await record({action:'access',outcome:'allowed',actorId:scope.user.id,companyId:scope.company.id});
+     return Response.json(payload);
+    }
     if(write==='contract_version_metadata'){
      const profile={...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true};
      if(scope.profile.papel!=='admin'||!canPerform(profile,'read','ContratoDocumento'))throw fail(403,'FORBIDDEN');
