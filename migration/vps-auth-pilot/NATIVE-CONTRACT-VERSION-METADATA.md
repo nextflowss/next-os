@@ -1,0 +1,17 @@
+# Consulta administrativa de versões de contratos
+Este candidato acrescenta apenas a listagem de versões previamente reconciliadas ao painel administrativo do Next OS nativo. Não abre, gera, emite nem baixa PDF; não disponibiliza anexos, aceites, recibos, tokens, identificadores de arquivo ou hashes ao navegador. Não mexe no portal, em vínculos, prazos ou permissões de clientes. A implantação é desligada por padrão; não execute esta migração automaticamente.
+
+## Fonte e recorte
+- Prefira o arquivo imutável criptografado da migração com os snapshots originais e aceites. Uma auditoria de origem já observou seis versões individuais, três emitidas e três substituídas. Faça a verificação atual da integridade do snapshot no ambiente protegido, preserve versão e hash originais na fonte segregada, e confirme empresa, contrato e cliente. Projete só o estado conferido, versão, data, status e um UUID opaco estável gerado uma vez pelo importador autorizado. Não use snapshot, bytes, URL, hash ou documento pessoal no índice ou nos logs. O candidato não inclui o importador nem copia documentos reais.
+- Hash do snapshot não é hash do PDF. Um aceite antigo não comprova bytes de um PDF recriado. Não declare acesso ao portal, aceite de novos termos ou recuperação dos anexos por ter passado nesta QA.
+- Confirme os casos com divergência separadamente. Não promova revisão inconsistente, consolidado não coberto ou fonte incompleta. Preserve originais e não duplique nem recompute versões antigas.
+
+## Contrato e permissões
+- O cliente nativo mapeia só `manageContractDocument/list_versions` para a operação tipada autenticada. O serviço exige `admin` da empresa e permissão efetiva do módulo Contratos. O banco reconfirma a sessão, versão da credencial, validade, vínculo administrativo e empresa/contrato/cliente, sem confiar na seleção no navegador.
+- A migração cria índice vazio e duas views de escopo. O papel de aplicação nasce NOLOGIN, NOINHERIT, com USAGE e EXECUTE da única função; sem SELECT de tabela/view, criação de objetos, privilégios auxiliares ou associação a outros papéis. O dono da função permanece NOLOGIN e só recebe leitura do índice e das views estreitas. É obrigatório revisar os grants efetivos e o valor pinado da função antes de conectar. Não remova privilégios globais indiscriminadamente para satisfazer o preflight.
+- Somente após aprovação, provisionar a credencial dedicada `db-contract_metadata` e ligar `contractVersionMetadataRead`. O preflight de conexão usa modo read-only e falha fechado se houver acesso excedente, definição diferente ou configuração incompatível. Não publicar somente por testes. Não habilitar quando o índice segregado não tiver sido reconciliado. Reversão: desligar a opção e remover a credencial/LOGIN dedicado, sem apagar registros ou acessar o portal.
+
+## Evidência do candidato
+- QA de integração Node: contrato client → operação, sessão, papel, contexto, projeção sem campos adicionais, configuração desligada e auditoria.
+- QA PostgreSQL 16.16 standalone: duas empresas com a mesma chave de contrato, versão em quarentena, cliente divergente, perfil sem módulo ou sem privilégio, sessão vencida, ACL no arranque e versão exata da função. Sem acesso a dados, credenciais, armazenamento ou servidores reais.
+- QA React: mostra apenas a versão administrativa e status, oculta ações de arquivo, limpa estado ao trocar empresa e trata o canal fechado sem recorrer ao Base44.

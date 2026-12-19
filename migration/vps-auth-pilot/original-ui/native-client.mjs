@@ -43,6 +43,8 @@ export function createNativeClient({transport=globalThis.fetch?.bind(globalThis)
      form.set('audio',payload.audio,'audio');
      return {data:await post(api,form,{multipartCompany:payload.empresaId})};
     }
+    if(name==='manageContractDocument'&&payload.operation==='list_versions'&&Object.keys(payload).every(k=>['operation','empresaId','contractId'].includes(k)))
+     return {data:await post(api,{operation:'list_contract_version_metadata',empresaId:payload.empresaId,contractId:payload.contractId})};
     if(name==='manageNextOSAccess'){
      if(payload.operation==='list_my_workspaces')return {data:await post(api,{operation:'native_workspaces'})};
      if(payload.operation==='resolve_current_access')return {data:await post(api,{operation:'resolve_current_access',empresaId:payload.empresaId})};

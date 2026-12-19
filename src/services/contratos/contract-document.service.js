@@ -1,3 +1,4 @@
+import { base44 } from "@/api/base44Client";
 import { normalizeBase44FunctionError, unwrapBase44FunctionResponse } from "@/services/ai/aiResponse";
 import { invokeNextOSBackendFunction } from "@/services/base44/function-gateway";
 
@@ -10,6 +11,16 @@ async function invoke(payload) {
 }
 
 export const contractDocumentService = {
+  async listNativeOverview(empresaId, contractId) {
+    try {
+      const payload = { operation: "list_versions", empresaId, contractId };
+      const data = unwrapBase44FunctionResponse(await base44.functions.invoke("manageContractDocument", payload));
+      if (data?.metadataOnly !== true || !Array.isArray(data.documents)) throw new Error("Versões indisponíveis.");
+      return data.documents;
+    } catch (error) {
+      throw normalizeBase44FunctionError(error);
+    }
+  },
   getCompanySettings() {
     return invoke({ operation: "get_company_settings" }).then((result) => result?.settings || {});
   },
