@@ -33,3 +33,12 @@ test('non audiovisual cycle refused',async()=>{
 test('production role denied until reviewed',async()=>{
  await assert.rejects(initializeNativeThreeStageCycle({db:fakeDb(),scope:{...scope,profile:{papel:'producao'}},body,enabled:true}),/FORBIDDEN/);
 });
+
+test('idempotent three-stage repeat is not classified legacy',async()=>{
+ const existing=['planejamento','producao','entrega'].map((key,index)=>({id:'task'+index,template_key:'nextos-three-stage-v1:'+key}));
+ const result=await initializeNativeThreeStageCycle({db:fakeDb({existing}),scope,body,enabled:true});
+ assert.equal(result.created,0);assert.equal(result.repeated,true);assert.equal(result.legacy,false);
+});
+test('company opt-in required even with server flag',async()=>{
+ await assert.rejects(initializeNativeThreeStageCycle({db:fakeDb(),scope:{...scope,company:{...scope.company,three_stage_cycle_enabled:false}},body,enabled:true}),/COMPANY_THREE_STAGE_DISABLED/);
+});
