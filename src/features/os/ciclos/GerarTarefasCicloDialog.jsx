@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, FolderOpen, ListChecks, Loader2, RotateCcw, X } from "lucide-react";
 import { toast } from "sonner";
 import { ResponsibleUserSelect } from "@/components/os/ResponsibleUserSelect";
@@ -15,6 +15,7 @@ export function GerarTarefasCicloDialog({ ciclo, produto, onClose, onSuccess }) 
     publicacao: ciclo?.responsavel_id || "",
   }));
   const [saving, setSaving] = useState(false);
+  const [capability, setCapability] = useState("loading");
   const [stage, setStage] = useState("");
   const [error, setError] = useState("");
   const [result, setResult] = useState(null);
@@ -22,6 +23,14 @@ export function GerarTarefasCicloDialog({ ciclo, produto, onClose, onSuccess }) 
   const [driveError, setDriveError] = useState("");
   const startingRef = useRef(false);
   const threeStage = ciclo?.tipo_producao === "audiovisual" && ciclo?.modelo_tarefas === "tres_etapas_v1";
+  useEffect(() => {
+    let active = true;
+    if (!threeStage) { setCapability("legacy"); return () => { active = false; }; }
+    invokeNextOSBackendFunction("nextosAuthorizedData", { operation: "three_stage_capability" })
+      .then((value) => { if (active) setCapability(value?.enabled === true ? "enabled" : "disabled"); })
+      .catch(() => { if (active) setCapability("disabled"); });
+    return () => { active = false; };
+  }, [threeStage]);
   const templates = useMemo(() => threeStage
     ? [{ ordem: 1, tipo: "planejamento", titulo: "Planejamento" }, { ordem: 2, tipo: "producao", titulo: "Produção" }, { ordem: 3, tipo: "entrega", titulo: "Entrega" }]
     : normalizeTaskTemplates(produto || 4), [produto, threeStage]);
@@ -46,7 +55,7 @@ export function GerarTarefasCicloDialog({ ciclo, produto, onClose, onSuccess }) 
   };
 
   const handleGenerate = async () => {
-    if (startingRef.current) return;
+    if (startingRef.current || (threeStage && capability !== "enabled")) return;
     startingRef.current = true;
     setSaving(true);
     setError("");
@@ -148,11 +157,12 @@ export function GerarTarefasCicloDialog({ ciclo, produto, onClose, onSuccess }) 
               <p className="text-xs text-muted-foreground">{threeStage ? "As 3 tarefas usarão o responsável principal do ciclo, validado pelo servidor." : "As 7 tarefas serão distribuídas entre estes 4 papéis. A mesma pessoa pode assumir mais de uma etapa."}</p>
             </div>
 
+            {threeStage && capability !== "enabled" ? <div role="status" className="text-xs text-amber-400">Modelo de 3 etapas indisponível nesta empresa/versão do servidor. Nenhuma tarefa será criada pelo fluxo antigo.</div> : null}
             {error ? <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/5 p-3 text-sm text-red-300">{error}<p className="mt-1 text-xs">Se houve uma interrupção, tentar novamente preserva as tarefas já criadas.</p></div> : null}
             {saving && stage ? <p role="status" className="text-xs text-next-cyan">{stage}</p> : null}
             <div className="flex justify-end gap-3">
               <button type="button" onClick={onClose} disabled={saving} className="rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm text-muted-foreground disabled:opacity-50">Cancelar</button>
-              <button type="button" onClick={() => void handleGenerate()} disabled={saving || !assignments.planejamento || (!threeStage && (!assignments.gravacao || !assignments.edicao || !assignments.publicacao))} className="inline-flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
+              <button type="button" onClick={() => void handleGenerate()} disabled={saving || (threeStage && capability !== "enabled") || !assignments.planejamento || (!threeStage && (!assignments.gravacao || !assignments.edicao || !assignments.publicacao))} className="inline-flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <ListChecks className="h-4 w-4" />}
                 {saving ? "Iniciando..." : "Iniciar ciclo"}
               </button>
