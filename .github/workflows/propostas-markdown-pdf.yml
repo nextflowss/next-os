@@ -1,0 +1,37 @@
+name: Next OS - Propostas Markdown e paginacao
+
+on:
+  # A PR aberta ja e testada em cada novo commit. Evita rodar o mesmo
+  # workflow duas vezes (push + pull_request) e consumir a franquia em dobro.
+  pull_request:
+    paths:
+      - "src/features/os/propostas/exportPropostaPDF.js"
+      - "src/features/os/propostas/exportPropostaPDF.test.js"
+      - ".github/workflows/propostas-markdown-pdf.yml"
+  # Disponivel apos o workflow entrar na main; antes disso, reexecute o job da PR.
+  workflow_dispatch:
+
+# Apenas o commit mais recente da mesma PR precisa continuar executando.
+concurrency:
+  group: propostas-pdf-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-proposals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: PDF regressions
+        run: npx vitest run src/features/os/propostas/exportPropostaPDF.test.js src/services/pdf/pdfAdapters.test.js src/services/pdf/pdfDownload.test.js
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Build
+        run: npm run build
