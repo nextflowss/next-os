@@ -6,7 +6,7 @@ const expectedDatabase='nextos_finance_preflight_qa',companyId='fixture-tenant';
 const healthyConnection={database:expectedDatabase,role:'nextos_app_operational',direct_limited_role:true,
  version:160016,read_only:true,repeatable_read:true};
 const closedScope={read_ready:true,settlement_ready:false,cannot_modify_gate:true,
- required_columns_granted:true,unique_fences_present:true};
+ required_columns_granted:true,required_read_columns_granted:true,append_only_ledgers:true,unique_fences_present:true};
 const counts={accounts:4,active_receipt_movements:2,settlements_without_active_account:0,
  reversals_without_matching_settlement:1,paid_accounts_without_active_receipt_movement:2,
  duplicate_active_receipt_references:0};
@@ -17,7 +17,7 @@ function fixture({connection=healthyConnection,scope=closedScope,metrics=counts,
   statements.push({sql,values});
   if(rollbackFailed&&sql==='ROLLBACK'||throwAt&&sql.includes(throwAt))throw Error('Sensitive driver diagnostic');
   if(sql.includes('current_database()'))return {rows:connection?[connection]:[]};
-  if(sql.includes('WITH required('))return {rows:scope?[scope]:[]};
+  if(sql.includes('WITH required_reads('))return {rows:scope?[scope]:[]};
   if(sql.includes('WITH finance AS'))return {rows:metrics?[metrics]:[]};
   return {rows:[]};
  },release(e){releases.push(e);}};}};
@@ -28,7 +28,7 @@ test('checks role and tenant projection in one read-only snapshot; returns only 
  const f=fixture({metrics:{...counts,private_value:'Never return row contents'}});
  const result=await f.run();
  assert.deepEqual(result,{readOnly:true,authorizationGranted:false,settlementGate:'closed',
-  technicalChecks:{applicationCannotModifyGate:true,requiredColumnsGranted:true,uniqueFencesPresent:true},
+  technicalChecks:{applicationCannotModifyGate:true,requiredColumnsGranted:true,requiredReadColumnsGranted:true,appendOnlyLedgers:true,uniqueFencesPresent:true},
   reconciliation:counts});
  assert.deepEqual(f.statements.map(x=>x.sql.trim().split(' ')[0]),['BEGIN','SET','SELECT','WITH','WITH','ROLLBACK']);
  assert.match(f.statements[0].sql,/REPEATABLE READ READ ONLY/);
@@ -82,4 +82,20 @@ test('invalid aggregates or query failures do not publish private details or ret
  f=fixture({rollbackFailed:true});
  await assert.rejects(f.run(),{code:'FINANCE_PREFLIGHT_ROLLBACK_FAILED'});
  assert.equal(f.releases[0].code,'FINANCE_PREFLIGHT_ROLLBACK_FAILED');
+});
+
+test('reports missing replay reads and rewrite access independently, never as authorization',async()=>{
+ for(const [field,output] of [['required_read_columns_granted','requiredReadColumnsGranted'],
+  ['append_only_ledgers','appendOnlyLedgers']]){
+  const f=fixture({scope:{...closedScope,[field]:false}});
+  const result=await f.run();
+  assert.equal(result.technicalChecks[output],false);
+  assert.equal(result.technicalChecks.requiredColumnsGranted,true);
+  assert.equal(result.technicalChecks.applicationCannotModifyGate,true);
+  assert.equal(result.settlementGate,'closed');
+  assert.equal(result.authorizationGranted,false);
+  assert.equal(f.statements.at(-1).sql,'ROLLBACK');
+  const invalid=fixture({scope:{...closedScope,[field]:null}});
+  await assert.rejects(invalid.run(),{code:'FINANCE_PREFLIGHT_RESULT_UNVERIFIED'});
+ }
 });

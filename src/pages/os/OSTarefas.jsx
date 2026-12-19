@@ -1199,13 +1199,14 @@ export default function OSTarefas() {
         </div>
       )}
 
-      </> : <WeeklyTaskAgenda agenda={agenda} tarefas={tarefas} clientes={clientes} ciclos={ciclos} projetos={projetos} responsibleDirectory={responsibleDirectory} createLabel={manualAgenda ? "Novo compromisso interno" : undefined} onCreate={() => setAgendaModal({ task: null, event: null, manualAgenda })} onEdit={(event) => setAgendaModal({ event, task: tarefas.find((item) => item.id === event.tarefa_id) || null })} />}
+      </> : <WeeklyTaskAgenda agenda={agenda} tarefas={tarefas} clientes={clientes} ciclos={ciclos} projetos={projetos} responsibleDirectory={responsibleDirectory} createLabel={manualAgenda ? "Novo compromisso interno" : undefined} onCreate={() => setAgendaModal({ task: null, event: null, internalOnly: Boolean(manualAgenda) })} onEdit={(event) => setAgendaModal({ event, task: tarefas.find((item) => item.id === event.tarefa_id) || null })} />}
 
       {agendaModal ? <AgendaTaskModal
         open
         task={agendaModal.task}
         event={agendaModal.event}
-        manualAgenda={agendaModal.manualAgenda}
+        internalOnly={agendaModal.internalOnly}
+        manualAgenda={agendaModal.internalOnly && !switchingWorkspace ? manualAgenda : null}
         cliente={getCliente(agendaModal.task?.cliente_id || agendaModal.event?.cliente_id)}
         clientes={clientes}
         ciclos={ciclos}

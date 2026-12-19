@@ -27,7 +27,8 @@ try {
   }
   await db.query(`CREATE ROLE nextos_app_operational LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '${p}';
    GRANT USAGE ON SCHEMA nextos_native TO nextos_app_operational;
-   GRANT SELECT ON nextos_native.operational_company,nextos_native.operational_record,nextos_native.operational_finance_gate TO nextos_app_operational;
+   GRANT SELECT ON nextos_native.operational_company,nextos_native.operational_record,nextos_native.operational_finance_gate,
+    nextos_native.operational_task_command,nextos_native.operational_finance_command,nextos_native.operational_finance_batch TO nextos_app_operational;
    GRANT INSERT(company_id,resource,record_id,payload),UPDATE(payload,revision) ON nextos_native.operational_record TO nextos_app_operational;
    GRANT INSERT(company_id,command_id,actor_id,source_id,movement_id,fingerprint) ON nextos_native.operational_finance_command TO nextos_app_operational;
    GRANT INSERT(company_id,batch_id,actor_id,fingerprint,line_count) ON nextos_native.operational_finance_batch TO nextos_app_operational;`);
@@ -47,7 +48,7 @@ try {
   const a=await inspectNativeFinance({...input,companyId:'QA-A'});
   assert.deepEqual(a,{
     readOnly:true,authorizationGranted:false,settlementGate:'closed',
-    technicalChecks:{applicationCannotModifyGate:true,requiredColumnsGranted:true,uniqueFencesPresent:true},
+    technicalChecks:{applicationCannotModifyGate:true,requiredColumnsGranted:true,requiredReadColumnsGranted:true,appendOnlyLedgers:true,uniqueFencesPresent:true},
     reconciliation:{accounts:2,active_receipt_movements:1,settlements_without_active_account:0,
       reversals_without_matching_settlement:0,paid_accounts_without_active_receipt_movement:1,duplicate_active_receipt_references:0}
   });
@@ -55,6 +56,25 @@ try {
   assert.equal(b.reconciliation.accounts,1);
   assert.equal(b.reconciliation.paid_accounts_without_active_receipt_movement,0);
   assert.equal((await inspectNativeFinance({...input,companyId:'QA-MISSING'})).settlementGate,'missing');
+  // Simulate an incorrectly provisioned QA role without changing any rows.
+  await db.query(`REVOKE SELECT ON nextos_native.operational_finance_command FROM nextos_app_operational;
+   GRANT SELECT(company_id,command_id,actor_id,source_id,movement_id)
+     ON nextos_native.operational_finance_command TO nextos_app_operational`);
+  const missingRead=await inspectNativeFinance({...input,companyId:'QA-A'});
+  assert.equal(missingRead.technicalChecks.requiredReadColumnsGranted,false);
+  assert.equal(missingRead.technicalChecks.requiredColumnsGranted,true);
+  assert.equal(missingRead.technicalChecks.appendOnlyLedgers,true);
+  assert.equal(missingRead.authorizationGranted,false);
+  await db.query(`GRANT SELECT ON nextos_native.operational_finance_command TO nextos_app_operational;
+   GRANT UPDATE(line_count) ON nextos_native.operational_finance_batch TO nextos_app_operational`);
+  const overgrant=await inspectNativeFinance({...input,companyId:'QA-A'});
+  assert.equal(overgrant.technicalChecks.requiredReadColumnsGranted,true);
+  assert.equal(overgrant.technicalChecks.appendOnlyLedgers,false);
+  assert.equal(overgrant.technicalChecks.applicationCannotModifyGate,true);
+  assert.equal(overgrant.settlementGate,'closed');
+  assert.equal(overgrant.authorizationGranted,false);
+  await db.query('REVOKE UPDATE(line_count) ON nextos_native.operational_finance_batch FROM nextos_app_operational');
+  assert.equal((await inspectNativeFinance({...input,companyId:'QA-A'})).technicalChecks.appendOnlyLedgers,true);
   await assert.rejects(application.query("UPDATE nextos_native.operational_finance_gate SET settlement_ready=true"),e=>e.code==='42501');
   assert.equal((await db.query('SELECT count(*)::int AS n FROM nextos_native.operational_record')).rows[0].n,before);
   console.log('NEXTOS_FINANCE_OPERATOR_READONLY_REAL_PG16_OK');

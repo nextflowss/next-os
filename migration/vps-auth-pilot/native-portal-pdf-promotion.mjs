@@ -38,9 +38,17 @@ const replay=`SELECT f.version_id::text
  USING(link_hash,company_id,client_id,scope_type,scope_id,generation_id,source_version,object_id)
  WHERE f.version_id=$12::uuid AND f.approved_at=$14::timestamptz AND f.revoked_at IS NULL`;
 
-/** Use only after a second review explicitly pins the promotion record, access and vault
- * object. readVaultPdf must be the scoped reader opened from the verified delivery vault. */
-export async function promoteReviewedClientPdf({pool,promotionBytes,expectedPromotionSha256,entry,readVaultPdf}){
+const inspect=`SELECT CASE WHEN EXISTS (${replay}) THEN 'already_recorded'
+  WHEN EXISTS (
+   SELECT 1 FROM nextos_portal_pilot.approved_client_pdf_version f
+   WHERE (f.link_hash=s.link_hash AND f.version_id=$12::uuid)
+    OR (f.link_hash=s.link_hash AND f.generation_id=s.generation_id AND f.source_version=s.source_version)
+    OR f.object_id=s.object_id
+  ) THEN 'blocked' ELSE 'candidate_matches' END AS status
+ FROM nextos_portal_pilot.client_pdf_staging s
+ JOIN (${match}) verified USING(candidate_id)`;
+
+async function verifyInputs({pool,promotionBytes,expectedPromotionSha256,entry,readVaultPdf}){
  if(typeof pool?.connect!=='function'||typeof readVaultPdf!=='function'||
     !Buffer.isBuffer(promotionBytes)||promotionBytes.length<1||promotionBytes.length>8192||
     !hex(expectedPromotionSha256)||sha(promotionBytes)!==expectedPromotionSha256||!exact(entry,scope))throw denied();
@@ -60,6 +68,37 @@ export async function promoteReviewedClientPdf({pool,promotionBytes,expectedProm
  const params=[entry.linkHash,approved.candidateId,approved.proofSha256,approved.objectId,
   entry.empresaId,entry.clientId,entry.scopeType,entry.scopeId,entry.version,entry.sha256,entry.byteLength,
   approved.versionId,approved.pinVersion,approved.approvedAt];
+ return {approved,params};
+}
+
+/** Offline, point-in-time check only. Never authorizes a write or returns private identifiers. */
+export async function preflightReviewedClientPdfPromotion(options){
+ const {pool,expectedDatabase}=options;
+ if(typeof expectedDatabase!=='string'||!/^nextos_[a-z0-9_]{1,50}$/.test(expectedDatabase))throw denied();
+ const {params}=await verifyInputs(options);
+ const db=await pool.connect();
+ let unusable;
+ try{
+  await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  await db.query("SET LOCAL lock_timeout='2s'; SET LOCAL statement_timeout='8s'");
+  const target=(await db.query('SELECT current_database() AS database')).rows;
+  if(target.length!==1||target[0].database!==expectedDatabase)throw denied();
+  const {rows}=await db.query(inspect,params);
+  if(rows.length>1)throw denied();
+  const status=rows[0]?.status??'blocked';
+  if(!['candidate_matches','already_recorded','blocked'].includes(status))throw denied();
+  return {status,authorizesPromotion:false};
+ }finally{
+  try{await db.query('ROLLBACK');}catch(error){unusable=error;throw denied();}
+  finally{db.release(unusable);}
+ }
+}
+
+/** Use only after a second review explicitly pins the promotion record, access and vault
+ * object. readVaultPdf must be the scoped reader opened from the verified delivery vault. */
+export async function promoteReviewedClientPdf(options){
+ const {pool,entry}=options;
+ const {approved,params}=await verifyInputs(options);
  const db=await pool.connect();
  let rollbackError;
  try{

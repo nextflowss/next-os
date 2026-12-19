@@ -20,6 +20,7 @@ export function NativeCatalogDraftModal({ empresaId, itemId, onClose, onSaved })
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [stale, setStale] = useState(false);
+  const [blocked, setBlocked] = useState(false);
   const [warning, setWarning] = useState("");
   const [reload, setReload] = useState(0);
   const accessScope = useRef(getOperationalAccessScope());
@@ -49,6 +50,7 @@ export function NativeCatalogDraftModal({ empresaId, itemId, onClose, onSaved })
   const recover = () => {
     setSnapshot(null);
     setStale(false);
+    setBlocked(false);
     setLoading(true);
     setWarning("");
     attempt.current = null;
@@ -56,7 +58,7 @@ export function NativeCatalogDraftModal({ empresaId, itemId, onClose, onSaved })
   };
   const submit = async (event) => {
     event.preventDefault();
-    if (!snapshot || !dirty || stale || inFlight.current) return;
+    if (!snapshot || !dirty || stale || blocked || inFlight.current) return;
     inFlight.current = true;
     setSaving(true);
     setWarning("");
@@ -73,6 +75,18 @@ export function NativeCatalogDraftModal({ empresaId, itemId, onClose, onSaved })
       if (error?.code === "CATALOG_DRAFT_STALE") {
         setStale(true);
         setWarning("O rascunho mudou em outra sessão. Recarregue antes de editar novamente.");
+      } else if (error?.code === "CATALOG_DRAFT_SCOPE_CHANGED") {
+        setSnapshot(null);
+        setForm(empty);
+        attempt.current = null;
+        setBlocked(true);
+        setWarning("O acesso mudou. Feche e reabra o rascunho na empresa correta.");
+      } else if (["CATALOG_DRAFT_REVIEW_REQUIRED", "CATALOG_DRAFT_NOT_READY", "RECORD_NOT_FOUND", "FORBIDDEN"].includes(error?.code)) {
+        setSnapshot(null);
+        setForm(empty);
+        attempt.current = null;
+        setBlocked(true);
+        setWarning("Este rascunho não está mais disponível para edição. Feche a janela e atualize o catálogo.");
       } else {
         setWarning("O servidor não confirmou o salvamento. Tente novamente sem alterar os campos para repetir o mesmo envio.");
       }
@@ -86,7 +100,7 @@ export function NativeCatalogDraftModal({ empresaId, itemId, onClose, onSaved })
       title="Editar produto" description="Somente a especificação e a observação deste rascunho privado. Preço, custo e publicação não serão alterados.">
       {loading && <p role="status">Carregando rascunho…</p>}
       {warning && <p role="alert" className="mt-3 text-sm">{warning}</p>}
-      {(stale || !snapshot && !loading) && <button type="button" onClick={recover} className="mt-3 rounded-lg border px-3 py-2 text-sm">Recarregar rascunho</button>}
+      {!blocked && (stale || !snapshot && !loading) && <button type="button" onClick={recover} className="mt-3 rounded-lg border px-3 py-2 text-sm">Recarregar rascunho</button>}
       {snapshot && <form onSubmit={submit} className="space-y-4">
         {Object.entries(fields).map(([key, label]) => (
           <FormField key={key} label={label}>
