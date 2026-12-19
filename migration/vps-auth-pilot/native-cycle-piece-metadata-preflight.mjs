@@ -1,6 +1,9 @@
 // Operator-only evidence helper. Not loaded by the native server or browser.
 import { calculatePiece } from '../../base44/shared/production-piece-calculation.ts';
 import { calculateCycle, cycleStatus, pieceStatus, legacyCycleHealth } from '../../base44/shared/production-cycle-calculation.ts';
+import { isCurrentCycleReconciliationWindow } from './native-cycle-current-window.mjs';
+import { planNativeCycleReconciliation } from './native-cycle-reconciliation-plan.mjs';
+
 
 const recordId = v => typeof v === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(v);
 const archived = v => typeof v?.arquivado === 'boolean';
@@ -115,4 +118,35 @@ export function evaluateCyclePieceEvidence({ company, cycleId, row, now }) {
   else counts.eligible++;
  }
  return counts;
+}
+
+// Read-only projection. Never returns a patch, authorization, client data,
+// record IDs, or a promise that the later locked transaction will succeed.
+export function projectCyclePieceReconciliation({ company, cycleId, row, now }) {
+ const blocked = code => ({ eligibleAfter:0, safePlan:false, gateOpen:row?.gate===true, block:code });
+ if (!recordId(company) || !recordId(cycleId) || !row || !(now instanceof Date) ||
+     !Number.isFinite(now.getTime())) throw Error('INVALID_CYCLE_PREFLIGHT');
+ if (!row.cycle || row.cycle.empresa_id!==company || row.cycle.id!==cycleId)
+  return blocked('CYCLE_CONTEXT_UNCONFIRMED');
+ if (!isCurrentCycleReconciliationWindow({cycle:row.cycle,contract:row.contract,now}))
+  return blocked('CYCLE_CURRENT_WINDOW_REQUIRED');
+ // Mirror lock_scope's projection; an explicit null or unrelated client is
+ // not the verified legacy case.
+ const canonical=row.client;
+ const client=canonical?{...canonical,legacyActiveWithoutArchive:
+   !Object.hasOwn(canonical,'arquivado') && canonical.status==='ativo'}:null;
+ let plan;
+ try {
+  plan=planNativeCycleReconciliation({...row,company,client,now});
+ } catch (error) {
+  if (error?.status!==409 || !/^[A-Z_]+$/.test(error.code??'')) throw error;
+  return blocked(error.code);
+ }
+ const changes=new Map(plan.pieceEdits.map(({id,edit})=>[id,edit]));
+ const projected={
+  ...row,cycle:{...row.cycle,...plan.cycleEdit},
+  pieces:row.pieces.map(piece=>({...piece,...changes.get(piece.id)})),
+ };
+ const evidence=evaluateCyclePieceEvidence({company,cycleId,row:projected,now});
+ return {eligibleAfter:evidence.eligible,safePlan:true,gateOpen:row.gate===true,block:null};
 }

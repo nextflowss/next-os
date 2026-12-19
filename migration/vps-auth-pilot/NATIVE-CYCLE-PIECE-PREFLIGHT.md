@@ -97,3 +97,21 @@ protegido, socket autorizado ou equivalente). IDs, textos, links e linhas
 do banco transitam apenas no pipe privado local. Nada é salvo em disco pelo
 runner; a saída final só tem contagens e códigos fixos. Ferramenta de QA,
 não um binário ou rota a instalar no runtime.
+
+### Projeção do recálculo dentro da janela atual
+
+Para medir candidatos sem alterar o banco, use o mesmo pipeline acima com
+`plan-sql` e `plan-summarize`. O relatório aplica o plano original apenas em
+memória, checa a janela do ciclo e do contrato, e reavalia a saúde e os hashes
+do grafo resultante. A leitura reproduz a regra oficial de cliente legado
+sem campo de arquivamento; um valor explicitamente nulo não é tratado como
+campo ausente. Só contagens e motivos fixos aparecem na saída. Um gate ativo
+na cópia consultada não comprova identidade nem concede autorização.
+
+**VPS, 19/12/2026:** dos 13 ciclos e 74 peças conferidos, nenhuma peça estava
+pronta para edição. Sete ciclos terminais abrangiam 46 peças; os seis demais
+tinham 28 peças e recálculo pendente. Dois ciclos estavam na janela atual
+com gate ativo: a projeção do plano, sem persistir nada, deixou sete peças
+elegíveis para o próximo ensaio. As outras 11 janelas não estavam vigentes.
+Isso não aprova alteração em produção, não é paridade de Entregáveis e não
+autoriza reabrir ciclos encerrados ou criar lançamentos financeiros.
