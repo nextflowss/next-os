@@ -56,7 +56,7 @@ jobs:
       - name: Build original React for real browser QA
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
-          ./node_modules/.bin/vite build --config migration/vps-auth-pilot/original-ui/vite.config.mjs
+          VITE_NEXTOS_PROJECT_PIECE_METADATA_PREVIEW=true ./node_modules/.bin/vite build --config migration/vps-auth-pilot/original-ui/vite.config.mjs
           ./node_modules/.bin/vite build --config migration/vps-auth-pilot/react/vite.config.mjs
           command -v google-chrome
       - name: Unified staff, workspace, projects, clients and portal on isolated PostgreSQL 16

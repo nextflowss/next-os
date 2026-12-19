@@ -14,6 +14,10 @@ jobs:
   project-piece-postgres:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        case: ['default closed, tenant/project owner', 'denied writers, other tenants', 'same-key replay is stable']
     steps:
       - uses: actions/checkout@v5
         with:
@@ -23,6 +27,8 @@ jobs:
           node-version: '24'
       - name: Signed scope, audit and round-trip on disposable PostgreSQL 16
         shell: bash
+        env:
+          PIECE_TEST_CASE: ${{ matrix.case }}
         run: |
           set -Eeuo pipefail
           umask 077
@@ -67,4 +73,4 @@ jobs:
           printf "CREATE TABLE public.nextos_project_piece_disposable_marker(marker text); INSERT INTO public.nextos_project_piece_disposable_marker VALUES ('%s');\n" "$marker" |
             docker exec -i "$name" psql -Xq -v ON_ERROR_STOP=1 -U nextos_qa_owner -d nextos_project_piece_disposable_qa
           NEXTOS_QA_PASSWORD_FILE="$work/pgpass" NEXTOS_QA_PIECE_REAL_PG=1 NEXTOS_QA_PIECE_PORT="${bind##*:}" NEXTOS_QA_PIECE_MARKER="$marker" \
-            timeout 75 node --test --test-name-pattern='default closed, tenant/project owner' migration/vps-auth-pilot/native-project-piece-metadata.test.mjs
+            timeout 75 node --test --test-name-pattern="$PIECE_TEST_CASE" migration/vps-auth-pilot/native-project-piece-metadata.test.mjs

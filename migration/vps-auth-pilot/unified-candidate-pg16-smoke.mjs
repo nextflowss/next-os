@@ -619,7 +619,7 @@ try {
  }
  if(process.env.NEXTOS_QA_ORIGINAL_CHROME||process.env.NEXTOS_QA_ORIGINAL_UI_DIR){
   if(!process.env.NEXTOS_QA_ORIGINAL_CHROME||!process.env.NEXTOS_QA_ORIGINAL_UI_DIR)throw Error('Both original-browser QA settings required');
-  const {checkOriginalFinanceInChromium,checkOriginalDeliveriesInChromium,checkOriginalOperationalReadsInChromium,checkOriginalProjectTaskLinkInChromium,checkOriginalInternalAgendaInChromium}=await import('./original-finance-browser-qa.mjs');
+  const {checkOriginalFinanceInChromium,checkOriginalDeliveriesInChromium,checkOriginalOperationalReadsInChromium,checkOriginalProjectTaskLinkInChromium,checkOriginalInternalAgendaInChromium,checkOriginalPieceMetadataInChromium}=await import('./original-finance-browser-qa.mjs');
   const {loadNativeStaffUi}=await import('./native-staff-ui.mjs');
   for(const [id,title,nature,direction,value,due] of [
    ['ui-account-a','UI Conta A','conta_receber','entrada',100,'2026-12-01'],
@@ -759,6 +759,46 @@ try {
    handler=standardHandler;
    await q("DELETE FROM nextos_native.agenda_gate WHERE company_id='QA-A' AND NOT write_ready");
   }
+  // Scope the signed edit only to this synthetic project piece in the disposable cluster.
+  await q(await readFile(new URL('./native-project-piece-metadata-schema.sql',import.meta.url),'utf8'));
+  await q(`GRANT SELECT ON nextos_native.project_piece_metadata_gate,nextos_native.project_piece_metadata_event TO qa_operational;
+   GRANT INSERT(company_id,command_id,actor_id,piece_id,fingerprint,revision,title_changed,caption_changed) ON nextos_native.project_piece_metadata_event TO qa_operational;
+   INSERT INTO nextos_native.project_piece_metadata_gate VALUES ('QA-A',true)`);
+  const uiPieceId='ui-piece-signed',uiPieceName='QA Entrega nominal';
+  const initial={title:'QA tema original',caption:'QA legenda original'};
+  const updated={title:'QA tema atualizado',caption:'QA legenda atualizada'};
+  const pieceFixture={id:uiPieceId,empresa_id:'QA-A',nome_peca:uiPieceName,cliente_id:taskClientId,projeto_id:taskProjectId,responsavel_id:uiProfile.id,
+   tipo_de_peca:'reel',status_da_peca:'producao',arquivado:false,publicado:false,tema_titulo:initial.title,legenda_pronta:initial.caption};
+  await q("INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES('QA-A','PecaConteudo',$1,$2::jsonb)",[uiPieceId,JSON.stringify(pieceFixture)]);
+  const {openNativeOperationalPolicy,projectPieceMetadataOperation}=await import('./native-operational-policy.mjs');
+  const {privateKey:pieceKey,publicKey:pieceVerify}=generateKeyPairSync('ed25519');
+  const startsAt=Math.floor(Date.now()/1000)-10,pieceOrigin='https://www.nextflowss.com',pieceDatabase='nextos_migration_p0_20261216';
+  const {projectId:ignoredFixtureProject,...pieceNomination}=projectTaskLifecycleAuthorization;
+  assert.equal(ignoredFixtureProject,taskProjectId);
+  const policyBytes=Buffer.from(JSON.stringify({version:1,origin:pieceOrigin,database:pieceDatabase,startsAt,expiresAt:startsAt+900,
+   grants:[{...pieceNomination,role:'admin',operation:projectPieceMetadataOperation,pieceId:uiPieceId}]}));
+  const operationalPolicy=openNativeOperationalPolicy({origin:pieceOrigin,database:pieceDatabase,verifyKey:pieceVerify.export({format:'pem',type:'spki'}).toString(),
+   envelope:{payload:policyBytes.toString('base64url'),signature:sign(null,Buffer.concat([Buffer.from('nextos.native-operational-policy.v1\0'),policyBytes]),pieceKey).toString('base64url')}});
+  try{
+   handler=await createUnifiedCandidate({...config,nativeStaffAssets:await loadNativeStaffUi({dist:process.env.NEXTOS_QA_ORIGINAL_UI_DIR}),
+    operational:{...config.operational,operationalPolicy}});
+   await checkOriginalPieceMetadataInChromium({origin,cert,chrome:process.env.NEXTOS_QA_ORIGINAL_CHROME,cookie:opUiCookie,pieceName:uiPieceName,
+    initial,updated,projectId:taskProjectId});
+   const check=(await q("SELECT payload,revision::int FROM nextos_native.operational_record WHERE company_id='QA-A' AND resource='PecaConteudo' AND record_id=$1",[uiPieceId])).rows[0];
+   assert.equal(check.revision,2);
+   assert.deepEqual(check.payload,{...pieceFixture,tema_titulo:updated.title,legenda_pronta:updated.caption,updated_date:check.payload.updated_date});
+   assert.equal((await q("SELECT count(*)::int AS n FROM nextos_native.project_piece_metadata_event WHERE company_id='QA-A' AND piece_id=$1 AND actor_id='qa-original-ui-admin'",[uiPieceId])).rows[0].n,1);
+   const concurrent=await Promise.all(['QA concorrente A','QA concorrente B'].map((title,i)=>op({
+    operation:'update_project_piece_metadata',id:uiPieceId,expectedRevision:'2',commandId:'qa-ui-piece-race-'+i,data:{tema_titulo:title},
+   },opUiCookie)));
+   assert.deepEqual(concurrent.map(response=>response.status).sort(),[200,409]);
+   assert.equal(concurrent.find(response=>response.status===409).body.code,'PIECE_REVISION_CHANGED');
+   const afterRace=(await q("SELECT revision::int FROM nextos_native.operational_record WHERE company_id='QA-A' AND resource='PecaConteudo' AND record_id=$1",[uiPieceId])).rows[0];
+   assert.equal(afterRace.revision,3);
+   assert.equal((await q("SELECT count(*)::int AS n FROM nextos_native.project_piece_metadata_event WHERE company_id='QA-A' AND piece_id=$1",[uiPieceId])).rows[0].n,2);
+   await assert.rejects(asRole('qa_operational').query('UPDATE nextos_native.project_piece_metadata_gate SET write_ready=false'),e=>e.code==='42501');
+   await assert.rejects(asRole('qa_operational').query('DELETE FROM nextos_native.project_piece_metadata_event'),e=>e.code==='42501');
+  }finally{handler=standardHandler;}
   assert.equal((await call('/pilot/staff/logout',{method:'POST',cookie:opUiCookie})).status,200);
  }
  // Exercise the workers under separate nonlogin, nonowner roles in the
