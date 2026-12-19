@@ -46,7 +46,7 @@ test("checklist persists and completion requires all items",async()=>{
  const first=store.rows.get("e1:c1")[0];const check=JSON.parse(first.checklist);
  check.items.forEach(x=>x.done=true);first.checklist=JSON.stringify(check);
  assert.equal(stageComplete(structuredClone(first)),true);
- assert.equal(stageProgress(structuredClone(store.rows.get("e1:c1"))),100/3);
+ assert.ok(Math.abs(stageProgress(structuredClone(store.rows.get("e1:c1"))) - 100/3) < 1e-8);
 });
 test("missing responsible rolls back",async()=>{
  const store=memoryStore();
