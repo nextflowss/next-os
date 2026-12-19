@@ -1,4 +1,5 @@
 import {createHash,createHmac} from 'node:crypto';
+import {updateNativeStageCheck} from './native-three-stage-checklist.mjs';
 import {validateThreeStageIntent,initializeNativeThreeStageCycle} from './native-three-stage-cycle.mjs';
 import {handleRequest} from '../../base44/shared/function-handlers/nextosAuthorizedDataCore.ts';
 import {NEXTOS_MODULES,PLAN_MAX_MODULES,RESPONSIBILITY_CATEGORIES,resolveAccessProfile,policyMetadata,canPerform,getEffectiveModules,normalizeStringList} from '../../base44/shared/nextos-access.ts';
@@ -68,6 +69,7 @@ function checkedBody(body,{companyIdentityRead,staffDisplayNameEdit,crmDuplicate
   validateCrmDuplicateIntent(body);
   return 'crm_marker';
  }
+ if(body.operation==='update_three_stage_check')return 'stage_check';
  if(body.operation==='three_stage_capability'&&Object.keys(body).every(k=>['operation','empresaId'].includes(k)))return false;
  if(body.operation==='initialize_three_stage_cycle'){validateThreeStageIntent(body);return 'three_stage';}
  if(body.operation==='set_access_display_name'){if(!staffDisplayNameEdit)throw fail(503,'NATIVE_DISPLAY_UNAVAILABLE');return 'staff_display';}
@@ -271,6 +273,19 @@ export function createNativeOperationalService({withTransaction,record,key,push,
     if(body.operation==='three_stage_capability'){
      const profile={...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true};
      return Response.json({enabled:threeStageEnabled===true&&scope.company.three_stage_cycle_enabled===true&&profile.papel==='admin'&&canPerform(profile,'create','Tarefa')&&canPerform(profile,'read','CicloMensal')});
+    }
+    if(write==='stage_check'){
+     const profile={...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true};
+     if(!canPerform(profile,'update','Tarefa')||!canPerform(profile,'read','CicloMensal'))throw fail(403,'FORBIDDEN');
+     const result=await updateNativeStageCheck({db,scope,body,enabled:threeStageEnabled});
+     // Fail closed: mutation and durable event must commit in the SAME db transaction.
+     const audit=await db.query(`INSERT INTO nextos_native.operational_task_command
+       (company_id,command_id,actor_id,task_id,fingerprint,event_status)
+       VALUES($1,$2,$3,$4,$5,$6) RETURNING event_id`,
+       [scope.company.id,'issue41:'+result.audit.digest.slice(0,32),scope.user.id,body.taskId,result.audit.digest,'checklist_item_updated']);
+     if(audit.rowCount!==1)throw fail(503,'CHECKLIST_AUDIT_UNAVAILABLE');
+     await record({action:'access',outcome:'allowed',actorId:scope.user.id,companyId:scope.company.id});
+     return Response.json({task:result.task,revision:result.revision});
     }
     if(write==='three_stage'){
      const payload=await initializeNativeThreeStageCycle({db,scope,body,enabled:threeStageEnabled&&canPerform({...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true},'create','Tarefa')&&canPerform({...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true},'read','CicloMensal')});
