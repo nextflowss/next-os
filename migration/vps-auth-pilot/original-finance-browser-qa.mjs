@@ -36,7 +36,7 @@ async function poll(fn,label,ms=20000){
  while(Date.now()<until){const value=await fn();if(value)return value;await pause(150);}
  throw Error('Chromium QA timed out: '+label);
 }
-async function chromium({origin,cert,chrome,cookie,run}){
+export async function chromium({origin,cert,chrome,cookie,run}){
  const target=new URL(origin);assert.equal(target.hostname,'localhost');
  if(cookie!==undefined)assert.match(cookie,/^__Host-nextos_staff=[A-Za-z0-9_-]{43}$/);
  const profile=await mkdtemp(join(tmpdir(),'nextos-original-browser-'));

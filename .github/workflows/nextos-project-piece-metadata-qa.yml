@@ -47,8 +47,14 @@ jobs:
           trap cleanup EXIT
           # Same pinned test-only driver and image as native candidate CI.
           npm install --prefix "$work" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund pg@8.16.3
-          test ! -e node_modules
-          ln -s "$work/node_modules" node_modules
+          if [[ "$database" == nextos_migration_cycle_qa_piece ]]; then
+            command -v google-chrome
+            npm ci --ignore-scripts --no-audit --no-fund
+            if [[ ! -e node_modules/pg ]]; then ln -s "$work/node_modules/pg" node_modules/pg; fi
+          else
+            test ! -e node_modules
+            ln -s "$work/node_modules" node_modules
+          fi
           openssl rand -hex 32 > "$work/pgpass"
           digest='sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6'
           image=''
