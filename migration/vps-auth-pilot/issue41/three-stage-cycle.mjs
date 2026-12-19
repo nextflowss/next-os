@@ -46,7 +46,7 @@ export async function initializeThreeStageCycle({ cycle, companyId, assignments 
         prioridade: stage.key === "entrega" ? "alta" : "normal",
         produto: product?.nome_produto || "",
         responsavel_id: responsibleIds[0], responsaveis_ids: responsibleIds,
-        checklist: stageChecklist(stage), dependencias: index ? ["nextos-three-stage-v1:" + STAGES[index - 1].key] : [],
+        checklist: stageChecklist(stage), dependencias: index ? [tasks[index - 1].id] : [],
       }));
     }
     return { created: 3, tasks, legacy: false };
