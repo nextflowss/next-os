@@ -12,6 +12,7 @@ export async function initializeNativeThreeStageCycle({db,scope,body,enabled=fal
  validateThreeStageIntent(body);
  if(!enabled)throw fail(503,'THREE_STAGE_DISABLED');
  if(scope?.company?.id!==body.empresaId)throw fail(403,'FORBIDDEN');
+ if(scope.company.three_stage_cycle_enabled!==true)throw fail(503,'COMPANY_THREE_STAGE_DISABLED');
  const profile={...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true};
  // Fail closed: only the verified admin may initialize until role-specific permissions are reviewed.
  if(profile.papel!=='admin')throw fail(403,'FORBIDDEN');
