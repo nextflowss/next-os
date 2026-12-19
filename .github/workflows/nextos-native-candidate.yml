@@ -123,9 +123,25 @@ jobs:
           docker exec "$p" createdb -U nextos_qa_owner nextos_migration_sales_lastseat
           NEXTOS_QA_PASSWORD_FILE="$work/pgpass" NEXTOS_QA_PORT="${bind##*:}" \
             timeout 100 node "$work/migration/vps-auth-pilot/native-sales-seat-pg16-qa.mjs"
-          docker exec "$p" createdb -U nextos_qa_owner nextos_finance_preflight_qa
-          NEXTOS_QA_PASSWORD_FILE="$work/pgpass" NEXTOS_QA_PORT="${bind##*:}" \
+          # The unified suite creates PostgreSQL roles globally. Replace its disposable cluster
+          # before checking the strict fresh finance fixture; keep the role-absence guard.
+          docker rm -f "$p" >/dev/null
+          docker run -d --pull=never --name "$p" --publish 127.0.0.1::5432 --log-driver none \
+            --tmpfs /var/lib/postgresql/data:rw,nosuid,nodev,size=192m \
+            -e POSTGRES_DB=nextos_finance_preflight_qa -e POSTGRES_USER=nextos_qa_owner \
+            -e POSTGRES_PASSWORD_FILE=/run/nextos-qa-pgpass \
+            --mount "type=bind,src=$work/pgpass,dst=/run/nextos-qa-pgpass,readonly" \
+            "$image" -c listen_addresses='*' >/dev/null
+          for i in $(seq 1 30); do
+            if docker exec "$p" pg_isready -q -h 127.0.0.1 -d nextos_finance_preflight_qa -U nextos_qa_owner; then break; fi
+            sleep 1
+          done
+          docker exec "$p" pg_isready -q -h 127.0.0.1 -d nextos_finance_preflight_qa -U nextos_qa_owner
+          finance_bind=$(docker port "$p" 5432/tcp)
+          [[ "$finance_bind" =~ ^127\.0\.0\.1:[0-9]+$ ]]
+          NEXTOS_QA_PASSWORD_FILE="$work/pgpass" NEXTOS_QA_PORT="${finance_bind##*:}" \
             timeout 60 node "$work/migration/vps-auth-pilot/native-finance-preflight-pg16-qa.mjs"
+          docker rm -f "$p" >/dev/null
           # Exercise portal reconciliation and promotion on a fresh separate cluster.
           openssl rand -hex 24 > "$work/portal-pgpass"
           marker=$(openssl rand -hex 24)
