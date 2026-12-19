@@ -252,6 +252,14 @@ export function createNativeOperationalService({withTransaction,record,key,push,
     const scope=rows.length===1?validatedScope(rows[0],body.empresaId):null;
     if(!scope){await record({action:'access',outcome:'denied'});return reply(403,'FORBIDDEN');}
     if(write==='contract_note'){
+     if(body.operation==='update_contract_internal_note'){
+      // Serialize with CRM archiving before reading the linked client. The
+      // contract row lock alone cannot serialize a write to the client row.
+      await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[body.empresaId]);
+      const check=await db.query(nativeScopeSql,[hash(token),body.empresaId]);
+      const renewed=check.rows.length===1?validatedScope(check.rows[0],body.empresaId):null;
+      if(!renewed||JSON.stringify(renewed)!==JSON.stringify(scope))throw fail(403,'FORBIDDEN');
+     }
      const grant=grantFor(scope,'contract.internal_note');
      const payload=await runContractNote({db,scope,body,key:secret,signed:!!grant,authorization:contractNoteNomination??scoped(grant,'contractId',body.id)});
      await record({action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId});
