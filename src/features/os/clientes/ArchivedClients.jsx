@@ -36,7 +36,11 @@ export function ArchivedClients({ empresaId, accessScope, search }) {
     try {
       const saved = await restore.mutateAsync(intent);
       if (getOperationalAccessScope() !== accessScope) return;
+      // A consulta anterior à confirmação não pode trazer o cliente de volta para Arquivados.
+      await queryClient.cancelQueries({ queryKey, exact: true });
+      if (getOperationalAccessScope() !== accessScope) return;
       queryClient.setQueryData(queryKey, current => (Array.isArray(current) ? current : []).filter(row => row.id !== saved.id));
+      void queryClient.invalidateQueries({ queryKey, exact: true });
       void queryClient.invalidateQueries({ queryKey: nextOsKeys.clientes() });
       setIntent(null);
       toast.success("Cliente restaurado com sucesso.");
