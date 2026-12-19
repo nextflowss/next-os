@@ -113,7 +113,7 @@ describe("Ciclos: recuperação de falhas de leitura", () => {
     renderPage();
     expect(await screen.findByRole("heading", { name: "Cliente Teste" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Filtros" }));
-    const month = screen.getByLabelText("Mês do período");
+    const month = /** @type {HTMLInputElement} */ (screen.getByLabelText("Mês do período"));
     for (const value of ["2026-12", "2027-01"]) {
       fireEvent.change(month, { target: { value } });
       expect(screen.getByRole("heading", { name: "Cliente Teste" })).toBeTruthy();
