@@ -17,7 +17,8 @@ test('the native staff shell explicitly enables cutout insets without marking pu
 test('native notification controls respect top, bottom and side insets with a nonzero toast fallback',async()=>{
  const [css,bell,app]=await Promise.all(['../../src/index.css','../../src/components/os/NotificationBell.jsx',
   '../../src/App.jsx'].map(source));
- const scoped='html[data-nextos-native-staff]';
+ const scoped='html[data-nextos-native-staff] body:has(.os-app-shell)';
+ assert.ok(css.includes(scoped+' {'));
  for(const side of ['top','bottom','left','right'])assert.ok(css.includes(
   '--os-native-safe-'+side+': env(safe-area-inset-'+side+', 0px)'));
  assert.ok(css.includes('--os-mobile-topbar-offset: calc(4.25rem + var(--os-native-safe-top))'));
