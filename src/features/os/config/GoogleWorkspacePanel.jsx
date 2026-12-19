@@ -79,10 +79,10 @@ export function GoogleWorkspacePanel() {
     }
   };
 
-  const syncPermissions = async () => {
-    if(busy || !isAdmin || !window.confirm("Liberar por link apenas as pastas de entregáveis, takes e roteiros cliente confirmados? Materiais internos não serão liberados."))return;
-    setBusy("permissions");
-    const report={done:0,total:0,confirmed:0,released:0,review:0,error:0,withoutStructure:0,issues:[]};
+  const syncPermissions = async (preview = false) => {
+    if(busy || !isAdmin || !preview && !window.confirm("Liberar por link apenas as pastas de entregáveis, takes e roteiros cliente confirmados? Materiais internos não serão liberados."))return;
+    setBusy(preview?"permission-preview":"permissions");
+    const report={preview,done:0,total:0,confirmed:0,released:0,would_release:0,review:0,error:0,withoutStructure:0,issues:[]};
     try{
       const inventory=await googleWorkspaceService.listPublicDriveContexts();
       if(!Array.isArray(inventory?.contexts)||!inventory.empresaId)throw Error("Inventário não confirmado.");
@@ -91,19 +91,19 @@ export function GoogleWorkspacePanel() {
       setPermissionReport({...report,issues:[...report.issues]});
       for(const item of inventory.contexts){
         try{
-          const response=await googleWorkspaceService.syncPublicDriveContext(inventory.empresaId,item.kind,item.id);
-          if(!response?.ok||!Array.isArray(response.results))throw Error("Resultado não confirmado.");
+          const response=await googleWorkspaceService.syncPublicDriveContext(inventory.empresaId,item.kind,item.id,preview);
+          if(!response?.ok||!Array.isArray(response.results)||Boolean(response.preview)!==preview)throw Error("Resultado não confirmado.");
           for(const result of response.results){
-            if(["confirmed","released","review","error"].includes(result.state))report[result.state]++;
+            if(["confirmed","released","would_release","review","error"].includes(result.state))report[result.state]++;
             if(["review","error"].includes(result.state))report.issues.push(item.label+" · "+result.label+": "+(result.reason||"Revisar"));
           }
-          if(!response.auditRecorded){report.error++;report.issues.push(item.label+": auditoria não confirmada.");}
+          if(!preview&&!response.auditRecorded){report.error++;report.issues.push(item.label+": auditoria não confirmada.");}
         }catch{report.error++;report.issues.push(item.label+": não foi possível confirmar a sincronização.");}
         report.done++;
         setPermissionReport({...report,issues:[...report.issues]});
       }
-      if(report.review||report.error||report.withoutStructure)toast.warning("Sincronização concluída com itens para revisar.");
-      else toast.success("Permissões de leitura por link confirmadas.");
+      if(report.review||report.error||report.withoutStructure)toast.warning(preview?"Inspeção concluída com itens para revisar.":"Sincronização concluída com itens para revisar.");
+      else toast.success(preview?"Inspeção concluída. Nenhum compartilhamento foi alterado.":"Acessos atuais confirmados.");
     }catch(error){toast.error(error?.message||"Não foi possível iniciar a sincronização.");}
     finally{setBusy("");}
   };
@@ -187,9 +187,12 @@ export function GoogleWorkspacePanel() {
             <div className="mt-5 rounded-xl border border-border bg-background/40 p-4">
               <h3 className="text-sm font-bold text-foreground">Permissões do Drive</h3>
               <p className="mt-1 text-xs leading-5 text-muted-foreground">Regulariza todos os ciclos e projetos existentes por link de leitor. Não cria pastas, não altera contratos e não abre materiais internos. Mantenha esta tela aberta durante a execução.</p>
-              <button type="button" disabled={Boolean(busy)} onClick={()=>void syncPermissions()} className="mt-3 rounded-xl bg-next-cyan px-4 py-2.5 text-sm font-bold text-slate-950 disabled:opacity-50">{busy==="permissions"?"Sincronizando permissões…":"Sincronizar permissões do Drive"}</button>
+              <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" disabled={Boolean(busy)} onClick={()=>void syncPermissions(true)} className="rounded-xl border border-border px-4 py-2.5 text-sm font-bold text-foreground disabled:opacity-50">{busy==="permission-preview"?"Inspecionando…":"Inspecionar compartilhamento"}</button>
+              <button type="button" disabled={Boolean(busy)} onClick={()=>void syncPermissions(false)} className=" rounded-xl bg-next-cyan px-4 py-2.5 text-sm font-bold text-slate-950 disabled:opacity-50">{busy==="permissions"?"Sincronizando permissões…":"Sincronizar permissões do Drive"}</button></div>
               {permissionReport ? <div role="status" className="mt-3 space-y-2 text-xs text-muted-foreground">
-                <p>{permissionReport.done}/{permissionReport.total} contextos consultados · {permissionReport.confirmed} já liberados · {permissionReport.released} regularizados · {permissionReport.review} revisões · {permissionReport.error} erros</p>
+                <p>{permissionReport.done}/{permissionReport.total} contextos consultados · {permissionReport.confirmed} com acesso atual · {permissionReport.preview?`${permissionReport.would_release} mudanças previstas`:`${permissionReport.released} regularizados`} · {permissionReport.review} revisões · {permissionReport.error} erros</p>
+                <p>Acesso atual não garante que o link sobreviva à retirada de acesso de uma pasta acima.</p>
                 {permissionReport.withoutStructure>0?<p>{permissionReport.withoutStructure} contextos sem estrutura cadastrada.</p>:null}
                 {permissionReport.issues.length>0?<details><summary className="cursor-pointer font-semibold">Ver itens que precisam de revisão</summary><ul className="mt-2 list-disc space-y-1 pl-4">{permissionReport.issues.map((message,index)=><li key={index}>{message}</li>)}</ul></details>:null}
               </div>:null}

@@ -374,7 +374,15 @@ Deno.test("sincronização libera PDFs Cliente existentes como reader sem abrir 
     ],
   });
 
+  await handleRequest(request(), state.dependencies);
+  const scriptsId = String(state.ciclo.driveRoteirosFolderId);
+  state.drive.permissionsByFile.set(scriptsId, []);
+  for (const id of ["pdf-cliente-1", "pdf-cliente-legado", "pdf-producao-1"]) {
+    state.drive.folders.set(id, {id,name:id+".pdf",parentId:scriptsId,mimeType:"application/pdf",appProperties:{}});
+  }
   const response = await result(await handleRequest(request(), state.dependencies));
+  assertEquals((state.drive.permissionsByFile.get(scriptsId)||[]).some(p=>p.type==="anyone"),false);
+  assertEquals(response.body.roteirosAcessoRevisao.length,1);
   const clientOne = state.drive.permissionCalls.filter((call) => call.fileId === "pdf-cliente-1");
   const clientLegacy = state.drive.permissionCalls.filter((call) => call.fileId === "pdf-cliente-legado");
   const production = state.drive.permissionCalls.filter((call) => call.fileId === "pdf-producao-1");
@@ -647,6 +655,17 @@ Deno.test("lote não libera PDF interno ou ambíguo em roteiros privados",async(
   assert(!(state.drive.permissionsByFile.get(scripts)||[]).some(p=>p.type==="anyone"));
   assert(!(state.drive.permissionsByFile.get("internal")||[]).some(p=>p.type==="anyone"));
 });
+Deno.test("lote destaca pasta mista com compartilhamento existente sem revogar ACL",async()=>{
+  const state=setup();
+  await handleRequest(request(),state.dependencies);
+  const scripts=String(state.ciclo.driveRoteirosFolderId);
+  state.drive.folders.set("internal",{id:"internal",name:"Produção.pdf",parentId:scripts,mimeType:"application/pdf",appProperties:{nextos_file_role:"roteiro_producao_pdf"}});
+  const start=state.drive.permissionCalls.length;
+  const r=await result(await handleRequest(request({operation:"sync_public_permissions",phase:"apply",kind:"cycle",contextId:"ciclo-1",confirmed:true}),state.dependencies));
+  assertEquals(r.status,200);
+  assert(r.body.results.some((x:any)=>x.label==="Roteiros cliente"&&x.state==="review"&&x.reason.includes("acesso por link existente")));
+  assert(state.drive.permissionCalls.slice(start).every(x=>x.method!=="DELETE"&&!(x.method==="POST"&&[scripts,"internal"].includes(x.fileId))));
+});
 Deno.test("lote nega usuário de produção e contexto de outro tenant",async()=>{
   const body={operation:"sync_public_permissions",phase:"apply",kind:"cycle",contextId:"ciclo-1",confirmed:true};
   const worker=setup({accessRole:"producao",user:{id:"prod",email:"prod@next.test",role:"user"}});
@@ -675,4 +694,35 @@ Deno.test("lote de projeto legado libera os dois diretórios de vídeo, mas não
   assertEquals(response.body.results.map((r:any)=>r.state),["released","released","released"]);
   for(const id of [final,"horizontal","vertical"])assert((state.drive.permissionsByFile.get(id)||[]).some(p=>p.type==="anyone"&&p.role==="reader"));
   for(const id of [material,"legacy-raw",String(state.projeto.driveFolderId)])assert(!(state.drive.permissionsByFile.get(id)||[]).some(p=>p.type==="anyone"));
+});
+
+Deno.test("prévia do ciclo separa acesso atual, mudança prevista e acesso apenas a metadados",async()=>{
+  const state=setup();
+  await handleRequest(request(),state.dependencies);
+  const final=String(state.ciclo.driveEntregaveisFolderId), selected=String(state.ciclo.driveProjetosFolderId);
+  const scripts=String(state.ciclo.driveRoteirosFolderId);
+  state.drive.permissionsByFile.set(final,[{id:"limited",type:"anyone",role:"reader",allowFileDiscovery:false,view:"metadata"} as MockPermission]);
+  state.drive.permissionsByFile.set(selected,[]);
+  const start=state.drive.permissionCalls.length;
+  const response=await result(await handleRequest(request({operation:"sync_public_permissions",phase:"preview",kind:"cycle",contextId:"ciclo-1"}),state.dependencies));
+  assertEquals(response.status,200);
+  assertEquals(response.body.preview,true);
+  assertEquals(response.body.auditRecorded,undefined);
+  assert(response.body.results.some((r:any)=>r.label==="Entregáveis"&&r.state==="review"));
+  assert(response.body.results.some((r:any)=>r.label==="Selecionados"&&r.state==="would_release"));
+  assert(response.body.results.some((r:any)=>r.label==="Roteiros cliente"&&r.state==="confirmed"));
+  assert(state.drive.permissionCalls.slice(start).every(x=>x.method==="GET"));
+  assert((state.drive.permissionsByFile.get(scripts)||[]).some(p=>p.type==="anyone"));
+});
+Deno.test("prévia denuncia acesso amplo em materiais internos sem alterar os links válidos",async()=>{
+  const state=setup({projeto:{produto_catalogo_id:"produto-1"},product:{id:"produto-1",empresa_id:"empresa-teste",entregaveis:[{tipo:"video_institucional",quantidade:1}]}});
+  await handleRequest(request({clienteId:"cliente-1",projetoId:"projeto-1"}),state.dependencies);
+  const folder=String(state.projeto.driveMateriaisFolderId);
+  state.drive.permissionsByFile.set(folder,[{id:"existing",type:"anyone",role:"reader",allowFileDiscovery:false}]);
+  const start=state.drive.permissionCalls.length;
+  const response=await result(await handleRequest(request({operation:"sync_public_permissions",phase:"preview",kind:"project",contextId:"projeto-1"}),state.dependencies));
+  assertEquals(response.status,200);
+  assert(response.body.results.some((r:any)=>r.label==="Materiais internos"&&r.state==="review"));
+  assert(response.body.results.some((r:any)=>r.label==="Entregáveis"&&r.state==="confirmed"));
+  assert(state.drive.permissionCalls.slice(start).every(x=>x.method==="GET"));
 });

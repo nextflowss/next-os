@@ -135,10 +135,24 @@ describe("regularização administrativa das permissões",()=>{
     try{
       render(<GoogleWorkspacePanel/>);
       fireEvent.click(await screen.findByRole("button",{name:"Sincronizar permissões do Drive"}));
-      await waitFor(()=>expect(screen.getByText("2/2 contextos consultados · 1 já liberados · 1 regularizados · 1 revisões · 0 erros")).toBeTruthy());
-      expect(mocks.syncPublicDriveContext.mock.calls).toEqual([["tenant-a","cycle","c1"],["tenant-a","project","p1"]]);
+      await waitFor(()=>expect(screen.getByText("2/2 contextos consultados · 1 com acesso atual · 1 regularizados · 1 revisões · 0 erros")).toBeTruthy());
+      expect(mocks.syncPublicDriveContext.mock.calls).toEqual([["tenant-a","cycle","c1",false],["tenant-a","project","p1",false]]);
       expect(screen.getByText("Ciclo teste · Roteiros: Pasta mista")).toBeTruthy();
       expect(screen.getByText("1 contextos sem estrutura cadastrada.")).toBeTruthy();
+    }finally{confirm.mockRestore();}
+  });
+  it("inspeciona compartilhamento sem executar a fase de aplicação",async()=>{
+    mocks.status.mockResolvedValue({googleAppConfigured:true,connection:{status:"active",driveEnabled:true}});
+    mocks.listPublicDriveContexts.mockResolvedValue({empresaId:"tenant-a",contexts:[{kind:"project",id:"p1",label:"Projeto teste"}]});
+    mocks.syncPublicDriveContext.mockResolvedValue({ok:true,preview:true,results:[{state:"would_release",label:"Takes"},{state:"review",label:"Materiais internos",reason:"Acesso amplo detectado"}]});
+    const confirm=vi.spyOn(window,"confirm").mockReturnValue(false);
+    try{
+      render(<GoogleWorkspacePanel/>);
+      fireEvent.click(await screen.findByRole("button",{name:"Inspecionar compartilhamento"}));
+      await waitFor(()=>expect(screen.getByText(/1 mudanças previstas/)).toBeTruthy());
+      expect(confirm).not.toHaveBeenCalled();
+      expect(mocks.syncPublicDriveContext.mock.calls).toEqual([["tenant-a","project","p1",true]]);
+      expect(screen.getByText("Projeto teste · Materiais internos: Acesso amplo detectado")).toBeTruthy();
     }finally{confirm.mockRestore();}
   });
   it("não inicia alterações quando a confirmação é cancelada",async()=>{

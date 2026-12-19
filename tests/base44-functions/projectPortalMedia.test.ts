@@ -47,3 +47,18 @@ Deno.test("listagem dos finais não percorre ou libera os brutos novamente",asyn
   eq(await resolveProjectPortalFolders(scope,deps,false),{deliverablesId:"final",rawFolders:[]});
   eq(writes,["final"]);
 });
+
+Deno.test("preserva a chave do Drive somente no destino verificado e acessível",async()=>{
+  const {scope,deps,rows}=fixture();
+  rows.find(f=>f.id==="final").resourceKey="0-finalKey";
+  rows.find(f=>f.id==="h").webViewLink="https://drive.google.com/drive/folders/h?resourcekey=0-takeKey";
+  rows.find(f=>f.id==="v").webViewLink="https://drive.google.com/drive/folders/unrelated?resourcekey=0-other";
+  const result=await resolveProjectPortalFolders(scope,deps);
+  eq(result.deliverablesResourceKey,"0-finalKey");
+  eq(result.rawFolders,[
+    {id:"h",label:"Takes brutos · 16:9",resourceKey:"0-takeKey"},
+    {id:"v",label:"Takes brutos · 9:16"},
+  ]);
+  const denied=await resolveProjectPortalFolders(scope,{...deps,ensureReader:async()=>false});
+  eq(denied,{deliverablesId:"",rawFolders:[]});
+});

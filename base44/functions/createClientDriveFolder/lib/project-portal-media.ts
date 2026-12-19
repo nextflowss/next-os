@@ -1,7 +1,7 @@
 // Resolve only project-owned, dedicated delivery / raw video destinations.
 // Never publish the root or 01_MATERIAIS. Legacy BRUTOS may contain raw
 // images and other folders; only its known video children are released.
-type Folder = { id: string; name: string; mimeType: string; parents?: string[]; trashed?: boolean; appProperties?: Record<string,string> };
+type Folder = { id: string; name: string; mimeType: string; parents?: string[]; trashed?: boolean; webViewLink?:string; resourceKey?:string; appProperties?: Record<string,string> };
 type Dependencies = { getFolder: (id:string)=>Promise<Folder|null>; listChildren:(id:string)=>Promise<Folder[]>; ensureReader:(id:string)=>Promise<boolean> };
 const FOLDER = "application/vnd.google-apps.folder";
 const clean = (value:unknown)=>String(value??"").trim();
@@ -15,14 +15,28 @@ function owned(folder:Folder|null, scope:any, parent?:string, name?:string) {
   return (!props.nextos_project_id || props.nextos_project_id===clean(scope.portal_project_id))
     && (!props.nextos_client_id || props.nextos_client_id===clean(scope.cliente_id));
 }
+function folderResourceKey(folder:Folder) {
+  const valid=(v:unknown)=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,512}$/.test(v);
+  if(valid(folder.resourceKey))return folder.resourceKey;
+  try {
+    const url=new URL(folder.webViewLink||"");
+    if(url.origin!=="https://drive.google.com"||!new RegExp("^/drive/(?:u/\\d+/)?folders/"+folder.id+"/?$").test(url.pathname))return undefined;
+    const key=url.searchParams.get("resourcekey");
+    return valid(key)?key:undefined;
+  }catch{return undefined;}
+}
 export async function resolveProjectPortalFolders(scope:any, deps:Dependencies, includeRaw = true) {
-  const result={deliverablesId:"",rawFolders:[] as {id:string;label:string}[]};
+  const result:{deliverablesId:string;deliverablesResourceKey?:string;rawFolders:{id:string;label:string;resourceKey?:string}[]}={deliverablesId:"",rawFolders:[]};
   if(scope?.portal_kind!=="project"||!validId(scope.driveFolderId)||!validId(scope.clientDriveFolderId))return result;
   const root=await deps.getFolder(scope.driveFolderId);
   if(!owned(root,scope,scope.clientDriveFolderId)||root!.id!==scope.driveFolderId)return result;
   // Explicit project folder IDs are server-side only and never taken from request.
   const final=validId(scope.driveEntregaveisFolderId)?await deps.getFolder(scope.driveEntregaveisFolderId):null;
-  if(owned(final,scope,root!.id,"02_ENTREGAVEIS")&&final!.id===scope.driveEntregaveisFolderId&&await deps.ensureReader(final!.id))result.deliverablesId=final!.id;
+  if(owned(final,scope,root!.id,"02_ENTREGAVEIS")&&final!.id===scope.driveEntregaveisFolderId&&await deps.ensureReader(final!.id)){
+    result.deliverablesId=final!.id;
+    const resourceKey=folderResourceKey(final!);
+    if(resourceKey)result.deliverablesResourceKey=resourceKey;
+  }
   if(!includeRaw)return result;
   const materials=validId(scope.driveMateriaisFolderId)?await deps.getFolder(scope.driveMateriaisFolderId):null;
   if(!owned(materials,scope,root!.id,"01_MATERIAIS")||materials!.id!==scope.driveMateriaisFolderId)return result;
@@ -36,7 +50,10 @@ export async function resolveProjectPortalFolders(scope:any, deps:Dependencies, 
     if(!contents.length||contents.some(f=>f.trashed||!f.mimeType?.startsWith("video/")||!Array.isArray(f.parents)||f.parents.length!==1||f.parents[0]!==folder.id||
       (f.appProperties?.nextos_project_id&&f.appProperties.nextos_project_id!==clean(scope.portal_project_id))||
       (f.appProperties?.nextos_client_id&&f.appProperties.nextos_client_id!==clean(scope.cliente_id))))return;
-    if(await deps.ensureReader(folder.id))result.rawFolders.push({id:folder.id,label});
+    if(await deps.ensureReader(folder.id)){
+      const resourceKey=folderResourceKey(folder);
+      result.rawFolders.push({id:folder.id,label,...(resourceKey?{resourceKey}:{})});
+    }
   };
   const modern=unique(children,materials!.id,"BRUTOS_VIDEOS");
   if(modern&&(!scope.driveBrutosVideosFolderId||scope.driveBrutosVideosFolderId===modern.id))await release(modern,"Takes brutos");

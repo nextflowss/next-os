@@ -3,6 +3,7 @@ import { suggestedContractSigner } from "../../shared/client-representative.ts";
 import { resolveProjectPortalFolders } from "../../shared/project-portal-media.ts";
 import { resolveAccessProfile, canAccessModule } from "../../shared/nextos-access.ts";
 import { getCompanyGoogleAccess, googleText } from "../../shared/google-workspace.ts";
+import { ensureDrivePortalContentReader } from "../../shared/portal-drive-reader.ts";
 import { generatePortalPin, hashPortalPin, issuePortalLoginHandle, issuePortalSession, portalPinSecret, validPortalPin, verifyPortalLoginHandle, verifyPortalPin, verifyPortalSession } from "../../shared/client-portal-security.ts";
 import { ensureCycleDeliverablesOnServer, isRecordingHandoffTask } from "../../shared/recording-deliverables.ts";
 import { syncSelectiveApprovedRoteiros } from "../../shared/selective-script-sync.ts";
@@ -520,9 +521,11 @@ function publicContractDocument(document: any, acceptance: any) {
 
 const CONTRACT_ACCEPTANCE_TERM = "Declaro que li o contrato apresentado, confirmo que esta é a versão que desejo aceitar e manifesto minha concordância eletrônica com seus termos.";
 
-function driveUrl(id: unknown) {
+function driveUrl(id: unknown, resourceKey?:string) {
   const value = safeText(id, 200);
-  return value ? `https://drive.google.com/drive/folders/${encodeURIComponent(value)}` : "";
+  if(!value)return "";
+  const url=`https://drive.google.com/drive/folders/${encodeURIComponent(value)}`;
+  return resourceKey?`${url}?resourcekey=${encodeURIComponent(resourceKey)}`:url;
 }
 
 const portalReaderSyncCache = new Map<string, number>();
@@ -541,55 +544,7 @@ async function ensurePortalFolderReaderBestEffort(base44: any, empresaId: string
       empresaId,
       requireService: "drive",
     });
-    const permissionParams = new URLSearchParams({
-      fields: "permissions(id,type,role,allowFileDiscovery)",
-      supportsAllDrives: "true",
-    });
-    const listResponse = await fetch(
-      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}/permissions?${permissionParams}`,
-      { headers: { authorization: `Bearer ${accessToken}` } },
-    );
-    if (!listResponse.ok) return false;
-
-    const data = await listResponse.json().catch(() => ({}));
-    if (!Array.isArray(data?.permissions)) return false;
-    const permissions = data.permissions;
-    const existing = permissions.find((permission: any) => permission?.type === "anyone");
-    let writeResponse: Response | null = null;
-
-    if (existing?.id && (existing.role !== "reader" || existing.allowFileDiscovery === true)) {
-      const params = new URLSearchParams({ supportsAllDrives: "true" });
-      writeResponse = await fetch(
-        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}/permissions/${encodeURIComponent(existing.id)}?${params}`,
-        {
-          method: "PATCH",
-          headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
-          body: JSON.stringify({ role: "reader", allowFileDiscovery: false }),
-        },
-      );
-    } else if (!existing?.id) {
-      const params = new URLSearchParams({ supportsAllDrives: "true" });
-      writeResponse = await fetch(
-        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}/permissions?${params}`,
-        {
-          method: "POST",
-          headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
-          body: JSON.stringify({ type: "anyone", role: "reader", allowFileDiscovery: false }),
-        },
-      );
-    }
-
-    if (writeResponse) {
-      if (!writeResponse.ok) return false;
-      // A successful write alone is not evidence of effective access.
-      const check = await fetch(
-        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}/permissions?${permissionParams}`,
-        { headers: { authorization: `Bearer ${accessToken}` } },
-      );
-      if (!check.ok) return false;
-      const verified = await check.json();
-      if (!Array.isArray(verified?.permissions) || !verified.permissions.some((p:any)=>p.type==="anyone"&&p.role==="reader"&&p.allowFileDiscovery!==true)) return false;
-    }
+    if (!await ensureDrivePortalContentReader(id, accessToken)) return false;
     portalReaderSyncCache.set(cacheKey, now + 5 * 60 * 1000);
     return true;
   } catch (error: any) {
@@ -598,14 +553,14 @@ async function ensurePortalFolderReaderBestEffort(base44: any, empresaId: string
   }
 }
 
-async function projectPortalMedia(base44:any, empresaId:string, cycle:any, includeRaw = true) {
+async function projectPortalMedia(base44:any, empresaId:string, cycle:any, includeRaw = true):Promise<Awaited<ReturnType<typeof resolveProjectPortalFolders>>> {
   try {
     if(!cycle.driveFolderId)return {deliverablesId:"",rawFolders:[]};
     const client=await base44.asServiceRole.entities.Cliente.get(String(cycle.cliente_id||""));
     if(!client?.id||String(client.id)!==String(cycle.cliente_id||"")||String(client.empresa_id||"")!==empresaId||client.arquivado===true||!client.driveFolderId)return {deliverablesId:"",rawFolders:[]};
     const {accessToken}=await getCompanyGoogleAccess({entities:base44.asServiceRole.entities,empresaId,requireService:"drive"});
     const headers={authorization:"Bearer "+accessToken};
-    const fields="id,name,mimeType,parents,trashed,appProperties";
+    const fields="id,name,mimeType,parents,trashed,appProperties,webViewLink,resourceKey";
     const getFolder=async(id:string)=>{
       const params=new URLSearchParams({fields,supportsAllDrives:"true"});
       const response=await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(id)+"?"+params,{headers});
@@ -1976,9 +1931,9 @@ async function handlePortalRequest(
           progress: Number.isFinite(progress) ? Math.max(0, Math.min(100, progress)) : 0,
           clientName: safeText(client?.nome_fantasia && client?.nome && String(client.nome_fantasia).trim().toLocaleLowerCase("pt-BR") !== String(client.nome).trim().toLocaleLowerCase("pt-BR") ? `${String(client.nome_fantasia).trim()} · ${String(client.nome).trim()}` : client?.nome_fantasia || client?.nome, 240),
           planName: safeText(product?.nome_produto || contract?.nome_contrato, 240),
-          deliverablesFolderUrl: deliverablesAccessReady ? driveUrl(projectMedia ? projectMedia.deliverablesId : cycle.driveEntregaveisFolderId) : "",
+          deliverablesFolderUrl: deliverablesAccessReady ? driveUrl(projectMedia ? projectMedia.deliverablesId : cycle.driveEntregaveisFolderId,projectMedia?.deliverablesResourceKey) : "",
           selectedMediaFolderUrl: selectedMediaAccessReady ? driveUrl(cycle.driveProjetosFolderId) : "",
-          rawMediaFolders: projectMedia?.rawFolders.map(folder=>({label:folder.label,url:driveUrl(folder.id)})) || [],
+          rawMediaFolders: projectMedia?.rawFolders.map(folder=>({label:folder.label,url:driveUrl(folder.id,folder.resourceKey)})) || [],
           scriptsFolderUrl: scriptItems.length ? driveUrl(cycle.driveRoteirosFolderId) : "",
         },
         metrics: {
