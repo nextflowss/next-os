@@ -68,6 +68,7 @@ function checkedBody(body,{companyIdentityRead,staffDisplayNameEdit,crmDuplicate
   validateCrmDuplicateIntent(body);
   return 'crm_marker';
  }
+ if(body.operation==='three_stage_capability'&&Object.keys(body).every(k=>['operation','empresaId'].includes(k)))return false;
  if(body.operation==='initialize_three_stage_cycle'){validateThreeStageIntent(body);return 'three_stage';}
  if(body.operation==='set_access_display_name'){if(!staffDisplayNameEdit)throw fail(503,'NATIVE_DISPLAY_UNAVAILABLE');return 'staff_display';}
  if(contractNoteOperations.has(body.operation))return 'contract_note';
@@ -267,6 +268,10 @@ export function createNativeOperationalService({withTransaction,record,key,push,
     const {rows}=await db.query(nativeScopeSql,[hash(token),body.empresaId]);
     const scope=rows.length===1?validatedScope(rows[0],body.empresaId):null;
     if(!scope){await record({action:'access',outcome:'denied'});return reply(403,'FORBIDDEN');}
+    if(body.operation==='three_stage_capability'){
+     const profile={...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true};
+     return Response.json({enabled:threeStageEnabled===true&&scope.company.three_stage_cycle_enabled===true&&profile.papel==='admin'&&canPerform(profile,'create','Tarefa')&&canPerform(profile,'read','CicloMensal')});
+    }
     if(write==='three_stage'){
      const payload=await initializeNativeThreeStageCycle({db,scope,body,enabled:threeStageEnabled});
      await record({action:'access',outcome:'allowed',actorId:scope.user.id,companyId:scope.company.id});
