@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync,sign} from 'node:crypto';
-import {openNativeOperationalPolicy} from './native-operational-policy.mjs';
+import {openNativeOperationalPolicy,projectPieceMetadataOperation} from './native-operational-policy.mjs';
 const {publicKey,privateKey}=generateKeyPairSync('ed25519');
 const domain=Buffer.from('nextos.native-operational-policy.v1\0');
 const verifyKey=publicKey.export({format:'pem',type:'spki'}).toString();
@@ -39,4 +39,20 @@ test('unsigned, tampered, misbound, excessive, ambiguous and overbroad policies 
   assert.throws(()=>openNativeOperationalPolicy({envelope:bad,verifyKey,origin,database}),invalid);
  const otherKey=generateKeyPairSync('ed25519').publicKey.export({format:'pem',type:'spki'}).toString();
  assert.throws(()=>openNativeOperationalPolicy({envelope:orig,verifyKey:otherKey,origin,database}),invalid);
+});
+
+test('project deliverable text scope binds an exact piece, without broadening existing grants',()=>{
+ const exact={...grant,operation:projectPieceMetadataOperation,pieceId:'piece-a'};
+ const other={...exact,pieceId:'piece-b'};
+ const verified=open({...policy,grants:[...policy.grants,exact,other]});
+ assert.deepEqual(verified.lookup(exact),exact);
+ assert.deepEqual(verified.lookup(other),other);
+ assert.deepEqual(verified.lookup(grant),grant);
+ for(const patch of [{pieceId:undefined},{pieceId:'piece-c'},{companyId:'tenant-b'},{identityId:'actor-b'},
+  {profileId:'profile-b'},{role:'admin'},{operation:'agenda.internal.create'}])
+  assert.equal(verified.lookup({...exact,...patch}),null);
+ const {pieceId,...unscoped}=exact;
+ assert.throws(()=>open({...policy,grants:[unscoped]}),/NATIVE_OPERATIONAL_POLICY_INVALID/);
+ for(const grants of [[exact,exact],[{...exact,pieceId:'*'}],[{...grant,pieceId}],[{...exact,role:'financeiro'}]])
+  assert.throws(()=>open({...policy,grants}),/NATIVE_OPERATIONAL_POLICY_INVALID/);
 });

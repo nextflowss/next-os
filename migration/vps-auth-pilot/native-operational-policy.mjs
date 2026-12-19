@@ -5,7 +5,8 @@ const own=(value,fields)=>value!==null&&typeof value==='object'&&Object.getProto
  Object.keys(value).length===fields.length&&fields.every(key=>Object.hasOwn(value,key));
 const id=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(v);
 const digest=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
-const roleFor={'agenda.internal.create':['admin','producao'],'contract.internal_note':['admin']};
+export const projectPieceMetadataOperation='piece.project_metadata';
+const roleFor={'agenda.internal.create':['admin','producao'],'contract.internal_note':['admin'],[projectPieceMetadataOperation]:['admin','producao']};
 const maxWindow=30*24*60*60;
 const error=()=>new Error('NATIVE_OPERATIONAL_POLICY_INVALID');
 function decode(text,max){
@@ -36,17 +37,20 @@ export function openNativeOperationalPolicy({envelope,verifyKey,origin,database,
   throw error();
  const grants=new Map();
  for(const g of policy.grants){
-  if(!own(g,['companyId','identityId','profileId','profileDigest','role','operation'])||
+  const targetRequired=g?.operation===projectPieceMetadataOperation;
+  if(!own(g,['companyId','identityId','profileId','profileDigest','role','operation',...(targetRequired?['pieceId']:[])])||
     ![g.companyId,g.identityId,g.profileId].every(id)||!digest(g.profileDigest)||!Object.hasOwn(roleFor,g.operation)||
-    !roleFor[g.operation].includes(g.role))throw error();
-  const key=JSON.stringify([g.companyId,g.identityId,g.profileId,g.operation]);
+    !roleFor[g.operation].includes(g.role)||(targetRequired&&!id(g.pieceId)))throw error();
+  const key=JSON.stringify([g.companyId,g.identityId,g.profileId,g.operation,...(targetRequired?[g.pieceId]:[])]);
   if(grants.has(key))throw error();
   grants.set(key,Object.freeze({...g}));
  }
- const lookup=({companyId,identityId,profileId,role,operation})=>{
+ const lookup=({companyId,identityId,profileId,role,operation,pieceId})=>{
   const t=Math.floor(now()/1000);
   if(!Number.isSafeInteger(t)||t<policy.startsAt||t>=policy.expiresAt)return null;
-  const grant=grants.get(JSON.stringify([companyId,identityId,profileId,operation]));
+  const targetRequired=operation===projectPieceMetadataOperation;
+  if(targetRequired?!id(pieceId):pieceId!==undefined)return null;
+  const grant=grants.get(JSON.stringify([companyId,identityId,profileId,operation,...(targetRequired?[pieceId]:[])]));
   return grant&&grant.role===role?grant:null;
  };
  return Object.freeze({lookup});

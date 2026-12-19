@@ -1,8 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {createHash,generateKeyPairSync,sign} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-import {PGlite} from '@electric-sql/pglite';
+import {openNativeOperationalPolicy,projectPieceMetadataOperation} from './native-operational-policy.mjs';
 import {createNativeOperationalService} from './native-operational-service.mjs';
 import {createNativeClient} from './original-ui/native-client.mjs';
 
@@ -11,10 +11,30 @@ const ids={update:'update_project_piece_metadata',read:'get_project_piece_metada
 const command={operation:ids.update,id:'photo',commandId:'piece-change-001',expectedRevision:'1',data:{tema_titulo:'Título confirmado',legenda_pronta:'Texto privado para o entregável'}};
 const read={operation:ids.read,id:'photo'};
 async function harness(t){
- const pg=new PGlite();t.after(()=>pg.close());
- const query=async(sql,params)=>{const result=await pg.query(sql,params);return {...result,rowCount:result.affectedRows??result.rows.length};};
+ let query,exec;
+ if(process.env.NEXTOS_QA_PIECE_REAL_PG==='1'){
+  // Refuse every existing or non-local database; only the dedicated ephemeral CI instance participates.
+  const {Client}=(await import('pg')).default;
+  const qaPort=Number(process.env.NEXTOS_QA_PIECE_PORT),marker=process.env.NEXTOS_QA_PIECE_MARKER;
+  assert.ok(Number.isSafeInteger(qaPort)&&qaPort>1024&&qaPort<65536&&/^[a-f0-9]{48}$/.test(marker??''));
+  const password=(await readFile(process.env.NEXTOS_QA_PASSWORD_FILE,'utf8')).trim();
+  assert.match(password,/^[a-f0-9]{64}$/);
+  const client=new Client({host:'127.0.0.1',port:qaPort,database:'nextos_project_piece_disposable_qa',user:'nextos_qa_owner',password});
+  await client.connect();t.after(()=>client.end());
+  query=(sql,params)=>client.query(sql,params);exec=sql=>client.query(sql);
+  const identity=(await query(`SELECT current_database() AS name, current_setting('server_version_num')::int AS version,
+    (SELECT count(*)::int FROM pg_namespace WHERE nspname IN ('nextos_auth','nextos_native','nextos_read_model')) AS existing`)).rows[0];
+  assert.equal(identity.name,'nextos_project_piece_disposable_qa');
+  assert.ok(identity.version>=160000&&identity.version<170000);
+  assert.equal(identity.existing,0);
+  assert.deepEqual((await query('SELECT marker FROM public.nextos_project_piece_disposable_marker')).rows,[{marker}]);
+ }else{
+  const {PGlite}=await import('@electric-sql/pglite');
+  const pg=new PGlite();t.after(()=>pg.close());exec=sql=>pg.exec(sql);
+  query=async(sql,params)=>{const result=await pg.query(sql,params);return {...result,rowCount:result.affectedRows??result.rows.length};};
+ }
  for(const name of ['schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-operational-schema','native-project-piece-metadata-schema'])
-  await pg.exec(await readFile(new URL('./'+name+'.sql',import.meta.url),'utf8'));
+  await exec(await readFile(new URL('./'+name+'.sql',import.meta.url),'utf8'));
  for(const company of [tenant,another]){
   await query('INSERT INTO nextos_native.operational_company VALUES($1,$2::jsonb,true,false)',[company,JSON.stringify({id:company,plano:'start',nome:'Teste',status:'ativa',arquivado:false})]);
   const client={id:'client',empresa_id:company,arquivado:false,nome:'Cliente de teste',tipo_pessoa:'pf',status:'ativo'};
@@ -43,20 +63,46 @@ async function harness(t){
  await put('PecaConteudo','monthly',{...p,projeto_id:'recurring-project'});
  await put('PecaConteudo','approved',{...p,status_da_peca:'aprovado'});
  await put('PecaConteudo','foreign',p,another);
- await pg.exec("CREATE ROLE fixture_app; GRANT USAGE ON SCHEMA nextos_auth,nextos_native TO fixture_app; GRANT SELECT ON nextos_auth.identity,nextos_auth.membership,nextos_auth.session,nextos_native.operational_company,nextos_native.operational_profile,nextos_native.operational_record,nextos_native.client,nextos_native.project_piece_metadata_gate,nextos_native.project_piece_metadata_event TO fixture_app; GRANT UPDATE(payload,revision) ON nextos_native.operational_record TO fixture_app; GRANT INSERT(company_id,command_id,actor_id,piece_id,fingerprint,revision,title_changed,caption_changed) ON nextos_native.project_piece_metadata_event TO fixture_app;");
+ await exec("CREATE ROLE fixture_app; GRANT USAGE ON SCHEMA nextos_auth,nextos_native TO fixture_app; GRANT SELECT ON nextos_auth.identity,nextos_auth.membership,nextos_auth.session,nextos_native.operational_company,nextos_native.operational_profile,nextos_native.operational_record,nextos_native.client,nextos_native.project_piece_metadata_gate,nextos_native.project_piece_metadata_event TO fixture_app; GRANT UPDATE(payload,revision) ON nextos_native.operational_record TO fixture_app; GRANT INSERT(company_id,command_id,actor_id,piece_id,fingerprint,revision,title_changed,caption_changed) ON nextos_native.project_piece_metadata_event TO fixture_app;");
  let auditFails=false;
  const tx=async fn=>{await query('BEGIN');try{await query('SET LOCAL ROLE fixture_app');const value=await fn({query});await query('COMMIT');return value;}catch(e){await query('ROLLBACK').catch(()=>{});throw e;}};
- const execute=createNativeOperationalService({withTransaction:tx,key:Buffer.alloc(32,3),record:async()=>{if(auditFails)throw Error('test audit unavailable');}});
+ const {privateKey,publicKey}=generateKeyPairSync('ed25519');
+ const startsAt=1800000000,expiresAt=startsAt+3600;
+ const origin='https://www.nextflowss.com',database='nextos_migration_p0_20261216';
+ let now=startsAt*1000;
+ const grants=[];
+ for(const [who,role,pieces] of [
+  ['operator','producao',['photo','unowned','foreign']],['team','producao',['photo','second-photo']],
+  ['admin','admin',['monthly','cycle-photo','approved']],
+ ]){
+  const profileId='access-'+who;
+  const {rows}=await query(`SELECT encode(sha256(convert_to(payload::text,'UTF8')),'hex') AS digest
+     FROM nextos_native.operational_profile WHERE company_id=$1 AND identity_id=$2`,[tenant,who]);
+  for(const pieceId of pieces)grants.push({companyId:tenant,identityId:who,profileId,profileDigest:rows[0].digest,role,
+   operation:projectPieceMetadataOperation,pieceId});
+ }
+ const bytes=Buffer.from(JSON.stringify({version:1,origin,database,startsAt,expiresAt,grants}));
+ const operationalPolicy=openNativeOperationalPolicy({origin,database,now:()=>now,verifyKey:publicKey.export({format:'pem',type:'spki'}).toString(),
+  envelope:{payload:bytes.toString('base64url'),signature:sign(null,Buffer.concat([Buffer.from('nextos.native-operational-policy.v1\0'),bytes]),privateKey).toString('base64url')}});
+ const serviceOptions={withTransaction:tx,key:Buffer.alloc(32,3),record:async()=>{if(auditFails)throw Error('test audit unavailable');}};
+ const execute=createNativeOperationalService({...serviceOptions,operationalPolicy});
+ const withoutPolicy=createNativeOperationalService(serviceOptions);
  const request=(body,token)=>execute({token,body:{empresaId:tenant,...body}});
  const call=async(body,token=raw)=>{const r=await request(body,token);return {status:r.status,body:await r.json()};};
  const payload=async(id='photo',company=tenant)=>(await query("SELECT payload,revision::text FROM nextos_native.operational_record WHERE company_id=$1 AND resource='PecaConteudo' AND record_id=$2",[company,id])).rows[0];
- return {query,request,call,payload,tx,enable:()=>query('UPDATE nextos_native.project_piece_metadata_gate SET write_ready=true WHERE company_id=$1',[tenant]),audit:v=>{auditFails=v;}};
+ return {query,request,call,payload,tx,withoutPolicy:body=>withoutPolicy({token:raw,body:{empresaId:tenant,...body}}),
+  enable:()=>query('UPDATE nextos_native.project_piece_metadata_gate SET write_ready=true WHERE company_id=$1',[tenant]),
+  expire:()=>{now=expiresAt*1000;},audit:v=>{auditFails=v;}};
 }
 test('default closed, tenant/project owner edits via native UI transport and refetch confirms canonical metadata only',async t=>{
  const h=await harness(t);
  assert.equal((await h.call(command)).status,503);
  assert.equal((await h.call({...read})).status,503);
  await h.enable();
+ assert.equal((await h.withoutPolicy(command)).status,503);
+ assert.equal((await h.call({...read,id:'second-photo'})).status,403);
+ assert.equal((await h.call({...command,id:'second-photo'})).status,403);
+ assert.equal((await h.call({operation:'list_related_records',resource:'PecaConteudo',field:'projeto_id',value:'project'})).status,200);
  const client=createNativeClient({transport:(path,init)=>{
   assert.equal(path,'/api/v1/native/authorized-data');assert.equal(init.credentials,'same-origin');
   return h.request(JSON.parse(init.body),raw);
@@ -75,6 +121,14 @@ test('default closed, tenant/project owner edits via native UI transport and ref
  assert.equal(receipts.length,1);assert.equal(receipts[0].actor_id,'operator');assert.equal(receipts[0].piece_id,'photo');
  assert.ok(receipts[0].title_changed&&receipts[0].caption_changed);
  assert.ok(!JSON.stringify(receipts).includes(command.data.legenda_pronta));
+ const changedProfile={key:'categorias_responsabilidade',value:['edicao']};
+ await h.query('UPDATE nextos_native.operational_profile SET payload=jsonb_set(payload,ARRAY[$1::text],$2::jsonb) WHERE company_id=$3 AND identity_id=$4',
+  [changedProfile.key,JSON.stringify(changedProfile.value),tenant,'operator']);
+ assert.equal((await h.call(read)).status,503);
+ assert.equal((await h.call({...command,commandId:'piece-change-003',expectedRevision:'2'})).status,503);
+ assert.equal((await h.payload()).revision,'2');
+ h.expire();
+ assert.equal((await h.call(read)).status,403);
  await assert.rejects(()=>h.tx(({query})=>query("UPDATE nextos_native.project_piece_metadata_gate SET write_ready=true")),{code:'42501'});
  await assert.rejects(()=>h.tx(({query})=>query("DELETE FROM nextos_native.project_piece_metadata_event")),{code:'42501'});
 });
@@ -85,6 +139,7 @@ test('denied writers, other tenants, recurring or cycle links and terminal piece
  assert.equal((await h.call({...command,id:'unowned'})).status,403);
  assert.equal((await h.call({...command,empresaId:another})).status,403);
  assert.equal((await h.call({...command,id:'foreign'})).status,404);
+ assert.equal((await h.call({...command,data:{tema_titulo:'\ud800'}})).status,400);
  for(const id of ['monthly','cycle-photo','approved'])assert.equal((await h.call({...command,id},admin)).status,409);
  for(const policyField of ['link_do_arquivo','quantidade_total','quantidade_concluida','status_da_peca','projeto_id','publicado','cliente_id','responsavel_id'])
   assert.equal((await h.call({...command,data:{[policyField]:'fixture'}})).status,400);

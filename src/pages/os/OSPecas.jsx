@@ -153,8 +153,9 @@ export default function OSPecas() {
   useEffect(() => { setNativeTarget(null); }, [empresaId, user?.id, switchingWorkspace]);
   const [metadataTarget, setMetadataTarget] = useState(null);
   const metadataPreview = appParams.nativeSession === true && import.meta.env.VITE_NEXTOS_PROJECT_PIECE_METADATA_PREVIEW === "true";
-  useEffect(() => { setMetadataTarget(null); }, [empresaId]);
-  const editingMetadata = metadataPreview && metadataTarget?.empresaId === empresaId ? metadataTarget : null;
+  useEffect(() => { setMetadataTarget(null); }, [empresaId, user?.id, switchingWorkspace]);
+  const editingMetadata = metadataPreview && !switchingWorkspace && !!user?.id
+    && metadataTarget?.empresaId === empresaId && metadataTarget?.identity === user.id ? metadataTarget : null;
   const [selectedBundleKey, setSelectedBundleKey] = useState("");
   const [viewMode, setViewMode] = useState("board");
   const statusSyncingRef = useRef(new Set());
@@ -741,8 +742,8 @@ export default function OSPecas() {
                       className="mt-3 mr-2 rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground">
                       Ver detalhes
                     </button> : null}
-                    {metadataPreview && empresaId && canPerform("update", "PecaConteudo") && canOpenNativePieceMetadata(peca) ? (
-                      <button type="button" onClick={(event) => { event.stopPropagation(); setMetadataTarget({ empresaId, id: peca.id }); }}
+                    {metadataPreview && !switchingWorkspace && user?.id && empresaId && canPerform("update", "PecaConteudo") && canOpenNativePieceMetadata(peca) ? (
+                      <button type="button" onClick={(event) => { event.stopPropagation(); setMetadataTarget({ empresaId, identity: user.id, id: peca.id }); }}
                         className="mt-3 inline-flex rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground">
                         Editar tema e legenda
                       </button>
@@ -815,7 +816,7 @@ export default function OSPecas() {
 
       {editingMetadata ? (
         <NativeProjectPieceMetadata
-          key={JSON.stringify([editingMetadata.empresaId, editingMetadata.id])}
+          key={JSON.stringify([editingMetadata.empresaId, editingMetadata.identity, editingMetadata.id])}
           empresaId={editingMetadata.empresaId}
           pieceId={editingMetadata.id}
           onClose={() => setMetadataTarget(null)}
