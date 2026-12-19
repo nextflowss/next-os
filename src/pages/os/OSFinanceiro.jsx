@@ -26,7 +26,7 @@ import { matchesOpenReceivableClientSearch } from "@/features/os/financeiro/rece
 import { exportFinanceiroPDF } from "@/features/os/financeiro/exportFinanceiroPDF";
 import { exportDrePDF } from "@/features/os/financeiro/exportDrePDF";
 import { previewPaymentReceipt, sharePaymentReceipt } from "@/features/os/financeiro/paymentReceipt";
-import { presentConfirmedReceipt } from "@/features/os/financeiro/receiptFlow";
+import { findNativeReceiptMovement, presentConfirmedReceipt } from "@/features/os/financeiro/receiptFlow";
 import { CashDashboard } from "@/features/os/financeiro/CashDashboard";
 import { BatchSettlementDialog } from "@/features/os/financeiro/BatchSettlementDialog";
 import { ProfitabilityReport } from "@/features/os/financeiro/ProfitabilityReport";
@@ -1167,7 +1167,12 @@ function FinancialSettlementModal({ item, empresaId = "", clientes = [], contrat
   const initialScope = useRef(getOperationalAccessScope());
   const [pending, setPending] = useState(null);
   const pendingRef = useRef(null);
-  const sameScope = () => initialScope.current === getOperationalAccessScope();
+  const settlementMounted = useRef(true);
+  useEffect(() => {
+    settlementMounted.current = true;
+    return () => { settlementMounted.current = false; };
+  }, []);
+  const sameScope = () => settlementMounted.current && initialScope.current === getOperationalAccessScope();
   const remember = value => { pendingRef.current = value; setPending(value); };
   const closeSettlement = () => {
     if (native && (inFlight.current || pendingRef.current && !window.confirm("Operação ainda não confirmada. Confira o histórico antes de registrar uma nova baixa. Fechar?"))) return;
@@ -1251,11 +1256,14 @@ function FinancialSettlementModal({ item, empresaId = "", clientes = [], contrat
         // para localizar o movimento persistido e apresentar o recibo.
         const result = await presentConfirmedReceipt({
           baixaId,
+          nativeAccountId: native ? item.id : undefined,
+          isCurrent: native ? sameScope : undefined,
           loadHistory,
           previewReceipt: (entry) => previewPaymentReceipt(receiptContext(entry)),
           refreshFinancials: onChanged,
           onRefreshError: () => toast.error("Recebimento registrado, mas a listagem nao foi atualizada. Atualize a pagina para conferir os saldos."),
         });
+        if (native && !sameScope()) return;
         if (result.opened) toast.success("Recibo gerado para este recebimento.");
         else if (!result.entry) toast.info("Recebimento registrado. O recibo pode ser emitido pelo historico de baixas.");
       } else {
@@ -1271,11 +1279,25 @@ function FinancialSettlementModal({ item, empresaId = "", clientes = [], contrat
     }
   };
 
+  const checkCurrentReceipt = async (entry) => {
+    if (!native) return entry;
+    if (!sameScope()) return null;
+    const rows = await listarBaixasFinanceiras(item.id);
+    if (!sameScope()) return null;
+    setHistory(rows);
+    const confirmed = findNativeReceiptMovement(rows, { accountId: item.id, baixaId: entry.baixa_id, movementId: entry.id });
+    if (!confirmed) toast.error("Recibo indisponível: baixa não confirmada, estornada ou histórico incompleto.");
+    return confirmed;
+  };
+
   const openReceipt = async (entry) => {
     if (!entry?.id || receiptBusyId) return;
     setReceiptBusyId(`preview:${entry.id}`);
     try {
-      await previewPaymentReceipt(receiptContext(entry));
+      const confirmed = await checkCurrentReceipt(entry);
+      if (confirmed) await previewPaymentReceipt(receiptContext(confirmed));
+    } catch (error) {
+      if (!native || sameScope()) toast.error(error?.message || "Não foi possível confirmar o recibo.");
     } finally {
       setReceiptBusyId("");
     }
@@ -1285,9 +1307,10 @@ function FinancialSettlementModal({ item, empresaId = "", clientes = [], contrat
     if (!entry?.id || receiptBusyId) return;
     setReceiptBusyId(`${directToClient ? "client" : "share"}:${entry.id}`);
     try {
-      await sharePaymentReceipt(receiptContext(entry), { directToClient });
+      const confirmed = await checkCurrentReceipt(entry);
+      if (confirmed) await sharePaymentReceipt(receiptContext(confirmed), { directToClient });
     } catch (error) {
-      toast.error(error?.message || "Não foi possível compartilhar o recibo.");
+      if (!native || sameScope()) toast.error(error?.message || "Não foi possível compartilhar o recibo.");
     } finally {
       setReceiptBusyId("");
     }

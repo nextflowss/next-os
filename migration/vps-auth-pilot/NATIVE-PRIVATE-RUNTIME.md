@@ -4,7 +4,13 @@ No seed, schema creation, password reset, role creation, provider call, gate
 activation or database write is performed at startup. Auth/operation requests
 use existing native services. The listener binds only 127.0.0.1 with real TLS;
 untrusted forwarded HTTPS headers are never accepted. /health/live is process
-liveness, while /health/ready remains 503. Do not attach the public proxy.
+liveness. On direct loopback TLS, /health/private-ready checks fresh read-only
+PostgreSQL reachability through the configured base runtime roles, including
+role identity, target database and whether it is writable primary. A bounded,
+coalesced database observation is retained for five seconds, and the platform
+gate is checked independently. /health/private-ready retains scoped diagnostics;
+the public /health/ready response exposes only availability and currently stays at
+503. Do not attach the public proxy before real release evidence.
 
 ## Before installing
 - Confirm the real PostgreSQL target and dedicated encrypted volume.
@@ -58,3 +64,22 @@ remain separately gated, not enabled by this launcher. Verify login/recovery,
 full original module parity, integrations, attachments, least privilege,
 external backup and restart recovery before any public release. Validate
 Traefik certificate installation and ACME renewal separately.
+
+The direct diagnostic also reads the platform company gate through the
+existing operational pool. An available database with an unreconciled,
+missing, inactive, or ambiguous platform company is not operationally
+ready. Neither result opens a public release, authorizes OAuth enrollment,
+or starts any worker.
+
+### Production readiness endpoint (default NO-GO)
+
+On the real TLS listener, GET or HEAD /health/ready exposes only ready or
+unavailable and is never cached. The release policy is the frozen list in
+native-public-readiness.mjs: every mandatory capability needs a reviewed,
+explicit read-only probe. Each success rechecks the live runtime and tenant
+without a positive cache. A missing probe, non-boolean result, failure or timeout
+returns 503. The private launcher wires only the PostgreSQL role/target/primary
+probe and the platform operational probe. It cannot go green until the remaining
+capabilities have observed operational probes. Staging, static settings, fixture
+success, prior provisioning, and /health/private-ready are not release evidence.
+No role, tenant, provider, DNS or proxy state is changed by polling this endpoint.

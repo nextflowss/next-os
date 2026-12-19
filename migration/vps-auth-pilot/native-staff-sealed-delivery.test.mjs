@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createDecipheriv,createHash,createPublicKey,diffieHellman,generateKeyPairSync,hkdfSync} from 'node:crypto';
-import {createSealedPrivateStaffDelivery,openIsolatedSealedStaffEnrollment} from './native-staff-sealed-delivery.mjs';
+import {createSealedPrivateStaffDelivery,openIsolatedSealedStaffEnrollment,openPrivateStaffDelivery} from './native-staff-sealed-delivery.mjs';
 
 const tick=1_798_000_000_000;
 const expiresAt=new Date(tick+30000).toISOString();
@@ -57,7 +57,7 @@ test('key substitution, expired approval delivery and unconfirmed persistence fa
  assert.equal(fresh.packets.length,0);
  assert.equal(await createSealedPrivateStaffDelivery(fixture(a,{sinkResult:false})).deliverPrivate(base),false);
 });
-test('composition requires isolated separate pools and delivers only after a scope-bound claim',async()=>{
+for(const stagedProduction of [false,true])test('composition protects '+(stagedProduction?'staged production':'legacy')+' with separate pools and scope-bound claim',async()=>{
  const a=owner(),f=fixture(a);
  let approvalUsed=false,issuances=0;
  const approvalPool={async query(q,args){
@@ -71,15 +71,18 @@ test('composition requires isolated separate pools and delivers only after a sco
   return {rows:[{claimed}]};
  }};
  const issuerPool={async query(q,args){
-  if(!args)return {rows:[{role:'nextos_app_staff_invitation_issuer',database,permitted:true}]};
-  assert.match(q,/issue_google_staff_invitation/);
+  if(!args)return {rows:[{role:stagedProduction?'nextos_app_staged_staff_invitation_issuer':'nextos_app_staff_invitation_issuer',database,permitted:true}]};
+  assert.match(q,stagedProduction?/issue_staged_google_staff_invitation/:/issue_google_staff_invitation/);
+  assert.equal(args.length,stagedProduction?5:4);
+  if(stagedProduction)assert.equal(args[4],approvalRef);
   assert.deepEqual(args.slice(0,2),[identity,company]);
   assert.match(args[2],/^[a-f0-9]{64}$/);
   issuances++;return {rows:[{expiry:expiresAt}]};
  }};
- const opts={database,issuerPool,approvalPool,...f};
+ const opts={database,issuerPool,approvalPool,stagedProduction,...f};
  await assert.rejects(openIsolatedSealedStaffEnrollment({...opts,database:'production'}),/ISOLATED_REQUIRED/);
  await assert.rejects(openIsolatedSealedStaffEnrollment({...opts,issuerPool:approvalPool}),/ISOLATED_REQUIRED/);
+ await assert.rejects(openIsolatedSealedStaffEnrollment({...opts,stagedProduction:!stagedProduction}),/ISOLATED_REQUIRED/);
  const e=await openIsolatedSealedStaffEnrollment(opts);
  assert.deepEqual(await e.issue({identity,company:'other',approvalRef}),{status:'denied'});
  assert.equal(issuances,0);
@@ -90,4 +93,48 @@ test('composition requires isolated separate pools and delivers only after a sco
  assert.ok(!JSON.stringify(result).includes('fixture-org.'));
  assert.deepEqual(await e.issue({identity,company,approvalRef}),{status:'denied'});
  assert.equal(issuances,1);
+});
+
+test('recipient opener consumes only authenticated bytes, once per successful invocation, and clears the buffer',async()=>{
+ const a=owner(),f=fixture(a);
+ assert.equal(await createSealedPrivateStaffDelivery(f).deliverPrivate({recipientRef:a.recipientRef,receipt,expiresAt,code}),true);
+ let observed,calls=0;
+ const result=await openPrivateStaffDelivery({
+  packetJson:JSON.stringify(f.packets[0]),privateKey:a.privateKey,expectedReceipt:receipt,now:()=>tick,
+  async consume(bytes){calls++;assert.deepEqual(bytes,Buffer.from(code));observed=bytes;return true;},
+ });
+ assert.equal(result,true);
+ assert.equal(calls,1);
+ assert.ok(observed.every(b=>b===0));
+});
+
+test('recipient opener rejects wrong key, receipt, tampering, invalid envelope and expiry without handing off bytes',async()=>{
+ const a=owner(),b=owner(),f=fixture(a);
+ await createSealedPrivateStaffDelivery(f).deliverPrivate({recipientRef:a.recipientRef,receipt,expiresAt,code});
+ const packet=f.packets[0],otherReceipt=receipt.replace(/^a/,'b');
+ let calls=0;
+ const opts={packetJson:JSON.stringify(packet),privateKey:a.privateKey,expectedReceipt:receipt,now:()=>tick,consume(){calls++;return true;}};
+ const altered=changes=>({packetJson:JSON.stringify({...packet,...changes})});
+ for(const change of [{privateKey:b.privateKey},{privateKey:a.publicKey},{expectedReceipt:otherReceipt},
+  {now:()=>Date.parse(expiresAt)},{packetJson:'not-json'},{packetJson:' '.repeat(1537)},
+  altered({receipt:otherReceipt}),altered({expiresAt:new Date(tick+60_000).toISOString()}),
+  altered({extra:true}),altered({tag:'A'.repeat(22)}),altered({iv:packet.iv+'='}),
+  altered({ephemeralSpki:'A'.repeat(59)})]){
+  assert.equal(await openPrivateStaffDelivery({...opts,...change}),false);
+ }
+ assert.equal(calls,0);
+ let next=false;
+ assert.equal(await openPrivateStaffDelivery({...opts,now:()=>next?Date.parse(expiresAt):(next=true,tick)}),false);
+ assert.equal(calls,0);
+});
+
+test('a failing recipient consumer returns no payload and its buffer is cleared',async()=>{
+ const a=owner(),f=fixture(a);
+ await createSealedPrivateStaffDelivery(f).deliverPrivate({recipientRef:a.recipientRef,receipt,expiresAt,code});
+ let observed;
+ assert.equal(await openPrivateStaffDelivery({
+  packetJson:JSON.stringify(f.packets[0]),privateKey:a.privateKey,expectedReceipt:receipt,now:()=>tick,
+  consume(bytes){observed=bytes;throw Error('device unavailable');},
+ }),false);
+ assert.ok(Buffer.isBuffer(observed)&&observed.every(b=>b===0));
 });

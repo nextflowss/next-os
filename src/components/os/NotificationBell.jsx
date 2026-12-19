@@ -169,7 +169,7 @@ export default function NotificationBell({ mobile = false }) {
 
       {open ? (() => {
         const panel = (
-          <div ref={panelRef} className={`fixed overflow-hidden rounded-2xl border border-border bg-card shadow-2xl ${mobile ? "left-3 right-3 top-[calc(var(--os-mobile-topbar-offset)+0.5rem)] z-[400] max-h-[calc(100dvh-var(--os-mobile-topbar-offset)-1rem)]" : "bottom-4 left-[17rem] z-[200] w-[390px] max-h-[min(72vh,560px)]"}`}>
+          <div ref={panelRef} className={`fixed overflow-hidden rounded-2xl border border-border bg-card shadow-2xl ${mobile ? "os-mobile-notification-panel left-3 right-3 top-[calc(var(--os-mobile-topbar-offset)+0.5rem)] z-[400] max-h-[calc(100dvh-var(--os-mobile-topbar-offset)-1rem)]" : "bottom-4 left-[17rem] z-[200] w-[390px] max-h-[min(72vh,560px)]"}`}>
             <div className="flex items-center justify-between border-b border-border px-4 py-3">
               <div><p className="text-sm font-black">Notificações</p><p className="text-[10px] text-muted-foreground">{unreadCount ? `${unreadCount} não lidas` : "Tudo em dia"}</p></div>
               <div className="flex items-center gap-1">
@@ -177,7 +177,7 @@ export default function NotificationBell({ mobile = false }) {
                 <button type="button" onClick={() => setOpen(false)} aria-label="Fechar notificações" className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-foreground/5"><X className="h-4 w-4" /></button>
               </div>
             </div>
-            <div className={`overflow-y-auto ${mobile ? "max-h-[calc(100dvh-var(--os-mobile-topbar-offset)-5rem)]" : "max-h-[min(64vh,500px)]"}`}>
+            <div className={`overflow-y-auto ${mobile ? "os-mobile-notification-scroll max-h-[calc(100dvh-var(--os-mobile-topbar-offset)-5rem)]" : "max-h-[min(64vh,500px)]"}`}>
               {loading && !items.length ? <p className="p-4 text-sm text-muted-foreground">Carregando...</p> : null}
               {!loading && !items.length ? <div className="p-6 text-center"><Bell className="mx-auto h-5 w-5 text-muted-foreground" /><p className="mt-2 text-sm font-semibold">Nenhuma notificação agora</p></div> : null}
               {items.map((item) => {

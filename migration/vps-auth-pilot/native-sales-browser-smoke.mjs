@@ -138,6 +138,12 @@ try{
  eligible=true;
  const allowed=await show(activation,'eligible',text=>states.includes(true)&&/Confirmar conta Google/.test(text));assert.match(allowed,/Confirmar conta Google/);assert.doesNotMatch(allowed,/Acessar meu workspace/);
  assert(states.includes(false)&&states.includes(true));
+ surface=createNativeSalesSurface({origin,preview:true,assets:await loadNativeSalesAssets({dist:'migration/vps-auth-pilot/sales-ui/dist'})});
+ for(const isMobile of [false,true]){
+  const preview=await show('/next-os','private sales preview',text=>/Prévia privada/.test(text)&&/Indisponível na prévia/.test(text),{mobile:isMobile});
+  assert.doesNotMatch(preview,/Teste grátis Next OS/);
+ }
+ assert.equal(await scopedGet(origin+'/next-os/ativar',cert),404);
  console.log('Chromium: landing em desktop e mobile, página legal, ativação pendente e elegibilidade Google confirmadas no HTTPS local (provedores simulados).');
 }catch(error){
  if(!error.message.includes('; Chromium ')&&chromeLog)throw Error(brief(error.message)+'; Chromium '+brief(chromeLog));

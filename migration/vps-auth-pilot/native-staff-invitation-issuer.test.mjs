@@ -41,3 +41,20 @@ test('lost issuance reply cannot deliver a code and attempts revocation by recei
  }},async deliver(){assert.fail('do not deliver with uncertain commit');}});
  assert.deepEqual(await issuer.issue(target),{status:'issuance_unconfirmed_revoked',receipt:captured});
 });
+test('an unconfirmed staged delivery invokes only staged revocation, for its exact receipt',async()=>{
+ const stagedApprovalRef='A'.repeat(22);
+ let checkReceipt;
+ const pool={async query(sql,args){
+  if(sql.includes('issue_staged_google')){
+   assert.equal(args.length,5);
+   assert.equal(args[4],stagedApprovalRef);
+   checkReceipt=args[3];
+   return {rows:[{expiry:new Date(Date.now()+60000)}]};
+  }
+  assert.match(sql,/revoke_staged_google_staff_invitation/);
+  assert.deepEqual(args,[target.company,checkReceipt]);
+  return {rows:[{revoked:true}]};
+ }};
+ const issuer=createGoogleStaffInvitationIssuer({pool,stagedApprovalRef,deliver:async()=>false});
+ assert.deepEqual(await issuer.issue(target),{status:'delivery_unconfirmed_revoked',receipt:checkReceipt});
+});

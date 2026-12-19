@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import { AlertTriangle, CalendarDays, ChevronDown, Columns3, Copy, ExternalLink, FolderOpen, PackageOpen, X } from "lucide-react";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/shared/PageState";
 import { PecaModal } from "@/features/os/pecas/PecaModal";
+import { NativeProjectPieceMetadata, canOpenNativePieceMetadata } from "@/features/os/pecas/NativeProjectPieceMetadata";
+import { appParams } from "@/lib/app-params";
 import { PhotoAlbumLink } from "@/features/os/pecas/PhotoAlbumLink";
 import { normalizePecaStatus, normalizePecaStatusRecord, PECA_STATUS_OPTIONS } from "@/features/os/pecas/peca.schema";
 import { usePecasPageData, useResponsibleDirectory, useResumePieceAutomaticStatusMutation } from "@/hooks/next-os/useNextOS";
@@ -140,6 +142,10 @@ export default function OSPecas() {
   const [dateTo, setDateTo] = useState("");
   const [selectedPeca, setSelectedPeca] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [metadataTarget, setMetadataTarget] = useState(null);
+  const metadataPreview = appParams.nativeSession === true && import.meta.env.VITE_NEXTOS_PROJECT_PIECE_METADATA_PREVIEW === "true";
+  useEffect(() => { setMetadataTarget(null); }, [empresaId]);
+  const editingMetadata = metadataPreview && metadataTarget?.empresaId === empresaId ? metadataTarget : null;
   const [selectedBundleKey, setSelectedBundleKey] = useState("");
   const [viewMode, setViewMode] = useState("board");
   const statusSyncingRef = useRef(new Set());
@@ -676,6 +682,13 @@ export default function OSPecas() {
                       </div>
                     ) : null}
 
+                    {metadataPreview && empresaId && canPerform("update", "PecaConteudo") && canOpenNativePieceMetadata(peca) ? (
+                      <button type="button" onClick={(event) => { event.stopPropagation(); setMetadataTarget({ empresaId, id: peca.id }); }}
+                        className="mt-3 inline-flex rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground">
+                        Editar tema e legenda
+                      </button>
+                    ) : null}
+
                     {(finalMaterialUrl || hasCaption || canDiscoverAlbum) ? (
                       <div className="mt-3 flex flex-wrap items-center gap-2" onClick={(event) => event.stopPropagation()}>
                         {isPhoto ? (
@@ -741,6 +754,19 @@ export default function OSPecas() {
         </div>
       ) : null}
 
+      {editingMetadata ? (
+        <NativeProjectPieceMetadata
+          key={JSON.stringify([editingMetadata.empresaId, editingMetadata.id])}
+          empresaId={editingMetadata.empresaId}
+          pieceId={editingMetadata.id}
+          onClose={() => setMetadataTarget(null)}
+          onSaved={() => {
+            setMetadataTarget(null);
+            void refetchAll().catch(() => undefined);
+            toast.success("Tema e legenda salvos.");
+          }}
+        />
+      ) : null}
       <PecaModal
         open={modalOpen}
         onOpenChange={handleModalChange}

@@ -1,6 +1,6 @@
 // Synthetic canonical import fixture; never real data.
 import assert from 'node:assert/strict';
-import {bootstrapEntities,planOperationalBootstrap,bootstrapNativeOperational} from './native-operational-bootstrap.mjs';
+import {bootstrapEntities,planOperationalBootstrap,bootstrapNativeOperational,compareNativeOperationalSnapshot} from './native-operational-bootstrap.mjs';
 export function snapshot(){
  const s=Object.fromEntries(bootstrapEntities.map(x=>[x,[]]));
  for(const id of ['IMPORT-A','IMPORT-B']){
@@ -52,6 +52,21 @@ export async function exerciseOperationalBootstrap(db){
  assert.equal((await db.query('SELECT count(*)::int AS n FROM nextos_read_model.staff_delivery_item')).rows[0].n,1);
  const replay=await bootstrapNativeOperational({db,source,expectedCounts});
  assert.equal(replay.outcome,'matched_isolated_canonical_snapshot');assert.ok(Object.values(replay.inserted).every(x=>x===0));
+ const compare=(verifiedSource,companyId='IMPORT-A')=>compareNativeOperationalSnapshot({db,source:verifiedSource,expectedCounts,companyId});
+ const exact=await compare(source);
+ assert.equal(exact.outcome,'canonical_snapshot_matches');
+ assert.equal(exact.readReady,false);
+ assert.equal(exact.checks['nextos_native.client'].observed,1);
+ const scopedDiff=structuredClone(source);scopedDiff.Cliente[1].nome='Other-company fixture revised';
+ assert.equal((await compare(scopedDiff)).outcome,'canonical_snapshot_matches');
+ assert.equal((await compare(scopedDiff,'IMPORT-B')).issue,'canonical_snapshot_mismatch');
+ assert.equal((await compare(source,'MISSING')).issue,'company_not_in_source_snapshot');
+ assert.equal((await compare(bad)).issue,'source_snapshot_invalid');
+ const drift=structuredClone(source);drift.Financeiro[0].total_previsto=500;
+ const diff=await compare(drift);
+ assert.equal(diff.issue,'canonical_snapshot_mismatch');
+ assert.deepEqual(diff.checks['nextos_native.operational_record'],{expected:16,observed:16,missing:1,extra:1});
+ assert.ok(!JSON.stringify(diff).includes('fixture-not-real'));
  const delta=structuredClone(source);delta.Financeiro[0].total_previsto=500;
  const refused=await bootstrapNativeOperational({db,source:delta,expectedCounts});
  assert.equal(refused.outcome,'blocked');assert.equal(refused.targetIssue,'target_snapshot_conflict');

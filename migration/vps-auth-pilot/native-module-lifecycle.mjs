@@ -2,6 +2,7 @@
 import {createHmac,randomUUID} from 'node:crypto';
 import {canPerform} from '../../base44/shared/nextos-access.ts';
 import {createProjectCostAdapter} from './native-project-cost.mjs';
+import {prepareNominatedProjectTask} from './native-project-task-release.mjs';
 const plain=v=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&[Object.prototype,null].includes(Object.getPrototypeOf(v));
 const validId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(v);
 const fail=(status,code)=>{throw Object.assign(Error(code),{status,code});};
@@ -26,7 +27,7 @@ const strictDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+
 export function normalizeModuleLifecycle(body){
  if(!plain(body)||body.operation!=='command'||!Object.hasOwn(fields,body.resource)||!validId(body.empresaId)||
   !['create','update','archive','restore'].includes(body.action)||
-  typeof body.commandId!=='string'||!/^[A-Za-z0-9:_-]{8,128}$/.test(body.commandId)||
+  typeof body.commandId!=='string'||!/^[A-Za-z0-9:_-]{8,128}$/.test(body.commandId)||body.commandId.startsWith('native_contract_note:')||
   (body.action==='create'?body.id!==undefined:!validId(body.id))||
   Object.keys(body).some(k=>!['resource','operation','action','empresaId','commandId','id','data','reason','origin','expectedRevision'].includes(k)))fail(400,'INVALID_MODULE_COMMAND');
  const raw=body.data??{},resource=body.resource,action=body.action;let data={},reason='';
@@ -62,16 +63,22 @@ export function normalizeModuleLifecycle(body){
  return {...body,data,reason};
 }
 const same=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
-export async function prepareModuleLifecycle({db,scope,body,key,entities,readRecord,lookupProfile}){
+export async function prepareModuleLifecycle({db,scope,body,key,entities,readRecord,lookupProfile,projectTaskLifecycleAuthorization}){
  const company=body.empresaId,actor=scope.user.id,resource=body.resource,action=body.action;
  const profile={...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true};
  if(!canPerform(profile,action,resource))fail(403,'FORBIDDEN');
- const gate=await db.query('SELECT write_ready FROM nextos_native.module_lifecycle_gate WHERE company_id=$1 AND resource=$2',[company,resource]);
- if(gate.rows.length!==1||gate.rows[0].write_ready!==true)fail(503,'MODULE_NOT_READY');
+ if(resource!=='Tarefa'){
+  const gate=await db.query('SELECT write_ready FROM nextos_native.module_lifecycle_gate WHERE company_id=$1 AND resource=$2',[company,resource]);
+  if(gate.rows.length!==1||gate.rows[0].write_ready!==true)fail(503,'MODULE_NOT_READY');
+ }
+ const task=resource==='Tarefa'?await prepareNominatedProjectTask({
+  db,scope,body,authorization:projectTaskLifecycleAuthorization,readRecord,
+ }):null;
+ const current=task?task.current:body.id?await readRecord(resource,body.id,true):null;
+ const receiptId=task?.receiptId??body.commandId;
  const fingerprint=createHmac('sha256',key).update('module-lifecycle\0'+JSON.stringify([company,actor,resource,action,body.id??'',body.data,body.reason,...(body.expectedRevision===undefined?[]:[body.expectedRevision])])).digest('hex');
- const prior=(await db.query('SELECT resource,record_id,actor_id,action,fingerprint FROM nextos_native.module_lifecycle_command WHERE company_id=$1 AND command_id=$2',[company,body.commandId])).rows[0];
+ const prior=(await db.query('SELECT resource,record_id,actor_id,action,fingerprint FROM nextos_native.module_lifecycle_command WHERE company_id=$1 AND command_id=$2',[company,receiptId])).rows[0];
  if(prior&&(prior.resource!==resource||prior.actor_id!==actor||prior.action!==action||prior.fingerprint!==fingerprint||action!=='create'&&prior.record_id!==body.id))fail(409,'COMMAND_REPLAY_CONFLICT');
- const current=body.id?await readRecord(resource,body.id,true):null;
  if(!prior&&current&&resource==='Projeto'&&action==='update'&&
    (body.expectedRevision!==undefined||body.data.status==='concluido'&&current.status!=='concluido')){
   if(body.expectedRevision===undefined)fail(409,'PROJECT_REVISION_REQUIRED');
@@ -106,6 +113,7 @@ export async function prepareModuleLifecycle({db,scope,body,key,entities,readRec
    if(!row.nome_projeto?.trim()||row.nome_projeto.length>200||!projectStates.includes(row.status)||!validId(row.cliente_id))fail(422,'PROJECT_DATA_INCOMPLETE');
   }
   if(resource==='Tarefa'){
+   task.assertPersisted(row);
    if(creating&&row.status!=='pendente'||action==='update'&&row.status!==old.status||action==='update'&&row.concluida!==old.concluida||row.concluida===true&&row.status!=='concluida')fail(409,'TASK_WORKFLOW_REQUIRED');
    if(creating&&row.dependencias?.length||action==='update'&&!same(row.dependencias,old.dependencias))fail(409,'TASK_DEPENDENCY_WORKFLOW_REQUIRED');
    if(action==='update'&&['ciclo_mensal_id','projeto_id','cliente_id','peca_conteudo_id','template_tarefa_id','responsavel_id','responsaveis_ids'].some(k=>!same(row[k],old[k])))fail(409,'TASK_LINK_WORKFLOW_REQUIRED');
@@ -152,7 +160,7 @@ export async function prepareModuleLifecycle({db,scope,body,key,entities,readRec
   if(!payload?.record?.id||payload.auditRecorded!==true||(payload.idempotentReplay===true)!==Boolean(prior))fail(503,'MODULE_WRITE_UNCONFIRMED');
   if(prior){if(payload.record.id!==prior.record_id)fail(503,'MODULE_WRITE_UNCONFIRMED');return payload;}
   if(!written||!primary||payload.record.id!==written.payload.id||Boolean(nextOwner&&nextOwner!==previousOwner)!==responsibility)fail(503,'MODULE_WRITE_UNCONFIRMED');
-  const receipt=await db.query('INSERT INTO nextos_native.module_lifecycle_command(company_id,resource,record_id,command_id,actor_id,action,fingerprint,revision,responsible_before,responsible_after) VALUES($1,$2,$3,$4,$5,$6,$7,$8::bigint,$9,$10)',[company,resource,written.payload.id,body.commandId,actor,action,fingerprint,written.revision,responsibility?previousOwner:null,responsibility?nextOwner:null]);
+  const receipt=await db.query('INSERT INTO nextos_native.module_lifecycle_command(company_id,resource,record_id,command_id,actor_id,action,fingerprint,revision,responsible_before,responsible_after) VALUES($1,$2,$3,$4,$5,$6,$7,$8::bigint,$9,$10)',[company,resource,written.payload.id,receiptId,actor,action,fingerprint,written.revision,responsibility?previousOwner:null,responsibility?nextOwner:null]);
   if(receipt.rowCount!==1)fail(503,'MODULE_WRITE_UNCONFIRMED');
   if(projectCost)await projectCost.confirm(body.commandId);
   return payload;

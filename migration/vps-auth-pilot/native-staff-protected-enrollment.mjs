@@ -7,9 +7,9 @@ const maxReviewMs=5*60*1000;
 // No route or default transport. Only wire this in an operator context after
 // trusted receipt storage and authenticated, access-controlled delivery exist.
 // The proof resolver cannot be supplied by the recipient or a public request.
-export function createProtectedStaffEnrollment({pool,approvalStore,transport,now=Date.now}={}){
+export function createProtectedStaffEnrollment({pool,approvalStore,transport,stagedProduction=false,now=Date.now}={}){
  if(typeof pool?.query!=='function'||typeof approvalStore?.findVerified!=='function'||
-  typeof approvalStore?.claimDelivery!=='function'||typeof transport?.deliverPrivate!=='function'||typeof now!=='function')
+  typeof approvalStore?.claimDelivery!=='function'||typeof transport?.deliverPrivate!=='function'||typeof stagedProduction!=='boolean'||typeof now!=='function')
   throw Error('STAFF_ENROLLMENT_NOT_CONFIGURED');
  const lookup=async({identity,company,approvalRef})=>{
   try{
@@ -26,7 +26,7 @@ export function createProtectedStaffEnrollment({pool,approvalStore,transport,now
    if(!validId(identity)||!validId(company)||!reference(approvalRef))return {status:'denied'};
    const checked=await lookup({identity,company,approvalRef});
    if(!checked)return {status:'denied'};
-   const issuer=createGoogleStaffInvitationIssuer({pool,deliver:async({identity,company,receipt,expiresAt,code})=>{
+   const issuer=createGoogleStaffInvitationIssuer({pool,...(stagedProduction?{stagedApprovalRef:approvalRef}:{}),deliver:async({identity,company,receipt,expiresAt,code})=>{
     const verified=await lookup({identity,company,approvalRef});
     if(!verified||verified.recipientRef!==checked.recipientRef||verified.expiresAtMs!==checked.expiresAtMs)
      return false;

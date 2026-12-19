@@ -2,8 +2,11 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 
-const state = vi.hoisted(() => ({ canCreate: true, openClient: null }));
-vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ canPerform: () => state.canCreate, canAccessModule: () => state.canCreate }) }));
+const state = vi.hoisted(() => ({ canCreate: true, openClient: null, canRestore: false, native: false, scope: "" }));
+vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ canPerform: (action) => action === "restore" ? state.canRestore : state.canCreate, canAccessModule: () => state.canCreate, empresaId: "qa-company" }) }));
+vi.mock("@/lib/app-params", () => ({ appParams: { get nativeSession() { return state.native; } } }));
+vi.mock("@/services/access/operational-cache", () => ({ getOperationalAccessScope: () => state.scope }));
+vi.mock("@/features/os/clientes/ArchivedClients", () => ({ ArchivedClients: ({ empresaId }) => <p>Arquivo da empresa {empresaId}</p> }));
 vi.mock("@/features/os/clientes/ClienteModal", () => ({ ClienteModal: ({ open, cliente }) => open ? <div role="dialog">{cliente?.nome || "Novo cliente"}</div> : null }));
 vi.mock("@/hooks/next-os/useNextOS", () => ({ useClientesPageData: () => ({
   clientes: [
@@ -15,7 +18,7 @@ vi.mock("@/hooks/next-os/useNextOS", () => ({ useClientesPageData: () => ({
 }) }));
 import OSClientes from "./OSClientes";
 
-beforeEach(() => { state.canCreate = true; });
+beforeEach(() => { state.canCreate = true; state.canRestore = false; state.native = false; state.scope = ""; });
 afterEach(cleanup);
 
 describe("CRM compacto com ativos por padrao", () => {
@@ -59,5 +62,23 @@ describe("CRM compacto com ativos por padrao", () => {
     state.canCreate = false;
     render(<MemoryRouter><OSClientes /></MemoryRouter>);
     expect(screen.queryByRole("button", { name: "Novo cliente" })).toBeNull();
+  });
+  it("mostra arquivos só para restaurador nativo com escopo autenticado, separado da lista operacional", () => {
+    state.canRestore = true;
+    const { rerender } = render(<MemoryRouter><OSClientes /></MemoryRouter>);
+    expect(screen.queryByRole("option", { name: "Arquivados" })).toBeNull();
+    state.native = true;
+    rerender(<MemoryRouter><OSClientes /></MemoryRouter>);
+    expect(screen.queryByRole("option", { name: "Arquivados" })).toBeNull();
+    state.scope = "qa-company/admin";
+    rerender(<MemoryRouter><OSClientes /></MemoryRouter>);
+    fireEvent.change(screen.getByRole("combobox", { name: "Filtrar clientes" }), { target: { value: "arquivados" } });
+    expect(screen.getByText("Arquivo da empresa qa-company")).toBeTruthy();
+    expect(screen.queryByText("Cliente ativo")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Novo cliente" })).toBeNull();
+    state.canRestore = false;
+    rerender(<MemoryRouter><OSClientes /></MemoryRouter>);
+    expect(screen.queryByText("Arquivo da empresa qa-company")).toBeNull();
+    expect(screen.getByText("Cliente ativo")).toBeTruthy();
   });
 });

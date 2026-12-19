@@ -4,6 +4,7 @@ import UsuariosAcessosPanel from "./UsuariosAcessosPanel";
 
 const mocks = vi.hoisted(() => ({
   listProfiles: vi.fn(),
+  setDisplayName: vi.fn(),
   createProfile: vi.fn(),
   updateProfile: vi.fn(),
   changeStatus: vi.fn(),
@@ -14,12 +15,14 @@ const mocks = vi.hoisted(() => ({
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
   nativeAdmin: true,
+  nativeSession: false,
   nativeCapabilities: { invite: true, resend: false, removal: true },
 }));
 
 vi.mock("@/services/access/access.service", () => ({
   accessService: {
     listProfiles: mocks.listProfiles,
+    setDisplayName: mocks.setDisplayName,
     createProfile: mocks.createProfile,
     updateProfile: mocks.updateProfile,
     changeStatus: mocks.changeStatus,
@@ -35,6 +38,7 @@ vi.mock("@/lib/AuthContext", () => ({
     refreshAccess: mocks.refreshAccess,
   }),
 }));
+vi.mock("@/lib/app-params", () => ({ appParams: { get nativeSession() { return mocks.nativeSession; } } }));
 vi.mock("sonner", () => ({ toast: { success: mocks.toastSuccess, error: mocks.toastError } }));
 
 const policy = {
@@ -71,6 +75,7 @@ function loaded(profiles = [profile()]) {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.nativeAdmin = true;
+  mocks.nativeSession = false;
   mocks.nativeCapabilities = { invite: true, resend: true, removal: true };
   mocks.listProfiles.mockResolvedValue(loaded());
   mocks.createProfile.mockResolvedValue({});
@@ -317,6 +322,77 @@ describe("UsuariosAcessosPanel isolado da Base44", () => {
     rejectLoad(new Error("Falha segura de listagem."));
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith("Falha segura de listagem."));
     expect(screen.queryByText("Carregando acessos...")).toBeNull();
+  });
+
+  it("exibe categorias cadastradas dos perfis nativos sem ativar contas nem oferecer mutações", async () => {
+    mocks.nativeSession = true;
+    await renderLoaded([
+      profile({ responsibilityCategories: ["gravacao", "edicao", "unknown", "edicao"] }),
+      profile({ id: "p-1", nome: "Pendente 1", email_normalizado: "pendente1@next.test", status: "pendente_ativacao", effectiveModules: [], responsibilityCategories: ["trafego_pago"] }),
+      profile({ id: "p-2", nome: "Pendente 2", email_normalizado: "pendente2@next.test", status: "pendente_ativacao", effectiveModules: [], responsibilityCategories: null }),
+    ]);
+    expect(screen.getByText("Responsabilidades cadastradas: Gravação, Edição.")).toBeTruthy();
+    expect(screen.getByText("Responsabilidades cadastradas: Tráfego Pago. Sem acesso ativo nesta empresa.")).toBeTruthy();
+    expect(screen.getByText("Responsabilidades cadastradas: não confirmadas. Sem acesso ativo nesta empresa.")).toBeTruthy();
+    expect(screen.getByText("2 aguardando ativação")).toBeTruthy();
+    expect(screen.queryByText("unknown")).toBeNull();
+    expect(screen.queryByRole("button", { name: /nova autoriza|convidar|reativar/i })).toBeNull();
+    expect(screen.queryByTitle("Editar")).toBeNull();
+    expect(mocks.changeStatus).not.toHaveBeenCalled();
+    expect(mocks.inviteNativeUser).not.toHaveBeenCalled();
+  });
+
+  it("distingue o limite da oferta do limite cadastrado sem habilitar convites", async () => {
+    mocks.nativeSession = true;
+    mocks.listProfiles.mockResolvedValueOnce({ ...loaded(), staffCapacity: { commercialLimit: 10, configuredLimit: 5 } });
+    await renderLoaded();
+    const limits = screen.getByLabelText("Limites de usuários internos");
+    expect(limits.textContent).toContain("Limite da oferta atual: 10 usuários internos.");
+    expect(limits.textContent).toContain("Limite cadastrado nesta empresa: 5 usuários internos.");
+    expect(limits.textContent).toContain("Clientes do portal não são usuários internos.");
+    expect(screen.queryByRole("button", { name: /nova autoriza|convidar|reativar/i })).toBeNull();
+    expect(mocks.inviteNativeUser).not.toHaveBeenCalled();
+  });
+
+  it("não presume limite cadastrado ou altera o painel do Base44", async () => {
+    mocks.nativeSession = true;
+    mocks.listProfiles.mockResolvedValueOnce({ ...loaded(), staffCapacity: { commercialLimit: 3, configuredLimit: null } });
+    await renderLoaded();
+    expect(screen.getByLabelText("Limites de usuários internos").textContent).toContain("Limite cadastrado nesta empresa: não confirmado.");
+    cleanup();
+    mocks.nativeSession = false;
+    mocks.listProfiles.mockResolvedValueOnce({ ...loaded(), staffCapacity: { commercialLimit: 3, configuredLimit: 2 } });
+    await renderLoaded();
+    expect(screen.queryByLabelText("Limites de usuários internos")).toBeNull();
+  });
+
+  it("edita unicamente o nome disponibilizado, exige confirmação e relê o perfil", async () => {
+    mocks.nativeSession = true;
+    await renderLoaded([profile({ displayNameRevision: 2 })]);
+    fireEvent.click(screen.getByRole("button", { name: "Editar nome de exibição" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Nome de exibição" }), { target: { value: "Nome atualizado" } });
+    const next = profile({ nome: "Nome atualizado", displayNameRevision: 3 });
+    mocks.listProfiles.mockResolvedValueOnce(loaded([next]));
+    mocks.setDisplayName.mockResolvedValueOnce({ profileId: "access-2", displayNameRevision: 3 });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar nome" }));
+    expect(await screen.findByText("Nome atualizado")).toBeTruthy();
+    expect(mocks.setDisplayName).toHaveBeenCalledExactlyOnceWith("access-2", "Nome atualizado", 2);
+    expect(mocks.updateProfile).not.toHaveBeenCalled();
+    expect(mocks.toastSuccess).toHaveBeenCalledWith("Nome de exibição atualizado.");
+  });
+
+  it("relê sem sobrescrever após revisão concorrente recusar o nome", async () => {
+    mocks.nativeSession = true;
+    await renderLoaded([profile({ displayNameRevision: 2 })]);
+    fireEvent.click(screen.getByRole("button", { name: "Editar nome de exibição" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Nome de exibição" }), { target: { value: "Outro nome" } });
+    mocks.listProfiles.mockResolvedValueOnce(loaded([profile({ nome: "Nome de outra sessão", displayNameRevision: 3 })]));
+    mocks.setDisplayName.mockRejectedValueOnce(Object.assign(new Error("conflict"), { status: 409 }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar nome" }));
+    expect(await screen.findByText("Nome de outra sessão")).toBeTruthy();
+    expect(mocks.toastError).toHaveBeenCalledWith("O perfil mudou. Abra novamente a edição.");
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
+    expect(screen.queryByRole("textbox", { name: "Nome de exibição" })).toBeNull();
   });
 
   it("mantem controles essenciais no viewport mobile basico", async () => {

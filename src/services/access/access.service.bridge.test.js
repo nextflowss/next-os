@@ -174,6 +174,33 @@ describe("dados autorizados pela ponte de compatibilidade", () => {
     expect(errors.PecaConteudo).toMatchObject({ status: 429, retryHandled: true });
   });
 
+  it("isola a conversa opcional de Ciclos sem converter a falha nativa em lista vazia", async () => {
+    const seen = [];
+    mocks.fetch.mockImplementation(async (_name, options) => {
+      const { resources } = JSON.parse(options.body);
+      seen.push(resources);
+      if (resources.includes("ConversaIA")) {
+        return Response.json({ code: "NATIVE_RESOURCE_NOT_AVAILABLE" }, { status: 400 });
+      }
+      return Response.json({
+        resources: { Catalogo: [], PecaConteudo: [{ id: "piece-1" }] },
+        errors: { Contrato: { status: 403, code: "FORBIDDEN", message: "Acesso negado." } },
+      });
+    });
+    const result = await Promise.allSettled([
+      authorizedDataService.listResource("Catalogo"),
+      authorizedDataService.listResource("Contrato"),
+      authorizedDataService.listResource("PecaConteudo"),
+      authorizedDataService.listResource("ConversaIA", "-data_ultima_interacao", { isolated: true }),
+    ]);
+    expect(seen).toEqual(expect.arrayContaining([["Catalogo", "Contrato", "PecaConteudo"], ["ConversaIA"]]));
+    expect(seen).toHaveLength(2);
+    expect(result[0]).toEqual({ status: "fulfilled", value: [] });
+    expect(result[1]).toMatchObject({ status: "rejected", reason: { status: 403, code: "FORBIDDEN" } });
+    expect(result[2]).toEqual({ status: "fulfilled", value: [{ id: "piece-1" }] });
+    expect(result[3]).toMatchObject({ status: "rejected", reason: { status: 400, code: "NATIVE_RESOURCE_NOT_AVAILABLE" } });
+  });
+
   it("detecta resultado omitido pelo backend sem afirmar que o recurso está vazio", async () => {
     mocks.fetch.mockResolvedValueOnce(Response.json({ resources: { Tarefa: [] } }));
     const { resources, errors } = await authorizedDataService.listResourcesPartial(["Tarefa", "CicloMensal"]);

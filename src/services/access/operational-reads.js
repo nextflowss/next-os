@@ -26,7 +26,7 @@ export const operationalKey = (resource, { includeArchived = false, cycleId = ""
     : resource === "CicloMensal" && includeArchived
       ? nextOsKeys.ciclosAll() : definitions[resource]?.key || null;
 
-export function readOperationalResource(client, resource, { force = false, includeArchived = false, cycleId = "" } = {}) {
+export function readOperationalResource(client, resource, { force = false, includeArchived = false, cycleId = "", isolated = false } = {}) {
   const config = definitions[resource];
   if (!config) throw new Error("Recurso operacional desconhecido.");
   return client.fetchQuery({
@@ -36,7 +36,7 @@ export function readOperationalResource(client, resource, { force = false, inclu
       // outros modulos, nem persistem snapshots parciais como historico total.
       const records = cycleId && cycleScopedResources.has(resource)
         ? await authorizedDataService.listResourceForCycle(resource, cycleId, config.sort)
-        : await authorizedDataService.listResource(resource, config.sort);
+        : await authorizedDataService.listResource(resource, config.sort, isolated ? { isolated: true } : undefined);
       if (!Array.isArray(records)) throw new Error("A leitura nao retornou dados confirmados.");
       const rows = records.filter((record) => (includeArchived || record?.arquivado !== true)
         && (resource !== "Agenda" || record.status !== "cancelado"));

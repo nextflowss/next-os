@@ -45,3 +45,21 @@ do not treat a successful bootstrap as the complete publication. Retain
 the encrypted backup and securely manage the temporary decrypted files.
 No production action, DNS or credentials here. Rollback candidate code;
 any imported isolated database must remain separately reviewed.
+
+## Compare one tenant without importing or enabling access
+
+On the private host, use a dedicated SELECT-only role (not the runtime roles
+or database owner) with access to the six comparison tables. The private
+scope file contains only the independently reconciled company ID, as JSON
+`{"companyId":"<reviewed company ID>"}`. All four input files must be private.
+
+    node migration/vps-auth-pilot/native-operational-bootstrap-cli.mjs --compare-read-only /private/operational.json /private/counts.json /private/read-only-db-uri /private/company-scope.json
+
+This checks exact JSON and read-model rows, not just counts or IDs, in one
+read-only PostgreSQL snapshot. Counts and fixed issue codes are the only
+output. A changed payload counts as one missing and one extra row. Replay
+from a current independent source and reconcile intentional changes rather
+than overwriting them. A clean result is not approval to set `read_ready`:
+review company policy and identity/permission parity, historical document and
+portal entitlement reconciliation, and live runtime availability separately.
+The tool has no activation, role grants, change to DNS or writes to source.

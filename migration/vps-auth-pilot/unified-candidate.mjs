@@ -1,3 +1,4 @@
+import {serveNativePublicReadiness} from './native-public-readiness.mjs';
 import {createGooglePrincipalSessionIssuer,createGooglePrincipalReservationCheck} from './native-platform-principal.mjs';
 import {createNativeSalesSurface} from './native-sales-surface.mjs';
 import {createNativeDriveConsentHttp,driveConsentPaths} from './native-drive-consent-http.mjs';
@@ -45,7 +46,7 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
  const expected=new URL(origin);
  if(typeof googleOnly!=='boolean'||(googleOnly&&(!social?.providers?.google||nativeLoginAssets===undefined)))
   throw TypeError('Google-only login requires Google OAuth and the native login build');
- const saleSurface=sales===undefined?null:createNativeSalesSurface({origin,assets:sales.assets,handleCheckout:sales.handleCheckout});
+ const saleSurface=sales===undefined?null:createNativeSalesSurface({origin,assets:sales.assets,handleCheckout:sales.handleCheckout,preview:sales.preview});
  if(expected.protocol!=='https:'||expected.origin!==origin||
   !['auth','audit','limiter','projects','portal'].every(k=>typeof pools?.[k]?.query==='function')||
   new Set(['auth','audit','limiter','projects','portal'].map(k=>pools[k])).size!==5||
@@ -81,7 +82,10 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
   if(social.checkoutActivation!==undefined&&!saleSurface)throw TypeError('Checkout surface required for sales OAuth');
   const platformPrincipal=social.platformPrincipal;
   if(platformPrincipal!==undefined&&(!googleProviders.google||!platformPrincipal||typeof platformPrincipal!=='object'||
-     Object.keys(platformPrincipal).length!==2||!Object.hasOwn(platformPrincipal,'issuerPool')||!Object.hasOwn(platformPrincipal,'grantId')))
+     Object.keys(platformPrincipal).some(key=>!['issuerPool','grantId','renewalOnly'].includes(key))||
+     !Object.hasOwn(platformPrincipal,'issuerPool')||!Object.hasOwn(platformPrincipal,'grantId')||
+     (Object.hasOwn(platformPrincipal,'renewalOnly')&&platformPrincipal.renewalOnly!==true)||
+     (platformPrincipal.renewalOnly===true&&(origin!=='https://www.nextflowss.com'||social.privatePlatform!==undefined||social.privateGoogleProof!==undefined))))
    throw TypeError('Separate verified Google platform principal capability required');
   const capabilities=[social.statePool,social.federationPool,...(social.enrollmentPool===undefined?[]:[social.enrollmentPool]),
     ...(platformPrincipal===undefined?[]:[platformPrincipal.issuerPool])];
@@ -90,10 +94,13 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
   socialAuth=createNativeSocialHttp({origin,protocol:createSocialProtocol({origin,providers:googleProviders,fetcher:social.fetcher}),
    state:postgresSocialState(social.statePool,{enrollmentEnabled:social.enrollmentPool!==undefined,checkoutEnabled:social.checkoutActivation!==undefined}),
    checkoutActivation:social.checkoutActivation,
+   privateGoogleProof:social.privateGoogleProof,
+   privatePlatform:social.privatePlatform,
+   unifiedPrincipalLogin:platformPrincipal?.renewalOnly===true,
    ...(platformPrincipal===undefined?{}:{issueGooglePrincipalSession:createGooglePrincipalSessionIssuer({
-     pool:platformPrincipal.issuerPool,grantId:platformPrincipal.grantId}),
+     pool:platformPrincipal.issuerPool,grantId:platformPrincipal.grantId,renewalOnly:platformPrincipal.renewalOnly}),
       isReservedGooglePrincipal:createGooglePrincipalReservationCheck({
-       pool:platformPrincipal.issuerPool,grantId:platformPrincipal.grantId})}),
+       pool:platformPrincipal.issuerPool,grantId:platformPrincipal.grantId,renewalOnly:platformPrincipal.renewalOnly})}),
    ...(social.enrollmentPool===undefined?{}:{redeemGoogleInvitation:postgresGoogleStaffEnrollment(social.enrollmentPool)}),store:postgresSocialFederation(social.federationPool),
    revokeSessionHash:hash=>postgresStore(pools.auth).revokeSession(hash),
    record:createPrivacyAudit({key:staffKeys.auditKey,append:postgresAuditAppend(pools.audit)})});
@@ -110,8 +117,9 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
  }
  const nativeLoginUi=nativeLoginAssets===undefined?null:createNativeLoginUi({origin,assets:nativeLoginAssets,googleOnly});
  if(nativeStaffAssets!==undefined&&!operational)throw TypeError('Native operational API required for original staff UI');
- const originalStaff=nativeStaffAssets===undefined?null:createNativeStaffUi({origin,assets:nativeStaffAssets});
  const readWorkspaces=createStaffWorkspaceReader(pools.projects);
+ const originalStaff=nativeStaffAssets===undefined?null:createNativeStaffUi({origin,assets:nativeStaffAssets,
+  ...(googleOnly?{hasStaffSession:async cookie=>(await readWorkspaces(cookie))!==null}:{})});
  const panel=createStaffPanel({origin,readWorkspaces,crmEnabled:clientPool!==undefined,deliveriesEnabled:deliveries!==null});
  const team=createStaffWeb({origin,runtime,panelEnabled:true,staffProjects:createStaffProjects({origin,pool:pools.projects}),
   staffWorkspaces:createStaffWorkspaces({origin,readWorkspaces})});
@@ -123,8 +131,17 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
  if(operational!==undefined){
   const {createNativeOperationalService}=await import('./native-operational-service.mjs');
   const {createNativeOperationalHttp}=await import('./native-operational-http.mjs');
-  nativeOperational=createNativeOperationalHttp({origin,transcription:operational.transcription,execute:createNativeOperationalService({withTransaction:operational.withTransaction,key:operational.key,push:operational.push,
-   record:createPrivacyAudit({key:staffKeys.auditKey,append:postgresAuditAppend(pools.audit)})})});
+  const executeOperational=createNativeOperationalService({withTransaction:operational.withTransaction,key:operational.key,push:operational.push,companyIdentityRead:operational.companyIdentityRead,crmDuplicateMarkerAuthorization:operational.crmDuplicateMarkerAuthorization,projectTaskLifecycleAuthorization:operational.projectTaskLifecycleAuthorization,manualAgendaAuthorization:operational.manualAgendaAuthorization,contractNoteAuthorization:operational.contractNoteAuthorization,catalogDraftMetadataAuthorization:operational.catalogDraftMetadataAuthorization,operationalPolicy:operational.operationalPolicy,staffDisplayCapability:operational.staffDisplayCapability,requireFinanceNomination:operational.requireFinanceNomination,
+   record:createPrivacyAudit({key:staffKeys.auditKey,append:postgresAuditAppend(pools.audit)})});
+  const cycleQa=operational.cycleReconciliationQa;
+  let execute=executeOperational;
+  if(cycleQa!==undefined){
+   if(cycleQa.withTransaction===operational.withTransaction||!Buffer.isBuffer(cycleQa.key)||cycleQa.key.equals(operational.key))
+    throw TypeError('Separate cycle QA capability required');
+   const {createCycleConfirmationQaDispatch}=await import('./native-cycle-confirmation-qa-dispatch.mjs');
+   execute=createCycleConfirmationQaDispatch({...cycleQa,executeOperational});
+  }
+  nativeOperational=createNativeOperationalHttp({origin,transcription:operational.transcription,execute});
  }
  const portal=createPilotHandler({origin,preview:true,reactAssets:verifiedAssets,identifierLogin:createIdentifierLogin(pools.portal,identifierKey),
   portal:createPilotPortal({...postgresPortal(pools.portal,readPrivatePdf,{approvedVersions:portalPdfVersions}),secret:portalKey,crypto:portalCrypto})});
@@ -150,7 +167,8 @@ export async function createUnifiedCandidate({origin,pools,staffKeys,portalKey,i
   if(staffRoutes.has(path))return team(req,res);
   if(portalRoutes.has(path)||/^\/acompanhar\/[A-Za-z0-9_-]{1,120}$/.test(path)||
      (path.startsWith('/assets/')&&verifiedAssets.has(path)))return portal(req,res);
-  if(path==='/health/ready')return fail(res,503,'full_application_not_integrated');
+  if(path==='/health/ready'&&await serveNativePublicReadiness(req,res,{host:expected.host,probe:undefined}))return;
+  if(path==='/health/ready')return fail(res,503,'unavailable');
   return fail(res,404,'not_found');
  };
 }

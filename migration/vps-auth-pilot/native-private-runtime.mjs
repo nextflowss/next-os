@@ -1,11 +1,21 @@
 // Private, persistent candidate runtime. No fixture/seed, DDL, public proxy or gate activation.
+import {validCycleReleaseScope,copyCycleReleaseScope,cycleReleaseDatabase,cycleReleaseOrigin,cycleReleaseRoleCheck} from './native-cycle-release-policy.mjs';
+import {validProjectTaskNomination,projectTaskReleaseDatabase,projectTaskReleaseOrigin} from './native-project-task-release.mjs';
+import {validContractNoteNomination,contractNoteDatabase,contractNoteOrigin} from './native-contract-note.mjs';
+import {validCatalogDraftNomination,catalogDraftDatabase,catalogDraftOrigin} from './native-catalog-draft-metadata.mjs';
+import {openNativeOperationalPolicy} from './native-operational-policy.mjs';
 import {createUnifiedCandidate} from './unified-candidate.mjs';
 import * as portalCrypto from '../../base44/shared/client-portal-security.ts';
 import {open,lstat,readdir} from 'node:fs/promises';
 import {constants} from 'node:fs';
 import {join} from 'node:path';
-import {X509Certificate,createPrivateKey} from 'node:crypto';
+import {X509Certificate,createPrivateKey,createHmac} from 'node:crypto';
+import {verifyNativeCompanyIdentityRole} from './native-company-identity.mjs';
+import {privatePlatformApprovalSignature,privatePlatformOrigins} from './native-private-platform-mtls.mjs';
+import {renewalPrincipalFunctions} from './native-platform-principal.mjs';
 import {loadNativeStaffUi} from './native-staff-ui.mjs';
+import {validCrmMarkerAuthorization} from './native-crm-duplicate-marker.mjs';
+import {checkedPrivateStaffDisplayFunctionPool} from './native-private-staff-display-function.mjs';
 
 export const privateRoles=Object.freeze({
  auth:'nextos_app_auth',audit:'nextos_app_audit',limiter:'nextos_app_limiter',
@@ -18,7 +28,7 @@ const keyNames=['audit','limiter','identifier','portal','crm','operational'];
 const invalid=()=>Error('PRIVATE_RUNTIME_CONFIG_INVALID');
 const plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 export function parsePrivateSettings(value){
- if(!plain(value)||Object.keys(value).some(k=>!['database','port','firstAccess','portalPdfs','portalPdfVersions','salesSandbox','platformPrincipal','driveConsent','googleOnly'].includes(k))
+ if(!plain(value)||Object.keys(value).some(k=>!['database','port','firstAccess','portalPdfs','portalPdfVersions','salesSandbox','salesPreview','platformPrincipal','driveConsent','googleOnly','pushOptOut','companyIdentityRead','privatePlatformActivation','privatePlatformOrigin','publicPrincipalRenewal','staffDisplayNameEdit','crmDuplicateMarkerAuthorization','cycleReconciliationRelease','projectTaskLifecycleAuthorization','manualAgendaAuthorization','contractNoteAuthorization','catalogDraftMetadataAuthorization','operationalSignedPolicy'].includes(k))
  ||typeof value.database!=='string'||!/^nextos(?:_migration_[a-z0-9_]{3,60})?$/.test(value.database)
  ||!Number.isInteger(value.port)||value.port<1024||value.port>65535
  ||(value.firstAccess!==undefined&&typeof value.firstAccess!=='boolean')
@@ -29,11 +39,48 @@ export function parsePrivateSettings(value){
  ||(value.portalPdfs===true&&!value.database.startsWith('nextos_migration_'))
  ||(value.driveConsent!==undefined&&typeof value.driveConsent!=='boolean')
  ||(value.driveConsent===true&&(!value.database.startsWith('nextos_migration_')||value.salesSandbox===true))
+ ||(value.privatePlatformActivation!==undefined&&typeof value.privatePlatformActivation!=='boolean')
+ ||(value.privatePlatformActivation===true&&(value.platformPrincipal!==true||value.googleOnly!==true||value.salesSandbox===true||value.firstAccess===true))
+ ||(value.privatePlatformOrigin!==undefined&&(value.privatePlatformActivation!==true||!privatePlatformOrigins.includes(value.privatePlatformOrigin)))
+ ||(value.publicPrincipalRenewal!==undefined&&typeof value.publicPrincipalRenewal!=='boolean')
+ ||(value.publicPrincipalRenewal===true&&(value.platformPrincipal!==true||value.googleOnly!==true||
+     value.privatePlatformActivation===true||value.firstAccess===true||value.salesSandbox===true||value.salesPreview===true))
  ||(value.platformPrincipal!==undefined&&typeof value.platformPrincipal!=='boolean')
  ||(value.platformPrincipal===true&&!value.database.startsWith('nextos_migration_'))
+ ||(value.salesPreview!==undefined&&typeof value.salesPreview!=='boolean')
+ ||(value.salesPreview===true&&(!value.database.startsWith('nextos_migration_')||value.salesSandbox===true))
+ ||(value.companyIdentityRead!==undefined&&typeof value.companyIdentityRead!=='boolean')
+ ||(value.companyIdentityRead===true&&(!value.database.startsWith('nextos_migration_')||value.salesSandbox===true))
+ ||(value.pushOptOut!==undefined&&typeof value.pushOptOut!=='boolean')
+ ||(value.pushOptOut===true&&(!value.database.startsWith('nextos_migration_')||value.salesSandbox===true))
+ ||(value.crmDuplicateMarkerAuthorization!==undefined&&(
+  !validCrmMarkerAuthorization(value.crmDuplicateMarkerAuthorization)||
+  !value.database.startsWith('nextos_migration_')||value.googleOnly!==true||value.firstAccess===true||
+  value.privatePlatformActivation===true||value.salesSandbox===true||value.salesPreview===true))
+ ||(value.cycleReconciliationRelease!==undefined&&(
+  !validCycleReleaseScope(value.cycleReconciliationRelease)||value.database!==cycleReleaseDatabase||
+  value.googleOnly!==true||value.privatePlatformActivation===true||value.salesSandbox===true||value.salesPreview===true||value.firstAccess===true))
+ ||(value.contractNoteAuthorization!==undefined&&(!validContractNoteNomination(value.contractNoteAuthorization)||
+  value.database!==contractNoteDatabase||value.googleOnly!==true||value.privatePlatformActivation===true||
+  value.salesSandbox===true||value.salesPreview===true||value.firstAccess===true))
+ ||(value.catalogDraftMetadataAuthorization!==undefined&&(!validCatalogDraftNomination(value.catalogDraftMetadataAuthorization)||
+  value.database!==catalogDraftDatabase||value.googleOnly!==true||value.privatePlatformActivation===true||
+  value.salesSandbox===true||value.salesPreview===true||value.firstAccess===true))
+ ||(value.projectTaskLifecycleAuthorization!==undefined&&(!validProjectTaskNomination(value.projectTaskLifecycleAuthorization)||
+  value.database!==projectTaskReleaseDatabase||value.googleOnly!==true||value.privatePlatformActivation===true||
+  value.salesSandbox===true||value.salesPreview===true||value.firstAccess===true))
+ ||(value.operationalSignedPolicy!==undefined&&value.operationalSignedPolicy!==true)
+ ||(value.operationalSignedPolicy===true&&(value.database!==contractNoteDatabase||value.googleOnly!==true||
+  value.privatePlatformActivation===true||value.firstAccess===true||value.salesSandbox===true||value.salesPreview===true||
+  value.manualAgendaAuthorization!==undefined||value.contractNoteAuthorization!==undefined))
+ ||(value.manualAgendaAuthorization!==undefined&&(!validProjectTaskNomination(value.manualAgendaAuthorization)||
+  value.database!==projectTaskReleaseDatabase||value.googleOnly!==true||value.privatePlatformActivation===true||
+  value.salesSandbox===true||value.salesPreview===true||value.firstAccess===true))
+ ||(value.staffDisplayNameEdit!==undefined&&typeof value.staffDisplayNameEdit!=='boolean')
+ ||(value.staffDisplayNameEdit===true&&(!value.database.startsWith('nextos_migration_')||value.privatePlatformActivation===true||value.salesSandbox===true||value.salesPreview===true||value.firstAccess===true))
  ||(value.salesSandbox!==undefined&&typeof value.salesSandbox!=='boolean')
  ||(value.salesSandbox===true&&!/^nextos_migration_sales_[a-z0-9_]{3,48}$/.test(value.database)))throw invalid();
- return {database:value.database,port:value.port,firstAccess:value.firstAccess===true,portalPdfs:value.portalPdfs===true,...(value.googleOnly===true?{googleOnly:true}:{}),...(value.portalPdfVersions===true?{portalPdfVersions:true}:{}),...(value.salesSandbox===true?{salesSandbox:true}:{}),...(value.platformPrincipal===true?{platformPrincipal:true}:{}),...(value.driveConsent===true?{driveConsent:true}:{})};
+ return {database:value.database,port:value.port,...(value.operationalSignedPolicy===true?{operationalSignedPolicy:true}:{}),...(value.catalogDraftMetadataAuthorization===undefined?{}:{catalogDraftMetadataAuthorization:{...value.catalogDraftMetadataAuthorization}}),...(value.contractNoteAuthorization===undefined?{}:{contractNoteAuthorization:{...value.contractNoteAuthorization}}),...(value.manualAgendaAuthorization===undefined?{}:{manualAgendaAuthorization:{...value.manualAgendaAuthorization}}),...(value.projectTaskLifecycleAuthorization===undefined?{}:{projectTaskLifecycleAuthorization:{...value.projectTaskLifecycleAuthorization}}),...(value.cycleReconciliationRelease===undefined?{}:{cycleReconciliationRelease:copyCycleReleaseScope(value.cycleReconciliationRelease)}),...(value.crmDuplicateMarkerAuthorization===undefined?{}:{crmDuplicateMarkerAuthorization:{...value.crmDuplicateMarkerAuthorization}}),...(value.staffDisplayNameEdit===true?{staffDisplayNameEdit:true}:{}),...(value.publicPrincipalRenewal===true?{publicPrincipalRenewal:true}:{}),...(value.privatePlatformOrigin===undefined?{}:{privatePlatformOrigin:value.privatePlatformOrigin}),...(value.privatePlatformActivation===true?{privatePlatformActivation:true}:{}),firstAccess:value.firstAccess===true,portalPdfs:value.portalPdfs===true,...(value.googleOnly===true?{googleOnly:true}:{}),...(value.portalPdfVersions===true?{portalPdfVersions:true}:{}),...(value.salesPreview===true?{salesPreview:true}:{}),...(value.salesSandbox===true?{salesSandbox:true}:{}),...(value.platformPrincipal===true?{platformPrincipal:true}:{}),...(value.driveConsent===true?{driveConsent:true}:{}),...(value.pushOptOut===true?{pushOptOut:true}:{}),...(value.companyIdentityRead===true?{companyIdentityRead:true}:{})};
 }
 export function privateDbConfig(database,kind,password){
  if(!Object.hasOwn(privateRoles,kind)||!/^nextos(?:_migration_[a-z0-9_]{3,60})?$/.test(database)
@@ -76,9 +123,9 @@ export function parsePrivateGoogle(value){
  value.clientId.length>255||typeof value.clientSecret!=='string'||!value.clientSecret||value.clientSecret.length>2048)throw invalid();
  return {clientId:value.clientId,clientSecret:value.clientSecret};
 }
-export function verifyPrivateTls(cert,key,now=Date.now()){
+export function verifyPrivateTls(cert,key,now=Date.now(),hostname='nextflowss.com'){
  const leaf=new X509Certificate(cert);
- if(!leaf.checkHost('nextflowss.com',{subject:'never'})||!leaf.checkPrivateKey(createPrivateKey(key))
+ if(!privatePlatformOrigins.includes('https://'+hostname)||!leaf.checkHost(hostname,{subject:'never'})||!leaf.checkPrivateKey(createPrivateKey(key))
  ||Date.parse(leaf.validFrom)>now||Date.parse(leaf.validTo)<=now)throw invalid();
  return {cert,key,minVersion:'TLSv1.2'};
 }
@@ -124,30 +171,35 @@ const principalFunctions=[
  'nextos_platform.issue_google_principal_session(uuid,text,text,text,timestamptz)',
  'nextos_platform.is_configured_google_principal(uuid,text,text)',
 ];
-export async function openPrivateGooglePrincipal({Pool,database,password,grantId,excluded=[]}={}){
- if(typeof Pool!=='function'||typeof database!=='string'||!/^nextos_migration_[a-z0-9_]{3,60}$/.test(database)||
+export async function openPrivateGooglePrincipal({Pool,database,password,grantId,excluded=[],privateActivation=false,renewalOnly=false}={}){
+ if(typeof privateActivation!=='boolean'||typeof renewalOnly!=='boolean'||(privateActivation&&renewalOnly)||typeof Pool!=='function'||typeof database!=='string'||!/^nextos_migration_[a-z0-9_]{3,60}$/.test(database)||
     typeof password!=='string'||!(/^[a-f0-9]{64}$/.test(password))||excluded.includes(password)||
     typeof grantId!=='string'||!(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(grantId)))throw invalid();
- const pool=new Pool({...privateDbConfig(database,'social_federation',password),user:principalRole,
-  application_name:'nextos-private-google-principal'});
+ const role=renewalOnly?'nextos_app_google_renewal':principalRole;
+ const signatures=renewalOnly?[renewalPrincipalFunctions.issuer+'(uuid,text,text,text,timestamptz)',
+  renewalPrincipalFunctions.reservation+'(uuid,text,text)']:principalFunctions;
+ const pool=new Pool({...privateDbConfig(database,'social_federation',password),user:role,
+  application_name:renewalOnly?'nextos-public-google-renewal':'nextos-private-google-principal'});
  try{
   pool.on('error',()=>console.error('NEXTOS_PRIVATE_PRINCIPAL_IDLE_DB_ERROR'));
-  validatePrivateRoleRow((await pool.query(roleQuery)).rows,principalRole,database,false);
+  validatePrivateRoleRow((await pool.query(roleQuery)).rows,role,database,false);
   const {rows}=await pool.query(`
    SELECT has_schema_privilege(current_user,'nextos_platform','USAGE')
     AND has_function_privilege(current_user,$1::text,'EXECUTE')
     AND has_function_privilege(current_user,$2::text,'EXECUTE')
+    AND ($3::text IS NULL OR has_function_privilege(current_user,$3::text,'EXECUTE'))
     AND NOT EXISTS(SELECT 1 FROM pg_namespace n WHERE left(n.nspname,7)='nextos_'
       AND n.nspname<>'nextos_platform' AND has_schema_privilege(current_user,n.oid,'USAGE'))
     AND NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
       WHERE n.nspname='nextos_platform' AND p.oid NOT IN (to_regprocedure($1::text),to_regprocedure($2::text))
+      AND ($3::text IS NULL OR p.oid<>to_regprocedure($3::text))
       AND has_function_privilege(current_user,p.oid,'EXECUTE'))
     AND NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
       WHERE n.nspname='nextos_platform' AND c.relkind IN ('r','p','v')
       AND (has_any_column_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE,REFERENCES')
-        OR has_table_privilege(current_user,c.oid,'DELETE,TRUNCATE,TRIGGER'))) AS permitted`,principalFunctions);
+        OR has_table_privilege(current_user,c.oid,'DELETE,TRUNCATE,TRIGGER'))) AS permitted`,[...signatures,privateActivation?privatePlatformApprovalSignature:null]);
   if(rows.length!==1||rows[0].permitted!==true)throw Error('PRIVATE_RUNTIME_ROLE_INVALID');
-  return {issuerPool:pool,grantId};
+  return {issuerPool:pool,grantId,...(renewalOnly?{renewalOnly:true}:{})};
  }catch(error){await pool.end();throw error;}
 }
 export async function verifyPrivateRole(pool,kind,database){
@@ -214,7 +266,93 @@ export async function loadPrivateAssets(base){
  if(![...reactAssets.keys()].some(k=>k.endsWith('.js')))throw invalid();
  return {nativeLoginAssets,reactAssets,nativeStaffAssets:await loadNativeStaffUi({dist:join(base,'original-ui','dist')})};
 }
-export async function createPrivateHandler({origin,pools,keys,google,firstAccess=false,googleOnly=false,assets,portalPdfVersions=false,readPrivatePdf=async()=>null,sandbox,platformPrincipal,driveConsent}){
+// Use the existing verified operational role; this check does not grant access,
+// read device rows, change a gate, or contact a provider.
+export async function checkPrivatePushOptOutRole(pool){
+ const {rows}=await pool.query(`SELECT
+  COALESCE((SELECT
+   has_column_privilege(current_user,c.oid,'company_id','SELECT')
+   AND has_column_privilege(current_user,c.oid,'identity_id','SELECT')
+   AND has_column_privilege(current_user,c.oid,'endpoint_hash','SELECT')
+   AND has_column_privilege(current_user,c.oid,'active','SELECT')
+   AND has_column_privilege(current_user,c.oid,'active','UPDATE')
+   AND has_column_privilege(current_user,c.oid,'disabled_at','UPDATE')
+   AND has_column_privilege(current_user,c.oid,'last_seen_at','UPDATE')
+   AND NOT has_table_privilege(current_user,c.oid,'DELETE,TRUNCATE')
+   AND NOT EXISTS(SELECT 1 FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
+    AND a.attname IN ('subscription_id','company_id','identity_id','endpoint_hash','subscribed_at')
+    AND has_column_privilege(current_user,c.oid,a.attnum,'UPDATE'))
+   FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+   WHERE n.nspname='nextos_native' AND c.relname='push_subscription' AND c.relkind='r'),false)
+  AND COALESCE((SELECT NOT has_any_column_privilege(current_user,c.oid,'INSERT,UPDATE')
+   AND NOT has_table_privilege(current_user,c.oid,'DELETE,TRUNCATE')
+   FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+   WHERE n.nspname='nextos_native' AND c.relname='push_gate' AND c.relkind='r'),false) AS permitted`);
+ if(rows.length!==1||rows[0].permitted!==true)throw Error('PRIVATE_RUNTIME_ROLE_INVALID');
+}
+export async function createPrivateHandler({origin,pools,keys,google,firstAccess=false,googleOnly=false,assets,portalPdfVersions=false,readPrivatePdf=async()=>null,sandbox,salesPreview,platformPrincipal,privateGoogleProof,privatePlatform,driveConsent,pushOptOutKey,companyIdentityRead=false,staffDisplayFunctionPool,crmDuplicateMarkerAuthorization,cycleReconciliationRelease,projectTaskLifecycleAuthorization,manualAgendaAuthorization,contractNoteAuthorization,catalogDraftMetadataAuthorization,operationalSignedPolicy}){
+ const displayFunction=checkedPrivateStaffDisplayFunctionPool(staffDisplayFunctionPool);
+ if(staffDisplayFunctionPool!==undefined){
+  const verifiedDatabase=displayFunction?.database;
+  if(!verifiedDatabase||[...Object.values(pools),platformPrincipal?.issuerPool,driveConsent?.statePool,driveConsent?.vaultPool].includes(staffDisplayFunctionPool)||
+     privatePlatform||privateGoogleProof||sandbox||salesPreview||firstAccess)throw invalid();
+  // Compare to the actual operational connection, not a request body or host.
+  // The display registry is not a switch for any auth or readiness gate.
+  const {rows}=await pools.operational.query('SELECT current_database() AS database');
+  if(rows.length!==1||rows[0].database!==verifiedDatabase)throw invalid();
+ }
+ if(crmDuplicateMarkerAuthorization!==undefined&&(!validCrmMarkerAuthorization(crmDuplicateMarkerAuthorization)||!googleOnly||privatePlatform||privateGoogleProof||sandbox||salesPreview||firstAccess))throw invalid();
+ if(catalogDraftMetadataAuthorization!==undefined){
+  if(!validCatalogDraftNomination(catalogDraftMetadataAuthorization)||origin!==catalogDraftOrigin||!googleOnly||
+   privatePlatform||privateGoogleProof||sandbox||salesPreview||firstAccess)throw invalid();
+  const {rows}=await pools.operational.query('SELECT current_database() AS database');
+  if(rows.length!==1||rows[0].database!==catalogDraftDatabase)throw invalid();
+ }
+ let operationalPolicy;
+ if(operationalSignedPolicy!==undefined){
+  if(origin!==contractNoteOrigin||!googleOnly||privatePlatform||privateGoogleProof||sandbox||salesPreview||firstAccess||manualAgendaAuthorization!==undefined||contractNoteAuthorization!==undefined)throw invalid();
+  const {rows}=await pools.operational.query('SELECT current_database() AS database');
+  if(rows.length!==1||rows[0].database!==contractNoteDatabase)throw invalid();
+  operationalPolicy=openNativeOperationalPolicy({envelope:operationalSignedPolicy.envelope,verifyKey:operationalSignedPolicy.verifyKey,origin,database:rows[0].database});
+ }
+ if(contractNoteAuthorization!==undefined){
+  if(!validContractNoteNomination(contractNoteAuthorization)||origin!==contractNoteOrigin||!googleOnly||
+   privatePlatform||privateGoogleProof||sandbox||salesPreview||firstAccess)throw invalid();
+  const {rows}=await pools.operational.query('SELECT current_database() AS database');
+  if(rows.length!==1||rows[0].database!==contractNoteDatabase)throw invalid();
+ }
+ for(const nomination of [projectTaskLifecycleAuthorization,manualAgendaAuthorization])if(nomination!==undefined){
+  if(!validProjectTaskNomination(nomination)||origin!==projectTaskReleaseOrigin||!googleOnly||
+   privatePlatform||privateGoogleProof||sandbox||salesPreview||firstAccess)throw invalid();
+  const {rows}=await pools.operational.query('SELECT current_database() AS database');
+  if(rows.length!==1||rows[0].database!==projectTaskReleaseDatabase)throw invalid();
+ }
+ let cycleRelease;
+ if(cycleReconciliationRelease!==undefined){
+  if(!validCycleReleaseScope(cycleReconciliationRelease)||origin!==cycleReleaseOrigin||!googleOnly||
+   privatePlatform||privateGoogleProof||sandbox||salesPreview||firstAccess)throw invalid();
+  const {rows}=await pools.operational.query(cycleReleaseRoleCheck);
+  if(rows.length!==1||rows[0].database!==cycleReleaseDatabase||rows[0].allowed!==true)throw Error('CYCLE_RELEASE_ROLE_INVALID');
+  cycleRelease={withTransaction:privateTransaction(pools.operational),
+   key:createHmac('sha256',keys.operational).update('nextos:manual-cycle-confirmation:v1').digest(),
+   releaseScope:copyCycleReleaseScope(cycleReconciliationRelease)};
+ }
+ if(privateGoogleProof!==undefined&&(sandbox!==undefined||!googleOnly))throw invalid();
+ if(privatePlatform!==undefined&&(!platformPrincipal||privateGoogleProof!==undefined||sandbox!==undefined||
+  !googleOnly||typeof privatePlatform?.resolveReviewedBrowser!=='function'||
+  typeof privatePlatform?.hasArmedApproval!=='function'))throw invalid();
+
+ if(typeof companyIdentityRead!=='boolean'||(companyIdentityRead&&sandbox!==undefined))throw invalid();
+ if(companyIdentityRead)await verifyNativeCompanyIdentityRole(pools.operational);
+ if(pushOptOutKey!==undefined){
+  if(sandbox!==undefined||!Buffer.isBuffer(pushOptOutKey)||pushOptOutKey.length!==32
+   ||Object.values(keys).some(key=>pushOptOutKey.equals(key))
+   ||[driveConsent?.key,driveConsent?.vaultKey].some(key=>Buffer.isBuffer(key)&&pushOptOutKey.equals(key)))throw invalid();
+  await checkPrivatePushOptOutRole(pools.operational);
+ }
+ if(salesPreview!==undefined&&sandbox!==undefined)throw TypeError('Choose one sales mode');
+ if(platformPrincipal?.renewalOnly===true&&(origin!=='https://www.nextflowss.com'||firstAccess||!googleOnly||privatePlatform||privateGoogleProof||sandbox||salesPreview))
+  throw invalid();
  if(platformPrincipal!==undefined&&Object.values(pools).includes(platformPrincipal?.issuerPool))
   throw TypeError('Platform principal issuer cannot reuse a private runtime pool');
  if(driveConsent!==undefined){
@@ -230,11 +368,22 @@ export async function createPrivateHandler({origin,pools,keys,google,firstAccess
   staffKeys:{auditKey:keys.audit,limiterKey:keys.limiter},identifierKey:keys.identifier,
   portalKey:keys.portal.toString('hex'),portalCrypto,
   crmEdit:{withTransaction:privateTransaction(pools.crm),key:keys.crm},
-  operational:{withTransaction:privateTransaction(pools.operational),key:keys.operational},
+  operational:{withTransaction:privateTransaction(pools.operational),key:keys.operational,requireFinanceNomination:true,companyIdentityRead,crmDuplicateMarkerAuthorization,projectTaskLifecycleAuthorization,manualAgendaAuthorization,contractNoteAuthorization,catalogDraftMetadataAuthorization,operationalPolicy,
+    ...(cycleRelease===undefined?{}:{cycleReconciliationQa:cycleRelease}),
+    ...(displayFunction===undefined?{}:{staffDisplayCapability:displayFunction.capability}),
+   ...(pushOptOutKey===undefined?{}:{push:{key:pushOptOutKey,optOutOnly:true}})},
   social:{providers:{google},statePool:pools.social_state,federationPool:pools.social_federation,
    ...(firstAccess?{enrollmentPool:pools.google_enroll}:{}),checkoutActivation:sandbox?.checkoutActivation,
-   ...(platformPrincipal===undefined?{}:{platformPrincipal})},
-  sales:sandbox?.sales,
+   ...(platformPrincipal===undefined?{}:{platformPrincipal}),
+   ...(privateGoogleProof===undefined?{}:{privateGoogleProof}),
+   ...(privatePlatform===undefined?{}:{privatePlatform:{hasArmedApproval:ref=>privatePlatform.hasArmedApproval(ref),
+    resolveReviewedBrowser:req=>{
+     if(req.socket.remoteAddress!=='127.0.0.1'||req.socket.encrypted!==true||
+      ['forwarded','x-forwarded-for','x-forwarded-host','x-forwarded-proto'].some(h=>req.headers[h]!==undefined))return null;
+     return privatePlatform.resolveReviewedBrowser(req);
+    }}})},
+
+  sales:salesPreview===undefined?sandbox?.sales:{assets:salesPreview,preview:true},
   driveConsent,
   ...assets,
   // File delivery remains closed until private bytes and bindings are reconciled.

@@ -1,4 +1,6 @@
 import {createHash,randomBytes} from 'node:crypto';
+import {privateProofPage,privateProofPair,privateProofStart,showPrivateGoogleProofPage,showPrivateGoogleProofPairPage} from './native-private-google-proof-page.mjs';
+import {platformPrivatePage,platformPrivateStart,showReviewedPlatformPrivatePage} from './native-platform-private-page.mjs';
 const known=new Set(['google','microsoft','apple']);
 const shape=/^[A-Za-z0-9_-]{43}$/;
 const hash=v=>createHash('sha256').update(v).digest('hex');
@@ -9,11 +11,15 @@ const staffAttrs='Path=/; Secure; HttpOnly; SameSite=Strict';
 const clearFlow=flowCookie+'=; '+flowAttrs+'; Max-Age=0';
 const startEnrollment='/auth/first-access/google';
 const startCheckout='/auth/checkout/google';
-const startPrincipal='/auth/platform/start/google';
+const startPrincipal=platformPrivateStart;
+const privateProofCookie='__Host-nextos_private_proof';
+const proofCookieAttrs='Path=/; Secure; HttpOnly; SameSite=Lax';
+const privateProofState=/^proof\.[A-Za-z0-9_-]{43}$/;
 const principalState=/^platform\.[A-Za-z0-9_-]{43}$/;
 const principalTtlSeconds=900;
-const stateDigest=(raw,principal)=>hash(principal?'nextos-platform-oidc-v1\0'+raw:raw);
-export const socialRoutes=new Set(['/auth/providers',startEnrollment,startCheckout,startPrincipal,...Array.from(known).flatMap(p=>['/auth/start/'+p,'/auth/callback/'+p])]);
+const recurringPrincipalTtlSeconds=7200;
+const stateDigest=(raw,principal,privateRef=null,platformRef=null)=>hash(platformRef!==null?'nextos-platform-private-v1\0'+platformRef+'\0'+raw:privateRef!==null?'nextos-private-proof-v1\0'+privateRef+'\0'+raw:principal?'nextos-platform-oidc-v1\0'+raw:raw);
+export const socialRoutes=new Set(['/auth/providers',startEnrollment,startCheckout,startPrincipal,platformPrivatePage,privateProofStart,privateProofPage,privateProofPair,...Array.from(known).flatMap(p=>['/auth/start/'+p,'/auth/callback/'+p])]);
 function readCookie(req,name){
  const all=String(req.headers.cookie??'').split(';').map(v=>v.trim()).filter(v=>v.startsWith(name+'='));
  if(all.length!==1)return null;
@@ -24,12 +30,19 @@ function reply(res,status,payload,extra={}){
  res.writeHead(status,{...headers,'Content-Type':'application/json; charset=utf-8',...extra});
  res.end(JSON.stringify(payload));
 }
+const handoffScript="location.replace('/os/');";
+const handoffStyle='html{background:#fafafa;color-scheme:light dark}@media(prefers-color-scheme:dark){html{background:#050505}}';
+const cspHash=text=>"'sha256-"+createHash('sha256').update(text).digest('base64')+"'";
 function finish(res,success,sessionCookie){
  const cookies=[clearFlow];if(sessionCookie)cookies.push(sessionCookie);
- // A document on our own origin breaks the cross-site redirect chain before
- // using the Strict staff cookie. No tokens, provider messages or personal data.
- res.writeHead(success?200:401,{...headers,'Content-Type':'text/html; charset=utf-8','Set-Cookie':cookies});
- res.end(success?'<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/os"><title>Next OS</title><p>Sessão iniciada. <a href="/os">Abrir Next OS</a>.</p></html>':
+ // Commit a same-origin document before using the Strict cookie. The bridge
+ // renders no user-facing success message and does not keep the callback in history.
+ const extra=success?{'Content-Security-Policy':headers['Content-Security-Policy']+
+  '; script-src '+cspHash(handoffScript)+'; style-src '+cspHash(handoffStyle)}:{};
+ res.writeHead(success?200:401,{...headers,...extra,'Content-Type':'text/html; charset=utf-8','Set-Cookie':cookies});
+ res.end(success?'<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Next OS</title>'+
+  '<style>'+handoffStyle+'</style><noscript><meta http-equiv="refresh" content="0;url=/os/"></noscript></head>'+
+  '<body><script>'+handoffScript+'</script></body></html>':
   '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Next OS</title><p>Não foi possível entrar. <a href="/entrar">Voltar ao login</a>.</p></html>');
 }
 async function paramsFor(req,url,provider){
@@ -68,7 +81,7 @@ async function parseCheckout(req){
    typeof body.activationToken!=='string'||!shape.test(body.activationToken))throw Error('Invalid checkout');
  return {sessionId:body.sessionId,activationHash:hash(body.activationToken)};
 }
-export function createNativeSocialHttp({origin,protocol,state,store,revokeSessionHash,record,redeemGoogleInvitation,checkoutActivation,issueGooglePrincipalSession,isReservedGooglePrincipal,now=Date.now}){
+export function createNativeSocialHttp({origin,protocol,state,store,revokeSessionHash,record,redeemGoogleInvitation,checkoutActivation,issueGooglePrincipalSession,isReservedGooglePrincipal,privateGoogleProof,proofOnly=false,privatePlatform,unifiedPrincipalLogin=false,now=Date.now}){
  const expected=new URL(origin);
  if(expected.origin!==origin||expected.protocol!=='https:'||!Array.isArray(protocol?.availableProviders)||protocol.availableProviders.some(p=>!known.has(p))||
   typeof protocol.authorize!=='function'||typeof protocol.exchange!=='function'||typeof state?.start!=='function'||typeof state?.consume!=='function'||
@@ -83,27 +96,90 @@ export function createNativeSocialHttp({origin,protocol,state,store,revokeSessio
     (!configured.has('google')||typeof issueGooglePrincipalSession!=='function'||typeof isReservedGooglePrincipal!=='function'))
   throw TypeError('Dedicated verified Google principal capabilities required');
  const principalReady=issueGooglePrincipalSession!==undefined;
+ if(typeof unifiedPrincipalLogin!=='boolean'||(unifiedPrincipalLogin&&(!principalReady||origin!=='https://www.nextflowss.com'||
+  configured.size!==1||privatePlatform!==undefined||privateGoogleProof!==undefined||proofOnly||enrollmentReady||checkoutReady)))
+  throw TypeError('Verified renewal-only Google capability required');
+ if(privatePlatform!==undefined&&(!principalReady||typeof privatePlatform?.resolveReviewedBrowser!=='function'||
+  typeof privatePlatform?.hasArmedApproval!=='function'))throw TypeError('Reviewed private platform browser required');
+ async function resolvePlatformBrowser(req){
+  if(req.headers.authorization!==undefined)return null;
+  const ref=await privatePlatform.resolveReviewedBrowser(req);
+  return typeof ref==='string'&&shape.test(ref)?ref:null;
+ }
+ if(privateGoogleProof!==undefined&&(!configured.has('google')||typeof privateGoogleProof?.resolvePrivateChannel!=='function'||
+  typeof privateGoogleProof?.recordVerifiedSubjectOnce!=='function'))throw TypeError('Restricted private Google proof capabilities required');
+ const proofReady=privateGoogleProof!==undefined;
+ if(typeof proofOnly!=='boolean'||(proofOnly&&(!proofReady||enrollmentReady||checkoutReady||principalReady)))
+  throw TypeError('Invalid identity-only mode');
+ if(proofReady&&privateGoogleProof.claimReviewedPair!==undefined&&typeof privateGoogleProof.claimReviewedPair!=='function')
+  throw TypeError('Invalid reviewed proof pairing capability');
+ async function resolvePrivateChannel(req){
+  const ref=await privateGoogleProof.resolvePrivateChannel(req);
+  return typeof ref==='string'&&shape.test(ref)?ref:null;
+ }
  return async(req,res)=>{
   const target=String(req.url??''),path=target.split('?')[0];
   if(!socialRoutes.has(path))return reply(res,404,{error:'not_found'});
   try{
    if(!req.socket.encrypted||req.headers.host!==expected.host||target.length>6144)return reply(res,403,{error:'access_denied'});
    const url=new URL(target,origin);
+   if(proofOnly&&![privateProofPage,privateProofPair,privateProofStart,'/auth/callback/google'].includes(path))
+    return reply(res,404,{error:'not_found'});
+   if(path===platformPrivatePage){
+    if(!privatePlatform||req.method!=='GET'||url.search||readCookie(req,staffCookie)||
+      Number(req.headers['content-length']??0)!==0||req.headers['transfer-encoding']||!await resolvePlatformBrowser(req))
+     return reply(res,404,{error:'not_found'});
+    return showReviewedPlatformPrivatePage(res);
+   }
    if(path==='/auth/providers'){
     if(req.method!=='GET'||url.search)return reply(res,405,{error:'invalid_request'});
     return reply(res,200,{providers:[...configured],...(enrollmentReady?{firstAccess:true}:{}),
-     ...(principalReady?{platformPrincipal:true}:{})});
+     ...(principalReady&&!privatePlatform&&!unifiedPrincipalLogin?{platformPrincipal:true}:{})});
+   }
+   if(path===privateProofPair){
+    if(!proofReady||typeof privateGoogleProof.claimReviewedPair!=='function')return reply(res,404,{error:'not_found'});
+    if(req.method==='GET'){
+     if(!proofOnly||target!==privateProofPair||req.headers.authorization!==undefined||
+      readCookie(req,staffCookie)||readCookie(req,privateProofCookie)||Number(req.headers['content-length']??0)!==0||
+      req.headers['transfer-encoding']!==undefined)return reply(res,404,{error:'not_found'});
+     return showPrivateGoogleProofPairPage(res);
+    }
+    if(req.method!=='POST'||url.search||req.headers.origin!==origin||req.headers.authorization||
+      readCookie(req,staffCookie)||readCookie(req,privateProofCookie))return reply(res,403,{error:'access_denied'});
+    let pairingCode;
+    try{
+     const body=await readEnrollmentBody(req);
+     if(!body||Array.isArray(body)||Object.keys(body).length!==1||
+       typeof body.pairingCode!=='string'||!shape.test(body.pairingCode))throw Error('Invalid proof pairing');
+     pairingCode=body.pairingCode;
+    }catch{return reply(res,400,{error:'invalid_request'});}
+    const bearer=await privateGoogleProof.claimReviewedPair(pairingCode);
+    if(typeof bearer!=='string'||!shape.test(bearer))return reply(res,404,{error:'not_found'});
+    return reply(res,200,{confirmationPath:privateProofPage},{'Set-Cookie':privateProofCookie+'='+bearer+'; '+proofCookieAttrs+'; Max-Age=300'});
+   }
+   if(path===privateProofPage){
+    if(!proofReady||req.method!=='GET'||url.search||readCookie(req,staffCookie)||
+      req.headers.authorization||Number(req.headers['content-length']??0)!==0||req.headers['transfer-encoding']||
+      !await resolvePrivateChannel(req))return reply(res,404,{error:'not_found'});
+    return showPrivateGoogleProofPage(res);
    }
    const provider=path.split('/').at(-1);
    if(!configured.has(provider))return reply(res,404,{error:'not_found'});
    const startingEnrollment=path===startEnrollment;
    const startingCheckout=path===startCheckout;
    const startingPrincipal=path===startPrincipal;
-   if(startingEnrollment&&!enrollmentReady||startingCheckout&&!checkoutReady||startingPrincipal&&!principalReady)return reply(res,404,{error:'not_found'});
-   if(startingCheckout||startingEnrollment||startingPrincipal||path.startsWith('/auth/start/')){
+   const startingProof=path===privateProofStart;
+   if(startingProof&&!proofReady)return reply(res,404,{error:'not_found'});
+   if(startingEnrollment&&!enrollmentReady||startingCheckout&&!checkoutReady||startingPrincipal&&(!principalReady||unifiedPrincipalLogin))return reply(res,404,{error:'not_found'});
+   if(startingCheckout||startingEnrollment||startingPrincipal||startingProof||path.startsWith('/auth/start/')){
     if(req.method!=='POST'||url.search||req.headers.origin!==origin||
      (!startingCheckout&&!startingEnrollment&&(Number(req.headers['content-length']??0)!==0||req.headers['transfer-encoding'])))return reply(res,403,{error:'access_denied'});
-    if(startingPrincipal&&readCookie(req,staffCookie))return reply(res,403,{error:'access_denied'});
+    if((startingPrincipal||startingProof)&&readCookie(req,staffCookie))return reply(res,403,{error:'access_denied'});
+    const privateRef=startingProof?await resolvePrivateChannel(req):null;
+    if(startingProof&&!privateRef)return reply(res,403,{error:'access_denied'});
+    const platformRef=startingPrincipal&&privatePlatform?await resolvePlatformBrowser(req):null;
+    if(startingPrincipal&&privatePlatform&&(!platformRef||await privatePlatform.hasArmedApproval(platformRef)!==true))
+     return reply(res,403,{error:'authorization_not_ready'});
     let enrollment;
     if(startingEnrollment){
      if(readCookie(req,staffCookie))return reply(res,403,{error:'access_denied'});
@@ -115,9 +191,9 @@ export function createNativeSocialHttp({origin,protocol,state,store,revokeSessio
      try{checkout=await parseCheckout(req);}catch{return reply(res,400,{error:'invalid_request'});}
      if(await checkoutActivation.canClaim(checkout)!==true)return reply(res,404,{error:'not_found'});
     }
-    const stateValue=(startingPrincipal?'platform.':'')+random(),browser=random(),nonce=random(),verifier=random(),old=readCookie(req,staffCookie);
-    const location=protocol.authorize(provider,{state:stateValue,nonce,verifier,enrollment:startingCheckout||startingEnrollment,...(startingPrincipal?{principal:true}:{})});
-    if(await state.start({provider,stateHash:stateDigest(stateValue,startingPrincipal),browserHash:hash(browser),nonceHash:hash(nonce),verifier,previousSessionHash:old?hash(old):null,...(enrollment?{enrollment}:{}),...(checkout?{checkout}:{})})!==true)
+    const stateValue=(startingPrincipal?'platform.':startingProof?'proof.':'')+random(),browser=random(),nonce=random(),verifier=random(),old=readCookie(req,staffCookie);
+    const location=protocol.authorize(provider,{state:stateValue,nonce,verifier,enrollment:startingCheckout||startingEnrollment,...(startingPrincipal?{principal:true}:{}),...(startingProof?{privateProof:true}:{}),...(unifiedPrincipalLogin?{chooseGoogleAccount:true}:{})});
+    if(await state.start({provider,stateHash:stateDigest(stateValue,startingPrincipal,privateRef,platformRef),browserHash:hash(browser),nonceHash:hash(nonce),verifier,previousSessionHash:old?hash(old):null,...(enrollment?{enrollment}:{}),...(checkout?{checkout}:{})})!==true)
      return reply(res,429,{error:'try_later'},{'Retry-After':'60'});
     return reply(res,200,{authorizeUrl:location},{'Set-Cookie':flowCookie+'='+browser+'; '+flowAttrs+'; Max-Age=300'});
    }
@@ -126,15 +202,30 @@ export function createNativeSocialHttp({origin,protocol,state,store,revokeSessio
     const params=await paramsFor(req,url,provider);
     const stateValue=field(params,'state'),browser=readCookie(req,flowCookie);
     const principalIntent=principalState.test(stateValue);
-    if(!browser||(!shape.test(stateValue)&&!principalIntent)||
-       (principalIntent&&(!principalReady||provider!=='google')))throw Error('Invalid flow');
+    const proofIntent=privateProofState.test(stateValue);
+    if((proofOnly&&!proofIntent)||!browser||(!shape.test(stateValue)&&!principalIntent&&!proofIntent)||
+       (proofIntent&&(!proofReady||provider!=='google'||readCookie(req,staffCookie)))||
+       (principalIntent&&(!principalReady||unifiedPrincipalLogin||provider!=='google')))throw Error('Invalid flow');
+    const privateRef=proofIntent?await resolvePrivateChannel(req):null;
+    if(proofIntent&&!privateRef)throw Error('Private channel required');
+    const platformRef=principalIntent&&privatePlatform?await resolvePlatformBrowser(req):null;
+    if(principalIntent&&privatePlatform&&(!platformRef||await privatePlatform.hasArmedApproval(platformRef)!==true))
+     throw Error('Private platform authorization required');
     // Atomic one-use consume, bound to the initiating browser.
-    const flow=await state.consume({provider,stateHash:stateDigest(stateValue,principalIntent),browserHash:hash(browser)});
+    const flow=await state.consume({provider,stateHash:stateDigest(stateValue,principalIntent,privateRef,platformRef),browserHash:hash(browser)});
     if(!flow||field(params,'error',true)||
-       (principalIntent&&(flow.checkout||flow.enrollment||flow.previousSessionHash!==null)))throw Error('Invalid flow');
+       ((principalIntent||proofIntent)&&(flow.checkout||flow.enrollment||flow.previousSessionHash!==null)))throw Error('Invalid flow');
     const code=field(params,'code');
     const claims=await protocol.exchange(provider,{code,flow});
     if(!claims||typeof claims.issuer!=='string'||typeof claims.subject!=='string'||!claims.subject)throw Error('Invalid claims');
+    if(proofIntent){
+     if(claims.issuer!=='https://accounts.google.com'||!(/^[A-Za-z0-9_-]{1,255}$/).test(claims.subject)||
+       await resolvePrivateChannel(req)!==privateRef||
+       await privateGoogleProof.recordVerifiedSubjectOnce({channelRef:privateRef,issuer:claims.issuer,subject:claims.subject})!==true)
+      throw Error('Private Google proof rejected');
+     res.writeHead(200,{...headers,'Content-Type':'text/html; charset=utf-8','Set-Cookie':[clearFlow,privateProofCookie+'=; '+proofCookieAttrs+'; Max-Age=0']});
+     return res.end('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Identidade Google | Next OS</title><p>Identidade confirmada. Nenhum acesso ao Next OS foi ativado nesta etapa.</p></html>');
+    }
     if(flow.checkout){
      if(!checkoutReady||provider!=='google'||typeof claims.verifiedEmail!=='string'||
        await checkoutActivation.redeem({...flow.checkout,issuer:claims.issuer,subject:claims.subject,verifiedEmail:claims.verifiedEmail})!==true)throw Error('Invalid checkout enrollment');
@@ -147,14 +238,18 @@ export function createNativeSocialHttp({origin,protocol,state,store,revokeSessio
      res.writeHead(200,{...headers,'Content-Type':'text/html; charset=utf-8','Set-Cookie':clearFlow});
      return res.end('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Primeiro acesso | Next OS</title><p>Conta vinculada. <a href="/entrar">Volte para entrar com Google</a>.</p></html>');
     }
+    let principalSession=principalIntent;
     if(!principalIntent&&principalReady&&provider==='google'){
      const reserved=await isReservedGooglePrincipal({issuer:claims.issuer,subject:claims.subject});
-     if(reserved!==false)throw Error('Distinct principal login required');
+     if(reserved===true&&unifiedPrincipalLogin)principalSession=true;
+     else if(reserved!==false)throw Error('Principal route unavailable');
     }
-    const seconds=principalIntent?principalTtlSeconds:28800;
+    const seconds=principalSession?(unifiedPrincipalLogin?recurringPrincipalTtlSeconds:principalTtlSeconds):28800;
     const token=random(),tokenHash=hash(token),expires=now()+seconds*1000;
-    if(principalIntent){
+    if(principalSession){
      if(claims.issuer!=='https://accounts.google.com')throw Error('Invalid claims');
+     if(privatePlatform&&(await resolvePlatformBrowser(req)!==platformRef||await privatePlatform.hasArmedApproval(platformRef)!==true))
+      throw Error('Private platform authorization unavailable');
      // If a privileged issuance response is uncertain, revoke before denial.
      issued=tokenHash;
      if(await issueGooglePrincipalSession({issuer:claims.issuer,subject:claims.subject,tokenHash,expires})!==true)

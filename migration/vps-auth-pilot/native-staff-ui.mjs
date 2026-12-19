@@ -9,6 +9,13 @@ const staticPaths=new Map([
  ['/next-os-icon-192.png','image/png'],['/next-os-icon-512.png','image/png'],['/next-os-icon.webp','image/webp'],
  ['/next-logo-white.webp','image/webp'],['/next-logo-black.webp','image/webp']
 ]);
+// Documents are public, read-only and independent of checkout or a staff session.
+export const nativePublicLegalFiles=Object.freeze(['privacidade','termos'].map(slug=>Object.freeze({
+ route:'/next-os/'+slug+'.html',alias:'/next-os/'+slug,file:'native-static/nextos-'+slug+'.html',
+ source:'public/next-os/'+slug+'.html'
+})));
+const legalRoutes=new Map(nativePublicLegalFiles.flatMap(({route,alias})=>[[route,route],[alias,route]]));
+const legalType=path=>nativePublicLegalFiles.some(({route})=>route===path)?'text/html':null;
 // The build and runtime share one exact allowlist; no dependency on the source checkout.
 export const nativeStaffPackagedFiles=Object.freeze([...staticPaths.keys()].filter(path=>path!=='/nextos-ui/manifest.webmanifest').map(route=>Object.freeze({route,file:'native-static/'+route.split('/').at(-1),source:route==='/os/push-worker.js'?'migration/vps-auth-pilot/native-staff-push-worker.js':'public'+route})));
 const assetPattern=/^\/nextos-ui\/assets\/[A-Za-z0-9_-]+(?:[A-Za-z0-9_.-])*\.(?:js|css|svg|png|jpe?g|webp|woff2?|ttf|ico)$/;
@@ -33,15 +40,22 @@ export async function loadNativeStaffUi({dist}){
  const staticDir=join(dir,'native-static');
  if(!(await lstat(staticDir)).isDirectory())throw Error('Native UI static artifacts missing');
  for(const {route,file} of nativeStaffPackagedFiles)assets.set(route,[staticPaths.get(route),await checkedFile(join(dir,file))]);
+ // Older staff artifacts remain readable. Never enable a partial legal bundle.
+ const legal=await Promise.all(nativePublicLegalFiles.map(async({route,file})=>{
+  try{return [route,['text/html',await checkedFile(join(dir,file))]];}
+  catch(error){if(error?.code!=='ENOENT')throw error;return null;}
+ }));
+ if(legal.some(Boolean)&&!legal.every(Boolean))throw Error('Incomplete native public legal bundle');
+ for(const entry of legal)if(entry)assets.set(...entry);
  assets.set('/nextos-ui/manifest.webmanifest',['application/manifest+json',Buffer.from(manifest)]);
  return assets;
 }
-export function createNativeStaffUi({origin,assets}){
+export function createNativeStaffUi({origin,assets,hasStaffSession}){
  const expected=new URL(origin);
- if(expected.protocol!=='https:'||expected.origin!==origin||!(assets instanceof Map))throw TypeError('HTTPS native UI artifacts required');
+ if(expected.protocol!=='https:'||expected.origin!==origin||!(assets instanceof Map)||(hasStaffSession!==undefined&&typeof hasStaffSession!=='function'))throw TypeError('HTTPS native UI artifacts required');
  const files=new Map();let total=0,hasScript=false,hasCss=false;
  for(const [path,asset] of assets){
-  const type=path==='/index.html'?'text/html':staticPaths.get(path)??assetType(path);
+  const type=path==='/index.html'?'text/html':staticPaths.get(path)??legalType(path)??assetType(path);
   if(!type||!Array.isArray(asset)||asset[0]!==type||!Buffer.isBuffer(asset[1])||asset[1].length<1||asset[1].length>MAX_FILE)throw TypeError('Invalid native UI artifact');
   total+=asset[1].length;if(total>MAX_TOTAL)throw TypeError('Native UI bundle too large');
   if(assetPattern.test(path)){hasScript ||= type==='text/javascript';hasCss ||= type==='text/css';}
@@ -50,12 +64,24 @@ export function createNativeStaffUi({origin,assets}){
  if(!files.has('/index.html')||!hasScript||!hasCss||[...staticPaths.keys()].some(path=>!files.has(path)))throw TypeError('Incomplete native UI bundle');
  const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
   'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"};
- return {matches:path=>routes.has(path)||redirects.has(path)||staticPaths.has(path)||path.startsWith('/nextos-ui/assets/'),
-  handle(req,res){
+ const legalAvailable=nativePublicLegalFiles.every(({route})=>files.has(route));
+ if(!legalAvailable&&nativePublicLegalFiles.some(({route})=>files.has(route)))throw TypeError('Incomplete native public legal bundle');
+ return {matches:path=>(legalAvailable&&legalRoutes.has(path))||routes.has(path)||redirects.has(path)||staticPaths.has(path)||path.startsWith('/nextos-ui/assets/'),
+  async handle(req,res){
    const finish=(status,more={},body)=>{res.writeHead(status,{...headers,...more});res.end(req.method==='HEAD'?undefined:body);};
    if(!req.socket.encrypted||req.headers.host!==expected.host)return finish(403);
    const path=String(req.url??'').split('?')[0];
    if(!['GET','HEAD'].includes(req.method))return finish(405,{Allow:'GET, HEAD'});
+   if(legalAvailable&&legalRoutes.has(path)&&req.url===path){
+    const [type,data]=files.get(legalRoutes.get(path));
+    return finish(200,{'Content-Type':type+'; charset=utf-8',
+     'Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"},data);
+   }
+   if(hasStaffSession&&(path==='/os'||routes.has(path))){
+    try{
+     if(await hasStaffSession(req.headers.cookie)!==true)return finish(303,{Location:'/entrar'});
+    }catch{return finish(503,{'Retry-After':'5'});}
+   }
    if(redirects.has(path))return finish(308,{Location:redirects.get(path)});
    const asset=routes.has(path)?files.get('/index.html'):req.url===path?files.get(path):null;
    if(!asset||path==='/index.html')return finish(404);

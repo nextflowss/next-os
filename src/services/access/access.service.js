@@ -3,6 +3,17 @@ import { reconcileOperationalCache, getOperationalAccessScope } from "./operatio
 import { appParams } from "@/lib/app-params";
 import { makeBatchPlan, confirmAtomicBatch, moneyCents } from "@/features/os/financeiro/batchSettlement";
 
+const clientArchiveId = value => typeof value === "string" && /^[A-Za-z0-9_-]{1,120}$/.test(value);
+
+function requireClientArchiveScope(empresaId, accessScope) {
+  if (appParams.nativeSession !== true || !clientArchiveId(empresaId) ||
+      !accessScope || accessScope !== getOperationalAccessScope()) {
+    throw new Base44FunctionError("O acesso mudou. Selecione novamente a empresa e o cliente.", {
+      status: 403, code: "CRM_ARCHIVE_SCOPE_CHANGED",
+    });
+  }
+}
+
 function requireRecords(value) {
   if (!Array.isArray(value)) {
     throw new Base44FunctionError("A consulta não retornou uma lista válida. Tente novamente.", {
@@ -71,9 +82,9 @@ function scheduleListResourceFlush() {
   });
 }
 
-function batchedListResource(resource, sort, cycleId = "") {
+function batchedListResource(resource, sort, cycleId = "", isolated = false) {
   return new Promise((resolve, reject) => {
-    const scopeKey = cycleId ? `cycle:${cycleId}` : "all";
+    const scopeKey = cycleId ? `cycle:${cycleId}` : isolated ? `resource:${resource}` : "all";
     pendingListResourceReads.push({ resource, sort, cycleId, scopeKey, resolve, reject });
     scheduleListResourceFlush();
   });
@@ -102,6 +113,12 @@ export const accessService = {
   listProfiles() {
     return invoke("manageNextOSAccess", { operation: "list_access_profiles" });
   },
+  async setDisplayName(profileId, displayName, expectedRevision) {
+    if (appParams.nativeSession !== true) throw new Base44FunctionError("A edição de nome de exibição depende do runtime nativo.", {
+      status: 503, code: "NATIVE_DISPLAY_UNAVAILABLE",
+    });
+    return invoke("manageNextOSAccess", { operation: "set_access_display_name", profileId, displayName, expectedRevision });
+  },
   async listResponsibleDirectory(resource) {
     const result = await invoke("manageNextOSAccess", { operation: "list_responsible_directory", resource });
     return result?.profiles || [];
@@ -127,6 +144,15 @@ export const accessService = {
 };
 
 export const authorizedDataService = {
+  crmDuplicateMarker(empresaId, id, change = undefined) {
+    if (appParams.nativeSession !== true) throw new Base44FunctionError("Marcação disponível apenas no servidor nativo.", {
+      status: 503, code: "CRM_MARKER_NOT_READY",
+    });
+    return invoke("nextosAuthorizedData", {
+      operation: change ? "set_crm_duplicate_marker" : "get_crm_duplicate_marker", empresaId, id,
+      ...(change ? { value: change.value, commandId: change.commandId, expectedRevision: change.expectedRevision } : {}),
+    });
+  },
   async listResponsibleDirectory(resource) {
     return accessService.listResponsibleDirectory(resource);
   },
@@ -158,8 +184,8 @@ export const authorizedDataService = {
     });
     return { resources: confirmed, errors };
   },
-  async listResource(resource, sort = "-created_date") {
-    return batchedListResource(resource, sort);
+  async listResource(resource, sort = "-created_date", { isolated = false } = {}) {
+    return batchedListResource(resource, sort, "", isolated);
   },
   async listResourceForCycle(resource, cycleId, sort = "-created_date") {
     if (!["Tarefa", "PecaConteudo", "Agenda", "RoteiroGeracao"].includes(resource)
@@ -167,6 +193,29 @@ export const authorizedDataService = {
       throw new Base44FunctionError("Filtro operacional inválido.", { status: 400, code: "INVALID_OPERATIONAL_FILTER" });
     }
     return batchedListResource(resource, sort, String(cycleId));
+  },
+  /** @param {{empresaId:string, accessScope:string, cycleId?:string}} selection */
+  async listNativeRoteiroHistory({ empresaId, accessScope, cycleId }) {
+    const assertScope = () => {
+      if (appParams.nativeSession !== true || typeof empresaId !== "string" ||
+          !/^[A-Za-z0-9_-]{1,120}$/.test(empresaId) || !accessScope ||
+          getOperationalAccessScope() !== accessScope) {
+        throw new Base44FunctionError("Não foi possível confirmar o acesso ao histórico.", {
+          status: 403, code: "ROTEIRO_HISTORY_SCOPE_CHANGED",
+        });
+      }
+    };
+    assertScope();
+    if (cycleId !== undefined && (typeof cycleId !== "string" || !/^[A-Za-z0-9_-]{1,100}$/.test(cycleId))) {
+      throw new Base44FunctionError("Ciclo inválido.", { status: 400, code: "INVALID_OPERATIONAL_FILTER" });
+    }
+    const result = await invoke("nextosAuthorizedData", {
+      operation: "list_resources", empresaId, resources: ["RoteiroGeracao"],
+      sort: { RoteiroGeracao: "-gerado_em" },
+      ...(cycleId ? { filters: { RoteiroGeracao: { ciclo_mensal_id: cycleId } } } : {}),
+    });
+    assertScope();
+    return requireRecords(result?.resources?.RoteiroGeracao);
   },
   async listRelatedRecords(resource, field, value, sort = "-created_date") {
     const result = await invoke("nextosAuthorizedData", {
@@ -272,6 +321,80 @@ export const authorizedDataService = {
   async getCompanyBranding() {
     const result = await invoke("nextosAuthorizedData", { operation: "get_company_branding" });
     return result?.companyBranding || {};
+  },
+  async listNativeArchivedClients({ empresaId, accessScope }) {
+    requireClientArchiveScope(empresaId, accessScope);
+    const result = await invoke("nextosAuthorizedData", {
+      operation: "list_resources", empresaId, resources: ["Cliente"], sort: { Cliente: "-arquivado_em" },
+    });
+    requireClientArchiveScope(empresaId, accessScope);
+    const rows = requireRecords(result?.resources?.Cliente);
+    if (rows.some(row => !clientArchiveId(row?.id) || row.empresa_id !== empresaId)) {
+      throw new Base44FunctionError("A consulta de clientes não confirmou a empresa selecionada.", {
+        status: 503, code: "CRM_ARCHIVE_SCOPE_MISMATCH",
+      });
+    }
+    // A visão de recuperação não precisa de CPF, endereço ou dados de contato.
+    return rows.filter(row => row.arquivado === true).map(
+      ({ id, nome, nome_fantasia, razao_social, arquivado_em }) => ({ id, nome, nome_fantasia, razao_social, arquivado_em })
+    );
+  },
+  async archiveNativeClient({ id, empresaId, commandId, accessScope }) {
+    requireClientArchiveScope(empresaId, accessScope);
+    if (!clientArchiveId(id) || typeof commandId !== "string" ||
+        !/^crm-archive:[A-Za-z0-9_-]{8,80}$/.test(commandId)) {
+      throw new Base44FunctionError("Referência inválida de arquivamento.", { status: 400, code: "CRM_ARCHIVE_INVALID" });
+    }
+    const result = await invoke("nextosAuthorizedData", {
+      operation: "command", resource: "Cliente", action: "archive", id, empresaId, commandId,
+      data: { arquivado: true },
+    });
+    const record = result?.record;
+    if (result?.auditRecorded !== true || record?.id !== id || record?.empresa_id !== empresaId || record?.arquivado !== true) {
+      throw new Base44FunctionError("O servidor não confirmou o arquivamento. Tente novamente nesta janela.", {
+        status: 503, code: "MUTATION_UNCONFIRMED",
+      });
+    }
+    backendAuditedRecords.add(record);
+    await reconcileOperationalCache("Cliente", record, undefined, accessScope).catch(() => undefined);
+    return record;
+  },
+  async restoreNativeClient({ id, empresaId, commandId, accessScope }) {
+    requireClientArchiveScope(empresaId, accessScope);
+    if (!clientArchiveId(id) || typeof commandId !== "string" ||
+        !/^crm-restore:[A-Za-z0-9_-]{8,80}$/.test(commandId)) {
+      throw new Base44FunctionError("Referência inválida de restauração.", { status: 400, code: "CRM_RESTORE_INVALID" });
+    }
+    const result = await invoke("nextosAuthorizedData", {
+      operation: "command", resource: "Cliente", action: "restore", id, empresaId, commandId,
+      data: { arquivado: false },
+    });
+    const record = result?.record;
+    if (result?.auditRecorded !== true || record?.id !== id || record?.empresa_id !== empresaId || record?.arquivado !== false) {
+      throw new Base44FunctionError("O servidor não confirmou a restauração. Tente novamente nesta janela.", {
+        status: 503, code: "MUTATION_UNCONFIRMED",
+      });
+    }
+    backendAuditedRecords.add(record);
+    await reconcileOperationalCache("Cliente", record, undefined, accessScope).catch(() => undefined);
+    return record;
+  },
+  async nativeCatalogDraftMetadata({ id, empresaId, accessScope, command = undefined }) {
+    const confirmScope = () => {
+      if (appParams.nativeSession !== true || !empresaId || !accessScope || getOperationalAccessScope() !== accessScope) {
+        throw new Base44FunctionError("A empresa ou o acesso mudou. Reabra o rascunho.", { status: 403, code: "CATALOG_DRAFT_SCOPE_CHANGED" });
+      }
+    };
+    confirmScope();
+    const result = await invoke("nextosAuthorizedData", { operation: command ? "update_catalog_draft_metadata" : "get_catalog_draft_metadata",
+      empresaId, id, ...(command ? { commandId: command.id, expectedRevision: command.revision, data: command.data } : {}) });
+    confirmScope();
+    if (result?.record?.id !== id || typeof result.record.especificacao !== "string" ||
+        typeof result.record.resumo_comercial !== "string" || typeof result.revision !== "string" ||
+        !/^[1-9][0-9]{0,18}$/.test(result.revision) || (command && result.auditRecorded !== true)) {
+      throw new Base44FunctionError("O Next OS não confirmou o rascunho.", { status: 503, code: "CATALOG_DRAFT_UNCONFIRMED" });
+    }
+    return result;
   },
   async getRecord(resource, id) {
     const result = await invoke("nextosAuthorizedData", { operation: "get_record", resource, id });

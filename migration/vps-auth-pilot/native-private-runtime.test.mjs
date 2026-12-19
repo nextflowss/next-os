@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
+import {Readable} from 'node:stream';
 import {privateRoles,privateCredentialModeAllowed,parsePrivateSettings,privateDbConfig,parsePrivateKeys,parsePrivateGoogle,privateTransaction,verifyPrivateRole,openPrivatePools,openPrivateGooglePrincipal,createPrivateHandler} from './native-private-runtime.mjs';
 const secret=()=>randomBytes(32).toString('hex');
 test('private service accepts only explicit local target and port; no arbitrary DB URI',()=>{
@@ -87,7 +88,10 @@ test('principal runtime reuses no secret, pool or ordinary database; only its ow
  }
  const cap=await openPrivateGooglePrincipal({...opts,Pool});
  assert.equal(cap.grantId,opts.grantId);
- assert.equal(calls[1][1].length,2);
+ assert.equal(calls[1][1].length,3);
+ assert.equal(calls[1][1][2],null);
+ const privateCap=await openPrivateGooglePrincipal({...opts,Pool,privateActivation:true});
+ assert.equal(calls[3][1][2],'nextos_platform.is_principal_digest_nomination_armed(uuid,uuid)');
  assert.match(calls[1][0],/has_any_column_privilege/);
  assert.match(calls[1][0],/NOT IN \(to_regprocedure/);
  await assert.rejects(openPrivateGooglePrincipal({...opts,Pool,excluded:[opts.password]}),/CONFIG_INVALID/);
@@ -97,6 +101,7 @@ test('principal runtime reuses no secret, pool or ordinary database; only its ow
  await assert.rejects(openPrivateGooglePrincipal({...opts,Pool:Excessive}),/ROLE_INVALID/);
  assert.equal(ended,1);
  await cap.issuerPool.end();
+ await privateCap.issuerPool.end();
 });
 
 test('Drive consent is explicitly opt-in in migration without sales and rejects reused runtime pools',async()=>{
@@ -174,4 +179,171 @@ test('Google-only is explicit, requires Google and native UI, and denies passwor
  assert.equal((await call(enabled,'/pilot/staff/access?company=fixture')).status,403);
  assert.equal((await call(enabled,'/pilot/staff/logout','POST')).status,200);
  assert.equal((await call(enabled,'/health/ready')).status,503);
+});
+
+test('commercial preview is opt-in, migration-only and exclusive of Stripe sandbox',()=>{
+ const settings={database:'nextos_migration_p0_20261216',port:18443};
+ assert.equal(parsePrivateSettings(settings).salesPreview,undefined);
+ assert.equal(parsePrivateSettings({...settings,salesPreview:true}).salesPreview,true);
+ assert.throws(()=>parsePrivateSettings({...settings,database:'nextos',salesPreview:true}));
+ assert.throws(()=>parsePrivateSettings({...settings,database:'nextos_migration_sales_test',salesPreview:true,salesSandbox:true}));
+});
+
+test('private runtime exposes the native preview without billing, database reads or readiness changes',async()=>{
+ const noQuery=async()=>assert.fail('public preview must not consult the database');
+ const pools=Object.fromEntries(Object.keys(privateRoles).map(k=>[k,{query:noQuery}]));
+ const keys=Object.fromEntries(['audit','limiter','identifier','portal','crm','operational'].map(k=>[k,randomBytes(32)]));
+ const salesPreview=new Map(Object.entries({'/index.html':'<html><head></head><body>Next OS</body></html>',
+  '/next-os/termos.html':'terms','/next-os/privacidade.html':'privacy',
+  '/nextos-sales/assets/sales.js':'void 0','/nextos-sales/assets/sales.css':'body {}'}).map(([path,body])=>[path,Buffer.from(body)]));
+ const config={origin:'https://nextflowss.com',pools,keys,google:{clientId:'staff.apps.googleusercontent.com',clientSecret:'fixture-only'}};
+ const closed=await createPrivateHandler(config), preview=await createPrivateHandler({...config,salesPreview});
+ async function call(handler,url,method='GET'){
+  const result={};
+  await handler({method,url,headers:{host:'nextflowss.com'},socket:{encrypted:true}},{
+   writeHead(status){result.status=status;this.headersSent=true;},end(body){result.body=body?.toString();}
+  });
+  return result;
+ }
+ assert.equal((await call(closed,'/next-os')).status,404);
+ assert.match((await call(preview,'/next-os')).body,/name="nextos-sales-preview"/);
+ assert.equal((await call(preview,'/next-os')).status,200);
+ assert.equal((await call(preview,'/health/ready')).status,503);
+ assert.equal((await call(preview,'/next-os/ativar')).status,404);
+ assert.equal((await call(preview,'/api/v1/public/checkout/start','POST')).status,404);
+ assert.equal((await call(preview,'/api/v1/webhooks/stripe','POST')).status,404);
+});
+
+test('unified private runtime forwards reviewed platform capabilities only over direct TLS',async()=>{
+ const noQuery=async()=>assert.fail('this gate must not consult the database');
+ const pools=Object.fromEntries(Object.keys(privateRoles).map(k=>[k,{query:noQuery}]));
+ const keys=Object.fromEntries(['audit','limiter','identifier','portal','crm','operational'].map(k=>[k,randomBytes(32)]));
+ const issuerPool={query:noQuery}, grantId='00000000-0000-4000-8000-000000000001';
+ const nativeLoginAssets={html:'<!doctype html><html data-staff-login-policy="native-v1"><body></body></html>',
+   js:"const mode=document.documentElement.dataset.staffLoginPolicy==='google-only';",css:'body{}'};
+ const config={origin:'https://nextflowss.com',pools,keys,googleOnly:true,assets:{nativeLoginAssets},
+  platformPrincipal:{issuerPool,grantId},google:{clientId:'staff.apps.googleusercontent.com',clientSecret:'fixture-only'}};
+ let resolved=0,armedChecks=0;
+ const privatePlatform={resolveReviewedBrowser(){++resolved;return 'b'.repeat(43);},
+  hasArmedApproval(){++armedChecks;return false;}};
+ await assert.rejects(createPrivateHandler({...config,platformPrincipal:undefined,privatePlatform}),/CONFIG_INVALID/);
+ await assert.rejects(createPrivateHandler({...config,googleOnly:false,privatePlatform}),/CONFIG_INVALID/);
+ const handler=await createPrivateHandler({...config,privatePlatform});
+ async function call(url,method='GET',more={}){
+  const result={};
+  await handler({method,url,headers:{host:'nextflowss.com',origin:'https://nextflowss.com',...more},
+   socket:{encrypted:true,remoteAddress:'127.0.0.1'},resume(){}},{writeHead(status){result.status=status;this.headersSent=true;},
+   end(body){result.body=body?.toString();}});
+  return result;
+ }
+ assert.equal((await call('/auth/providers')).body,'{"providers":["google"]}');
+ assert.equal((await call('/auth/platform/verify','GET',{'x-forwarded-for':'127.0.0.1'})).status,404);
+ assert.equal(resolved,0);
+ assert.equal((await call('/auth/platform/verify')).status,200);
+ assert.equal(resolved,1);
+ const unavailable=await call('/auth/platform/start/google','POST');
+ assert.ok([403,404].includes(unavailable.status));
+ assert.equal(armedChecks,1);
+});
+
+test('public renewal is isolated from private activation and enrollment, and exposes only recurring Google entry',async()=>{
+ const database='nextos_migration_renewal_qa',port=18443;
+ const settings={database,port,platformPrincipal:true,googleOnly:true,publicPrincipalRenewal:true};
+ assert.equal(parsePrivateSettings(settings).publicPrincipalRenewal,true);
+ for(const extra of [{googleOnly:false},{platformPrincipal:false},{privatePlatformActivation:true},
+   {firstAccess:true},{salesSandbox:true},{salesPreview:true},{publicPrincipalRenewal:'true'}])
+  assert.throws(()=>parsePrivateSettings({...settings,...extra}),/CONFIG_INVALID/);
+ const noQuery=async()=>assert.fail('disabled routes must not consult the database');
+ const pools=Object.fromEntries(Object.keys(privateRoles).map(k=>[k,{query:noQuery}]));
+ const keys=Object.fromEntries(['audit','limiter','identifier','portal','crm','operational'].map(k=>[k,randomBytes(32)]));
+ const grantId='00000000-0000-4000-8000-000000000001', calls=[];
+ class RenewalPool {
+  constructor(config){assert.equal(config.user,'nextos_app_google_renewal');assert.equal(config.host,'/run/nextos/postgres');}
+  on(){}
+  async query(sql,args){
+   calls.push([sql,args]);
+   return args?{rows:[{permitted:true}]}:{rows:[{...validRow,role:'nextos_app_google_renewal',database}]};
+  }
+  async end(){}
+ }
+ const capability=await openPrivateGooglePrincipal({Pool:RenewalPool,database,grantId,password:secret(),renewalOnly:true});
+ assert.equal(capability.renewalOnly,true);
+ assert.deepEqual(calls[1][1],[
+  'nextos_platform.issue_renewal_google_principal_session(uuid,text,text,text,timestamptz)',
+  'nextos_platform.is_renewal_google_principal(uuid,text,text)',null
+ ]);
+ const nativeLoginAssets={html:'<!doctype html><html data-staff-login-policy="native-v1"><body></body></html>',
+  js:"const mode=document.documentElement.dataset.staffLoginPolicy==='google-only';",css:'body{}'};
+ const config={origin:'https://www.nextflowss.com',pools,keys,googleOnly:true,assets:{nativeLoginAssets},
+  platformPrincipal:{issuerPool:{query:noQuery},grantId,renewalOnly:true},
+  google:{clientId:'staff.apps.googleusercontent.com',clientSecret:'fixture-only'}};
+ await assert.rejects(createPrivateHandler({...config,origin:'https://nextflowss.com'}),/CONFIG_INVALID/);
+ await assert.rejects(createPrivateHandler({...config,firstAccess:true}),/CONFIG_INVALID/);
+ const handler=await createPrivateHandler(config);
+ async function call(url,method='GET',origin=config.origin){
+  const result={};
+  await handler({method,url,headers:{host:'www.nextflowss.com',origin},
+   socket:{encrypted:true,remoteAddress:'127.0.0.1'},resume(){}},{
+   writeHead(status){result.status=status;this.headersSent=true;},
+   end(body){result.body=body?.toString();}});
+  return result;
+ }
+ assert.deepEqual(JSON.parse((await call('/auth/providers')).body),{providers:['google']});
+ assert.equal((await call('/auth/platform/verify')).status,404);
+ assert.equal((await call('/auth/platform/start/google','POST')).status,404);
+ assert.equal((await call('/auth/start/google','POST','https://untrusted.example')).status,403);
+ assert.equal((await call('/health/ready')).status,503);
+});
+
+test('private HTTP runtime denies finance writes before reaching the company-wide gate',async()=>{
+ const noQuery=async()=>assert.fail('Unexpected nonoperational DB query');
+ const pools=Object.fromEntries(Object.keys(privateRoles).map(k=>[k,{query:noQuery}]));
+ const keys=Object.fromEntries(['audit','limiter','identifier','portal','crm','operational'].map(k=>[k,randomBytes(32)]));
+ const origin='https://www.nextflowss.com',company='qa-company',user='qa-fin',date='2026-12-18';
+ const row={id:user,email:'qa@example.invalid',role:'finance',manualTaskReady:false,
+  company:{id:company,status:'ativa',arquivado:false,plano:'business'},
+  profile:{id:'qa-profile',empresa_id:company,user_id:user,email_normalizado:'qa@example.invalid',papel:'financeiro',
+   status:'ativo',arquivado:false,modulos_habilitados:['financeiro'],categorias_responsabilidade:[]}};
+ const queryLog=[], audits=[];
+ pools.audit.query=async(sql,params)=>{audits.push({sql,params});return {rowCount:1};};
+ const invoice={id:'qa-invoice',empresa_id:company,natureza:'conta_receber',arquivado:false};
+ const movement={id:'qa-movement',empresa_id:company,financeiro_origem_id:invoice.id,baixa_id:'qa-payment-old',
+  baixa_tipo:'total',status_pagamento:'pago',total_previsto:25,arquivado:false};
+ pools.operational.connect=async()=>({release(){},async query(sql){
+  queryLog.push(sql);
+  if(sql.includes('FROM nextos_auth.session s'))return {rows:[row]};
+  if(sql.includes('operational_finance_gate'))return {rows:[{settlement_ready:true}]};
+  if(sql.includes('FROM nextos_native.operational_record')&&sql.includes('AND record_id=$2'))return {rows:[{payload:invoice}]};
+  if(sql.includes('FROM nextos_native.operational_record')&&sql.includes('payload @>'))return {rows:[{payload:movement}]};
+  if(sql==='BEGIN'||sql==='COMMIT'||sql.includes('pg_advisory_xact_lock'))return {rows:[]};
+  assert.fail('Unexpected operational query');
+ }});
+ const handler=await createPrivateHandler({origin,pools,keys});
+ const send=async intent=>{
+  const req=Readable.from([Buffer.from(JSON.stringify({...intent,empresaId:company}))]);
+  Object.assign(req,{method:'POST',url:'/api/v1/native/authorized-data',socket:{encrypted:true},
+   headers:{host:'www.nextflowss.com',origin,'content-type':'application/json',cookie:'__Host-nextos_staff='+'A'.repeat(43)}});
+  const out={};
+  await handler(req,{writeHead(status){out.status=status;this.headersSent=true;},end(body){out.body=JSON.parse(body);}});
+  return out;
+ };
+ for(const intent of [
+  {operation:'settle_financial',id:'qa-invoice',commandId:'qa-payment-01',data:{valor:25,data_pagamento:date,metodo_pagamento:'pix'}},
+  {operation:'reverse_financial',id:'qa-invoice',commandId:'qa-reversal-01',data:{movementId:'qa-movement',data_estorno:date}},
+  {operation:'settle_financial_batch',batchId:'qa-batch-01',date,accounts:[{id:'qa-invoice',natureza:'conta_receber',saldo_aberto:25,data_vencimento:date}],methods:[{method:'pix',amount:25}]},
+ ]){
+  const out=await send(intent);
+  assert.equal(out.status,503);
+  assert.equal(out.body.code,'NATIVE_FINANCE_RELEASE_UNAVAILABLE');
+ }
+ assert.equal(queryLog.filter(sql=>sql.includes('FROM nextos_auth.session s')).length,6);
+ assert.equal(queryLog.filter(sql=>sql.includes('pg_advisory_xact_lock')).length,3);
+ assert.ok(!queryLog.some(sql=>sql.includes('operational_finance_gate')));
+ assert.equal(audits.length,0);
+ const history=await send({operation:'list_financial_settlements',id:invoice.id});
+ assert.equal(history.status,200);
+ assert.equal(history.body.settlements.length,1);
+ assert.equal(history.body.settlements[0].id,movement.id);
+ assert.equal(audits.length,1);
+ assert.ok(!queryLog.some(sql=>/^\s*(INSERT|UPDATE|DELETE)\b/i.test(sql)));
 });

@@ -111,6 +111,44 @@ const gates=[
  ['nextos_native.operational_automation_gate','contract_schedule_ready','recurrence_ready'],
  ['nextos_native.daily_maintenance_gate','enabled','evidence_ready'],
 ];
+// Operator preflight only: exact source vs destination JSON and projections for
+// one independently selected tenant. Never imports data or advances any gate.
+// Use a dedicated, idle connection with SELECT only on the reviewed tables.
+export async function compareNativeOperationalSnapshot({db,source,expectedCounts,companyId}){
+ if(!validId(companyId))return {outcome:'blocked',issue:'invalid_company_scope'};
+ const plan=planOperationalBootstrap({source,expectedCounts});
+ if(plan.report.outcome==='blocked')return {outcome:'blocked',issue:'source_snapshot_invalid',issueCount:plan.report.issueCount};
+ if(!plan.companies.some(row=>row.company_id===companyId))
+  return {outcome:'blocked',issue:'company_not_in_source_snapshot'};
+ const checks={};
+ try{
+  await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  await db.query("SET LOCAL statement_timeout = '10s'");
+  for(const [table,key,types,columns] of tablePlans){
+   const expected=plan[key].filter(row=>row.company_id===companyId);
+   const cols=columns.join(',');
+   const sql='WITH source AS (SELECT '+cols+' FROM jsonb_to_recordset($1::jsonb) AS x('+types+')), '
+    +'target AS (SELECT '+cols+' FROM '+table+' WHERE company_id=$2), '
+    +'missing AS (SELECT * FROM source EXCEPT ALL SELECT * FROM target), '
+    +'extra AS (SELECT * FROM target EXCEPT ALL SELECT * FROM source) '
+    +'SELECT (SELECT count(*)::int FROM target) AS observed, '
+    +'(SELECT count(*)::int FROM missing) AS missing, (SELECT count(*)::int FROM extra) AS extra';
+   const result=(await db.query(sql,[JSON.stringify(expected),companyId])).rows[0];
+   if(!result||!['observed','missing','extra'].every(k=>Number.isSafeInteger(result[k])&&result[k]>=0))
+    throw Error('invalid_comparison_result');
+   checks[table]={expected:expected.length,...result};
+  }
+  const gate=(await db.query('SELECT read_ready FROM nextos_native.operational_company WHERE company_id=$1',[companyId])).rows[0];
+  await db.query('COMMIT');
+  const matches=Object.values(checks).every(x=>x.expected===x.observed&&x.missing===0&&x.extra===0);
+  return {outcome:matches?'canonical_snapshot_matches':'blocked',
+   ...(matches?{}:{issue:'canonical_snapshot_mismatch'}),
+   readReady:gate?.read_ready===true,checks};
+ }catch{
+  await db.query('ROLLBACK').catch(()=>{});
+  return {outcome:'blocked',issue:'canonical_comparison_unavailable'};
+ }
+}
 export async function bootstrapNativeOperational({db,source,expectedCounts}){
  const plan=planOperationalBootstrap({source,expectedCounts});
  if(plan.report.outcome==='blocked')return plan.report;

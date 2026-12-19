@@ -61,13 +61,15 @@ export const AuthProvider = ({ children }) => {
   const [accessReason, setAccessReason] = useState("unauthenticated");
   const [policy, setPolicy] = useState(null);
   const [nativeAdmin, setNativeAdmin] = useState(false);
-  const [nativeCapabilities, setNativeCapabilities] = useState({ invite: false, resend: false, removal: false });
+  const [nativeCapabilities, setNativeCapabilities] = useState({ invite: false, resend: false, removal: false, crmDuplicateMarker: false, manualAgenda: null, catalogDraftMetadataId: "", catalogDraftMetadataIds: [] });
   const [workspaces, setWorkspaces] = useState([]);
   const [switchingWorkspace, setSwitchingWorkspace] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoadingAuth, setIsLoadingAuth] = useState(true);
   const [authChecked, setAuthChecked] = useState(false);
   const [authError, setAuthError] = useState(null);
+  const [nativeLogout, setNativeLogout] = useState(null);
+  const nativeLogoutPendingRef = useRef(false);
   const [accessResolutionStatus, setAccessResolutionStatus] = useState("idle");
   const [accessResolutionError, setAccessResolutionError] = useState(null);
   const accessRecoveryCountRef = useRef(0);
@@ -93,6 +95,14 @@ export const AuthProvider = ({ children }) => {
       invite: resolved?.nativeInviteSupported === true,
       resend: resolved?.nativeResendSupported === true,
       removal: resolved?.nativeRemovalSupported === true,
+      crmDuplicateMarker: allowed && appParams.nativeSession === true && resolved?.nativeCrmDuplicateMarker === true,
+      manualAgenda: allowed && appParams.nativeSession === true && typeof resolved?.nativeManualAgenda?.projectId === "string"
+        && resolved.nativeManualAgenda.profileId === normalized?.id ? resolved.nativeManualAgenda : null,
+      catalogDraftMetadataId: allowed && appParams.nativeSession === true && typeof resolved?.nativeCatalogDraftMetadataId === "string"
+        ? resolved.nativeCatalogDraftMetadataId : "",
+      catalogDraftMetadataIds: allowed && appParams.nativeSession === true && Array.isArray(resolved?.nativeCatalogDraftMetadataIds)
+        ? resolved.nativeCatalogDraftMetadataIds.slice(0, 200).filter((id) => typeof id === "string" && /^[A-Za-z0-9_-]{1,120}$/.test(id))
+        : [],
     });
     setAccessResolutionStatus(allowed ? "allowed" : "denied");
     setAccessResolutionError(null);
@@ -107,12 +117,13 @@ export const AuthProvider = ({ children }) => {
     setAccessReason(failure.reason);
     setPolicy(null);
     setNativeAdmin(false);
-    setNativeCapabilities({ invite: false, resend: false, removal: false });
+    setNativeCapabilities({ invite: false, resend: false, removal: false, crmDuplicateMarker: false, manualAgenda: null, catalogDraftMetadataId: "", catalogDraftMetadataIds: [] });
     setAccessResolutionStatus(failure.status);
     setAccessResolutionError(failure.error);
   }, []);
 
   const checkUserAuth = useCallback(async () => {
+    if (nativeLogoutPendingRef.current) return;
     const generation = ++authGenerationRef.current;
     accessRefreshPendingRef.current = null;
     workspaceSwitchPendingRef.current = false;
@@ -167,6 +178,7 @@ export const AuthProvider = ({ children }) => {
   }, [checkUserAuth]);
 
   const logout = useCallback((shouldRedirect = true) => {
+    if (nativeLogoutPendingRef.current) return;
     authGenerationRef.current++;
     accessRefreshPendingRef.current = null;
     workspaceSwitchPendingRef.current = false;
@@ -183,11 +195,22 @@ export const AuthProvider = ({ children }) => {
     setAccessReason("unauthenticated");
     setPolicy(null);
     setNativeAdmin(false);
-    setNativeCapabilities({ invite: false, resend: false, removal: false });
+    setNativeCapabilities({ invite: false, resend: false, removal: false, crmDuplicateMarker: false, manualAgenda: null, catalogDraftMetadataId: "", catalogDraftMetadataIds: [] });
     setAccessResolutionStatus("idle");
     setAccessResolutionError(null);
     setAuthError(null);
-    base44.auth.logout(shouldRedirect ? "/entrar" : undefined);
+    if (appParams.nativeSession === true) {
+      // Keep the router and the signed-out shell offscreen until the server
+      // confirms revocation and the native client replaces the document.
+      nativeLogoutPendingRef.current = true;
+      setNativeLogout("pending");
+      void Promise.resolve().then(() => base44.auth.logout()).catch(() => {
+        nativeLogoutPendingRef.current = false;
+        setNativeLogout("error");
+      });
+    } else {
+      base44.auth.logout(shouldRedirect ? "/entrar" : undefined);
+    }
   }, []);
 
   const navigateToLogin = useCallback(() => base44.auth.redirectToLogin(window.location.href), []);
@@ -295,7 +318,20 @@ export const AuthProvider = ({ children }) => {
     canPerform: (action, resource) => profileCanPerform(accessProfile, action, resource),
   }), [user, accessProfile, accessReason, policy, nativeAdmin, nativeCapabilities, workspaces, switchingWorkspace, switchWorkspace, isAuthenticated, isLoadingAuth, authChecked, authError, accessResolutionStatus, accessResolutionError, logout, navigateToLogin, checkUserAuth, refreshAccess]);
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      {nativeLogout ? (
+        <main className="fixed inset-0 grid place-items-center bg-background text-foreground" aria-busy={nativeLogout === "pending"}>
+          {nativeLogout === "error" && (
+            <div className="space-y-4 p-6 text-center" role="alert">
+              <p>Não foi possível confirmar a saída.</p>
+              <button type="button" onClick={() => logout(true)} className="rounded-lg border px-4 py-2">Tentar novamente</button>
+            </div>
+          )}
+        </main>
+      ) : children}
+    </AuthContext.Provider>
+  );
 };
 
 export const useAuth = () => {

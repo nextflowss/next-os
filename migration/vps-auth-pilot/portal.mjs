@@ -8,14 +8,17 @@ export function createPilotPortal({ repository, crypto, secret, admitPinAttempt 
   if (!secret || typeof admitPinAttempt !== 'function' ||
       !['createSession','scopeForSession','revokeSession'].every(name=>typeof repository?.[name]==='function')) throw new TypeError('PIN controls required');
   const valid = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(value);
-  const matchesCycle=(scope, requestedCycle) => requestedCycle === undefined ||
-    (valid(requestedCycle) && scope.scopeType === 'cycle' && scope.scopeId === requestedCycle);
+  // The legacy project prefix selects the exact project already granted by
+  // link and session. It never looks up an additional record or extends access.
+  const matchesScope=(scope, requestedScope) => requestedScope === undefined ||
+    (valid(scope.scopeId) && ((scope.scopeType === 'cycle' && scope.scopeId === requestedScope) ||
+    (scope.scopeType === 'project' && 'project:'+scope.scopeId === requestedScope)));
   async function acceptedScope(session, link, requestedCycle) {
     const hash=sessionHash(session);
     if (!hash || !valid(link)) return null;
     const scope=await repository.scopeForSession(hash,link);
     if (!scope) return null;
-    return matchesCycle(scope,requestedCycle)?scope:null;
+    return matchesScope(scope,requestedCycle)?scope:null;
   }
   return {
     async signOut(session){
@@ -38,7 +41,7 @@ export function createPilotPortal({ repository, crypto, secret, admitPinAttempt 
       if (!await admitPinAttempt(link)) return null;
       const scope = await repository.activeScope(link);
       if (!scope || !await crypto.verifyPortalPin(pin, scope.clientId, scope.pinHash, secret)) return null;
-      if(!matchesCycle(scope,requestedCycle)) return null;
+      if(!matchesScope(scope,requestedCycle)) return null;
       const token=randomBytes(32).toString('base64url');
       return await repository.createSession(sessionHash(token),link,scope,portalSessionSeconds)?token:null;
     },

@@ -14,12 +14,24 @@ async function executeClienteWrite(operation, write) {
 
 export const clienteService = {
   getById(id) { return executeClienteWrite("get", () => authorizedDataService.getRecord("Cliente", id)); },
-  create(payload) {
-    return executeClienteWrite("create", () => authorizedDataService.command("Cliente", "create", { data: payload }));
+  create(payload, commandId = undefined) {
+    return executeClienteWrite("create", () => authorizedDataService.command("Cliente", "create", { data: payload, commandId }));
   },
 
-  update(id, payload) {
-    return executeClienteWrite("update", () => authorizedDataService.command("Cliente", payload?.arquivado === true ? "archive" : payload?.arquivado === false ? "restore" : "update", { id, data: payload, reason: payload?.motivo_arquivamento }));
+  update(id, payload, commandId = undefined, expectedRevision = undefined) {
+    return executeClienteWrite("update", () => authorizedDataService.command("Cliente", payload?.arquivado === true ? "archive" : payload?.arquivado === false ? "restore" : "update", { id, data: payload, reason: payload?.motivo_arquivamento, commandId, expectedRevision }));
+  },
+
+  listNativeArchived(scope) {
+    return executeClienteWrite("list", () => authorizedDataService.listNativeArchivedClients(scope));
+  },
+
+  archiveNative(intent) {
+    return executeClienteWrite("archive", () => authorizedDataService.archiveNativeClient(intent));
+  },
+
+  restoreNative(intent) {
+    return executeClienteWrite("restore", () => authorizedDataService.restoreNativeClient(intent));
   },
 
   hardDelete(id) {

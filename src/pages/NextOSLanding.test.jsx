@@ -16,7 +16,9 @@ function view(sales) {
 }
 
 function plan(name) {
-  return within(screen.getByRole("heading", { name, exact: true }).closest("article"));
+  const article = screen.getByRole("heading", { name: (accessibleName) => accessibleName === name }).closest("article");
+  if (!(article instanceof HTMLElement)) throw new Error("Cartão do plano não encontrado");
+  return within(article);
 }
 
 beforeEach(() => vi.spyOn(window, "scrollTo").mockImplementation(() => {}));

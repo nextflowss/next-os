@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Check, Clipboard, Loader2, Mail, Pencil, Plus, RotateCcw, Search, ShieldBan, Trash2, UserX } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/AuthContext";
+import { appParams } from "@/lib/app-params";
 import { accessService } from "@/services/access/access.service";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -20,6 +21,16 @@ const CATEGORY_LABELS = {
   gravacao: "Gravação", edicao: "Edição", trafego_pago: "Tráfego Pago", investidor: "Investidor",
   programacao: "Programação", estrategia_marketing: "Estratégia de Marketing",
 };
+function ResponsibilityDetails({ profile }) {
+  const categories = profile.responsibilityCategories;
+  const labels = Array.isArray(categories)
+    ? [...new Set(categories)].filter((category) => typeof category === "string" && Object.hasOwn(CATEGORY_LABELS, category)).map((category) => CATEGORY_LABELS[category])
+    : null;
+  return <p className="mt-1 break-words text-xs text-muted-foreground">
+    Responsabilidades cadastradas: {labels === null ? "não confirmadas" : labels.join(", ") || "nenhuma"}.
+    {profile.status !== "ativo" && " Sem acesso ativo nesta empresa."}
+  </p>;
+}
 const WHATSAPP_NOTIFICATION_LABELS = {
   tarefas: "Minhas tarefas",
   agenda: "Agenda e gravações",
@@ -159,24 +170,42 @@ function ProfileForm({ initial, policy, onCancel, onSave, saving, includeEmail =
 }
 
 export default function UsuariosAcessosPanel() {
+  const { empresaId } = useAuth();
+  return <CompanyUsers key={empresaId || "without-company"} />;
+}
+
+function CompanyUsers() {
   const { nativeAdmin, nativeCapabilities, refreshAccess } = useAuth();
+  const readOnly = appParams.nativeSession === true;
   const [profiles, setProfiles] = useState([]);
   const [policy, setPolicy] = useState(null);
+  const [staffCapacity, setStaffCapacity] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(null);
   const [pendingAction, setPendingAction] = useState(null);
   const [confirmationText, setConfirmationText] = useState("");
+  const [displayEdit, setDisplayEdit] = useState(null);
 
   const load = async () => {
     if (!profiles.length) setLoading(true);
+    setLoadError("");
     try {
       const result = await accessService.listProfiles();
-      setProfiles(result?.profiles || []);
+      if (!Array.isArray(result?.profiles)) throw new Error("A lista de acessos não pôde ser confirmada.");
+      setProfiles(result.profiles);
       setPolicy(result?.policy || null);
-    } catch (error) { toast.error(error?.message || "Não foi possível listar os acessos."); }
+      setStaffCapacity(readOnly ? result?.staffCapacity || null : null);
+    } catch (error) {
+      setProfiles([]);
+      setPolicy(null);
+      setStaffCapacity(null);
+      setLoadError("Não foi possível carregar os usuários desta empresa.");
+      toast.error(error?.message || "Não foi possível listar os acessos.");
+    }
     finally { setLoading(false); }
   };
   useEffect(() => { void load(); }, []);
@@ -224,6 +253,31 @@ export default function UsuariosAcessosPanel() {
     await accessService.updateProfile(editing.id, draft);
     setEditing(null);
   }, "Perfil atualizado.");
+
+  const saveDisplayName = async (event) => {
+    event.preventDefault();
+    if (!displayEdit || saving || !displayEdit.displayName.trim()) return;
+    setSaving(true);
+    try {
+      const result = await accessService.setDisplayName(displayEdit.id, displayEdit.displayName, displayEdit.revision);
+      if (result?.profileId !== displayEdit.id || result?.displayNameRevision !== displayEdit.revision + 1) {
+        throw new Error("A alteração não foi confirmada.");
+      }
+      setDisplayEdit(null);
+      await load();
+      toast.success("Nome de exibição atualizado.");
+    } catch (error) {
+      if (error?.status === 409) {
+        setDisplayEdit(null);
+        await load();
+        toast.error("O perfil mudou. Abra novamente a edição.");
+      } else {
+        toast.error(error?.message || "Não foi possível salvar o nome de exibição.");
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const changeStatus = (operation, id, message) => run(() => accessService.changeStatus(operation, id), message);
   const requestAction = (type, profile) => {
@@ -283,6 +337,10 @@ export default function UsuariosAcessosPanel() {
     }
   };
 
+  const commercialLimit = staffCapacity?.commercialLimit;
+  const configuredLimit = staffCapacity?.configuredLimit;
+  const hasCommercialLimit = Number.isSafeInteger(commercialLimit) && commercialLimit > 0;
+  const hasConfiguredLimit = Number.isSafeInteger(configuredLimit) && configuredLimit > 0;
   const removalConfirmation = pendingAction?.type === "remove_native"
     ? `REMOVER ${pendingAction.profile.email_normalizado}`
     : "";
@@ -291,13 +349,21 @@ export default function UsuariosAcessosPanel() {
     <div className="os-page space-y-6">
       <div className="os-page-header flex flex-wrap items-start justify-between gap-3">
         <div><h1 className="text-2xl font-black">Usuários e acessos</h1><p className="mt-1 text-sm text-muted-foreground">Gerencie quem pode acessar a empresa.</p></div>
-        <button type="button" disabled={loading || saving || !policy} onClick={() => setCreating(true)} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"><Plus className="h-4 w-4" /> Nova autorização</button>
+        {!readOnly && <button type="button" disabled={loading || saving || !policy} onClick={() => setCreating(true)} className="flex items-center gap-2 rounded-xl bg-next-pink px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"><Plus className="h-4 w-4" /> Nova autorização</button>}
       </div>
 
-      <details className="rounded-xl border border-border bg-card p-3 text-sm">
+      {readOnly ? <p className="rounded-xl border border-border bg-card p-3 text-sm text-muted-foreground">Você está vendo os acessos da empresa selecionada. Alterar o nome de exibição, quando disponível, não muda permissões nem envia convites.</p> : <details className="rounded-xl border border-border bg-card p-3 text-sm">
         <summary className="min-h-9 cursor-pointer font-semibold text-foreground">Regras de acesso e reativação</summary>
         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Cada e-mail tem um perfil de acesso por empresa. Para perfis revogados, use Reativar; não crie um segundo cadastro. Perfis históricos arquivados não aparecem na lista e não podem ser reativados. A remoção definitiva da conta Base44 continua reservada ao administrador nativo autorizado.</p>
-      </details>
+      </details>}
+
+      {readOnly && !loading && !loadError && staffCapacity && (hasCommercialLimit || hasConfiguredLimit) ? (
+        <div className="rounded-xl border border-border bg-card p-3 text-sm" aria-label="Limites de usuários internos">
+          {hasCommercialLimit ? <p>Limite da oferta atual: <strong>{commercialLimit}</strong> usuários internos.</p> : null}
+          <p className="text-muted-foreground">{hasConfiguredLimit ? <>Limite cadastrado nesta empresa: <strong>{configuredLimit}</strong> usuários internos.</> : "Limite cadastrado nesta empresa: não confirmado."}</p>
+          <p className="mt-1 text-xs text-muted-foreground">Clientes do portal não são usuários internos. Os limites não habilitam convites nesta tela.</p>
+        </div>
+      ) : null}
 
       <AlertDialog open={Boolean(pendingAction)} onOpenChange={(open) => { if (!open) setPendingAction(null); }}>
         <AlertDialogContent>
@@ -326,20 +392,25 @@ export default function UsuariosAcessosPanel() {
 
       {creating && policy ? <ProfileForm initial={emptyDraft("producao", policy)} policy={policy} includeEmail onCancel={() => setCreating(false)} onSave={create} saving={saving} /> : null}
 
-      <div className="flex flex-wrap gap-2 text-xs text-muted-foreground" aria-label="Resumo de usuários"><span className="rounded-lg border border-border bg-card px-3 py-2">{validProfiles.length} perfil(is)</span><span className="rounded-lg border border-border bg-card px-3 py-2">{activeCount} ativo(s)</span><span className="rounded-lg border border-border bg-card px-3 py-2">{inviteCount} convite(s) pendente(s)</span></div>
+      {!loading && !loadError && <div className="flex flex-wrap gap-2 text-xs text-muted-foreground" aria-label="Resumo de usuários"><span className="rounded-lg border border-border bg-card px-3 py-2">{validProfiles.length} perfil(is)</span><span className="rounded-lg border border-border bg-card px-3 py-2">{activeCount} ativo(s)</span><span className="rounded-lg border border-border bg-card px-3 py-2">{readOnly ? `${validProfiles.filter((item) => item.status === "pendente_ativacao").length} aguardando ativação` : `${inviteCount} convite(s) pendente(s)`}</span></div>}
       <div className="relative max-w-lg"><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar..." type="search" aria-label="Buscar usuários por nome ou e-mail" className="w-full rounded-xl border border-border bg-card py-2 pl-10 pr-3 text-sm" /></div>
 
-      {loading && profiles.length === 0 ? <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando acessos...</div> : (
+      {loadError ? <div role="alert" className="space-y-3 rounded-xl border border-border bg-card p-4 text-sm"><p>{loadError}</p><button type="button" onClick={() => void load()} className="rounded-lg border border-border px-3 py-2">Tentar novamente</button></div> : loading && profiles.length === 0 ? <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Carregando acessos...</div> : (
         <div className="space-y-3">
           {filtered.map((profile) => editing?.id === profile.id && policy ? (
             <ProfileForm key={profile.id} initial={{ ...profile }} policy={policy} onCancel={() => setEditing(null)} onSave={update} saving={saving} />
           ) : (
             <div key={profile.id} className="os-user-card min-w-0 rounded-xl border border-border bg-card p-3">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0"><p className="break-words font-semibold">{profile.nome}</p><p className="break-all text-xs text-muted-foreground">{profile.email_normalizado}</p>{profile.whatsapp_numero_autorizado ? <p className="mt-1 text-xs text-muted-foreground">WhatsApp: {profile.whatsapp_numero_autorizado} · {profile.whatsapp_agente_habilitado ? "Nex autorizado" : "Nex bloqueado"} · {profile.whatsapp_notificacoes_habilitadas ? "notificações ativas" : "notificações desativadas"}{profile.whatsapp_supervisor_geral ? " · supervisor geral" : ""}</p> : null}<p className="mt-2 text-xs"><span className="rounded-full bg-secondary px-2 py-1">{ROLE_LABELS[profile.papel]}</span> <span className="rounded-full bg-secondary px-2 py-1">{profile.status}</span></p></div>
+                <div className="min-w-0"><p className="break-words font-semibold">{profile.nome}</p><p className="break-all text-xs text-muted-foreground">{profile.email_normalizado}</p>{profile.whatsapp_numero_autorizado ? <p className="mt-1 text-xs text-muted-foreground">WhatsApp: {profile.whatsapp_numero_autorizado} · {profile.whatsapp_agente_habilitado ? "Nex autorizado" : "Nex bloqueado"} · {profile.whatsapp_notificacoes_habilitadas ? "notificações ativas" : "notificações desativadas"}{profile.whatsapp_supervisor_geral ? " · supervisor geral" : ""}</p> : null}<p className="mt-2 text-xs"><span className="rounded-full bg-secondary px-2 py-1">{ROLE_LABELS[profile.papel]}</span> <span className="rounded-full bg-secondary px-2 py-1">{profile.status === "pendente_ativacao" ? "Aguardando ativação" : profile.status}</span></p></div>
                 <div className="flex flex-wrap justify-end gap-2">
                   <button type="button" onClick={() => navigator.clipboard.writeText(profile.email_normalizado).then(() => toast.success("E-mail copiado."))} className="rounded-lg border border-border p-2" title="Copiar e-mail"><Clipboard className="h-4 w-4" /></button>
-                  <button type="button" onClick={() => setEditing(profile)} className="rounded-lg border border-border p-2" title="Editar"><Pencil className="h-4 w-4" /></button>
+                  {readOnly && Number.isInteger(profile.displayNameRevision) && profile.displayNameRevision >= 0 && profile.displayNameRevision < 2147483647 && profile.status === "ativo" && profile.papel !== "admin" && (
+                    <button type="button" disabled={saving} onClick={() => setDisplayEdit({ id: profile.id, displayName: profile.nome || "", revision: profile.displayNameRevision })} className="rounded-lg border border-border p-2 text-xs">
+                      Editar nome de exibição
+                    </button>
+                  )}
+                  {!readOnly && <><button type="button" onClick={() => setEditing(profile)} className="rounded-lg border border-border p-2" title="Editar"><Pencil className="h-4 w-4" /></button>
                   {profile.status === "convidado" && !profile.nativeAccount && nativeCapabilities.invite && !profile.convite_nativo_enviado_em ? <button type="button" onClick={() => invite(profile)} className="flex items-center gap-1 rounded-lg border border-next-pink/30 px-3 py-2 text-xs text-next-pink"><Mail className="h-4 w-4" /> Convidar</button> : null}
                   {profile.status === "convidado" && !profile.nativeAccount && profile.convite_nativo_enviado_em ? <span className="flex items-center gap-1 rounded-lg border border-green-500/20 bg-green-500/5 px-3 py-2 text-xs font-medium text-green-400" title={`Convite solicitado em ${new Date(profile.convite_nativo_enviado_em).toLocaleString("pt-BR")}. O Next OS registra a solicitação aceita pela Base44; isso não confirma a entrega na caixa de entrada.`}><Check className="h-4 w-4" /> Convite enviado</span> : null}
                   {profile.status === "convidado" && !profile.nativeAccount && profile.convite_nativo_enviado_em && nativeCapabilities.resend ? <button type="button" disabled={saving} onClick={() => invite(profile, true)} className="flex items-center gap-1 rounded-lg border border-next-pink/30 px-3 py-2 text-xs text-next-pink hover:bg-next-pink/5 disabled:opacity-50" title="Solicitar novamente o envio do convite pela Base44"><RotateCcw className="h-4 w-4" /> Reenviar convite</button> : null}
@@ -349,12 +420,27 @@ export default function UsuariosAcessosPanel() {
                   {profile.status === "ativo" ? <button type="button" onClick={() => requestAction("suspend", profile)} className="rounded-lg border border-amber-500/30 p-2 text-amber-400" title="Suspender"><ShieldBan className="h-4 w-4" /></button> : null}
                   {["suspenso", "revogado"].includes(profile.status) ? <button type="button" onClick={() => reactivate(profile)} className="rounded-lg border border-green-500/30 p-2 text-green-400" title="Reativar"><RotateCcw className="h-4 w-4" /></button> : null}
                   {profile.status !== "revogado" ? <button type="button" onClick={() => requestAction("revoke", profile)} className="rounded-lg border border-red-500/30 p-2 text-red-400" title="Revogar"><UserX className="h-4 w-4" /></button> : null}
-                  {profile.status === "revogado" && profile.nativeAccount && nativeAdmin && nativeCapabilities.removal ? <button type="button" onClick={() => requestAction("remove_native", profile)} className="rounded-lg border border-red-500/30 p-2 text-red-400" title="Remover conta nativa"><Trash2 className="h-4 w-4" /></button> : null}
+                  {profile.status === "revogado" && profile.nativeAccount && nativeAdmin && nativeCapabilities.removal ? <button type="button" onClick={() => requestAction("remove_native", profile)} className="rounded-lg border border-red-500/30 p-2 text-red-400" title="Remover conta nativa"><Trash2 className="h-4 w-4" /></button> : null}</>}
                 </div>
               </div>
               {profile.nativeAccount?.role === "admin" && ["suspenso", "revogado"].includes(profile.status) ? <p className="mt-3 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs text-amber-300">{"A conta ainda \u00e9 administradora nativa da Base44, embora o acesso ao Next OS esteja "}{profile.status}.</p> : null}
               <p className="mt-3 text-xs text-muted-foreground">Módulos efetivos: {(profile.effectiveModules || []).map((item) => MODULE_LABELS[item] || item).join(", ") || "nenhum"}</p>
-              <p className="mt-1 text-xs text-muted-foreground">Último acesso: {profile.ultimo_acesso_em ? new Date(profile.ultimo_acesso_em).toLocaleString("pt-BR") : "ainda não acessou"}</p>
+              {readOnly && <ResponsibilityDetails profile={profile} />}
+              {readOnly && displayEdit?.id === profile.id && (
+                <form onSubmit={saveDisplayName} className="mt-3 flex flex-wrap items-end gap-2">
+                  <label className="min-w-0 flex-1 text-xs font-semibold">
+                    Nome de exibição
+                    <input required maxLength={120} disabled={saving} value={displayEdit.displayName}
+                      onChange={(event) => setDisplayEdit({ ...displayEdit, displayName: event.target.value })}
+                      className="mt-1 w-full rounded-lg border border-border bg-background p-2 text-sm" />
+                  </label>
+                  <button type="button" disabled={saving} onClick={() => setDisplayEdit(null)} className="rounded-lg border border-border px-3 py-2 text-sm">Cancelar</button>
+                  <button type="submit" disabled={saving || !displayEdit.displayName.trim()} className="rounded-lg bg-next-pink px-3 py-2 text-sm font-semibold text-white">
+                    {saving ? "Confirmando..." : "Salvar nome"}
+                  </button>
+                </form>
+              )}
+              {!readOnly && <p className="mt-1 text-xs text-muted-foreground">Último acesso: {profile.ultimo_acesso_em ? new Date(profile.ultimo_acesso_em).toLocaleString("pt-BR") : "ainda não acessou"}</p>}
             </div>
           ))}
         </div>

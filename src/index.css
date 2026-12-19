@@ -2469,6 +2469,20 @@ html.light body:has(.os-app-shell) :is(button, a, [role="button"])[class~="text-
 ) { background-color: #92400e; }
 
 
+/* Keep the native login readable when a browser fills the fields. */
+#staff-password :is(#staff-email, #staff-password-value) {
+  color-scheme: light;
+  background-color: #fff;
+  border-color: #cbd5e1;
+  color: #111827;
+  caret-color: #111827;
+}
+#staff-password :is(#staff-email, #staff-password-value):is(:autofill, :-webkit-autofill) {
+  color: #111827;
+  -webkit-text-fill-color: #111827;
+  caret-color: #111827;
+}
+
 /* Next OS — system de densidade visual v2.
  * Neutral surfaces, accessible actions and predictable mobile wrapping.
  * Scoped to the authenticated OS and its portaled controls; no changes to
@@ -2634,29 +2648,49 @@ body:has(.os-app-shell) :is(.os-app-shell, .os-modal-panel, .os-filter-popover, 
   .os-app-shell:has(.os-finance-selection) .os-main-content { padding-bottom: max(16rem, calc(45dvh + 1rem)); }
 }
 
+/* O HTML administrativo nativo usa viewport-fit=cover. Compense a área
+   de recorte também no Safari comum; não aplique este ajuste ao portal. */
+html[data-nextos-native-staff] body:has(.os-app-shell) {
+  --os-native-safe-top: env(safe-area-inset-top, 0px);
+  --os-native-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --os-native-safe-left: env(safe-area-inset-left, 0px);
+  --os-native-safe-right: env(safe-area-inset-right, 0px);
+  --os-mobile-topbar-offset: calc(4.25rem + var(--os-native-safe-top));
+}
+
+html[data-nextos-native-staff] body:has(.os-app-shell) :is(.os-app-shell, .os-mobile-drawer) {
+  padding-left: var(--os-native-safe-left);
+  padding-right: var(--os-native-safe-right);
+}
+
+html[data-nextos-native-staff] body:has(.os-app-shell) .os-mobile-topbar {
+  padding-top: calc(0.75rem + var(--os-native-safe-top));
+}
+
+html[data-nextos-native-staff] body:has(.os-app-shell) .os-mobile-drawer > aside {
+  padding-top: var(--os-native-safe-top);
+  padding-bottom: var(--os-native-safe-bottom);
+}
+
+html[data-nextos-native-staff] body:has(.os-app-shell) .os-mobile-notification-panel {
+  left: calc(0.75rem + var(--os-native-safe-left));
+  right: calc(0.75rem + var(--os-native-safe-right));
+  max-height: calc(100dvh - var(--os-mobile-topbar-offset) - var(--os-native-safe-bottom) - 1rem);
+}
+
+html[data-nextos-native-staff] body:has(.os-app-shell) .os-mobile-notification-scroll {
+  max-height: calc(100dvh - var(--os-mobile-topbar-offset) - var(--os-native-safe-bottom) - 5rem);
+}
+
 /* Sonner fica fora da Dynamic Island mesmo se o iOS PWA reportar inset zero.
    Espaço lateral também protege o botão de fechar e o recorte em landscape. */
 @media (max-width: 600px) {
   body:has(.os-app-shell) [data-sonner-toaster][data-y-position="top"] {
-    top: max(64px, calc(env(safe-area-inset-top, 0px) + 16px)) !important;
+    top: max(64px, calc(var(--os-native-safe-top, env(safe-area-inset-top, 0px)) + 16px)) !important;
   }
 }
 @media (display-mode: standalone) {
   body:has(.os-app-shell) [data-sonner-toaster][data-y-position="top"] {
-    top: max(64px, calc(env(safe-area-inset-top, 0px) + 16px)) !important;
+    top: max(64px, calc(var(--os-native-safe-top, env(safe-area-inset-top, 0px)) + 16px)) !important;
   }
-}
-
-/* Keep the native login readable when a browser fills the fields. */
-#staff-password :is(#staff-email, #staff-password-value) {
-  color-scheme: light;
-  background-color: #fff;
-  border-color: #cbd5e1;
-  color: #111827;
-  caret-color: #111827;
-}
-#staff-password :is(#staff-email, #staff-password-value):is(:autofill, :-webkit-autofill) {
-  color: #111827;
-  -webkit-text-fill-color: #111827;
-  caret-color: #111827;
 }

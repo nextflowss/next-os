@@ -39,3 +39,25 @@ the native Vite build. Do not deploy the legacy root worker in place of this art
 The scoped control keeps device opt-out visible when the tenant enrollment gate
 is closed, provided the native subscription registry is configured. Opening
 the gate and delivering notifications remain separate concerns.
+
+
+### Private recovery-only runtime
+
+The optional `pushOptOut: true` setting in the isolated `nextos_migration_*`
+private runtime restores authenticated opt-out for existing device records. It
+is incompatible with Stripe sandbox. The launcher reads a protected
+`key-push` credential (64 lowercase hex characters), checks that the existing
+operational role can update the fields needed by this path and cannot
+activate the gate, reassign subscriptions or delete them, and never enables enrollment even
+if a reviewed database already has a true gate. No VAPID key, network request,
+new database role or ACL grant is added. Use only the same separately managed
+registry key that created the existing endpoint hashes; generating a replacement
+key will not recover them. No record may be copied or exported to recover a lost key.
+
+In a reviewed installation, add the credential using the existing systemd
+credential convention via an opt-in private service override; do not change the
+base service or the Docker credential mounts by default. Confirm same-origin
+opt-out, wrong-identity no-op, repeated opt-out no-op, no enrollment and no
+publication before approval. Disable the setting to revert the optional wiring;
+preserve existing rows and audit records. This does not implement a delivery
+worker or mark the full application ready.

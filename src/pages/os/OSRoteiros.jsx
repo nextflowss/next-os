@@ -16,10 +16,16 @@ import { clientDisplayName } from "@/lib/client-display";
 import useRoteiroDesktopViewport from "@/features/os/roteiros/useRoteiroDesktopViewport";
 import { fetchAICached, getCachedAIValue, invalidateAICache } from "@/features/os/roteiros/aiHistoryCache";
 import scheduleRoteiroRead from "@/services/ia/roteiro-read-scheduler";
+import { appParams } from "@/lib/app-params";
+import NativeRoteiroHistory from "@/features/os/roteiros/NativeRoteiroHistory";
 
 const EMPTY_CONTEXT = { clienteId: "", cicloId: "", pecaId: "" };
 
 export default function OSRoteiros() {
+  return appParams.nativeSession === true ? <NativeRoteiroHistory /> : <LegacyRoteiros />;
+}
+
+function LegacyRoteiros() {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedConversaId = searchParams.get("conversa") || "";
   const requestedClienteId = searchParams.get("cliente") || "";

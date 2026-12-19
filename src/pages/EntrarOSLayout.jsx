@@ -95,6 +95,7 @@ export default function EntrarOSLayout({ loading, action, backLink }) {
   );
 }
 
+/** @param {{type?: "button"|"submit"|"reset", onClick?: import("react").MouseEventHandler<HTMLButtonElement>, disabled?: boolean, expanded?: boolean, controls?: string, children?: import("react").ReactNode}} props */
 export function LoginPrimaryButton({ type = "button", onClick, disabled, expanded, controls, children = "Entrar" }) {
   return (
     <button
