@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
 import {derivePrivatePdfObjectId} from './native-private-portal-pdf.mjs';
-import {promoteReviewedClientPdf} from './native-portal-pdf-promotion.mjs';
+import {preflightReviewedClientPdfPromotion,promoteReviewedClientPdf} from './native-portal-pdf-promotion.mjs';
 
 const sha=x=>createHash('sha256').update(x).digest('hex');
 const approvedAt='2026-12-18T00:00:00.000Z';
@@ -15,7 +15,8 @@ const entry={...entryBase,objectId:derivePrivatePdfObjectId(entryBase)};
 const approval={candidateId:sha('qa-candidate'),proofSha256:sha('qa-proof'),objectId:entry.objectId,versionId,pinVersion,approvedAt};
 const encoded=value=>Buffer.from(JSON.stringify(value));
 
-function wired({acceptLock=true,inserted=true,allowReplay=false,readVault=bytes,record=approval,error,rollbackError}={}){
+function wired({acceptLock=true,inserted=true,allowReplay=false,readVault=bytes,record=approval,error,rollbackError,
+ database='nextos_portal_disposable_qa',preflightRows=[{status:'candidate_matches'}]}={}){
  const log=[];
  let released;
  const pool={async connect(){
@@ -23,6 +24,8 @@ function wired({acceptLock=true,inserted=true,allowReplay=false,readVault=bytes,
   return {release(e){released=e;log.push('release');},async query(sql,p){
    log.push({sql,p});
    if(sql==='ROLLBACK'&&rollbackError)throw rollbackError;
+   if(sql==='SELECT current_database() AS database')return {rows:[{database}]};
+   if(sql.startsWith('SELECT CASE'))return {rows:preflightRows};
    if(sql.includes('FOR UPDATE'))return {rows:acceptLock?[{pin_version:pinVersion}]:[]};
    if(sql.startsWith('INSERT')){
     if(error)throw error;
@@ -33,7 +36,7 @@ function wired({acceptLock=true,inserted=true,allowReplay=false,readVault=bytes,
   }};
  }};
  const promotionBytes=encoded(record);
- const options={pool,entry,promotionBytes,expectedPromotionSha256:sha(promotionBytes),
+ const options={pool,entry,promotionBytes,expectedPromotionSha256:sha(promotionBytes),expectedDatabase:'nextos_portal_disposable_qa',
   async readVaultPdf(id,scope){assert.equal(id,entry.objectId);assert.deepEqual(scope,entry);log.push('vault');return readVault;}};
  return {log,options,get released(){return released;}};
 }
@@ -94,4 +97,36 @@ test('failed database rollback marks the connection unusable and preserves the p
  const f=wired({error:original,rollbackError:rollback});
  await assert.rejects(promoteReviewedClientPdf(f.options),e=>e===original);
  assert.equal(f.released,rollback);
+});
+
+test('nominal preflight sees candidate, exact replay or blockage but never authorizes a write',async()=>{
+ for(const [preflightRows,status] of [
+  [[{status:'candidate_matches'}],'candidate_matches'],
+  [[{status:'already_recorded'}],'already_recorded'],
+  [[{status:'blocked'}],'blocked'],
+  [[],'blocked']
+ ]){
+  const f=wired({preflightRows});
+  assert.deepEqual(await preflightReviewedClientPdfPromotion(f.options),{status,authorizesPromotion:false});
+  assert.deepEqual(f.log.slice(0,2),['vault','open']);
+  const queries=f.log.filter(x=>x.sql);
+  assert.equal(queries[0].sql,'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  assert.equal(queries[2].sql,'SELECT current_database() AS database');
+  assert.match(queries[3].sql,/JOIN nextos_portal_pilot\.eligible_link/);
+  assert.match(queries[3].sql,/a\.pin_version=\$13::uuid/);
+  assert.ok(queries.every(({sql})=>!/(?:INSERT INTO|FOR UPDATE|COMMIT)/.test(sql)));
+  assert.deepEqual(f.log.slice(-2),[{sql:'ROLLBACK',p:undefined},'release']);
+ }
+});
+
+test('nominal preflight stops on the wrong database, unverified file or ambiguous match',async()=>{
+ const wrongDatabase=wired({database:'nextos_other'});
+ await assert.rejects(preflightReviewedClientPdfPromotion(wrongDatabase.options),/PRIVATE_PDF_PROMOTION_NOT_AUTHORIZED/);
+ assert.ok(!wrongDatabase.log.some(x=>x.sql?.includes('eligible_link')));
+ const unreadable=wired({readVault:null});
+ await assert.rejects(preflightReviewedClientPdfPromotion(unreadable.options),/PRIVATE_PDF_PROMOTION_NOT_AUTHORIZED/);
+ assert.ok(!unreadable.log.includes('open'));
+ const ambiguous=wired({preflightRows:[{status:'candidate_matches'},{status:'already_recorded'}]});
+ await assert.rejects(preflightReviewedClientPdfPromotion(ambiguous.options),/PRIVATE_PDF_PROMOTION_NOT_AUTHORIZED/);
+ assert.equal(ambiguous.log.at(-2).sql,'ROLLBACK');
 });

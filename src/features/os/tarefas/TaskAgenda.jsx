@@ -104,18 +104,21 @@ export function WeeklyTaskAgenda({ agenda = [], tarefas = [], clientes = [], cic
   );
 }
 
-export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = [], clientes = [], responsibleDirectory = [], open, onClose, onSaved, manualAgenda }) {
-  const isInternal = !task?.id && !event?.id && Boolean(manualAgenda?.projectId && manualAgenda?.profileId);
+export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = [], clientes = [], responsibleDirectory = [], open, onClose, onSaved, manualAgenda, internalOnly = false }) {
+  // Never fall through to legacy task creation if a signed capability is
+  // removed while the internal form is open.
+  const isInternal = !task?.id && !event?.id && (internalOnly || Boolean(manualAgenda?.projectId && manualAgenda?.profileId));
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const createdTaskRef = useRef(null);
   const saveIntentRef = useRef(null);
+  const internalProfileRef = useRef(isInternal ? manualAgenda?.profileId : null);
   const [form, setForm] = useState(() => ({
     titulo: isInternal ? "" : event?.titulo || task?.titulo || `Gravação · ${clientDisplayName(cliente)}`,
     tipo: isInternal ? "reuniao" : event?.tipo || task?.tipo || "gravacao",
     contexto_tipo: isInternal ? "projeto" : event?.ciclo_mensal_id || task?.ciclo_mensal_id ? "ciclo" : event?.projeto_id || task?.projeto_id ? "projeto" : "ciclo",
-    contexto_id: isInternal ? manualAgenda.projectId : event?.ciclo_mensal_id || task?.ciclo_mensal_id || event?.projeto_id || task?.projeto_id || "",
-    responsavel_id: isInternal ? manualAgenda.profileId : task?.responsavel_id || event?.responsavel_id || "",
+    contexto_id: isInternal ? "" : event?.ciclo_mensal_id || task?.ciclo_mensal_id || event?.projeto_id || task?.projeto_id || "",
+    responsavel_id: isInternal ? "" : task?.responsavel_id || event?.responsavel_id || "",
     prioridade: task?.prioridade || "normal",
     data: event?.data || task?.prazo || "",
     hora_inicio: event?.hora_inicio || "09:00",
@@ -127,15 +130,29 @@ export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = 
   const initialFormRef = useRef(form);
   if (!open) return null;
 
-  const set = (key, value) => setForm((current) => ({ ...current, [key]: value }));
   const isStandalone = !isInternal && !task?.id && !event?.id;
   const selectedCycle = form.contexto_tipo === "ciclo" ? ciclos.find((item) => item.id === form.contexto_id) : null;
-  const selectedProject = form.contexto_tipo === "projeto" ? projetos.find((item) => item.id === form.contexto_id) : null;
-  const eligibleInternalProjects = isInternal && Array.isArray(manualAgenda.projectIds)
-    ? projetos.filter(item => manualAgenda.projectIds.includes(item.id) && item.cliente_id)
-    : [];
-  const validInternalProject = !isInternal || Boolean(selectedProject?.cliente_id &&
-    (!Array.isArray(manualAgenda.projectIds) || eligibleInternalProjects.some(item => item.id === selectedProject.id)));
+  const approvedProjects = isInternal && manualAgenda?.projectId && manualAgenda?.profileId
+    && manualAgenda.profileId === internalProfileRef.current
+    ? new Set(Array.isArray(manualAgenda.projectIds) ? manualAgenda.projectIds : [manualAgenda.projectId])
+    : new Set();
+  const eligibleInternalProjects = projetos.filter(item => approvedProjects.has(item.id) && item.cliente_id && item.arquivado !== true);
+  const firstAvailableProject = eligibleInternalProjects.find(item => item.id === manualAgenda?.projectId) ?? eligibleInternalProjects[0];
+  // Resolve the visible default after the project read. Once the user explicitly
+  // chooses, a changed authorization must not silently switch the destination.
+  const internalProjectId = form.contexto_id || firstAvailableProject?.id || "";
+  const selectedInternalProject = eligibleInternalProjects.find(item => item.id === internalProjectId);
+  const selectedProject = isInternal ? selectedInternalProject
+    : form.contexto_tipo === "projeto" ? projetos.find((item) => item.id === form.contexto_id) : null;
+  const validInternalProject = !isInternal || Boolean(selectedInternalProject);
+  const showInternalProjectSelect = isInternal && (eligibleInternalProjects.length > 1
+    || Boolean(internalProjectId && !selectedInternalProject && eligibleInternalProjects.length));
+  const set = (key, value) => setForm((current) => ({
+    ...current,
+    // Editing pins the displayed context so a later grant/list refresh does not move the draft.
+    ...(isInternal && !current.contexto_id && internalProjectId ? { contexto_id: internalProjectId } : {}),
+    [key]: value,
+  }));
   const contextClient = clientes.find((item) => item.id === (selectedCycle?.cliente_id || selectedProject?.cliente_id)) || cliente;
   const linkedResponsibleNames = task
     ? taskResponsibleNames(task, responsibleDirectory)
@@ -175,7 +192,7 @@ export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = 
         ciclo_mensal_id: linkedTask?.ciclo_mensal_id || event?.ciclo_mensal_id || "",
         projeto_id: isInternal ? selectedProject.id : linkedTask?.projeto_id || event?.projeto_id || "",
         tarefa_id: event?.tarefa_id || linkedTask?.id || "",
-        responsavel_id: linkedTask?.responsavel_id || form.responsavel_id || event?.responsavel_id || "",
+        responsavel_id: isInternal ? manualAgenda.profileId : linkedTask?.responsavel_id || form.responsavel_id || event?.responsavel_id || "",
       };
       const editable = new Set(["titulo", "tipo", "data", "hora_inicio", "hora_fim", "local", "observacoes", "status"]);
       const operationData = event?.id ? Object.fromEntries(Object.entries(data).filter(([field, value]) =>
@@ -215,8 +232,9 @@ export function AgendaTaskModal({ task, event, cliente, ciclos = [], projetos = 
       <div className="mx-auto my-4 max-h-[calc(100dvh-2rem)] w-full max-w-xl overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-6 touch-pan-y" onClick={(e) => e.stopPropagation()}>
         <div className="mb-5 flex items-center justify-between"><div><h2 className="text-xl font-black text-foreground">{isInternal ? "Novo compromisso interno" : event?.id ? "Editar agendamento" : isStandalone ? "Nova tarefa agendada" : "Adicionar nova data"}</h2>{(contextClient || cliente) ? <p className="text-sm text-muted-foreground">{clientDisplayName(contextClient || cliente)}</p> : null}</div><button type="button" onClick={onClose}><X className="h-5 w-5 text-muted-foreground" /></button></div>
         <div className="space-y-3">
-          {isInternal && eligibleInternalProjects.length > 1 ? <label className="block text-xs uppercase tracking-wider text-muted-foreground">
-            Projeto<select value={form.contexto_id} onChange={(event) => set("contexto_id", event.target.value)} className={`${inputClass} mt-1`}>
+          {showInternalProjectSelect ? <label className="block text-xs uppercase tracking-wider text-muted-foreground">
+            Projeto<select value={selectedInternalProject?.id || ""} onChange={(event) => set("contexto_id", event.target.value)} className={`${inputClass} mt-1`}>
+              {!selectedInternalProject ? <option value="" disabled>Selecione um projeto autorizado</option> : null}
               {eligibleInternalProjects.map(item => <option key={item.id} value={item.id}>{item.nome_projeto || item.titulo || "Projeto vinculado"}</option>)}
             </select>
           </label> : null}

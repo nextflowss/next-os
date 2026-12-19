@@ -25,7 +25,16 @@ test('signed lot stays closed without a flag and rejects mixed rollout settings'
 
 test('signed Agenda and contract policy persists across qualified targets without opening the queues',async t=>{
  const pg=new PGlite();t.after(()=>pg.close());
- const db={query:async (sql,params)=>{const r=await pg.query(sql,params);return {...r,rowCount:r.affectedRows??r.rows.length};}};
+ let changePlanBefore;
+ const db={query:async (sql,params)=>{
+  // Simulate a changed authoritative workspace between two SQL stages
+  // without changing production or depending on process-local timing.
+  if(changePlanBefore&&sql.startsWith(changePlanBefore)){
+   changePlanBefore=undefined;
+   await pg.query('UPDATE nextos_native.operational_company SET payload=payload||$2::jsonb WHERE company_id=$1',[tenant,'{"plano":"start"}']);
+  }
+  const r=await pg.query(sql,params);return {...r,rowCount:r.affectedRows??r.rows.length};
+ }};
  for(const name of ['schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-crm-lifecycle-schema','native-operational-schema','native-module-lifecycle-schema','native-project-completion-schema','native-push-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-daily-scheduler-schema','native-maintenance-schema','native-agenda-schema'])
   await pg.exec(await readFile(new URL('./'+name+'.sql',import.meta.url),'utf8'));
  await db.query('INSERT INTO nextos_native.operational_company(company_id,payload,read_ready,manual_task_ready) VALUES($1,$2::jsonb,true,true)',[tenant,JSON.stringify({id:tenant,nome:'QA',status:'ativa',arquivado:false,plano:'business'})]);
@@ -86,6 +95,17 @@ test('signed Agenda and contract policy persists across qualified targets withou
  assert.equal(agenda.googleSync.status,'local_only');
  assert.equal((await call('production',event)).record.id,agenda.record.id);
  assert.equal((await call('admin',note)).idempotentReplay,true);
+ for(const [statement,status] of [['INSERT INTO nextos_native.module_lifecycle_command',409],['UPDATE nextos_native.operational_record',503]]){
+  changePlanBefore=statement;
+  await call('admin',{...note,note:'QA denied plan drift',expectedRevision:'2',commandId:randomUUID()},status);
+  assert.equal(changePlanBefore,undefined);
+  const stored=(await db.query("SELECT payload,revision::text FROM nextos_native.operational_record WHERE company_id=$1 AND resource='Contrato' AND record_id='contract'",[tenant])).rows[0];
+  assert.equal(stored.payload.observacoes,note.note);
+  assert.equal(stored.revision,'2');
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM nextos_native.module_lifecycle_command WHERE company_id=$1 AND resource='Contrato'",[tenant])).rows[0].n,1);
+  assert.equal((await db.query("SELECT payload->>'plano' AS plan FROM nextos_native.operational_company WHERE company_id=$1",[tenant])).rows[0].plan,'business');
+ }
+
  assert.deepEqual((await call('production',{operation:'resolve_current_access'})).nativeManualAgenda.projectIds,['project','project-two']);
  assert.equal((await call('admin',{...note,id:'contract-two',commandId:randomUUID()})).revision,'2');
  assert.equal((await call('production',{...event,commandId:'agenda-local:'+randomUUID(),data:{...event.data,projeto_id:'project-two'}})).googleSync.status,'local_only');

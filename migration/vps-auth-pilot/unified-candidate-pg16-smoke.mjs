@@ -619,7 +619,7 @@ try {
  }
  if(process.env.NEXTOS_QA_ORIGINAL_CHROME||process.env.NEXTOS_QA_ORIGINAL_UI_DIR){
   if(!process.env.NEXTOS_QA_ORIGINAL_CHROME||!process.env.NEXTOS_QA_ORIGINAL_UI_DIR)throw Error('Both original-browser QA settings required');
-  const {checkOriginalFinanceInChromium,checkOriginalDeliveriesInChromium,checkOriginalOperationalReadsInChromium,checkOriginalProjectTaskLinkInChromium}=await import('./original-finance-browser-qa.mjs');
+  const {checkOriginalFinanceInChromium,checkOriginalDeliveriesInChromium,checkOriginalOperationalReadsInChromium,checkOriginalProjectTaskLinkInChromium,checkOriginalInternalAgendaInChromium}=await import('./original-finance-browser-qa.mjs');
   const {loadNativeStaffUi}=await import('./native-staff-ui.mjs');
   for(const [id,title,nature,direction,value,due] of [
    ['ui-account-a','UI Conta A','conta_receber','entrada',100,'2026-12-01'],
@@ -735,6 +735,30 @@ try {
   assert.equal((await q("SELECT count(*)::int AS n FROM nextos_native.module_lifecycle_command WHERE company_id='QA-A' AND resource='Tarefa' AND action='create' AND actor_id='qa-original-ui-admin' AND record_id=ANY($1::text[]) AND command_id LIKE 'native_project_task:%'",[linked.map(r=>r.record_id)])).rows[0].n,2);
   assert.equal((await q("SELECT write_ready FROM nextos_native.module_lifecycle_gate WHERE company_id='QA-A' AND resource='Tarefa'")).rows[0].write_ready,false);
   console.log('NEXTOS_ORIGINAL_PROJECT_TASK_LINK_CHROMIUM_PG16_OK');
+  const agendaTitle='Compromisso interno QA navegador',agendaDay=new Date().toISOString().slice(0,10);
+  await q("INSERT INTO nextos_native.agenda_gate VALUES('QA-A',false)");
+  try{
+   handler=await createUnifiedCandidate({...config,
+    nativeStaffAssets:await loadNativeStaffUi({dist:process.env.NEXTOS_QA_ORIGINAL_UI_DIR}),
+    operational:{...config.operational,manualAgendaAuthorization:projectTaskLifecycleAuthorization},
+   });
+   await checkOriginalInternalAgendaInChromium({origin,cert,chrome:process.env.NEXTOS_QA_ORIGINAL_CHROME,cookie:opUiCookie,
+    projectName:'UI Projeto Ativo',title:agendaTitle,day:agendaDay,
+   });
+   const rows=(await q("SELECT record_id,company_id,payload FROM nextos_native.operational_record WHERE payload->>'titulo'=$1",[agendaTitle])).rows;
+   assert.equal(rows.length,1);
+   const {record_id:agendaId,company_id:company,payload}=rows[0];
+   assert.equal(company,'QA-A');assert.equal(payload.projeto_id,taskProjectId);assert.equal(payload.cliente_id,taskClientId);
+   assert.equal(payload.responsavel_id,uiProfile.id);assert.equal(payload.data,agendaDay);
+   assert.ok(!payload.ciclo_mensal_id&&!payload.tarefa_id&&!payload.peca_conteudo_id);
+   assert.equal((await q("SELECT count(*)::int AS n FROM nextos_native.agenda_command WHERE company_id='QA-A' AND agenda_id=$1 AND action='create' AND command_id LIKE 'native_manual_agenda:%'",[agendaId])).rows[0].n,1);
+   assert.equal((await q("SELECT count(*)::int AS n FROM nextos_native.calendar_sync_job WHERE company_id='QA-A' AND agenda_id=$1",[agendaId])).rows[0].n,0);
+   assert.equal((await q("SELECT write_ready FROM nextos_native.agenda_gate WHERE company_id='QA-A'")).rows[0].write_ready,false);
+   console.log('NEXTOS_ORIGINAL_INTERNAL_AGENDA_CHROMIUM_PG16_OK');
+  }finally{
+   handler=standardHandler;
+   await q("DELETE FROM nextos_native.agenda_gate WHERE company_id='QA-A' AND NOT write_ready");
+  }
   assert.equal((await call('/pilot/staff/logout',{method:'POST',cookie:opUiCookie})).status,200);
  }
  // Exercise the workers under separate nonlogin, nonowner roles in the

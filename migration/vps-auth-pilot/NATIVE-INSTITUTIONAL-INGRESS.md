@@ -59,3 +59,26 @@ da projeção, montagem no candidato real e homologação Traefik/TLS. Contato,
 quiz, checkout, pool/DB, integrações e readiness operacional não são deste lote.
 
 Teste do módulo: node --test migration/vps-auth-pilot/native-institutional-ingress.test.mjs.
+
+## Fragmento Traefik reproduzível para canário local
+
+Use um processo Traefik separado, com o entrypoint **`nextos-institutional-qa`**
+ligado exclusivamente a loopback (inclusive o listener institucional HTTPS
+na mesma rede/namespace). Não reutilize o File provider observado pelo
+proxy público. Monte a CA do **upstream de QA**, somente leitura, em
+`/run/nextos-institutional-qa/root-ca.pem`; o certificado da conexão
+navegador → Traefik continua separado. Com listener na porta de QA 52000:
+
+```sh
+node migration/vps-auth-pilot/native-institutional-traefik-qa.mjs \
+  --isolated-qa www.nextflowss.com 52000 > /CAMINHO_ISOLADO/site-qa.toml
+```
+
+O fragmento usa o contrato de rotas existente, não define prioridade ou
+resolver público e exige HTTPS verificado até o upstream. A porta precisa
+ser alta (49152–65535), destino fixo em loopback. As rotas de conta,
+checkout, portal e prontidão não são configuradas. A geração do TOML não
+ativa serviços nem aprova qualquer projeção de dados. Não mover esse
+arquivo para a configuração de produção. Para homologar o proxy real,
+execute com a versão Traefik aprovada no canário, confira os donos das
+rotas, ausência de credenciais no upstream e rejeição de CA incorreta.

@@ -248,6 +248,30 @@ export async function checkOriginalProjectTaskLinkInChromium({origin,cert,chrome
  }});
 }
 
+export async function checkOriginalInternalAgendaInChromium({origin,cert,chrome,cookie,projectName,title,day}){
+ await chromium({origin,cert,chrome,cookie,run:async({send,viewport,wait,click,setField,byText})=>{
+  const url=origin+'/os/tarefas?view=agenda';
+  const create=byText('Novo compromisso interno');
+  await viewport(390,844);
+  await send('Page.navigate',{url});
+  await wait(`document.readyState==="complete"&&document.body?.innerText?.includes('Agenda da semana')&&Boolean(${create})`,'signed internal Agenda capability');
+  await click(create);
+  const form='document.querySelector(".os-modal-overlay")';
+  const field=(label,type)=>`Array.from((${form})?.querySelectorAll('label')||[]).find(e=>e.firstChild?.textContent?.trim()===${JSON.stringify(label)})?.querySelector(${JSON.stringify(type)})`;
+  await wait(`(${form})?.innerText?.includes(${JSON.stringify(projectName)})`,'verified project present');
+  await setField(field('Título','input'),title);
+  await setField(field('Data','input[type=date]'),day);
+  const submit=byText('Salvar compromisso',`(${form})`);
+  await wait(`(${submit})?.disabled===false`,'internal agenda ready');
+  await click(submit);
+  const present=`document.body?.innerText?.includes(${JSON.stringify(title)})`;
+  await wait(`!(${form})&&Boolean(${present})`,'confirmed internal event in the agenda');
+  await viewport(1366,768);
+  await send('Page.reload',{ignoreCache:true});
+  await wait(`document.body?.innerText?.includes('Agenda da semana')&&Boolean(${present})`,'internal event survives reload on desktop');
+ }});
+}
+
 export async function checkOriginalProjectCompletionInChromium({origin,cert,chrome,cookie,projectId,concurrentUpdate,verifyRejected}){
  await chromium({origin,cert,chrome,cookie,run:async({send,evaluate,viewport,wait,click,setField})=>{
   const url=origin+'/os/projetos?projeto='+encodeURIComponent(projectId);

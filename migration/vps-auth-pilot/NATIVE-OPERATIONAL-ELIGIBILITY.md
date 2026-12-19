@@ -44,3 +44,15 @@ Teste local:
 `node --test migration/vps-auth-pilot/native-operational-eligibility.test.mjs migration/vps-auth-pilot/native-operational-policy.test.mjs migration/vps-auth-pilot/native-contract-note-fence.test.mjs migration/vps-auth-pilot/native-staff-capacity.test.mjs`.
 Os testes usam fixtures locais e o verificador de assinatura existente;
 não substituem validação de sessão Google, VPS ou PostgreSQL real.
+
+## Proteção aplicada no runtime: observação do contrato
+
+A observação interna continua limitada às autorizações assinadas vigentes
+ou à indicação nominal compatível. Ao ler ou alterar, a verificação SQL
+compara o plano canônico usado para avaliar o perfil com o plano atual
+da mesma empresa. A comparação é repetida no recibo e no UPDATE; se o
+plano mudar antes de uma dessas etapas, o comando falha e a transação
+não confirma recibo nem edição. O formato da autorização, o fingerprint
+de repetição, o escopo do módulo e as permissões SQL permanecem iguais.
+Isso não introduz a exigência de uma nova assinatura de plano por si
+só nem conecta o avaliador de revisão independente ao runtime.
