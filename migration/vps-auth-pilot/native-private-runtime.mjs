@@ -378,7 +378,7 @@ export async function createPrivateHandler({origin,pools,keys,google,firstAccess
   staffKeys:{auditKey:keys.audit,limiterKey:keys.limiter},identifierKey:keys.identifier,
   portalKey:keys.portal.toString('hex'),portalCrypto,
   crmEdit:{withTransaction:privateTransaction(pools.crm),key:keys.crm},
-  operational:{withTransaction:privateTransaction(pools.operational),key:keys.operational,requireFinanceNomination:true,companyIdentityRead,crmDuplicateMarkerAuthorization,projectTaskLifecycleAuthorization,manualAgendaAuthorization,contractNoteAuthorization,catalogDraftMetadataAuthorization,operationalPolicy,
+  operational:{withTransaction:privateTransaction(pools.operational),key:keys.operational,threeStageEnabled:false,requireFinanceNomination:true,companyIdentityRead,crmDuplicateMarkerAuthorization,projectTaskLifecycleAuthorization,manualAgendaAuthorization,contractNoteAuthorization,catalogDraftMetadataAuthorization,operationalPolicy,
     ...(cycleRelease===undefined?{}:{cycleReconciliationQa:cycleRelease}),
     ...(displayFunction===undefined?{}:{staffDisplayCapability:displayFunction.capability}),
     ...(contractMetadata===undefined?{}:{contractVersionMetadata:contractMetadata}),
