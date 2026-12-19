@@ -194,6 +194,29 @@ export const authorizedDataService = {
     }
     return batchedListResource(resource, sort, String(cycleId));
   },
+  /** @param {{empresaId:string, accessScope:string, cycleId?:string}} selection */
+  async listNativeRoteiroHistory({ empresaId, accessScope, cycleId }) {
+    const assertScope = () => {
+      if (appParams.nativeSession !== true || typeof empresaId !== "string" ||
+          !/^[A-Za-z0-9_-]{1,120}$/.test(empresaId) || !accessScope ||
+          getOperationalAccessScope() !== accessScope) {
+        throw new Base44FunctionError("Não foi possível confirmar o acesso ao histórico.", {
+          status: 403, code: "ROTEIRO_HISTORY_SCOPE_CHANGED",
+        });
+      }
+    };
+    assertScope();
+    if (cycleId !== undefined && (typeof cycleId !== "string" || !/^[A-Za-z0-9_-]{1,100}$/.test(cycleId))) {
+      throw new Base44FunctionError("Ciclo inválido.", { status: 400, code: "INVALID_OPERATIONAL_FILTER" });
+    }
+    const result = await invoke("nextosAuthorizedData", {
+      operation: "list_resources", empresaId, resources: ["RoteiroGeracao"],
+      sort: { RoteiroGeracao: "-gerado_em" },
+      ...(cycleId ? { filters: { RoteiroGeracao: { ciclo_mensal_id: cycleId } } } : {}),
+    });
+    assertScope();
+    return requireRecords(result?.resources?.RoteiroGeracao);
+  },
   async listRelatedRecords(resource, field, value, sort = "-created_date") {
     const result = await invoke("nextosAuthorizedData", {
       operation: "list_related_records", resource, field, value, sort,
