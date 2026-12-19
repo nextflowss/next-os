@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { queryClientInstance } from "@/lib/query-client";
 import { toast } from "sonner";
 import { AlertTriangle, CalendarDays, ChevronDown, Columns3, Copy, ExternalLink, FolderOpen, PackageOpen, X } from "lucide-react";
@@ -7,6 +7,8 @@ import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/shared/PageSt
 import { PecaModal } from "@/features/os/pecas/PecaModal";
 import { NativeProjectPieceMetadata, canOpenNativePieceMetadata } from "@/features/os/pecas/NativeProjectPieceMetadata";
 import { appParams } from "@/lib/app-params";
+import NativeDeliverableDetails from "@/features/os/pecas/NativeDeliverableDetails";
+import { buildNativeDeliveryDetails, deliverableCycleHistoryRoute, nativeDeliveryPiece } from "@/features/os/pecas/native-deliverable-details";
 import { PhotoAlbumLink } from "@/features/os/pecas/PhotoAlbumLink";
 import { normalizePecaStatus, normalizePecaStatusRecord, PECA_STATUS_OPTIONS } from "@/features/os/pecas/peca.schema";
 import { usePecasPageData, useResponsibleDirectory, useResumePieceAutomaticStatusMutation } from "@/hooks/next-os/useNextOS";
@@ -125,7 +127,12 @@ function compactBundleContext(bundle) {
 }
 
 export default function OSPecas() {
-  const { canPerform, empresaId } = useAuth();
+  const { canPerform, empresaId, user, switchingWorkspace } = useAuth();
+  const nativeMode = appParams.nativeSession === true;
+  const legacyCanCreate = !nativeMode && canPerform("create", "PecaConteudo");
+  const legacyCanEdit = !nativeMode && canPerform("update", "PecaConteudo");
+  const canReadNative = nativeMode && !switchingWorkspace && Boolean(empresaId && user?.id) && canPerform("read", "PecaConteudo");
+  const canReadHistory = canReadNative && canPerform("read", "RoteiroGeracao");
   const [searchParams, setSearchParams] = useSearchParams();
   const cycleFilter = searchParams.get("ciclo") || "";
   const projectFilter = searchParams.get("projeto") || "";
@@ -142,6 +149,8 @@ export default function OSPecas() {
   const [dateTo, setDateTo] = useState("");
   const [selectedPeca, setSelectedPeca] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [nativeTarget, setNativeTarget] = useState(null);
+  useEffect(() => { setNativeTarget(null); }, [empresaId, user?.id, switchingWorkspace]);
   const [metadataTarget, setMetadataTarget] = useState(null);
   const metadataPreview = appParams.nativeSession === true && import.meta.env.VITE_NEXTOS_PROJECT_PIECE_METADATA_PREVIEW === "true";
   useEffect(() => { setMetadataTarget(null); }, [empresaId]);
@@ -157,6 +166,21 @@ export default function OSPecas() {
     pecas, ciclos, projetos, clientes, tarefas, isLoading, isFetching, error, refetchAll, partialErrors, usingCachedPecas,
     getClienteById, getCicloById, getContratoById, getProjetoById,
   } = usePecasPageData();
+
+  const selectedNativePiece = !error && canReadNative && nativeTarget?.empresaId === empresaId
+    && nativeTarget.identity === user?.id ? nativeDeliveryPiece(pecas, {
+      empresaId, id: nativeTarget.id, cycleId: cycleFilter, projectId: projectFilter,
+    }) : null;
+  const nativeCycle = selectedNativePiece ? getCicloById(selectedNativePiece.ciclo_mensal_id) : null;
+  const nativeProject = selectedNativePiece ? getProjetoById(selectedNativePiece.projeto_id) : null;
+  const nativeDetails = selectedNativePiece ? buildNativeDeliveryDetails({
+    piece: selectedNativePiece,
+    empresaId,
+    cycle: nativeCycle,
+    project: nativeProject,
+    client: getClienteById(selectedNativePiece.cliente_id || nativeCycle?.cliente_id || nativeProject?.cliente_id),
+    responsibleName: responsibleIdentity(selectedNativePiece, responsibleDirectory).name,
+  }) : null;
 
   const today = currentLocalDate();
 
@@ -222,7 +246,7 @@ export default function OSPecas() {
   }), [statusFilter]);
 
   const selectedBundle = useMemo(() => bundles.find((bundle) => bundle.key === selectedBundleKey) || null, [bundles, selectedBundleKey]);
-  const selectedBundleRoteirosUrl = useMemo(() => driveFolderHref(selectedBundle?.ciclo?.driveRoteirosFolderId), [selectedBundle]);
+  const selectedBundleRoteirosUrl = nativeMode ? "" : driveFolderHref(selectedBundle?.ciclo?.driveRoteirosFolderId);
 
   useEffect(() => {
     if (!autoOpenCycleBundle || !cycleFilter) return;
@@ -234,13 +258,23 @@ export default function OSPecas() {
 
   useEffect(() => {
     if (!pieceDeepLink || !pecas.length) return;
+    if (nativeMode) {
+      if (!canReadNative || error) return;
+      const piece = nativeDeliveryPiece(pecas, { empresaId, id: pieceDeepLink, cycleId: cycleFilter, projectId: projectFilter });
+      if (!piece) return;
+      setViewMode("board");
+      if (piece.ciclo_mensal_id) setSelectedBundleKey(cycleBundleKey(piece.ciclo_mensal_id));
+      setNativeTarget((prior) => prior?.id === piece.id && prior.empresaId === empresaId && prior.identity === user?.id
+        ? prior : { id: piece.id, empresaId, identity: user?.id });
+      return;
+    }
     const piece = pecas.find((item) => String(item.id) === String(pieceDeepLink));
     if (!piece) return;
     setViewMode("board");
     if (piece.ciclo_mensal_id) setSelectedBundleKey(cycleBundleKey(piece.ciclo_mensal_id));
     setSelectedPeca(piece);
     setModalOpen(true);
-  }, [pieceDeepLink, pecas]);
+  }, [pieceDeepLink, pecas, nativeMode, canReadNative, error, cycleFilter, projectFilter, empresaId, user?.id]);
 
   const handleBoardPointerDown = (event) => {
     boardGestureRef.current = {
@@ -314,7 +348,24 @@ export default function OSPecas() {
 
   const handleCreate = () => { setSelectedPeca(null); setModalOpen(true); };
   const handleCreateAtDate = (date) => { setSelectedPeca({ data_publicacao_prevista: date }); setModalOpen(true); };
-  const handleEdit = (peca) => { setSelectedPeca(peca); setModalOpen(true); };
+  const handleEdit = (peca) => {
+    if (nativeMode) {
+      if (canReadNative && !error && nativeDeliveryPiece(pecas, { empresaId, id: peca.id, cycleId: cycleFilter, projectId: projectFilter })) {
+        setNativeTarget({ id: peca.id, empresaId, identity: user?.id });
+      }
+      return;
+    }
+    setSelectedPeca(peca);
+    setModalOpen(true);
+  };
+  const closeNativeDetails = () => {
+    setNativeTarget(null);
+    if (pieceDeepLink) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("peca");
+      setSearchParams(next, { replace: true });
+    }
+  };
   const handleRescheduleBatch = async (pieces, newDate, oldDate) => {
     const queryKey = nextOsKeys.pecas();
     const previous = queryClient.getQueryData(queryKey);
@@ -419,7 +470,7 @@ export default function OSPecas() {
         monthLocked={Boolean(cycleFilter || projectFilter)}
         onRefresh={() => void refetchAll()}
         isFetching={isFetching}
-        canCreate={canPerform("create", "PecaConteudo")}
+        canCreate={legacyCanCreate}
         onCreate={handleCreate}
         activeFilters={(clienteFilter !== "todos" ? 1 : 0) + (responsavelFilter !== "todos" ? 1 : 0) + (statusFilter !== "ativos" ? 1 : 0) + (fileStatus !== "todos" ? 1 : 0) + (cycleFilter ? 1 : 0) + (projectFilter ? 1 : 0) + (activeMonth !== OPERATIONAL_WINDOW_KEY && !cycleFilter && !projectFilter ? 1 : 0)}
         onClearFilters={() => {
@@ -457,13 +508,14 @@ export default function OSPecas() {
             </select>
             <select aria-label="Arquivo final" value={fileStatus} onChange={(e) => setFileStatus(e.target.value)} className="col-span-2 w-full rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground">
               <option value="todos">Arquivo final: todos</option>
-              <option value="vinculado">Com link de arquivo final</option>
-              <option value="sem_vinculo">Sem link de arquivo final</option>
+              <option value="vinculado">{nativeMode ? "Com referência registrada" : "Com link de arquivo final"}</option>
+              <option value="sem_vinculo">{nativeMode ? "Sem referência registrada" : "Sem link de arquivo final"}</option>
             </select>
           </div>
           {cycleFilter || projectFilter ? <p className="mt-2 text-xs font-semibold text-next-cyan">{cycleFilter ? "Ciclo selecionado" : "Projeto selecionado"} — histórico preservado</p> : null}
       </EntregaveisToolbar>
 
+      {nativeMode ? <p className="mb-3 text-xs text-muted-foreground">Os entregáveis podem ser consultados. Alterações de status, agendamento e descoberta de arquivos ainda não estão disponíveis no Next OS nativo.</p> : null}
       <MetricGrid className="sm:grid-cols-4" items={[
           { label: "Total", value: visibleStats.total },
           { label: "Produção", value: visibleStats.producao },
@@ -509,8 +561,8 @@ export default function OSPecas() {
           responsibleDirectory={responsibleDirectory}
           onEdit={handleEdit}
           onCreateAtDate={handleCreateAtDate}
-          onRescheduleBatch={canPerform("update", "PecaConteudo") ? handleRescheduleBatch : undefined}
-          canCreate={canPerform("create", "PecaConteudo")}
+          onRescheduleBatch={legacyCanEdit ? handleRescheduleBatch : undefined}
+          canCreate={legacyCanCreate}
         />
       ) : filteredPecas.length === 0 ? <EmptyBlock message="Nenhum entregável neste filtro." /> : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4"
@@ -601,6 +653,9 @@ export default function OSPecas() {
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">{compactBundleContext(selectedBundle)}</p>
                 <p className="mt-1 text-xs text-muted-foreground">{selectedBundle.pieces.length} entregável(is) neste grupo</p>
+                {canReadHistory && selectedBundle.ciclo && deliverableCycleHistoryRoute(selectedBundle.ciclo.id) ? (
+                  <Link to={deliverableCycleHistoryRoute(selectedBundle.ciclo.id)} className="mt-3 inline-flex rounded-lg border border-next-pink/25 bg-next-pink/10 px-3 py-2 text-xs font-semibold text-next-pink">Histórico de roteiros do grupo</Link>
+                ) : null}
                 {selectedBundleRoteirosUrl ? (
                   <a href={selectedBundleRoteirosUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-2 rounded-xl border border-next-pink/25 bg-next-pink/10 px-3 py-2 text-xs font-semibold text-next-pink" title="Abrir a pasta de roteiros deste ciclo no Google Drive">
                     <FolderOpen className="h-4 w-4" /> Abrir roteiros
@@ -630,17 +685,17 @@ export default function OSPecas() {
                 const responsible = responsibleIdentity(peca, responsibleDirectory);
                 const progress = getDeliverableProgress(peca);
                 const pieceStatus = boardStatusForPiece(peca);
-                const finalMaterialUrl = safeExternalHref(peca.link_do_arquivo);
+                const finalMaterialUrl = nativeMode ? "" : safeExternalHref(peca.link_do_arquivo);
                 const isPhoto = peca.tipo_de_peca === "foto";
-                const canDiscoverAlbum = isPhoto && pieceStatus !== "cancelado" && canPerform("update", "PecaConteudo");
+                const canDiscoverAlbum = isPhoto && pieceStatus !== "cancelado" && legacyCanEdit;
                 const hasCaption = Boolean(String(peca.legenda_pronta || "").trim());
                 const isResuming = resumeAutomaticStatus.isPending && resumeAutomaticStatus.variables === peca.id;
                 return (
                   <article
                     key={peca.id}
-                    onClick={() => handleEdit(peca)}
-                    title="Clique no entregável para editar"
-                    className="cursor-pointer rounded-xl border border-border bg-secondary p-4 transition hover:border-next-pink/25 hover:bg-secondary/80"
+                    onClick={nativeMode ? undefined : () => handleEdit(peca)}
+                    title={nativeMode ? undefined : "Clique no entregável para editar"}
+                    className={`rounded-xl border border-border bg-secondary p-4 transition hover:border-next-pink/25 hover:bg-secondary/80 ${nativeMode ? "" : "cursor-pointer"}`}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
@@ -658,7 +713,7 @@ export default function OSPecas() {
                       </div>
                       <PieceStatusControl
                         status={pieceStatus}
-                        canEdit={canPerform("update", "PecaConteudo")}
+                        canEdit={legacyCanEdit}
                         onChange={(nextStatus) => handleQuickStatus(peca, nextStatus)}
                         pieceName={peca.nome_peca}
                       />
@@ -682,6 +737,10 @@ export default function OSPecas() {
                       </div>
                     ) : null}
 
+                    {canReadNative ? <button type="button" aria-haspopup="dialog" aria-label={`Ver detalhes de ${peca.nome_peca || "entregável"}`} onClick={() => handleEdit(peca)}
+                      className="mt-3 mr-2 rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground">
+                      Ver detalhes
+                    </button> : null}
                     {metadataPreview && empresaId && canPerform("update", "PecaConteudo") && canOpenNativePieceMetadata(peca) ? (
                       <button type="button" onClick={(event) => { event.stopPropagation(); setMetadataTarget({ empresaId, id: peca.id }); }}
                         className="mt-3 inline-flex rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground">
@@ -719,7 +778,7 @@ export default function OSPecas() {
                       </div>
                     ) : null}
 
-                    {(pieceStatus === "aprovado" || peca.status_override_ativo) ? (
+                    {(!nativeMode && (pieceStatus === "aprovado" || peca.status_override_ativo)) ? (
                       <div className="mt-3 flex flex-wrap gap-2 border-t border-border pt-3" onClick={(event) => event.stopPropagation()}>
                         {pieceStatus === "aprovado" ? (
                           <button
@@ -767,7 +826,9 @@ export default function OSPecas() {
           }}
         />
       ) : null}
-      <PecaModal
+      {nativeMode ? (
+        <NativeDeliverableDetails details={nativeDetails} onClose={closeNativeDetails} canReadHistory={canReadHistory} />
+      ) : <PecaModal
         open={modalOpen}
         onOpenChange={handleModalChange}
         peca={selectedPeca}
@@ -775,7 +836,7 @@ export default function OSPecas() {
         projetos={projetos}
         clientes={clientes}
         tarefas={tarefas}
-      />
+      />}
 
     </div>
   );
