@@ -26,7 +26,12 @@ export async function initializeNativeThreeStageCycle({db,scope,body,enabled=fal
  if(cycle?.tipo_producao!=='audiovisual'||cycle?.modelo_tarefas!=='tres_etapas_v1')throw fail(409,'CYCLE_NOT_OPTED_IN');
  const {rows:existing}=await db.query(`SELECT payload FROM nextos_native.operational_record
  WHERE company_id=$1 AND resource='Tarefa' AND payload->>'ciclo_mensal_id'=$2 FOR UPDATE`,[scope.company.id,body.cycleId]);
- if(existing.length)return {created:0,tasks:existing.map(r=>r.payload),legacy:true};
+ if(existing.length){
+  const tasks=existing.map(r=>r.payload);
+  const keys=new Set(tasks.map(t=>t.template_key));
+  const repeated=tasks.length===3&&STAGES.every(s=>keys.has('nextos-three-stage-v1:'+s.key));
+  return {created:0,tasks,legacy:!repeated,repeated};
+ }
  const tasks=[];
  for(let i=0;i<STAGES.length;i++){
   const stage=STAGES[i],taskId=randomUUID();
@@ -43,5 +48,5 @@ export async function initializeNativeThreeStageCycle({db,scope,body,enabled=fal
   if(inserted.rowCount!==1)throw fail(503,'TASK_WRITE_UNCONFIRMED');
   tasks.push(inserted.rows[0].payload);
  }
- return {created:3,tasks,legacy:false};
+ return {created:3,tasks,legacy:false,repeated:false};
 }
