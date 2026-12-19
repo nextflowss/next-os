@@ -374,3 +374,59 @@ describe("salvar tarefa pendente original na implantação nativa", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Salvar tarefa" })).toBeNull());
   });
 });
+
+describe("contexto nativo Projeto → Nova tarefa", () => {
+  function projectSnapshot(overrides = {}) {
+    const snapshot = data();
+    snapshot.Cliente = [{ id: "client-1", nome: "Cliente teste", empresa_id: "tenant" }];
+    snapshot.Projeto = [
+      { id: "project", nome_projeto: "Projeto QA", cliente_id: "client-1", empresa_id: "tenant", status: "em_andamento", arquivado: false, ...overrides },
+      { id: "other", nome_projeto: "Outro projeto", cliente_id: "client-1", empresa_id: "tenant", status: "planejamento", arquivado: false },
+    ];
+    return snapshot;
+  }
+
+  it("abre pelo projeto filtrado com o cliente canônico e grava só o vínculo escolhido", async () => {
+    mocks.canEdit = true;
+    mocks.params.nativeSession = true;
+    const snapshot = projectSnapshot();
+    mocks.read.mockImplementation(async resource => snapshot[resource]);
+    mocks.write.mockResolvedValue({ success: true, data: { id: "task-new", titulo: "Revisar briefing manual", projeto_id: "project", cliente_id: "client-1" } });
+    page(new QueryClient({ defaultOptions: { queries: { retry: false } } }), "/os/tarefas?projeto=project");
+    const add = await screen.findByRole("button", { name: "Nova tarefa" });
+    await waitFor(() => expect(add.disabled).toBe(false));
+    fireEvent.click(add);
+    const project = await screen.findByLabelText("Projeto One-Demand");
+    expect(project.value).toBe("project");
+    expect(project.disabled).toBe(true);
+    const client = screen.getByLabelText("Cliente");
+    expect(client.value).toBe("client-1");
+    expect(client.disabled).toBe(true);
+    expect(screen.getByLabelText("Ciclo / período").value).toBe("");
+    expect(screen.getByLabelText("Ciclo / período").disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Título *"), { target: { value: "Revisar briefing manual" } });
+    fireEvent.change(screen.getByLabelText("Prazo *"), { target: { value: "2026-12-22" } });
+    fireEvent.click(screen.getByRole("button", { name: "Responsável operacional *" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar tarefa" }));
+    await waitFor(() => expect(mocks.write).toHaveBeenCalledTimes(1));
+    expect(mocks.write).toHaveBeenCalledWith(expect.objectContaining({
+      projeto_id: "project", cliente_id: "client-1", ciclo_mensal_id: "", status: "pendente", responsavel_id: "profile",
+    }), { nativeTaskCommand: { commandId: expect.any(String), empresaId: "tenant", profileId: "profile" } });
+  });
+
+  it.each([
+    { empresa_id: "another-tenant" }, { arquivado: true }, { status: "concluido" }, { cliente_id: "unknown-client" },
+  ])("não oferece gravação no contexto inválido: %j", async overrides => {
+    mocks.canEdit = true;
+    mocks.params.nativeSession = true;
+    const snapshot = projectSnapshot(overrides);
+    mocks.read.mockImplementation(async resource => snapshot[resource]);
+    page(new QueryClient({ defaultOptions: { queries: { retry: false } } }), "/os/tarefas?projeto=project");
+    await screen.findByText("Não foi possível confirmar um projeto ativo e seu cliente nesta empresa. Limpe o filtro para continuar.");
+    const add = screen.getByRole("button", { name: "Nova tarefa" });
+    expect(add.disabled).toBe(true);
+    fireEvent.click(add);
+    expect(screen.queryByRole("button", { name: "Salvar tarefa" })).toBeNull();
+    expect(mocks.write).not.toHaveBeenCalled();
+  });
+});

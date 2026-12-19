@@ -50,6 +50,19 @@ export function changedTaskFields(initialForm, currentForm, lockedTask = null, c
     JSON.stringify(value) !== JSON.stringify(initial[field])));
 }
 
+const openProjectStatuses = new Set(["planejamento", "agendado", "em_andamento", "aprovacao"]);
+
+// Navigation IDs are an untrusted hint. Only use the confirmed canonical
+// project/client rows from the active workspace. Server checks still apply.
+export function taskProjectCreationContext(projectId, empresaId, projetos, clientes) {
+  if (!projectId || !empresaId) return null;
+  const project = projetos.find(row => row.id === projectId && row.empresa_id === empresaId &&
+    row.arquivado === false && openProjectStatuses.has(row.status));
+  if (!project?.cliente_id || !clientes.some(row => row.id === project.cliente_id &&
+    row.empresa_id === empresaId && row.arquivado !== true)) return null;
+  return { projeto_id: project.id, cliente_id: project.cliente_id, empresaId };
+}
+
 const pendingTaskMetadata = new Set(["titulo", "link_arquivo", "prazo", "prioridade", "checklist", "estimativa_horas", "descricao", "orcamento"]);
 
 // Only standalone project work in this rollout. Cycle/briefing/Drive and
