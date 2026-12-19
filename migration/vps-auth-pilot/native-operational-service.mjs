@@ -273,7 +273,7 @@ export function createNativeOperationalService({withTransaction,record,key,push,
      return Response.json({enabled:threeStageEnabled===true&&scope.company.three_stage_cycle_enabled===true&&profile.papel==='admin'&&canPerform(profile,'create','Tarefa')&&canPerform(profile,'read','CicloMensal')});
     }
     if(write==='three_stage'){
-     const payload=await initializeNativeThreeStageCycle({db,scope,body,enabled:threeStageEnabled});
+     const payload=await initializeNativeThreeStageCycle({db,scope,body,enabled:threeStageEnabled&&canPerform({...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true},'create','Tarefa')&&canPerform({...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true},'read','CicloMensal')});
      await record({action:'access',outcome:'allowed',actorId:scope.user.id,companyId:scope.company.id});
      return Response.json(payload);
     }
