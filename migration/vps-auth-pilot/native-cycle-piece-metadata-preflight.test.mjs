@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calculateCycle, legacyCycleHealth } from '../../base44/shared/production-cycle-calculation.ts';
 import { calculatePiece } from '../../base44/shared/production-piece-calculation.ts';
-import { evaluateCyclePieceEvidence } from './native-cycle-piece-metadata-preflight.mjs';
+import { evaluateCyclePieceEvidence, projectCyclePieceReconciliation } from './native-cycle-piece-metadata-preflight.mjs';
 
 const now=new Date('2026-12-18T13:00:00Z');
 const shared={empresa_id:'compA',arquivado:false,cliente_id:'clientA'};
@@ -121,4 +121,26 @@ test('single SQL scope: includes both task predicates, rejects other tenant and 
  const blocked=(await db.query(cyclePieceEvidenceSql,['compA','cycleA'])).rows[0];
  assert.deepEqual(blocked,{cycle:null,tasks:[],agenda:[],pieces:[],piece_tasks:{}});
  assert.equal(check(blocked).scope,'unconfirmed');
+});
+
+test('read-only projection confirms the current cycle via the canonical legacy client without exporting changes',()=>{
+ const row=fixture();
+ Object.assign(row.cycle,{contrato_id:'contractA',periodo_inicio:'2026-12-01',periodo_fim:'2026-12-31'});
+ row.contract={...shared,id:'contractA',status_contrato:'ativo',data_inicio:'2026-12-01',data_fim:'2026-12-31'};
+ row.client={id:'clientA',empresa_id:'compA',status:'ativo'};
+ row.gate=true;
+ delete row.cycle.status_recalculo_hash;
+ assert.equal(check(row).eligible,0);
+ const before=structuredClone(row);
+ const run=()=>projectCyclePieceReconciliation({company:'compA',cycleId:'cycleA',row,now});
+ assert.deepEqual(run(),{eligibleAfter:1,safePlan:true,gateOpen:true,block:null});
+ assert.deepEqual(row,before);
+ row.client.arquivado=null;
+ assert.deepEqual(run(),{eligibleAfter:0,safePlan:false,gateOpen:true,block:'CYCLE_CLIENT_CONTRACT_UNCONFIRMED'});
+ delete row.client.arquivado;
+ row.contract.empresa_id='compB';
+ assert.equal(run().block,'CYCLE_CURRENT_WINDOW_REQUIRED');
+ row.contract.empresa_id='compA';
+ row.cycle.status_do_ciclo='concluido';
+ assert.equal(run().block,'CYCLE_TERMINAL_OR_COST_REQUIRED');
 });

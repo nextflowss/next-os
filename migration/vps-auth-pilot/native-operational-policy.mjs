@@ -5,7 +5,9 @@ const own=(value,fields)=>value!==null&&typeof value==='object'&&Object.getProto
  Object.keys(value).length===fields.length&&fields.every(key=>Object.hasOwn(value,key));
 const id=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(v);
 const digest=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
-const roleFor={'agenda.internal.create':['admin','producao'],'contract.internal_note':['admin']};
+export const projectPieceMetadataOperation='piece.project_metadata';
+export const cyclePieceMetadataOperation='piece.cycle_metadata';
+const roleFor={'agenda.internal.create':['admin','producao'],'contract.internal_note':['admin'],[projectPieceMetadataOperation]:['admin','producao'],[cyclePieceMetadataOperation]:['admin']};
 const maxWindow=30*24*60*60;
 const error=()=>new Error('NATIVE_OPERATIONAL_POLICY_INVALID');
 function decode(text,max){
@@ -36,17 +38,23 @@ export function openNativeOperationalPolicy({envelope,verifyKey,origin,database,
   throw error();
  const grants=new Map();
  for(const g of policy.grants){
-  if(!own(g,['companyId','identityId','profileId','profileDigest','role','operation'])||
+  const cycleRequired=g?.operation===cyclePieceMetadataOperation;
+  const targetRequired=cycleRequired||g?.operation===projectPieceMetadataOperation;
+  if(!own(g,['companyId','identityId','profileId','profileDigest','role','operation',...(targetRequired?['pieceId']:[]),...(cycleRequired?['cycleId']:[])])||
     ![g.companyId,g.identityId,g.profileId].every(id)||!digest(g.profileDigest)||!Object.hasOwn(roleFor,g.operation)||
-    !roleFor[g.operation].includes(g.role))throw error();
-  const key=JSON.stringify([g.companyId,g.identityId,g.profileId,g.operation]);
+    !roleFor[g.operation].includes(g.role)||(targetRequired&&!id(g.pieceId))||(cycleRequired&&!id(g.cycleId)))throw error();
+  const key=JSON.stringify([g.companyId,g.identityId,g.profileId,g.operation,...(targetRequired?[g.pieceId]:[]),...(cycleRequired?[g.cycleId]:[])]);
   if(grants.has(key))throw error();
   grants.set(key,Object.freeze({...g}));
  }
- const lookup=({companyId,identityId,profileId,role,operation})=>{
+ const lookup=({companyId,identityId,profileId,role,operation,pieceId,cycleId})=>{
   const t=Math.floor(now()/1000);
   if(!Number.isSafeInteger(t)||t<policy.startsAt||t>=policy.expiresAt)return null;
-  const grant=grants.get(JSON.stringify([companyId,identityId,profileId,operation]));
+  const cycleRequired=operation===cyclePieceMetadataOperation;
+  const targetRequired=cycleRequired||operation===projectPieceMetadataOperation;
+  if(cycleRequired?!id(cycleId):cycleId!==undefined)return null;
+  if(targetRequired?!id(pieceId):pieceId!==undefined)return null;
+  const grant=grants.get(JSON.stringify([companyId,identityId,profileId,operation,...(targetRequired?[pieceId]:[]),...(cycleRequired?[cycleId]:[])]));
   return grant&&grant.role===role?grant:null;
  };
  return Object.freeze({lookup});

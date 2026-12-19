@@ -20,7 +20,7 @@ function verifiedSnapshot(result, id) {
   return result;
 }
 
-export function NativeProjectPieceMetadata({ empresaId, pieceId, onClose, onSaved }) {
+export function NativeProjectPieceMetadata({ empresaId, pieceId, cycleId, onClose, onSaved }) {
   const [record, setRecord] = useState(null);
   const [draft, setDraft] = useState({ tema_titulo: "", legenda_pronta: "" });
   const [loading, setLoading] = useState(true);
@@ -35,7 +35,7 @@ export function NativeProjectPieceMetadata({ empresaId, pieceId, onClose, onSave
   useEffect(() => {
     let current = true;
     mounted.current = true;
-    void invoke("get_project_piece_metadata", empresaId, pieceId)
+    void invoke("get_project_piece_metadata", empresaId, pieceId, cycleId ? { cycleId } : {})
       .then((response) => {
         if (!current) return;
         const result = verifiedSnapshot(response, pieceId);
@@ -49,7 +49,7 @@ export function NativeProjectPieceMetadata({ empresaId, pieceId, onClose, onSave
         if (current) setLoading(false);
       });
     return () => { current = false; mounted.current = false; };
-  }, [empresaId, pieceId, loadAttempt]);
+  }, [empresaId, pieceId, cycleId, loadAttempt]);
 
   const changes = Object.fromEntries(Object.entries(draft).filter(([name, value]) => record && record.record[name] !== value));
   const refresh = () => {
@@ -67,10 +67,10 @@ export function NativeProjectPieceMetadata({ empresaId, pieceId, onClose, onSave
     setSaving(true);
     setMessage("");
     try {
-      const signature = JSON.stringify([empresaId, pieceId, record.revision, changes]);
+      const signature = JSON.stringify([empresaId, pieceId, cycleId, record.revision, changes]);
       if (request.current?.signature !== signature) request.current = { signature, id: globalThis.crypto.randomUUID() };
       const result = verifiedSnapshot(await invoke("update_project_piece_metadata", empresaId, pieceId, {
-        commandId: request.current.id, expectedRevision: record.revision, data: changes,
+        ...(cycleId ? { cycleId } : {}), commandId: request.current.id, expectedRevision: record.revision, data: changes,
       }), pieceId);
       if (result.auditRecorded !== true) throw new Error("UNCONFIRMED_PIECE_METADATA");
       if (mounted.current) onSaved(result.record);

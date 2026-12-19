@@ -19,6 +19,7 @@ import {normalizeStaffDisplayEdit,readStaffDisplayNames,appendStaffDisplayEdit} 
 import {normalizeProjectPieceMetadata,runProjectPieceMetadata} from './native-project-piece-metadata.mjs';
 import {normalizeCycleProgressPreview,runCycleProgressPreview} from './native-cycle-progress-preview.mjs';
 import {nativeCommercialStaffLimit,nativeStaffCapacity} from './native-staff-capacity.mjs';
+import {projectPieceMetadataOperation,cyclePieceMetadataOperation} from './native-operational-policy.mjs';
 
 const scopePattern=/^[A-Za-z0-9_-]{1,120}$/;
 const tokenPattern=/^[A-Za-z0-9_-]{43}$/;
@@ -201,7 +202,7 @@ export function createNativeOperationalService({withTransaction,record,key,push,
  if(projectTaskLifecycleAuthorization!==undefined&&!validProjectTaskNomination(projectTaskLifecycleAuthorization))throw TypeError("Reviewed project task nomination required");
  if(manualAgendaAuthorization!==undefined&&!validProjectTaskNomination(manualAgendaAuthorization))throw TypeError("Reviewed manual agenda nomination required");
  if(operationalPolicy!==undefined&&(typeof operationalPolicy.lookup!=='function'||manualAgendaAuthorization!==undefined||contractNoteAuthorization!==undefined))throw TypeError('Exclusive signed operating policy required');
- const grantFor=(scope,operation)=>operationalPolicy?.lookup({companyId:scope.company.id,identityId:scope.user.id,profileId:scope.profile.id,role:scope.profile.papel,operation});
+ const grantFor=(scope,operation,target)=>operationalPolicy?.lookup({companyId:scope.company.id,identityId:scope.user.id,profileId:scope.profile.id,role:scope.profile.papel,operation,...target});
  const scoped=(grant,targetKey,targetId)=>grant===undefined||grant===null?undefined:{companyId:grant.companyId,identityId:grant.identityId,profileId:grant.profileId,profileDigest:grant.profileDigest,[targetKey]:targetId};
  const manualAgendaNomination=manualAgendaAuthorization===undefined?undefined:Object.freeze({...manualAgendaAuthorization});
  if(contractNoteAuthorization!==undefined&&!validContractNoteNomination(contractNoteAuthorization))throw TypeError('Reviewed contract note nomination required');
@@ -283,10 +284,25 @@ export function createNativeOperationalService({withTransaction,record,key,push,
      await record({action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId});
      return Response.json(payload);
     }
-    if(write==='cycle_progress_preview'||write==='project_piece_metadata'||write==='crm_marker'){
+    if(write==='project_piece_metadata'){
+     const getAuthorization=()=>grantFor(scope,body.cycleId?cyclePieceMetadataOperation:projectPieceMetadataOperation,{pieceId:body.id,cycleId:body.cycleId});
+     if(!operationalPolicy)throw fail(503,'PIECE_METADATA_NOT_READY');
+     if(!getAuthorization())throw fail(403,'FORBIDDEN');
+     if(body.operation==='update_project_piece_metadata'){
+      // Use the same transaction's company fence as CRM and project commands,
+      // then renew the actor's scope before reading or locking linked rows.
+      await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[body.empresaId]);
+      const check=await db.query(nativeScopeSql,[hash(token),body.empresaId]);
+      const renewed=check.rows.length===1?validatedScope(check.rows[0],body.empresaId):null;
+      if(!renewed||JSON.stringify(renewed)!==JSON.stringify(scope))throw fail(403,'FORBIDDEN');
+     }
+     const payload=await runProjectPieceMetadata({db,scope,body,key:secret,getAuthorization,token});
+     await record({action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId});
+     return Response.json(payload);
+    }
+    if(write==='cycle_progress_preview'||write==='crm_marker'){
      const payload=write==='cycle_progress_preview'
       ?await runCycleProgressPreview({db,scope,body})
-      :write==='project_piece_metadata'?await runProjectPieceMetadata({db,scope,body,key:secret})
       :await executeCrmDuplicateMarker({db,scope,body,key:secret,authorization:crmMarkerNomination});
      await record({action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId});
      return Response.json(payload);
@@ -559,6 +575,7 @@ export function createNativeOperationalService({withTransaction,record,key,push,
    }
    return await executeScoped(withTransaction);
   }catch(e){
+   if(write==='project_piece_metadata'&&['55P03','40P01','40001'].includes(e?.code))return reply(409,'CYCLE_GRAPH_BUSY_RETRY');
    if(write==='staff_display'&&e?.code==='40001')return reply(409,'NATIVE_DISPLAY_STALE');
    if(write==='crm_marker'&&e?.code==='40001')return reply(409,'CRM_MARKER_STALE');
    const status=[400,401,403,404,409,422].includes(e?.status)?e.status:503;

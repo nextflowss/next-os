@@ -97,3 +97,39 @@ protegido, socket autorizado ou equivalente). IDs, textos, links e linhas
 do banco transitam apenas no pipe privado local. Nada é salvo em disco pelo
 runner; a saída final só tem contagens e códigos fixos. Ferramenta de QA,
 não um binário ou rota a instalar no runtime.
+
+### Projeção do recálculo dentro da janela atual
+
+Para medir candidatos sem alterar o banco, use o mesmo pipeline acima com
+`plan-sql` e `plan-summarize`. O relatório aplica o plano original apenas em
+memória, checa a janela do ciclo e do contrato, e reavalia a saúde e os hashes
+do grafo resultante. A leitura reproduz a regra oficial de cliente legado
+sem campo de arquivamento; um valor explicitamente nulo não é tratado como
+campo ausente. Só contagens e motivos fixos aparecem na saída. Um gate ativo
+na cópia consultada não comprova identidade nem concede autorização.
+
+**VPS, 19/12/2026:** dos 13 ciclos e 74 peças conferidos, nenhuma peça estava
+pronta para edição. Sete ciclos terminais abrangiam 46 peças; os seis demais
+tinham 28 peças e recálculo pendente. Dois ciclos estavam na janela atual
+com gate ativo: a projeção do plano, sem persistir nada, deixou sete peças
+elegíveis para o próximo ensaio. As outras 11 janelas não estavam vigentes.
+Isso não aprova alteração em produção, não é paridade de Entregáveis e não
+autoriza reabrir ciclos encerrados ou criar lançamentos financeiros.
+
+### Candidata de edição restrita
+
+O editor de título/legenda aceita uma peça mensal apenas sob uma concessão
+`piece.cycle_metadata` assinada para a empresa, o administrador, o perfil,
+o ciclo e a peça exatos. A operação exige também o gate do recálculo já
+existente e sua função oficial de bloqueio. Sob o bloqueio da empresa e do
+grafo, revisa a janela e o contrato atuais, verifica os dois fluxos de tarefas
+e recusa qualquer deriva. Nunca executa recálculo financeiro, altera
+aprovações nem assume vínculo. O recálculo é uma ação separada e a edição
+fica vedada se não estiver coerente no momento da gravação. Dados pessoais
+e textos não entram no recibo. Não existe autorização por flag.
+
+`VITE_NEXTOS_CYCLE_PIECE_METADATA_PREVIEW=true` só expõe o editor no build de
+homologação e não é necessário no build normal. Nenhuma migração nova de
+produção está implícita. Exige PostgreSQL isolado com a função de autorização
+real, fluxo Chromium dedicado, canário no Traefik e concessão nominal antes
+de ativar. Reverter desliga a flag e a autorização, sem apagar recibos.

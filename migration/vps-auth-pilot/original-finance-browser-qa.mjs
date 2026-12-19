@@ -36,7 +36,7 @@ async function poll(fn,label,ms=20000){
  while(Date.now()<until){const value=await fn();if(value)return value;await pause(150);}
  throw Error('Chromium QA timed out: '+label);
 }
-async function chromium({origin,cert,chrome,cookie,run}){
+export async function chromium({origin,cert,chrome,cookie,run}){
  const target=new URL(origin);assert.equal(target.hostname,'localhost');
  if(cookie!==undefined)assert.match(cookie,/^__Host-nextos_staff=[A-Za-z0-9_-]{43}$/);
  const profile=await mkdtemp(join(tmpdir(),'nextos-original-browser-'));
@@ -175,6 +175,39 @@ export async function checkOriginalDeliveriesInChromium({origin,cert,chrome,cook
   await send('Page.reload',{ignoreCache:true});
   await wait(standalone,'standalone delivery after reload');
   console.log('NEXTOS_ORIGINAL_CYCLE_AND_STANDALONE_CHROMIUM_OK');
+ }});
+}
+
+export async function checkOriginalPieceMetadataInChromium({origin,cert,chrome,cookie,pieceName,initial,updated,projectId}){
+ await chromium({origin,cert,chrome,cookie,run:async({send,viewport,wait,click,setField,byText})=>{
+  const dialog=`document.querySelector('[role="dialog"]')`;
+  const field=selector=>'('+dialog+'?.querySelector('+JSON.stringify(selector)+'))';
+  const route=origin+'/os/pecas?mes=sem_ciclo&projeto='+encodeURIComponent(projectId);
+  const open=byText('Editar tema e legenda');
+  const bundle='document.querySelector("button.os-delivery-bundle")';
+  const openBundle=async()=>{
+   await wait('document.querySelectorAll("button.os-delivery-bundle").length===1','single synthetic project bundle');
+   await click(bundle);
+   await wait('document.body?.innerText.includes('+JSON.stringify(pieceName)+')&&Boolean('+open+')','eligible project deliverable');
+  };
+
+  await viewport(1366,768);
+  await send('Page.navigate',{url:route});
+  await openBundle();
+  await click(open);
+  await wait(field('input')+'?.value==='+JSON.stringify(initial.title),'signed editor initial value');
+  await setField(field('input'),updated.title);
+  await setField(field('textarea'),updated.caption);
+  const save=byText('Salvar tema e legenda',dialog);
+  await wait('Boolean('+save+')&&!('+save+').disabled','confirmed input changes');
+  await click(save);
+  await wait('!('+dialog+')','server-confirmed save');
+  await viewport(390,844);
+  await send('Page.reload',{ignoreCache:true});
+  await openBundle();
+  await click(open);
+  await wait(field('input')+'?.value==='+JSON.stringify(updated.title)+'&&'+field('textarea')+'?.value==='+JSON.stringify(updated.caption),'canonical values reopened after reload');
+  console.log('NEXTOS_ORIGINAL_PIECE_METADATA_CHROMIUM_PG16_OK');
  }});
 }
 
