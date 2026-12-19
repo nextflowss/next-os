@@ -1,0 +1,94 @@
+name: Next OS - Propostas Markdown e paginacao
+
+on:
+  # A PR aberta ja e testada em cada novo commit. Evita rodar o mesmo
+  # workflow duas vezes (push + pull_request) e consumir a franquia em dobro.
+  pull_request:
+    paths:
+      - "src/features/os/propostas/exportPropostaPDF.js"
+      - "src/features/os/propostas/exportPropostaPDF.test.js"
+      - "src/services/pdf/pdfDownload.js"
+      - "src/services/pdf/pdfDownload.test.js"
+      - "scripts/qa/proposta-visual*"
+      - ".github/workflows/propostas-markdown-pdf.yml"
+  # Disponivel apos o workflow entrar na main; antes disso, reexecute o job da PR.
+  workflow_dispatch:
+
+# Apenas o commit mais recente da mesma PR precisa continuar executando.
+concurrency:
+  group: propostas-pdf-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-proposals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: PDF regressions
+        run: npx vitest run src/features/os/propostas/exportPropostaPDF.test.js src/services/pdf/pdfAdapters.test.js src/services/pdf/pdfDownload.test.js
+      - name: Frontend regression suite
+        run: npm run test:frontend
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Build
+        run: npm run build
+      - name: Export synthetic desktop and mobile PDFs in the installed Chrome
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          command -v google-chrome
+          mkdir -p qa-pdf-output
+          node node_modules/vite/bin/vite.js --config scripts/qa/proposta-visual.config.mjs > /tmp/proposta-vite.log 2>&1 &
+          vite_pid=$!
+          chrome_a=
+          chrome_b=
+          trap 'kill "$vite_pid" ${chrome_a:-} ${chrome_b:-} 2>/dev/null || true; cat /tmp/proposta-vite.log' EXIT
+          for i in {1..30}; do curl --silent --fail 'http://127.0.0.1:4175/scripts/qa/proposta-visual.html' >/dev/null && break; sleep 1; done
+          google-chrome --headless --no-sandbox --disable-dev-shm-usage --window-size=1440,950 --user-data-dir="$(mktemp -d)" 'http://127.0.0.1:4175/scripts/qa/proposta-visual.html?viewport=desktop' >/tmp/proposta-desktop.log 2>&1 &
+          chrome_a=$!
+          google-chrome --headless --no-sandbox --disable-dev-shm-usage --window-size=390,844 --force-device-scale-factor=2 --user-data-dir="$(mktemp -d)" 'http://127.0.0.1:4175/scripts/qa/proposta-visual.html?viewport=mobile' >/tmp/proposta-mobile.log 2>&1 &
+          chrome_b=$!
+          for i in {1..75}; do
+            if [[ -s qa-pdf-output/desktop.pdf && -s qa-pdf-output/mobile.pdf && -s qa-pdf-output/desktop-geometry.json && -s qa-pdf-output/mobile-geometry.json ]]; then break; fi
+            sleep 1
+          done
+          for mode in desktop mobile; do
+            test -s "qa-pdf-output/$mode-geometry.json"
+            head -c 5 "qa-pdf-output/$mode.pdf" | grep -F '%PDF-'
+            if command -v pdfinfo >/dev/null; then
+              pdfinfo "qa-pdf-output/$mode.pdf" | tee "qa-pdf-output/$mode-info.txt"
+              awk '/^Pages:/ { if ($2 < 2) exit 1; found=1 } END { if (!found) exit 1 }' "qa-pdf-output/$mode-info.txt"
+            fi
+          done
+      - name: Upload synthetic PDFs for visual review
+        uses: actions/upload-artifact@v4
+        with:
+          name: nextos-proposta-visual-ficticia
+          path: qa-pdf-output/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Check raster geometry against measured table and row breaks
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          for mode in ("desktop", "mobile"):
+              records = json.loads(Path(f"qa-pdf-output/{mode}-geometry.json").read_text())
+              assert records, mode
+              for n, record in enumerate(records):
+                  source, clone = (record[key] for key in ("source", "clone"))
+                  assert len(source["tables"]) == len(clone["tables"]) == 3
+                  assert abs(source["body"][2] - clone["body"][2]) < 0.6
+                  for a, b, count in zip(source["tables"], clone["tables"], [62, 3, 1]):
+                      assert len(a["rows"]) == len(b["rows"]) == count
+                      for ra, rb in zip([a["head"], *a["rows"]], [b["head"], *b["rows"]]):
+                          assert all(abs(x-y) < 1.5 for x, y in zip(ra[:4], rb[:4])), (mode, n, ra, rb)
+          PY
