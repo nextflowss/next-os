@@ -40,6 +40,7 @@ import { changedTaskFields, nativeProjectTaskIntent, taskEditablePayload, rowsAf
 import { confirmTaskWrite, mayHaveCommittedTaskWrite } from "@/services/producao/task-write-confirmation";
 import { authorizedDataService, getAuthorizedDeliveryGeneration } from "@/services/access/access.service";
 import { canQuickStartTask, inProgressTaskPatch, startTaskFast } from "@/services/producao/quick-task-status.service";
+import { NativeThreeStageChecklist } from "@/features/os/tarefas/NativeThreeStageChecklist";
 import { TaskTimeTrackingPanel } from "@/features/os/tarefas/TaskTimeTrackingPanel";
 import { summarizeTaskProgress, taskProgressState } from "@/features/os/tarefas/task-progress";
 
@@ -1705,9 +1706,11 @@ function TarefaModal({ tarefa, initialProject, clientes, ciclos, contratos, proj
               </div>
             ) : null}
           </div>
-          <Field label="Checklist">
-            <textarea rows={3} value={form.checklist || ""} onChange={(event) => setForm((current) => ({ ...current, checklist: event.target.value }))} className={`${editableInputClass} resize-none`} />
-          </Field>
+          {String(form.template_key || "").startsWith("nextos-three-stage-v1:") ? (
+            <NativeThreeStageChecklist task={form} onSaved={(saved) => { setForm((current) => ({ ...current, ...saved })); onSave?.({ task: saved }); }} />
+          ) : (
+            <Field label="Checklist"><textarea rows={3} value={form.checklist || ""} onChange={(event) => setForm((current) => ({ ...current, checklist: event.target.value }))} className={`${editableInputClass} resize-none`} /></Field>
+          )}
           <Field label="Link / arquivo">
             <input value={form.link_arquivo || ""} onChange={(event) => setForm((current) => ({ ...current, link_arquivo: event.target.value }))} className={editableInputClass} />
           </Field>
