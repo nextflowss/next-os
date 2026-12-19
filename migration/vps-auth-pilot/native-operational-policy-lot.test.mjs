@@ -15,6 +15,10 @@ const tenant='integration-qa-org';
 const settings={database:'nextos_migration_p0_20261216',port:18443,googleOnly:true};
 
 test('signed lot stays closed without a flag and rejects mixed rollout settings',()=>{
+ const standingPolicyDigest='a'.repeat(64);
+ assert.throws(()=>parsePrivateSettings({...settings,standingPolicyDigest}),/CONFIG_INVALID/);
+ assert.throws(()=>parsePrivateSettings({...settings,operationalSignedPolicy:true,standingPolicyDigest:'bad'}),/CONFIG_INVALID/);
+ assert.equal(parsePrivateSettings({...settings,operationalSignedPolicy:true,standingPolicyDigest}).standingPolicyDigest,standingPolicyDigest);
  assert.equal(parsePrivateSettings(settings).operationalSignedPolicy,undefined);
  assert.equal(parsePrivateSettings({...settings,operationalSignedPolicy:true}).operationalSignedPolicy,true);
  const catalogScope={companyId:tenant,identityId:'admin',profileId:'profile-admin',profileDigest:'a'.repeat(64),mode:'private-unlinked-product-drafts',operation:'update_catalog_draft_metadata'};
@@ -23,7 +27,7 @@ test('signed lot stays closed without a flag and rejects mixed rollout settings'
  assert.throws(()=>parsePrivateSettings({...settings,operationalSignedPolicy:true,contractNoteAuthorization:{}}),/CONFIG_INVALID/);
 });
 
-test('signed Agenda and contract policy persists across qualified targets without opening the queues',async t=>{
+for(const version of [1,2])test('v'+version+' signed Agenda and contract policy persists across qualified targets without opening the queues',async t=>{
  const pg=new PGlite();t.after(()=>pg.close());
  const db={query:async (sql,params)=>{const r=await pg.query(sql,params);return {...r,rowCount:r.affectedRows??r.rows.length};}};
  for(const name of ['schema','staff-projects-schema','staff-clients-schema','native-crm-schema','native-crm-lifecycle-schema','native-operational-schema','native-module-lifecycle-schema','native-project-completion-schema','native-push-schema','native-finance-schema','native-finance-batch-schema','native-automation-schema','native-daily-scheduler-schema','native-maintenance-schema','native-agenda-schema'])
@@ -46,17 +50,19 @@ test('signed Agenda and contract policy persists across qualified targets withou
  const {publicKey,privateKey}=generateKeyPairSync('ed25519');
  let now=1800000000;
  const grant=(identityId,operation)=>({companyId:tenant,identityId,profileId:profiles[identityId].profileId,profileDigest:profiles[identityId].digest,role:profiles[identityId].papel,operation});
- const policy={version:1,origin:'https://www.nextflowss.com',database:settings.database,startsAt:now,expiresAt:now+3600,
+ const policy={version,origin:'https://www.nextflowss.com',database:settings.database,startsAt:now,expiresAt:version===1?now+3600:null,
   grants:[grant('production','agenda.internal.create'),grant('admin','contract.internal_note')]};
  const payload=Buffer.from(JSON.stringify(policy));
- const signature=sign(null,Buffer.concat([Buffer.from('nextos.native-operational-policy.v1\0'),payload]),privateKey);
+ const signature=sign(null,Buffer.concat([Buffer.from('nextos.native-operational-policy.v'+version+'\0'),payload]),privateKey);
  const operationalPolicy=openNativeOperationalPolicy({envelope:{payload:payload.toString('base64url'),signature:signature.toString('base64url')},
+  approvedDigest:version===2?createHash('sha256').update(payload).digest('hex'):undefined,
   verifyKey:publicKey.export({format:'pem',type:'spki'}).toString(),origin:policy.origin,database:policy.database,now:()=>now*1000});
  await db.query("INSERT INTO nextos_read_model.client_summary(company_id,client_id,display_name,person_type,status,archived) VALUES($1,'client','Cliente QA','pf','ativo',false)",[tenant]);
  await db.query("UPDATE nextos_native.operational_record SET payload=payload||$2::jsonb WHERE record_id='project' AND company_id=$1",[tenant,JSON.stringify({responsavel_id:profiles.production.profileId})]);
  await db.query("INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES($1,'Projeto','project-two',$2::jsonb)",[tenant,JSON.stringify({empresa_id:tenant,id:'project-two',cliente_id:'client',arquivado:false,titulo:'Projeto 2',status:'em_andamento',responsavel_id:profiles.production.profileId})]);
  await db.query("INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES($1,'Contrato','contract-two',$2::jsonb)",[tenant,JSON.stringify({...contract,id:'contract-two'})]);
  await db.query("INSERT INTO nextos_native.operational_record(company_id,resource,record_id,payload) VALUES($1,'Catalogo','draft',$2::jsonb)",[tenant,JSON.stringify({empresa_id:tenant,id:'draft',nome_produto:'Rascunho QA',tipo_item:'produto',status:'rascunho',arquivado:false,visivel_no_site:false,destaque_site:false,especificacao:'inicial',preco:75})]);
+ if(version===2)now+=365*86400;
  const catalogDraftMetadataAuthorization={companyId:tenant,identityId:'admin',profileId:profiles.admin.profileId,profileDigest:profiles.admin.digest,mode:'private-unlinked-product-drafts',operation:'update_catalog_draft_metadata'};
  const execute=createNativeOperationalService({
   key:Buffer.alloc(32,7),record:async()=>{},
@@ -94,6 +100,7 @@ test('signed Agenda and contract policy persists across qualified targets withou
  await db.query("UPDATE nextos_read_model.client_summary SET archived=true WHERE company_id=$1 AND client_id='client'",[tenant]);
  await call('admin',{operation:'get_contract_internal_note',id:'contract'},409);
  now+=3600;
+ if(version===2)await db.query("UPDATE nextos_native.operational_profile SET payload=payload||'{\"approval_revision\":2}'::jsonb WHERE company_id=$1",[tenant]);
  await call('production',event,503);
  await call('admin',note,503);
  const changed=(await db.query("SELECT payload FROM nextos_native.operational_record WHERE record_id='contract'")).rows[0].payload;
