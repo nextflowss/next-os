@@ -166,7 +166,7 @@ export async function checkOriginalDeliveriesInChromium({origin,cert,chrome,cook
   await wait(bodyContains('QA Entrega de ciclo'),'cycle delivery after reload');
   await viewport(1366,768);
   await send('Page.navigate',{url:origin+'/os/pecas?mes=sem_ciclo&peca=ui-piece-standalone'});
-  const standalone=bodyContains('Editar entregável')+'&&('+bodyContains('QA Entrega avulsa')+'||Array.from(document.querySelectorAll("input")).some(el=>el.value==="QA Entrega avulsa"&&el.getClientRects().length))';
+  const standalone=`Array.from(document.querySelectorAll('[role="dialog"]')).some(dialog=>dialog.querySelector('h2')?.textContent.trim()==='QA Entrega avulsa'&&dialog.innerText.includes('Produção')&&dialog.innerText.includes('Sem referência confirmada de arquivo final.')&&!dialog.innerText.includes('Editar entregável')&&!dialog.querySelector('input,textarea,a[href^="http:"] ,a[href^="https:"]'))`;
   await wait(standalone,'standalone delivery on desktop').catch(async error=>{
    console.error('DELIVERIES_SYNTHETIC_UI_DIAGNOSTIC',await evaluate('document.body?.innerText?.slice(-1600)'));
    throw error;
