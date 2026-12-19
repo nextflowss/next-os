@@ -358,10 +358,14 @@ describe("salvar tarefa pendente original na implantação nativa", () => {
     fireEvent.change(screen.getByLabelText("Prazo *"), { target: { value: "2026-12-22" } });
     fireEvent.click(screen.getByRole("button", { name: "Responsável operacional *" }));
     const save = screen.getByRole("button", { name: "Salvar tarefa" });
-    expect(save.disabled).toBe(false);
+    expect(save instanceof HTMLButtonElement && !save.disabled).toBe(true);
     fireEvent.click(save);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Salvar tarefa" }).disabled).toBe(false));
-    expect(screen.getByLabelText("Título *").value).toBe("Teste retentativa");
+    await waitFor(() => {
+      const button = screen.getByRole("button", { name: "Salvar tarefa" });
+      expect(button instanceof HTMLButtonElement && !button.disabled).toBe(true);
+    });
+    const title = screen.getByLabelText("Título *");
+    expect(title instanceof HTMLInputElement && title.value).toBe("Teste retentativa");
     fireEvent.click(screen.getByRole("button", { name: "Salvar tarefa" }));
     await waitFor(() => expect(mocks.write).toHaveBeenCalledTimes(2));
     expect(mocks.write.mock.calls[0][0]).not.toHaveProperty("comentario_ia");

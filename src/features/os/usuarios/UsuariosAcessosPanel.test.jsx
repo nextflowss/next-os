@@ -342,6 +342,30 @@ describe("UsuariosAcessosPanel isolado da Base44", () => {
     expect(mocks.inviteNativeUser).not.toHaveBeenCalled();
   });
 
+  it("distingue o limite da oferta do limite cadastrado sem habilitar convites", async () => {
+    mocks.nativeSession = true;
+    mocks.listProfiles.mockResolvedValueOnce({ ...loaded(), staffCapacity: { commercialLimit: 10, configuredLimit: 5 } });
+    await renderLoaded();
+    const limits = screen.getByLabelText("Limites de usuários internos");
+    expect(limits.textContent).toContain("Limite da oferta atual: 10 usuários internos.");
+    expect(limits.textContent).toContain("Limite cadastrado nesta empresa: 5 usuários internos.");
+    expect(limits.textContent).toContain("Clientes do portal não são usuários internos.");
+    expect(screen.queryByRole("button", { name: /nova autoriza|convidar|reativar/i })).toBeNull();
+    expect(mocks.inviteNativeUser).not.toHaveBeenCalled();
+  });
+
+  it("não presume limite cadastrado ou altera o painel do Base44", async () => {
+    mocks.nativeSession = true;
+    mocks.listProfiles.mockResolvedValueOnce({ ...loaded(), staffCapacity: { commercialLimit: 3, configuredLimit: null } });
+    await renderLoaded();
+    expect(screen.getByLabelText("Limites de usuários internos").textContent).toContain("Limite cadastrado nesta empresa: não confirmado.");
+    cleanup();
+    mocks.nativeSession = false;
+    mocks.listProfiles.mockResolvedValueOnce({ ...loaded(), staffCapacity: { commercialLimit: 3, configuredLimit: 2 } });
+    await renderLoaded();
+    expect(screen.queryByLabelText("Limites de usuários internos")).toBeNull();
+  });
+
   it("edita unicamente o nome disponibilizado, exige confirmação e relê o perfil", async () => {
     mocks.nativeSession = true;
     await renderLoaded([profile({ displayNameRevision: 2 })]);

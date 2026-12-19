@@ -1,6 +1,6 @@
 // The history API is capped at 500 rows. Do not attest a receipt based on
 // partial history, a different account, or an ambiguous/reversed movement.
-export function findNativeReceiptMovement(history, { accountId, baixaId, movementId }) {
+export function findNativeReceiptMovement(history, { accountId, baixaId, movementId = undefined }) {
   if (!Array.isArray(history) || history.length >= 500 || !accountId || (!baixaId && !movementId)) return null;
   if (history.some(row => row?.financeiro_origem_id !== accountId)) return null;
   const movements = history.filter(row => (!baixaId || row.baixa_id === baixaId)
@@ -21,7 +21,7 @@ export async function presentConfirmedReceipt({
   loadHistory,
   previewReceipt,
   refreshFinancials,
-  onRefreshError = () => {},
+  onRefreshError = (/** @type {unknown} */ _error) => {},
   nativeAccountId,
   isCurrent = () => true,
 }) {

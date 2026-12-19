@@ -534,7 +534,7 @@ export function useSaveClienteMutation() {
         },
         onError: (error, _variables, context) => {
             if (context?.previous) queryClient.setQueryData(nextOsKeys.clientes(), context.previous);
-            if (appParams.nativeSession === true && ["CRM_VERSION_CONFLICT", "CRM_VERSION_REQUIRED"].includes(error?.code)) {
+            if (appParams.nativeSession === true && ["CRM_VERSION_CONFLICT", "CRM_VERSION_REQUIRED"].includes(error && "code" in error && typeof error.code === "string" ? error.code : "")) {
                 invalidate(queryClient, [nextOsKeys.clientes()]);
                 return; // The open form explains the conflict without discarding its inputs.
             }

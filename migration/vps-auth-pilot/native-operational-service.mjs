@@ -18,6 +18,7 @@ import {normalizePushRequest,createNativePushRegistry} from './native-push-regis
 import {normalizeStaffDisplayEdit,readStaffDisplayNames,appendStaffDisplayEdit} from './native-staff-display.mjs';
 import {normalizeProjectPieceMetadata,runProjectPieceMetadata} from './native-project-piece-metadata.mjs';
 import {normalizeCycleProgressPreview,runCycleProgressPreview} from './native-cycle-progress-preview.mjs';
+import {nativeCommercialStaffLimit,nativeStaffCapacity} from './native-staff-capacity.mjs';
 
 const scopePattern=/^[A-Za-z0-9_-]{1,120}$/;
 const tokenPattern=/^[A-Za-z0-9_-]{43}$/;
@@ -35,6 +36,10 @@ const validId=v=>typeof v==='string'&&scopePattern.test(v);
 const fail=(status,code)=>Object.assign(new Error(code),{status,code});
 const hash=value=>createHash('sha256').update(value).digest('hex');
 const reply=(status,code)=>Response.json({error:code,code},{status});
+function nativePolicyMetadata(plan){
+ const legacy=policyMetadata(plan);
+ return {...legacy,planUserLimit:nativeCommercialStaffLimit(plan)??legacy.planUserLimit};
+}
 export const nativeScopeSql=`SELECT i.id,i.email,m.role,c.payload AS company,p.payload AS profile,c.manual_task_ready AS "manualTaskReady"
  FROM nextos_auth.session s
  JOIN nextos_auth.identity i ON i.id=s.identity_id AND i.enabled AND i.credential_version=s.credential_version
@@ -186,7 +191,8 @@ function makeEntities({db,scope,companyId,write,body,key}){
 }
 // A real PostgreSQL transaction, supplied by the existing native driver adapter.
 // The browser only talks to the same-origin service, not a generic entity API.
-export function createNativeOperationalService({withTransaction,record,key,push,companyIdentityRead=false,withStaffDisplayTransaction,staffDisplayCapability,crmDuplicateMarkerAuthorization,projectTaskLifecycleAuthorization,manualAgendaAuthorization,contractNoteAuthorization,catalogDraftMetadataAuthorization,financeReleaseQaMode,operationalPolicy}){
+export function createNativeOperationalService({withTransaction,record,key,push,companyIdentityRead=false,withStaffDisplayTransaction,staffDisplayCapability,crmDuplicateMarkerAuthorization,projectTaskLifecycleAuthorization,manualAgendaAuthorization,contractNoteAuthorization,catalogDraftMetadataAuthorization,financeReleaseQaMode,requireFinanceNomination=false,operationalPolicy}){
+ if(typeof requireFinanceNomination!=='boolean'||requireFinanceNomination&&financeReleaseQaMode!==undefined)throw TypeError('Exclusive finance runtime mode required');
  if(withStaffDisplayTransaction!==undefined&&(typeof withStaffDisplayTransaction!=='function'||withStaffDisplayTransaction===withTransaction))throw TypeError('Separate display name capability required');
  if(staffDisplayCapability!==undefined&&(withStaffDisplayTransaction!==undefined||
     typeof staffDisplayCapability?.read!=='function'||typeof staffDisplayCapability?.append!=='function'))
@@ -361,7 +367,7 @@ export function createNativeOperationalService({withTransaction,record,key,push,
      }
      profiles.sort((a,b)=>(a.nome||a.email_normalizado).localeCompare(b.nome||b.email_normalizado,'pt-BR'));
      await record({action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId});
-     return Response.json({profiles,readOnly:true});
+     return Response.json({profiles,readOnly:true,staffCapacity:nativeStaffCapacity(scope.company)});
     }
     if(body.operation==='list_responsible_directory'){
      const profile={...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true};
@@ -379,7 +385,7 @@ export function createNativeOperationalService({withTransaction,record,key,push,
       return publicResponsibleProfile({...checked.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true});
      }).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
      await record({action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId});
-     return Response.json({profiles,policy:policyMetadata(scope.company.plano)});
+     return Response.json({profiles,policy:nativePolicyMetadata(scope.company.plano)});
     }
     if(body.operation==='resolve_current_access'){
      const {entities,readRecord}=makeEntities({db,scope,companyId:body.empresaId,write:false,body,key:secret});
@@ -423,7 +429,7 @@ export function createNativeOperationalService({withTransaction,record,key,push,
       await db.query('RELEASE SAVEPOINT nextos_agenda_projection');
      }
      await record(access.allowed?{action:'access',outcome:'allowed',actorId:scope.user.id,companyId:body.empresaId}:{action:'access',outcome:'denied'});
-     return Response.json({allowed:access.allowed,reason:access.reason,accessProfile:access.profile,policy:policyMetadata(scope.company.plano),
+     return Response.json({allowed:access.allowed,reason:access.reason,accessProfile:access.profile,policy:nativePolicyMetadata(scope.company.plano),
       nativeAdmin:false,...nativeCatalogDraftProjection,...(nativeManualAgenda?{nativeManualAgenda}:{}),...(nativeCrmDuplicateMarker?{nativeCrmDuplicateMarker:true}:{}),nativeInviteSupported:false,nativeInviteRequiresNativeAdmin:true,nativeResendSupported:false,nativeRemovalSupported:false});
     }
     if(write==='task'&&!scope.manualTaskReady)return reply(503,'NATIVE_OPERATION_NOT_READY');
@@ -441,6 +447,7 @@ export function createNativeOperationalService({withTransaction,record,key,push,
       if((await db.query('SELECT 1 FROM nextos_native.operational_finance_command WHERE company_id=$1 AND command_id=$2',[body.empresaId,body.commandId])).rows.length)throw fail(409,'COMMAND_REPLAY_CONFLICT');
      }
     }
+    if(requireFinanceNomination&&(write==='finance'||write==='batch'))return reply(503,'NATIVE_FINANCE_RELEASE_UNAVAILABLE');
     // This hook exists solely for the isolated QA constructor; no production
     // runtime setting maps to it. Only the dedicated transactional fixture
     // with an exact nomination may reach the existing adapters.

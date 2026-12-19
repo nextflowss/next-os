@@ -179,6 +179,7 @@ function CompanyUsers() {
   const readOnly = appParams.nativeSession === true;
   const [profiles, setProfiles] = useState([]);
   const [policy, setPolicy] = useState(null);
+  const [staffCapacity, setStaffCapacity] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -197,9 +198,11 @@ function CompanyUsers() {
       if (!Array.isArray(result?.profiles)) throw new Error("A lista de acessos não pôde ser confirmada.");
       setProfiles(result.profiles);
       setPolicy(result?.policy || null);
+      setStaffCapacity(readOnly ? result?.staffCapacity || null : null);
     } catch (error) {
       setProfiles([]);
       setPolicy(null);
+      setStaffCapacity(null);
       setLoadError("Não foi possível carregar os usuários desta empresa.");
       toast.error(error?.message || "Não foi possível listar os acessos.");
     }
@@ -334,6 +337,10 @@ function CompanyUsers() {
     }
   };
 
+  const commercialLimit = staffCapacity?.commercialLimit;
+  const configuredLimit = staffCapacity?.configuredLimit;
+  const hasCommercialLimit = Number.isSafeInteger(commercialLimit) && commercialLimit > 0;
+  const hasConfiguredLimit = Number.isSafeInteger(configuredLimit) && configuredLimit > 0;
   const removalConfirmation = pendingAction?.type === "remove_native"
     ? `REMOVER ${pendingAction.profile.email_normalizado}`
     : "";
@@ -349,6 +356,14 @@ function CompanyUsers() {
         <summary className="min-h-9 cursor-pointer font-semibold text-foreground">Regras de acesso e reativação</summary>
         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Cada e-mail tem um perfil de acesso por empresa. Para perfis revogados, use Reativar; não crie um segundo cadastro. Perfis históricos arquivados não aparecem na lista e não podem ser reativados. A remoção definitiva da conta Base44 continua reservada ao administrador nativo autorizado.</p>
       </details>}
+
+      {readOnly && !loading && !loadError && staffCapacity && (hasCommercialLimit || hasConfiguredLimit) ? (
+        <div className="rounded-xl border border-border bg-card p-3 text-sm" aria-label="Limites de usuários internos">
+          {hasCommercialLimit ? <p>Limite da oferta atual: <strong>{commercialLimit}</strong> usuários internos.</p> : null}
+          <p className="text-muted-foreground">{hasConfiguredLimit ? <>Limite cadastrado nesta empresa: <strong>{configuredLimit}</strong> usuários internos.</> : "Limite cadastrado nesta empresa: não confirmado."}</p>
+          <p className="mt-1 text-xs text-muted-foreground">Clientes do portal não são usuários internos. Os limites não habilitam convites nesta tela.</p>
+        </div>
+      ) : null}
 
       <AlertDialog open={Boolean(pendingAction)} onOpenChange={(open) => { if (!open) setPendingAction(null); }}>
         <AlertDialogContent>
