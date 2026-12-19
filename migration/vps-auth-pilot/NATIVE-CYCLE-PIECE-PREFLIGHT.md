@@ -115,3 +115,21 @@ com gate ativo: a projeção do plano, sem persistir nada, deixou sete peças
 elegíveis para o próximo ensaio. As outras 11 janelas não estavam vigentes.
 Isso não aprova alteração em produção, não é paridade de Entregáveis e não
 autoriza reabrir ciclos encerrados ou criar lançamentos financeiros.
+
+### Candidata de edição restrita
+
+O editor de título/legenda aceita uma peça mensal apenas sob uma concessão
+`piece.cycle_metadata` assinada para a empresa, o administrador, o perfil,
+o ciclo e a peça exatos. A operação exige também o gate do recálculo já
+existente e sua função oficial de bloqueio. Sob o bloqueio da empresa e do
+grafo, revisa a janela e o contrato atuais, verifica os dois fluxos de tarefas
+e recusa qualquer deriva. Nunca executa recálculo financeiro, altera
+aprovações nem assume vínculo. O recálculo é uma ação separada e a edição
+fica vedada se não estiver coerente no momento da gravação. Dados pessoais
+e textos não entram no recibo. Não existe autorização por flag.
+
+`VITE_NEXTOS_CYCLE_PIECE_METADATA_PREVIEW=true` só expõe o editor no build de
+homologação e não é necessário no build normal. Nenhuma migração nova de
+produção está implícita. Exige PostgreSQL isolado com a função de autorização
+real, fluxo Chromium dedicado, canário no Traefik e concessão nominal antes
+de ativar. Reverter desliga a flag e a autorização, sem apagar recibos.

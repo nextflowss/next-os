@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,generateKeyPairSync,sign} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-import {openNativeOperationalPolicy,projectPieceMetadataOperation} from './native-operational-policy.mjs';
+import {openNativeOperationalPolicy,projectPieceMetadataOperation,cyclePieceMetadataOperation} from './native-operational-policy.mjs';
 import {createNativeOperationalService} from './native-operational-service.mjs';
 import {createNativeClient} from './original-ui/native-client.mjs';
 
@@ -10,7 +10,7 @@ const tenant='company-a',another='company-b',raw='P'.repeat(43),fin='F'.repeat(4
 const ids={update:'update_project_piece_metadata',read:'get_project_piece_metadata'};
 const command={operation:ids.update,id:'photo',commandId:'piece-change-001',expectedRevision:'1',data:{tema_titulo:'Título confirmado',legenda_pronta:'Texto privado para o entregável'}};
 const read={operation:ids.read,id:'photo'};
-async function harness(t){
+export async function harness(t,{cycle=false}={}){
  let query,exec;
  if(process.env.NEXTOS_QA_PIECE_REAL_PG==='1'){
   // Refuse every existing or non-local database; only the dedicated ephemeral CI instance participates.
@@ -19,16 +19,18 @@ async function harness(t){
   assert.ok(Number.isSafeInteger(qaPort)&&qaPort>1024&&qaPort<65536&&/^[a-f0-9]{48}$/.test(marker??''));
   const password=(await readFile(process.env.NEXTOS_QA_PASSWORD_FILE,'utf8')).trim();
   assert.match(password,/^[a-f0-9]{64}$/);
-  const client=new Client({host:'127.0.0.1',port:qaPort,database:'nextos_project_piece_disposable_qa',user:'nextos_qa_owner',password});
+  const database=cycle?'nextos_migration_cycle_qa_piece':'nextos_project_piece_disposable_qa';
+  const client=new Client({host:'127.0.0.1',port:qaPort,database,user:'nextos_qa_owner',password});
   await client.connect();t.after(()=>client.end());
   query=(sql,params)=>client.query(sql,params);exec=sql=>client.query(sql);
   const identity=(await query(`SELECT current_database() AS name, current_setting('server_version_num')::int AS version,
     (SELECT count(*)::int FROM pg_namespace WHERE nspname IN ('nextos_auth','nextos_native','nextos_read_model')) AS existing`)).rows[0];
-  assert.equal(identity.name,'nextos_project_piece_disposable_qa');
+  assert.equal(identity.name,database);
   assert.ok(identity.version>=160000&&identity.version<170000);
   assert.equal(identity.existing,0);
   assert.deepEqual((await query('SELECT marker FROM public.nextos_project_piece_disposable_marker')).rows,[{marker}]);
  }else{
+  assert.equal(cycle,false,'Real PostgreSQL required for the cycle role');
   const {PGlite}=await import('@electric-sql/pglite');
   const pg=new PGlite();t.after(()=>pg.close());exec=sql=>pg.exec(sql);
   query=async(sql,params)=>{const result=await pg.query(sql,params);return {...result,rowCount:result.affectedRows??result.rows.length};};
@@ -40,7 +42,7 @@ async function harness(t){
   const client={id:'client',empresa_id:company,arquivado:false,nome:'Cliente de teste',tipo_pessoa:'pf',status:'ativo'};
   await query('INSERT INTO nextos_native.client(company_id,client_id,payload) VALUES ($1,$2,$3::jsonb)',[company,'client',JSON.stringify(client)]);
  }
- for(const [who,tok,member,papel,modulos] of [['operator',raw,'operations','producao',['pecas']],['team',team,'operations','producao',['pecas']],['finance',fin,'finance','financeiro',['financeiro']],['admin',admin,'admin','admin',['pecas']]]){
+ for(const [who,tok,member,papel,modulos] of [['operator',raw,'operations','producao',['pecas']],['team',team,'operations','producao',['pecas']],['finance',fin,'finance','financeiro',['financeiro']],['admin',admin,'admin','admin',cycle?['pecas','tarefas','ciclos']:['pecas']]]){
   const email=who+'@example.invalid';
   await query('INSERT INTO nextos_auth.identity(id,email,password_hash,enabled) VALUES($1,$2,$3,true)',[who,email,'scrypt.v1.'+'a'.repeat(32)+'.'+'b'.repeat(64)]);
   await query('INSERT INTO nextos_auth.membership VALUES($1,$2,$3,true)',[who,tenant,member]);
@@ -66,6 +68,29 @@ async function harness(t){
  await exec("CREATE ROLE fixture_app; GRANT USAGE ON SCHEMA nextos_auth,nextos_native TO fixture_app; GRANT SELECT ON nextos_auth.identity,nextos_auth.membership,nextos_auth.session,nextos_native.operational_company,nextos_native.operational_profile,nextos_native.operational_record,nextos_native.client,nextos_native.project_piece_metadata_gate,nextos_native.project_piece_metadata_event TO fixture_app; GRANT UPDATE(payload,revision) ON nextos_native.operational_record TO fixture_app; GRANT INSERT(company_id,command_id,actor_id,piece_id,fingerprint,revision,title_changed,caption_changed) ON nextos_native.project_piece_metadata_event TO fixture_app;");
  let auditFails=false;
  const tx=async fn=>{await query('BEGIN');try{await query('SET LOCAL ROLE fixture_app');const value=await fn({query});await query('COMMIT');return value;}catch(e){await query('ROLLBACK').catch(()=>{});throw e;}};
+ if(cycle){
+  await exec('CREATE ROLE nextos_app_operational NOLOGIN; GRANT nextos_app_operational TO fixture_app');
+  await exec(await readFile(new URL('./native-cycle-release-schema.sql',import.meta.url),'utf8'));
+  const {calculatePiece}=await import('../../base44/shared/production-piece-calculation.ts');
+  const {calculateCycle,legacyCycleHealth}=await import('../../base44/shared/production-cycle-calculation.ts');
+  const clock=new Date(),day=offset=>new Date(clock.getTime()+offset*86400000).toISOString().slice(0,10);
+  const canonical={empresa_id:tenant,cliente_id:'client',arquivado:false};
+  const cyclePayload={...canonical,id:'cycle-live',contrato_id:'cycle-contract',periodo_inicio:day(-5),periodo_fim:day(5),status_do_ciclo:'em_andamento',status_override_ativo:true};
+  const piece={...canonical,id:'cycle-existing',ciclo_mensal_id:cyclePayload.id,nome_peca:'QA Ciclo',tipo_de_peca:'reel',
+   responsavel_id:'access-admin',prazo:day(3),status_da_peca:'producao',publicado:false,status_override_ativo:true,tema_titulo:'Inicial',legenda_pronta:'Inicial'};
+  const task={...canonical,id:'cycle-task',ciclo_mensal_id:cyclePayload.id,peca_conteudo_id:piece.id,tipo:'gravacao',status:'pendente',prazo:day(2)};
+  const computed=calculatePiece(piece,[task]);
+  Object.assign(piece,{status_automatico_calculado:computed.status,status_recalculo_hash:computed.hash});
+  const c=calculateCycle(cyclePayload,[task],[piece],[],clock);
+  Object.assign(cyclePayload,{status_automatico_calculado:c.status,status_recalculo_hash:c.hash,
+   total_tarefas:c.totalTasks,tarefas_concluidas:c.completedTasks,percentual_do_ciclo:c.percentual,saude_do_ciclo:legacyCycleHealth(c.health)});
+  await put('Contrato','cycle-contract',{status_contrato:'ativo',tipo_valor:'mensal',data_inicio:day(-10),data_fim:day(10)});
+  await put('CicloMensal',cyclePayload.id,cyclePayload);
+  await put('PecaConteudo',piece.id,piece);
+  await put('Tarefa',task.id,task);
+  await query(`INSERT INTO nextos_native.cycle_reconciliation_gate(company_id,cycle_id,actor_id,profile_id,enabled)
+   VALUES($1,'cycle-live','admin','access-admin',false)`,[tenant]);
+ }
  const {privateKey,publicKey}=generateKeyPairSync('ed25519');
  const startsAt=1800000000,expiresAt=startsAt+3600;
  const origin='https://www.nextflowss.com',database='nextos_migration_p0_20261216';
@@ -80,6 +105,11 @@ async function harness(t){
      FROM nextos_native.operational_profile WHERE company_id=$1 AND identity_id=$2`,[tenant,who]);
   for(const pieceId of pieces)grants.push({companyId:tenant,identityId:who,profileId,profileDigest:rows[0].digest,role,
    operation:projectPieceMetadataOperation,pieceId});
+ }
+ if(cycle){
+  const digest=grants.find(g=>g.identityId==='admin').profileDigest;
+  grants.push({companyId:tenant,identityId:'admin',profileId:'access-admin',profileDigest:digest,role:'admin',
+   operation:cyclePieceMetadataOperation,cycleId:'cycle-live',pieceId:'cycle-existing'});
  }
  const bytes=Buffer.from(JSON.stringify({version:1,origin,database,startsAt,expiresAt,grants}));
  const operationalPolicy=openNativeOperationalPolicy({origin,database,now:()=>now,verifyKey:publicKey.export({format:'pem',type:'spki'}).toString(),

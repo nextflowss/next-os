@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync,sign} from 'node:crypto';
-import {openNativeOperationalPolicy,projectPieceMetadataOperation} from './native-operational-policy.mjs';
+import {openNativeOperationalPolicy,projectPieceMetadataOperation,cyclePieceMetadataOperation} from './native-operational-policy.mjs';
 const {publicKey,privateKey}=generateKeyPairSync('ed25519');
 const domain=Buffer.from('nextos.native-operational-policy.v1\0');
 const verifyKey=publicKey.export({format:'pem',type:'spki'}).toString();
@@ -55,4 +55,16 @@ test('project deliverable text scope binds an exact piece, without broadening ex
  assert.throws(()=>open({...policy,grants:[unscoped]}),/NATIVE_OPERATIONAL_POLICY_INVALID/);
  for(const grants of [[exact,exact],[{...exact,pieceId:'*'}],[{...grant,pieceId}],[{...exact,role:'financeiro'}]])
   assert.throws(()=>open({...policy,grants}),/NATIVE_OPERATIONAL_POLICY_INVALID/);
+});
+
+test('cycle deliverable authorization is inseparable from its exact cycle and admin',()=>{
+ const exact={...second,operation:cyclePieceMetadataOperation,cycleId:'cycle-a',pieceId:'piece-a'};
+ const verified=open({...policy,grants:[...policy.grants,exact]});
+ assert.deepEqual(verified.lookup(exact),exact);
+ for(const patch of [{cycleId:undefined},{cycleId:'cycle-b'},{pieceId:'piece-b'},{role:'producao'},
+  {operation:projectPieceMetadataOperation},{identityId:'someone-else'},{companyId:'tenant-b'}])
+  assert.equal(verified.lookup({...exact,...patch}),null);
+ assert.throws(()=>open({...policy,grants:[{...exact,role:'producao'}]}),/NATIVE_OPERATIONAL_POLICY_INVALID/);
+ assert.throws(()=>open({...policy,grants:[{...exact,cycleId:'*'}]}),/NATIVE_OPERATIONAL_POLICY_INVALID/);
+ assert.throws(()=>open({...policy,grants:[{...exact,operation:projectPieceMetadataOperation}]}),/NATIVE_OPERATIONAL_POLICY_INVALID/);
 });

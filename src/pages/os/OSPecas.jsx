@@ -153,8 +153,14 @@ export default function OSPecas() {
   useEffect(() => { setNativeTarget(null); }, [empresaId, user?.id, switchingWorkspace]);
   const [metadataTarget, setMetadataTarget] = useState(null);
   const metadataPreview = appParams.nativeSession === true && import.meta.env.VITE_NEXTOS_PROJECT_PIECE_METADATA_PREVIEW === "true";
-  useEffect(() => { setMetadataTarget(null); }, [empresaId, user?.id, switchingWorkspace]);
-  const editingMetadata = metadataPreview && !switchingWorkspace && !!user?.id
+  const cycleMetadataPreview = appParams.nativeSession === true && import.meta.env.VITE_NEXTOS_CYCLE_PIECE_METADATA_PREVIEW === "true";
+  const cycleMetadataEligible = (piece, cycle) => cycleMetadataPreview && cycleFilter && cycle?.id === cycleFilter &&
+    piece?.ciclo_mensal_id === cycleFilter && !piece?.projeto_id && piece.arquivado === false && piece.publicado === false &&
+    piece.cliente_id === cycle.cliente_id && !["concluido", "cancelado"].includes(cycle.status_do_ciclo) &&
+    ["briefing", "roteiro", "producao", "revisao_interna"].includes(piece.status_da_peca);
+  useEffect(() => { setMetadataTarget(null); }, [empresaId, user?.id, switchingWorkspace, cycleFilter]);
+  const editingMetadata = (metadataTarget?.cycleId ? cycleMetadataPreview && metadataTarget.cycleId === cycleFilter : metadataPreview)
+    && !switchingWorkspace && !!user?.id
     && metadataTarget?.empresaId === empresaId && metadataTarget?.identity === user.id ? metadataTarget : null;
   const [selectedBundleKey, setSelectedBundleKey] = useState("");
   const [viewMode, setViewMode] = useState("board");
@@ -742,8 +748,8 @@ export default function OSPecas() {
                       className="mt-3 mr-2 rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground">
                       Ver detalhes
                     </button> : null}
-                    {metadataPreview && !switchingWorkspace && user?.id && empresaId && canPerform("update", "PecaConteudo") && canOpenNativePieceMetadata(peca) ? (
-                      <button type="button" onClick={(event) => { event.stopPropagation(); setMetadataTarget({ empresaId, identity: user.id, id: peca.id }); }}
+                    {!switchingWorkspace && user?.id && empresaId && canPerform("update", "PecaConteudo") && ((metadataPreview && canOpenNativePieceMetadata(peca)) || cycleMetadataEligible(peca, selectedBundle.ciclo)) ? (
+                      <button type="button" onClick={(event) => { event.stopPropagation(); setMetadataTarget({ empresaId, identity: user.id, id: peca.id, cycleId: peca.ciclo_mensal_id || undefined }); }}
                         className="mt-3 inline-flex rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground">
                         Editar tema e legenda
                       </button>
@@ -816,9 +822,10 @@ export default function OSPecas() {
 
       {editingMetadata ? (
         <NativeProjectPieceMetadata
-          key={JSON.stringify([editingMetadata.empresaId, editingMetadata.identity, editingMetadata.id])}
+          key={JSON.stringify([editingMetadata.empresaId, editingMetadata.identity, editingMetadata.id, editingMetadata.cycleId])}
           empresaId={editingMetadata.empresaId}
           pieceId={editingMetadata.id}
+          cycleId={editingMetadata.cycleId}
           onClose={() => setMetadataTarget(null)}
           onSaved={() => {
             setMetadataTarget(null);

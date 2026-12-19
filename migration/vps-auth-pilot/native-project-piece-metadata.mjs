@@ -1,7 +1,8 @@
 import {createHmac} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import {canPerform} from '../../base44/shared/nextos-access.ts';
-import {projectPieceMetadataOperation} from './native-operational-policy.mjs';
+import {lockCyclePieceProof} from './native-cycle-piece-lock.mjs';
+import {projectPieceMetadataOperation,cyclePieceMetadataOperation} from './native-operational-policy.mjs';
 
 const id=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(v);
 const plain=v=>v!==null&&typeof v==='object'&&[Object.prototype,null].includes(Object.getPrototypeOf(v));
@@ -14,7 +15,8 @@ const projectStates=new Set(['planejamento','agendado','em_andamento']);
 export function normalizeProjectPieceMetadata(body){
  const read=body?.operation==='get_project_piece_metadata';
  if(!plain(body)||!(read||body.operation==='update_project_piece_metadata')||!id(body.empresaId)||!id(body.id)||
-  Object.keys(body).some(k=>!(read?['operation','empresaId','id']:['operation','empresaId','id','commandId','expectedRevision','data']).includes(k)))
+  (Object.hasOwn(body,'cycleId')&&!id(body.cycleId))||
+  Object.keys(body).some(k=>!(read?['operation','empresaId','id','cycleId']:['operation','empresaId','id','cycleId','commandId','expectedRevision','data']).includes(k)))
   fail(400,'INVALID_PIECE_METADATA_REQUEST');
  if(read)return body;
  if(typeof body.commandId!=='string'||!/^[A-Za-z0-9:_-]{8,128}$/.test(body.commandId)||!revision(body.expectedRevision)||
@@ -28,12 +30,13 @@ export function normalizeProjectPieceMetadata(body){
  return {...body,data};
 }
 
-export async function runProjectPieceMetadata({db,scope,body,key,getAuthorization}){
+export async function runProjectPieceMetadata({db,scope,body,key,getAuthorization,token}){
  const company=body.empresaId,actor=scope.user.id,write=body.operation==='update_project_piece_metadata';
  const profile={...scope.profile,empresa_plano:scope.company.plano,empresa_is_plataforma:scope.company.is_plataforma===true};
  const authorization=typeof getAuthorization==='function'?getAuthorization():null;
  if(!authorization||authorization.companyId!==company||scope.company.id!==company||authorization.identityId!==actor||
-  authorization.profileId!==profile.id||authorization.role!==profile.papel||authorization.operation!==projectPieceMetadataOperation||
+  authorization.profileId!==profile.id||authorization.role!==profile.papel||authorization.operation!==(body.cycleId?cyclePieceMetadataOperation:projectPieceMetadataOperation)||
+  authorization.cycleId!==body.cycleId||
   authorization.pieceId!==body.id||typeof authorization.profileDigest!=='string'||!/^[a-f0-9]{64}$/.test(authorization.profileDigest)||
   !canPerform(profile,'update','PecaConteudo'))fail(403,'FORBIDDEN');
  // Verify against the canonical PostgreSQL profile as well as the signed policy.
@@ -52,32 +55,39 @@ export async function runProjectPieceMetadata({db,scope,body,key,getAuthorizatio
   return rows[0]??null;
  };
  if((await db.query(fence,fenceArgs)).rows.length!==1)fail(503,'PIECE_METADATA_NOT_READY');
- const record=await find('PecaConteudo',body.id,write?' FOR UPDATE':'');
+ const record=await find('PecaConteudo',body.id,write&&!body.cycleId?' FOR UPDATE':'');
  if(!record)fail(404,'RECORD_NOT_FOUND');
  const piece=record.payload;
- if(!id(piece.projeto_id)||!emptyLink(piece.ciclo_mensal_id)||!id(piece.cliente_id)||!id(piece.responsavel_id))fail(409,'PIECE_CONTEXT_REVIEW_REQUIRED');
- const project=(await find('Projeto',piece.projeto_id,write?' FOR SHARE':''))?.payload;
- if(!project||project.cliente_id!==piece.cliente_id)fail(409,'PIECE_CONTEXT_REVIEW_REQUIRED');
- if(profile.papel==='producao'&&piece.responsavel_id!==profile.id&&project.responsavel_id!==profile.id)
-  fail(403,'RESPONSIBILITY_SCOPE_FORBIDDEN');
- if(piece.arquivado!==false||piece.publicado!==false||!pieceStates.has(piece.status_da_peca)||
-  project.arquivado!==false||!projectStates.has(project.status))fail(409,'PIECE_WORKFLOW_REVIEW_REQUIRED');
- const client=await db.query('SELECT payload FROM nextos_native.client WHERE company_id=$1 AND client_id=$2',[company,piece.cliente_id]);
- if(client.rows.length!==1||client.rows[0].payload?.empresa_id!==company||client.rows[0].payload?.id!==piece.cliente_id||client.rows[0].payload?.arquivado!==false)
-  fail(409,'PIECE_CONTEXT_REVIEW_REQUIRED');
- const contractId=project.contrato_id;
- if(!emptyLink(contractId)){
-  if(!id(contractId))fail(409,'PIECE_CONTEXT_REVIEW_REQUIRED');
-  const contract=(await find('Contrato',contractId,write?' FOR SHARE':''))?.payload;
-  if(!contract||contract.arquivado!==false||contract.cliente_id!==piece.cliente_id||contract.tipo_valor!=='total'||contract.status_contrato!=='ativo')
-   fail(409,'PIECE_WORKFLOW_REVIEW_REQUIRED');
+ if(body.cycleId){
+  await lockCyclePieceProof({db,token,scope,company,cycleId:body.cycleId,piece,now:new Date()});
+  // The row has now been fenced with the rest of the graph by lock_scope.
+  const current=await find('PecaConteudo',body.id);
+  if(current?.revision!==record.revision||!isDeepStrictEqual(current?.payload,piece))fail(409,'PIECE_REVISION_CHANGED');
+ }else{
+  if(!id(piece.projeto_id)||!emptyLink(piece.ciclo_mensal_id)||!id(piece.cliente_id)||!id(piece.responsavel_id))fail(409,'PIECE_CONTEXT_REVIEW_REQUIRED');
+  const project=(await find('Projeto',piece.projeto_id,write?' FOR SHARE':''))?.payload;
+  if(!project||project.cliente_id!==piece.cliente_id)fail(409,'PIECE_CONTEXT_REVIEW_REQUIRED');
+  if(profile.papel==='producao'&&piece.responsavel_id!==profile.id&&project.responsavel_id!==profile.id)
+   fail(403,'RESPONSIBILITY_SCOPE_FORBIDDEN');
+  if(piece.arquivado!==false||piece.publicado!==false||!pieceStates.has(piece.status_da_peca)||
+   project.arquivado!==false||!projectStates.has(project.status))fail(409,'PIECE_WORKFLOW_REVIEW_REQUIRED');
+  const client=await db.query('SELECT payload FROM nextos_native.client WHERE company_id=$1 AND client_id=$2',[company,piece.cliente_id]);
+  if(client.rows.length!==1||client.rows[0].payload?.empresa_id!==company||client.rows[0].payload?.id!==piece.cliente_id||client.rows[0].payload?.arquivado!==false)
+   fail(409,'PIECE_CONTEXT_REVIEW_REQUIRED');
+  const contractId=project.contrato_id;
+  if(!emptyLink(contractId)){
+   if(!id(contractId))fail(409,'PIECE_CONTEXT_REVIEW_REQUIRED');
+   const contract=(await find('Contrato',contractId,write?' FOR SHARE':''))?.payload;
+   if(!contract||contract.arquivado!==false||contract.cliente_id!==piece.cliente_id||contract.tipo_valor!=='total'||contract.status_contrato!=='ativo')
+    fail(409,'PIECE_WORKFLOW_REVIEW_REQUIRED');
+  }
  }
  for(const field of Object.keys(fields))
   if(piece[field]!==undefined&&piece[field]!==null&&typeof piece[field]!=='string')fail(409,'PIECE_METADATA_REVIEW_REQUIRED');
  const result=(payload,version,flags={})=>({record:{id:body.id,tema_titulo:payload.tema_titulo??'',legenda_pronta:payload.legenda_pronta??''},revision:version,...flags});
  if(getAuthorization()!==authorization)fail(403,'FORBIDDEN');
  if(!write)return result(piece,record.revision);
- const fingerprint=createHmac('sha256',key).update('project-piece-metadata\0'+JSON.stringify([company,actor,body.id,authorization.profileDigest,body.expectedRevision,body.data])).digest('hex');
+ const fingerprint=createHmac('sha256',key).update('project-piece-metadata\0'+JSON.stringify([company,actor,body.id,authorization.profileDigest,body.expectedRevision,body.data,...(body.cycleId?[body.cycleId]:[])])).digest('hex');
  const prior=(await db.query('SELECT actor_id,piece_id,fingerprint FROM nextos_native.project_piece_metadata_event WHERE company_id=$1 AND command_id=$2',[company,body.commandId])).rows[0];
  if(prior){
   if(getAuthorization()!==authorization)fail(403,'FORBIDDEN');

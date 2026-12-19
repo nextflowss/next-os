@@ -100,7 +100,7 @@ function pieceBlock(piece, pieceTasks, cycleTasks, company, cycle) {
 
 // Aggregates only. Not permission proof, not an operation, never a write grant.
 // A future write must re-evaluate this proof within its own transaction.
-export function evaluateCyclePieceEvidence({ company, cycleId, row, now }) {
+export function evaluateCyclePieceEvidence({ company, cycleId, row, now, onlyPieceId }) {
  if (!recordId(company) || !recordId(cycleId) || !row ||
    !(now instanceof Date) || !Number.isFinite(now.getTime())) throw Error('INVALID_CYCLE_PREFLIGHT');
  if (!row.cycle) return { eligible:0,total:0,scope:'unconfirmed',blockers:{} };
@@ -113,6 +113,7 @@ export function evaluateCyclePieceEvidence({ company, cycleId, row, now }) {
  }
  if (!row.piece_tasks || typeof row.piece_tasks !== 'object' || Array.isArray(row.piece_tasks)) throw Error('INVALID_CYCLE_PREFLIGHT');
  for (const piece of pieces) {
+  if(onlyPieceId!==undefined&&piece.id!==onlyPieceId)continue;
   const failure = pieceBlock(piece,Object.hasOwn(row.piece_tasks,piece.id)?row.piece_tasks[piece.id]:[],row.tasks,company,row.cycle);
   if (failure) counts.blockers[failure] = (counts.blockers[failure] || 0) + 1;
   else counts.eligible++;
@@ -134,7 +135,8 @@ export function projectCyclePieceReconciliation({ company, cycleId, row, now }) 
  // not the verified legacy case.
  const canonical=row.client;
  const client=canonical?{...canonical,legacyActiveWithoutArchive:
-   !Object.hasOwn(canonical,'arquivado') && canonical.status==='ativo'}:null;
+   !Object.hasOwn(canonical,'arquivado') && canonical.status==='ativo' &&
+   !['arquivado_em','arquivado_por','motivo_arquivamento'].some(key=>Object.hasOwn(canonical,key))}:null;
  let plan;
  try {
   plan=planNativeCycleReconciliation({...row,company,client,now});
