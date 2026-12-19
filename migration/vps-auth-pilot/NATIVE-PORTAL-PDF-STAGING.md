@@ -11,3 +11,36 @@ O operador de homologação usa `stageReviewedClientPdf` somente numa área isol
 ## Prova isolada
 
 Checkpoint `312f189` como base, PostgreSQL 16.16 real de processo único e objetos sintéticos: 38 verificações HTTP/SQL, incluindo escrita idempotente e seis intenções inválidas, acesso recusado ao objeto não publicado, versão não listada e ausência de acesso SQL do papel de runtime. Além disso: 8 regressões do leitor, 16 cenários de aceite e 5 de inventário. Não envolve Traefik real, provedores, credenciais, VPS, PDFs/aceites reais nem emissão de convite.
+
+## Promoção offline de uma versão cliente
+
+`promoteReviewedClientPdf` não cria link, não entrega PIN e não altera
+autorizações do runtime. Não a inclua em handlers, em MCP nem no ambiente
+do cliente. Use uma conta operacional aprovada e segregada, não
+`nextos_app_portal`. Primeiro valide o fluxo em um banco descartável.
+
+Em uma segunda revisão independente, confira o candidato do staging, o
+SHA-256 de sua prova original, a entrada do manifesto na área de entrega
+privada, o link elegível atual e sua versão do PIN. Não use a versão do
+PIN como credencial; nunca leia ou divulgue o PIN. Fixe externamente o
+SHA-256 da revisão privada (como no staging) sem inferir aprovação a
+partir do depósito, da data do upload ou do próprio JSON. Use o instante
+de aprovação explícito e uma versão UUID inédita; a revisão não estende
+a janela nem ressuscita links expirados ou revogados.
+
+Passe `{candidateId,proofSha256,objectId,versionId,pinVersion,approvedAt}`
+como bytes UTF-8 em `promotionBytes`, com SHA-256 independente em
+`expectedPromotionSha256`. `approvedAt` exige ISO UTC canônico com
+milissegundos. Forneça a entrada do manifesto privado em `entry` e
+`readPrivatePdf` de `openPrivatePortalPdfStore` como `readVaultPdf`.
+Nenhum comprovante ou entrada privada deve ir ao Git.
+
+O operador precisa ter criado o schema opcional de versões e o staging,
+sem dar acesso à tabela staging ao runtime. A transação valida a
+identidade exata dos bytes, serializa com as alterações do link/PIN e só
+registra a versão na empresa, cliente e escopo exatos que já estavam
+elegíveis. Um retry exato só confirma a mesma aprovação não revogada;
+nunca atualiza um registro anterior. Para reversão, desabilite a opção
+de versões ou revogue a versão pelo processo administrativo auditado;
+não apague fatos contratuais, staging ou histórico. A decisão de
+disponibilização pelo domínio e a entrega ao cliente permanecem separadas.
