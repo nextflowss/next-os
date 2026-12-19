@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initializeNativeThreeStageCycle} from './native-three-stage-cycle.mjs';
-const scope={company:{id:'company1',plano:'Business',is_plataforma:false},profile:{papel:'admin'}};
+const scope={company:{id:'company1',plano:'Business',is_plataforma:false,three_stage_cycle_enabled:true},profile:{papel:'admin'}};
 const body={operation:'initialize_three_stage_cycle',empresaId:'company1',cycleId:'cycle1'};
 function fakeDb({existing=[],cycle={id:'cycle1',empresa_id:'company1',tipo_producao:'audiovisual',modelo_tarefas:'tres_etapas_v1',cliente_id:'client1',responsavel_id:'staff1'}}={}){
  const writes=[];
