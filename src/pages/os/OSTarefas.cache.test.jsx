@@ -394,16 +394,15 @@ describe("contexto nativo Projeto → Nova tarefa", () => {
     mocks.write.mockResolvedValue({ success: true, data: { id: "task-new", titulo: "Revisar briefing manual", projeto_id: "project", cliente_id: "client-1" } });
     page(new QueryClient({ defaultOptions: { queries: { retry: false } } }), "/os/tarefas?projeto=project");
     const add = await screen.findByRole("button", { name: "Nova tarefa" });
-    await waitFor(() => expect(add.disabled).toBe(false));
+    await waitFor(() => expect(add instanceof HTMLButtonElement && !add.disabled).toBe(true));
     fireEvent.click(add);
     const project = await screen.findByLabelText("Projeto One-Demand");
-    expect(project.value).toBe("project");
-    expect(project.disabled).toBe(true);
     const client = screen.getByLabelText("Cliente");
-    expect(client.value).toBe("client-1");
-    expect(client.disabled).toBe(true);
-    expect(screen.getByLabelText("Ciclo / período").value).toBe("");
-    expect(screen.getByLabelText("Ciclo / período").disabled).toBe(true);
+    const cycle = screen.getByLabelText("Ciclo / período");
+    for (const [control, value] of [[project, "project"], [client, "client-1"], [cycle, ""]]) {
+      expect(control instanceof HTMLSelectElement && control.value).toBe(value);
+      expect(control instanceof HTMLSelectElement && control.disabled).toBe(true);
+    }
     fireEvent.change(screen.getByLabelText("Título *"), { target: { value: "Revisar briefing manual" } });
     fireEvent.change(screen.getByLabelText("Prazo *"), { target: { value: "2026-12-22" } });
     fireEvent.click(screen.getByRole("button", { name: "Responsável operacional *" }));
@@ -424,7 +423,7 @@ describe("contexto nativo Projeto → Nova tarefa", () => {
     page(new QueryClient({ defaultOptions: { queries: { retry: false } } }), "/os/tarefas?projeto=project");
     await screen.findByText("Não foi possível confirmar um projeto ativo e seu cliente nesta empresa. Limpe o filtro para continuar.");
     const add = screen.getByRole("button", { name: "Nova tarefa" });
-    expect(add.disabled).toBe(true);
+    expect(add instanceof HTMLButtonElement && add.disabled).toBe(true);
     fireEvent.click(add);
     expect(screen.queryByRole("button", { name: "Salvar tarefa" })).toBeNull();
     expect(mocks.write).not.toHaveBeenCalled();
