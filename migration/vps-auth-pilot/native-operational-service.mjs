@@ -128,13 +128,13 @@ function makeEntities({db,scope,companyId,write,body,key}){
   if(!validId(id))throw fail(400,'INVALID_NATIVE_ID');
   const t=resource==='Cliente'?tables.Cliente:tables.record;
   const query=resource==='Cliente'?`SELECT payload${crmCanUpdate?',revision::text AS native_revision':''} FROM ${t.table} WHERE company_id=$1 AND ${t.id}=$2`:
-    `SELECT payload FROM ${t.table} WHERE company_id=$1 AND ${t.id}=$2 AND resource=$3`;
+    `SELECT payload,revision::text AS native_revision FROM ${t.table} WHERE company_id=$1 AND ${t.id}=$2 AND resource=$3`;
   const {rows}=await db.query(query+(lock?' FOR UPDATE':''),resource==='Cliente'?[companyId,id]:[companyId,id,resource]);
   if(rows.length>1)throw fail(503,'NATIVE_SCOPE_MISMATCH');
   if(!rows.length)return null;
   const record=checkedRecord(rows[0].payload,companyId,id);
   if(resource==='Cliente'&&crmCanUpdate)crmVersions.set(record.id,rows[0].native_revision);
-  return record;
+  return resource==='Tarefa'&&String(record.template_key||'').startsWith('nextos-three-stage-v1:')?{...record,native_revision:rows[0].native_revision}:record;
  }
  for(const resource of resources){
   entities[resource]={
