@@ -135,6 +135,19 @@ export function contractCyclePeriodForCycle(cycle = {}, contract = {}) {
   return contractCyclePeriodForMonth(contract, monthRef);
 }
 
+// A competência pode continuar sendo a do início; a lista usa o intervalo civil.
+export function cycleIntersectsCalendarMonth(cycle, contract, month) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return false;
+  const period = contractCyclePeriodForCycle(cycle, contract);
+  if (!period) return false;
+  try {
+    const { startDate, endDate } = validateOperationalCycleDates(period.startDate, period.endDate);
+    return startDate.slice(0, 7) <= month && month <= endDate.slice(0, 7);
+  } catch {
+    return false;
+  }
+}
+
 function dateParts(value) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || "").slice(0, 10));
   if (!match) return null;

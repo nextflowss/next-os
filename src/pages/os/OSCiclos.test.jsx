@@ -99,6 +99,34 @@ describe("Ciclos: recuperação de falhas de leitura", () => {
     expect(await screen.findByRole("heading", { name: "Outro cliente" })).toBeTruthy();
   });
 
+  it("filtra pelo intervalo inclusivo, sem confundir o prazo ou a competência com o mês do período", async () => {
+    mocks.listResourcesPartial.mockResolvedValue({
+      ...sample,
+      resources: {
+        ...sample.resources,
+        CicloMensal: [{
+          ...sample.resources.CicloMensal[0], periodo_inicio: "2026-12-05",
+          periodo_fim: "2027-01-04", prazo_do_mes: "2027-02-02", mes_referencia: "2026-12",
+        }],
+      },
+    });
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Cliente Teste" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Filtros" }));
+    const month = screen.getByLabelText("Mês do período");
+    for (const value of ["2026-12", "2027-01"]) {
+      fireEvent.change(month, { target: { value } });
+      expect(screen.getByRole("heading", { name: "Cliente Teste" })).toBeTruthy();
+    }
+    for (const value of ["2026-11", "2027-02"]) {
+      fireEvent.change(month, { target: { value } });
+      expect(screen.queryByRole("heading", { name: "Cliente Teste" })).toBeNull();
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
+    expect(month.value).toBe("");
+    expect(screen.getByRole("heading", { name: "Cliente Teste" })).toBeTruthy();
+  });
+
   it("mostra erro e não inventa zero ciclos ao receber 429", async () => {
     mocks.listResourcesPartial
       .mockRejectedValueOnce(Object.assign(new Error("Muitas consultas simultâneas."), { status: 429 }))

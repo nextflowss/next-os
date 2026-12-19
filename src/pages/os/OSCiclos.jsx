@@ -14,7 +14,7 @@ import { atualizarCiclo } from "@/commands/ciclos/ciclo.commands";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { DriveFolderLink } from "@/components/os/DriveFolderLink";
 import { createCycleFlowFromContract, getCurrentMonthRef, getLastDayOfMonth } from "@/lib/nextos";
-import { contractCyclePeriodForDate, contractCyclePeriodForMonth, contractCyclePeriodForCycle, cycleNameForPeriod, cyclePeriodDisplay, formatCyclePeriodCompact, validateOperationalCycleDates } from "@/services/contratos/contract-cycle-period";
+import { contractCyclePeriodForDate, contractCyclePeriodForMonth, contractCyclePeriodForCycle, cycleNameForPeriod, cyclePeriodDisplay, cycleIntersectsCalendarMonth, formatCyclePeriodCompact, validateOperationalCycleDates } from "@/services/contratos/contract-cycle-period";
 import { unwrapCommandResult } from "@/services/core/command-result";
 import { Archive, AlertTriangle, CheckSquare, Copy, FileText, Layers, MessageCircle, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { GerarTarefasCicloDialog } from "@/features/os/ciclos/GerarTarefasCicloDialog";
@@ -139,6 +139,7 @@ export default function OSCiclos() {
   const [cycleView, setCycleView] = useState("active");
   const [search, setSearch] = useState("");
   const [clienteFilter, setClienteFilter] = useState("todos");
+  const [monthFilter, setMonthFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("todos");
   const [saudeFilter, setSaudeFilter] = useState("todos");
   const [responsavelFilter, setResponsavelFilter] = useState("todos");
@@ -379,8 +380,11 @@ export default function OSCiclos() {
     const matchStatus = statusFilter === "todos" || cycleWorkflowStatus(c.status_do_ciclo) === statusFilter;
     const matchSaude = saudeFilter === "todos" || getSummary(c).health === saudeFilter;
     const matchResponsible = responsavelFilter === "todos" || responsibleIds.includes(responsavelFilter);
-    return matchArchive && matchSearch && matchCliente && matchStatus && matchSaude && matchResponsible;
-  }), [ciclos, cycleView, search, clienteFilter, statusFilter, saudeFilter, responsavelFilter, clientes, getSummary, responsibleDirectory, focusedCycleId]);
+    const matchMonth = !monthFilter || cycleIntersectsCalendarMonth(
+      c, contratos.find((item) => item.id === c.contrato_id), monthFilter,
+    );
+    return matchArchive && matchSearch && matchCliente && matchStatus && matchSaude && matchResponsible && matchMonth;
+  }), [ciclos, cycleView, search, clienteFilter, monthFilter, statusFilter, saudeFilter, responsavelFilter, clientes, contratos, getSummary, responsibleDirectory, focusedCycleId]);
   const previewedCycle = previewEnabled && progressPreviewTarget?.empresaId === empresaId
     ? filtered.find((item) => item.id === progressPreviewTarget.id && canPreview(item))
     : null;
@@ -515,10 +519,15 @@ export default function OSCiclos() {
           <Plus className="h-4 w-4" /> Novo
         </button> : null}</>}
         controls={(<FilterDisclosure
-          activeCount={(clienteFilter !== "todos" ? 1 : 0) + (statusFilter !== "todos" ? 1 : 0) + (saudeFilter !== "todos" ? 1 : 0) + (responsavelFilter !== "todos" ? 1 : 0) + (cycleView !== "active" ? 1 : 0)}
-          onClear={() => { setClienteFilter("todos"); setStatusFilter("todos"); setSaudeFilter("todos"); setResponsavelFilter("todos"); setCycleView("active"); }}
+          activeCount={(monthFilter ? 1 : 0) + (clienteFilter !== "todos" ? 1 : 0) + (statusFilter !== "todos" ? 1 : 0) + (saudeFilter !== "todos" ? 1 : 0) + (responsavelFilter !== "todos" ? 1 : 0) + (cycleView !== "active" ? 1 : 0)}
+          onClear={() => { setMonthFilter(""); setClienteFilter("todos"); setStatusFilter("todos"); setSaudeFilter("todos"); setResponsavelFilter("todos"); setCycleView("active"); }}
         >
           <div className="grid grid-cols-2 gap-2">
+            <label className="col-span-2 text-xs font-medium">
+              Mês do período
+              <input type="month" value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)}
+                className={inputClass} />
+            </label>
             <select value={clienteFilter} onChange={(e) => setClienteFilter(e.target.value)} className={selectClass}>
               <option value="todos">Clientes</option>
               {activeClientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}

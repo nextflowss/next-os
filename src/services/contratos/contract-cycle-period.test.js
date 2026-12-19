@@ -6,6 +6,7 @@ import {
   contractCyclePeriodForMonth,
   contractCyclePeriods,
   cyclePeriodDisplay,
+  cycleIntersectsCalendarMonth,
   formatCyclePeriodCompact,
   formatCyclePeriodNumeric,
   cycleNameForPeriod,
@@ -100,5 +101,25 @@ describe("periodo operacional independente", () => {
     expect(() => validateOperationalCycleDates("2026-11-31", "2026-12-16", "2026-12-20")).toThrow();
     expect(() => validateOperationalCycleDates("2026-12-17", "2026-12-16", "2026-12-20")).toThrow(/anterior/);
     expect(() => validateOperationalCycleDates("2026-11-17", "2026-12-16", "2026-11-16")).toThrow(/anterior/);
+  });
+});
+
+
+describe("Filtro de mês pelo período do ciclo", () => {
+  it("inclui dezembro e janeiro, mesmo com o fim no primeiro dia do ano", () => {
+    const cycle = { periodo_inicio: "2026-12-31", periodo_fim: "2027-01-01", prazo_do_mes: "2027-02-05", mes_referencia: "2026-12" };
+    expect(["2026-11", "2026-12", "2027-01", "2027-02"].map((month) =>
+      cycleIntersectsCalendarMonth(cycle, {}, month))).toEqual([false, true, true, false]);
+  });
+
+  it("usa o período contratual em ciclos antigos e ignora vigências não confirmadas", () => {
+    const legacy = { mes_referencia: "2026-10", prazo_do_mes: "2026-11-18" };
+    expect(cycleIntersectsCalendarMonth(legacy, claudioContract, "2026-11")).toBe(true);
+    expect(cycleIntersectsCalendarMonth(legacy, claudioContract, "2026-12")).toBe(false);
+    expect(cycleIntersectsCalendarMonth(legacy, {}, "2026-11")).toBe(false);
+  });
+
+  it("rejeita datas civis inválidas", () => {
+    expect(cycleIntersectsCalendarMonth({ periodo_inicio: "2027-02-30", periodo_fim: "2027-03-01" }, {}, "2027-03")).toBe(false);
   });
 });
